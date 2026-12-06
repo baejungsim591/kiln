@@ -114,7 +114,11 @@ int main() {
     static_assert(((KILN_STATION_COLLECT_OUTPUTS | KILN_STATION_COLLECT_LEFTOVERS | KILN_STATION_COLLECT_TO_BASE) &
                    (KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_NO_WATER |
                     KILN_STATION_AFTER_CRAFT | KILN_STATION_KEEP_STOPPED | KILN_STATION_ALLOW_LOCKED |
-                    KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM)) == 0);
+                    KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM |
+                    KILN_STATION_FILL_IF_SELECTED | KILN_STATION_FILL_IF_USE_ALL)) == 0);
+    // 0.2.0-dev.32.24: the recipe fill's guards take free bits of the existing flags (no struct change)
+    static_assert(KILN_STATION_FILL_IF_SELECTED == 0x400u && KILN_STATION_FILL_IF_USE_ALL == 0x800u &&
+                  sizeof(KilnStationRequest) == 104);
     static_assert(KILN_STATION_COLLECT_OUTPUTS == 0x10000u && KILN_STATION_COLLECT_LEFTOVERS == 0x20000u &&
                   KILN_STATION_COLLECT_TO_BASE == 0x40000u);
     static_assert(offsetof(KilnStationResult, from_outputs) == 60);
@@ -225,6 +229,49 @@ int main() {
         r.flags = 0;
         r.item = 7;
         CHECK(!request_valid(r));
+    }
+    // 0.2.0-dev.32.24: the recipe fill's guards: a FILL's flags (with a recipe or without), never an item fill's, never
+    // another action's
+    r = req(KILN_STATION_FILL);
+    r.flags = KILN_STATION_FILL_IF_SELECTED | KILN_STATION_FILL_IF_USE_ALL;
+    CHECK(request_valid(r));
+    r.recipe = 0x5568cc2b;
+    r.choices[0].category = 0xee5ae93f;
+    r.flags |= KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_FILL_LINKED;
+    r.player = 1;
+    CHECK(request_valid(r));
+    r = req(KILN_STATION_FILL);
+    r.flags = KILN_STATION_FILL_ITEM | KILN_STATION_FILL_IF_SELECTED;
+    r.item = 0x2b0cf1d5;
+    CHECK(!request_valid(r));
+    r.flags = KILN_STATION_FILL_ITEM | KILN_STATION_FILL_IF_USE_ALL;
+    CHECK(!request_valid(r));
+    r.flags = KILN_STATION_FILL_ITEM;
+    CHECK(request_valid(r));
+    for (uint32_t action : {KILN_STATION_STOP, KILN_STATION_RESUME, KILN_STATION_SELECT})
+        for (uint32_t guard : {KILN_STATION_FILL_IF_SELECTED, KILN_STATION_FILL_IF_USE_ALL}) {
+            r = req(action);
+            r.flags = guard;
+            CHECK(!request_valid(r));
+        }
+    r = req(KILN_STATION_FILL);
+    r.flags = 0x1000;  // the next bit is still unknown
+    CHECK(!request_valid(r));
+    // what the guards say: IF_SELECTED compares the asked recipe with the selected one read in the fill's transaction (0,
+    // the selected one, always passes; the choices are never compared); IF_USE_ALL reads the station's switch
+    {
+        constexpr uint32_t A = 0x5568cc2b, B = 0x0d1c7a11, S = KILN_STATION_FILL_IF_SELECTED, U = KILN_STATION_FILL_IF_USE_ALL;
+        CHECK(fill_guard(0, A, B, false) == FillGuard::Pass);  // no guard: the old meaning, any recipe of the workshop
+        CHECK(fill_guard(S, A, A, false) == FillGuard::Pass);
+        CHECK(fill_guard(S, A, B, true) == FillGuard::NotSelected);  // the player (or a mod) selected another recipe
+        CHECK(fill_guard(S, A, 0, true) == FillGuard::NotSelected);  // ... or cleared it
+        CHECK(fill_guard(S, 0, B, false) == FillGuard::Pass);
+        CHECK(fill_guard(U, A, B, true) == FillGuard::Pass);
+        CHECK(fill_guard(U, A, A, false) == FillGuard::UseAllOff);  // the switch went off
+        CHECK(fill_guard(U, 0, B, false) == FillGuard::UseAllOff);
+        CHECK(fill_guard(S | U, A, A, true) == FillGuard::Pass);
+        CHECK(fill_guard(S | U, A, B, false) == FillGuard::NotSelected);  // the recipe first
+        CHECK(fill_guard(S | U, A, A, false) == FillGuard::UseAllOff);
     }
     r = req(KILN_STATION_FILL);
     r.station = 0;

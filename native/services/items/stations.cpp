@@ -2120,8 +2120,19 @@ bool choices_fit(const void* recipe, const KilnStationChoice* choices, void* reg
 // Station, recipe and choices of a FILL (shared by plan() and the program): fills recipe, choices, the recipe pointer.
 bool fill_recipe(const KilnStationRequest& r, const FsBytes& fs, uint32_t workshop, void* reg, const void** recipe,
                  KilnStationChoice* choices, PlanOut* p) {
-    p->recipe = r.recipe ? r.recipe : rd<uint32_t>(fs.b, G.fs_next);
+    const uint32_t selected = rd<uint32_t>(fs.b, G.fs_next);
+    p->recipe = r.recipe ? r.recipe : selected;
     if (!p->recipe) return say(p, KILN_STATION_NO_RECIPE, "the station has no recipe selected"), false;
+    // 0.2.0-dev.32.24: the request's guards, on the FactoryStation bytes this fill reads (the program's own in run_fill)
+    switch (stations::fill_guard(r.flags, r.recipe, selected, fs.b[G.fs_use_all] != 0)) {
+    case stations::FillGuard::NotSelected:
+        if (!selected) return say(p, KILN_STATION_REFUSED, "the station's recipe changed: none is selected now, not 0x%08x", r.recipe), false;
+        return say(p, KILN_STATION_REFUSED, "the station's recipe changed: 0x%08x is selected now, not 0x%08x", selected, r.recipe), false;
+    case stations::FillGuard::UseAllOff:
+        return say(p, KILN_STATION_REFUSED, "use all ingredient options is off on the station"), false;
+    case stations::FillGuard::Pass:
+        break;
+    }
     *recipe = find_recipe(p->recipe, reg);
     if (!*recipe) return say(p, KILN_STATION_NO_RECIPE, "recipe 0x%08x is not in the recipe registry", p->recipe), false;
     const uint32_t rw = rd<uint32_t>(*recipe, kRecipeWorkshop);
@@ -5675,12 +5686,14 @@ KilnResult KILN_CALL t_set_build_stock(uint32_t on, const KilnStationStack* rows
 // GitHub #132 (0.2.0-dev.31.16): the FILL flags this build takes (the managed side asks before it names FILL_ITEM).
 uint32_t KILN_CALL t_fill_flags() {
     if (!G.fill_ok || !E.op_layout_ok || !G.fill_layout.ok || g_off.load()) return 0;
-    uint32_t f = KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_NO_WATER | KILN_STATION_FILL_NO_OUTPUTS;
+    uint32_t f = KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_NO_WATER | KILN_STATION_FILL_NO_OUTPUTS |
+                 stations::kFillGuards;  // 0.2.0-dev.32.24: the recipe fill's guards
     if (G.registered_ok) f |= KILN_STATION_FILL_LINKED;
     if (G.fill_items_ok) f |= KILN_STATION_FILL_ITEM;
     if (!G.stack_layout.ok) {
         if (!G.fill_items_ok) return 0;
-        f &= ~(KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT);  // the item transfer reads no resolved recipe stack
+        // the item transfer reads no resolved recipe stack, and has no recipe to guard
+        f &= ~(KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | stations::kFillGuards);
     }
     return f;
 }

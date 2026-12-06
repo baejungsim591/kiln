@@ -468,6 +468,9 @@ internal interface IStationsBackend
     /// <summary>kiln.stations takes FILL_ITEM (the station screen's per-ingredient transfer from the player's links too;
     /// its fill_flags says so, 0.2.0-dev.31.16).</summary>
     bool HasItemFills => false;
+    /// <summary>kiln.stations takes FILL_IF_SELECTED and FILL_IF_USE_ALL (a recipe fill's guards; its fill_flags says so,
+    /// 0.2.0-dev.32.24).</summary>
+    bool HasFillGuards => false;
     /// <summary>The table has base_stock_with_stations (Magic-chest stock plus finished station outputs).</summary>
     bool HasStockWithStations { get; }
     (int Rc, StationsNative.Stack[] Rows) BaseStockWithStations(uint index);
@@ -695,6 +698,9 @@ internal static unsafe partial class StationsCore
         public bool HasLinkedFills => T is var t && t != null && t->Header.Size >= (uint)StationsNative.TableBuild;
         public bool HasItemFills => T is var t && t != null && t->Header.Size >= (uint)StationsNative.TableItemFills && t->FillFlags != null &&
                                     (t->FillFlags() & StationsNative.FillItem) != 0;
+        public bool HasFillGuards => T is var t && t != null && t->Header.Size >= (uint)StationsNative.TableItemFills && t->FillFlags != null &&
+                                     (t->FillFlags() & (StationsNative.FillIfSelected | StationsNative.FillIfUseAll)) ==
+                                     (StationsNative.FillIfSelected | StationsNative.FillIfUseAll);
 
         public bool HasStockWithStations => T is var t && t != null && t->Header.Size >= (uint)StationsNative.TableStock &&
                                              t->BaseStockWithStations != null;
@@ -1084,10 +1090,16 @@ internal static unsafe partial class StationsCore
         if (o.UseLinkedSources && o.Player.IsNone) throw new ArgumentException("UseLinkedSources takes a Player's linked sources: give the Player", nameof(o));
         if (o.UseLinkedSources && !Backend.HasLinkedFills)
             throw new InvalidOperationException("Stations.Fill: this Kiln does not take from linked sources (an older kiln-items.dll)");
+        // 0.2.0-dev.32.24: an older kiln-items.dll answers INVALID_ARGUMENT for the guards' bits (never ignores them), and its
+        // fill_flags does not name them: say why here instead
+        if ((o.OnlyIfSelected || o.OnlyIfUseAllOptions) && !Backend.HasFillGuards)
+            throw new InvalidOperationException("Stations.Fill: this Kiln does not take OnlyIfSelected / OnlyIfUseAllOptions " +
+                                                "(an older kiln-items.dll, or stations.fill is off)");
         var flags = (o.Mode == FillMode.Add ? StationsNative.FillAdd : 0) | (o.Exact ? StationsNative.FillExact : 0) |
                     (o.DryRun ? StationsNative.DryRun : 0) | (o.Water ? 0 : StationsNative.NoWater) |
                     (o.UseStationOutputs || !Backend.HasOutputSources ? 0 : StationsNative.FillNoOutputs) |
-                    (o.UseLinkedSources ? StationsNative.FillLinked : 0);
+                    (o.UseLinkedSources ? StationsNative.FillLinked : 0) |
+                    (o.OnlyIfSelected ? StationsNative.FillIfSelected : 0) | (o.OnlyIfUseAllOptions ? StationsNative.FillIfUseAll : 0);
         var r = Request(station, StationsNative.Fill, flags);
         r.Crafts = (uint)o.Crafts;
         r.RecipeId = o.Recipe ?? 0;

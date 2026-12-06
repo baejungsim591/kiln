@@ -248,6 +248,18 @@ enum {
                                             cannot cover. recipe 0, no choices, no keep, no chests; no water and no station
                                             outputs. ADD, EXACT, NO_WATER and NO_OUTPUTS are implied (and accepted). The plan
                                             has one input {item, 1}; its crafts_* and the result's crafts_* count items */
+    KILN_STATION_FILL_IF_SELECTED = 0x0400u, /* FILL (since 0.2.0-dev.32.24; only where fill_flags() names it): refuse
+                                            (KILN_STATION_REFUSED, "the station's recipe changed ...") unless `recipe` is the
+                                            station's selected recipe when the fill runs: checked in the fill's own
+                                            transaction (and by plan), so a select by a player or a mod between a read and
+                                            the fill never loads the old recipe. recipe 0 (the selected one) always passes.
+                                            The choices are not compared. Not with KILN_STATION_FILL_ITEM */
+    KILN_STATION_FILL_IF_USE_ALL = 0x0800u, /* FILL (since 0.2.0-dev.32.24; only where fill_flags() names it): refuse
+                                            (KILN_STATION_REFUSED, "use all ingredient options is off ...") unless the
+                                            station's "use all ingredient options" switch (KilnStation.use_all_options) is
+                                            on when the fill runs, checked as KILN_STATION_FILL_IF_SELECTED is. Not with
+                                            KILN_STATION_FILL_ITEM. An older kiln.stations answers INVALID_ARGUMENT for
+                                            either bit (it never ignores an unknown flag) */
 };
 
 typedef struct KilnStationRequest {
@@ -627,7 +639,9 @@ typedef struct KilnStationsApi {
     KilnResult(KILN_CALL* set_build_stock)(uint32_t on, const KilnStationStack* rows, uint32_t count);
     /* ---- since 0.2.0-dev.31.16 (GitHub #132; header.size tells whether this is here) ---- */
     /* The KILN_STATION_FILL_* request flags plan and submit take for a FILL on this build: KILN_STATION_FILL_ITEM only
-     * where the game's item transfer resolved (feature stations.fill_items) and stations.fill is on. Any thread. */
+     * where the game's item transfer resolved (feature stations.fill_items) and stations.fill is on;
+     * KILN_STATION_FILL_IF_SELECTED and KILN_STATION_FILL_IF_USE_ALL (since 0.2.0-dev.32.24) wherever a recipe fill runs.
+     * Any thread. */
     uint32_t(KILN_CALL* fill_flags)(void);
     /* ---- the skill tree's respec from linked sources, since 0.2.0-dev.31.18 (GitHub #150; capability
      * crafting.respec_sources; header.size tells whether this is here) ---- */
