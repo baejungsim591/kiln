@@ -27,6 +27,7 @@
 
 #include "../../core/src/gate_schema.g.h"
 #include "../../core/src/services/client_gate.h"
+#include "../owner_retire.h"
 #include "audio.h"
 #include "gate_kind.h"
 #include "services/kiln_assets.h"
@@ -373,6 +374,25 @@ void cleanup_locked(uint64_t now) {
     }
 }
 
+// bugs-1206 (review-owner-retire-p2), g_mu held, at the start of each drain and voice-over update: when an owner was
+// revoked since the last look (kiln::retire::epoch moved), its sounds and voice-over lines stop as on stop_owner, with
+// Kiln.Audio's unload fade (50 ms). The owner-retiring observer only marks the owner: g_mu is held across the game's calls
+// (SoundStart, VoiceoverRequest, ...), and the observer must never wait for one.
+uint64_t g_retire_seen = 0;
+void stop_retired_locked() {
+    const uint64_t epoch = kiln::retire::epoch();
+    if (epoch == g_retire_seen) return;
+    g_retire_seen = epoch;
+    uint32_t n = 0;
+    for (auto& [id, e] : g_entries) {
+        if (final_state(e.state) || e.stop_req || !kiln::retire::gone(e.owner)) continue;
+        e.stop_req = true;
+        e.stop_fade = 50'000'000;
+        ++n;
+    }
+    if (n) KA_I("audio: %u sound(s) of a revoked owner stopped", n);
+}
+
 void note_thread(bool client_tick) {
     const DWORD tid = GetCurrentThreadId();
     (client_tick ? g_client_thread : g_ui_thread).store(tid, std::memory_order_relaxed);
@@ -406,6 +426,7 @@ void drain(bool client_tick, uintptr_t world) {
     const uint64_t now = now_ms();
     probe_summary(now);
     std::lock_guard lk(g_mu);
+    stop_retired_locked();
     if (client_tick && g_client) {
         KilnClientState cs{};
         cs.size = sizeof cs;
@@ -519,6 +540,7 @@ void on_vo_update_pre(uintptr_t mgr) {
              g_vo_scene.load(), g_lore_scene.load(), g_lore_mode.load());
 
     std::lock_guard lk(g_mu);
+    stop_retired_locked();
     const uint32_t slot = slot_of_language(lang);
     // stop requests for the current line
     if (g_vo_current) {
@@ -729,6 +751,7 @@ KilnResult KILN_CALL api_status(KilnAudioStatus* out) {
 KilnSound add_entry(Entry&& e) {
     std::lock_guard lk(g_mu);
     if (g_live >= kMaxLive) return 0;
+    if (kiln::retire::gone(e.owner)) return 0;  // bugs-1206: checked under the lock owner_retiring's stop takes
     e.id = g_next++;
     if (g_next == 0) g_next = 1;
     e.queued_ms = now_ms();
@@ -1069,6 +1092,13 @@ uint32_t KILN_CALL t_stop_owner(KilnOwner owner, int64_t fade_ns) {
     if (n) record(owner, gs::kLocalAudioActStop, "kiln.audio stop_owner", n, "stopped");
     return n;
 }
+// bugs-1206 (services/owner_retire.h, owner-retire-p2): the core revoked `owner` (a mod unloading, a plugin whose start
+// failed, a stopped Greeneye generation): its sounds and voice-over lines stop as on stop_owner, with Kiln.Audio's unload
+// fade (50 ms), and its later play, voiceover_play and narrate answer 0. Any thread, never waits: it only marks the owner
+// (review-owner-retire-p2: g_mu is held across the game's calls); add_entry refuses a marked owner under g_mu, and the
+// next drain or voice-over update stops what the owner had (stop_retired_locked), so a play racing the revoke is refused
+// or stopped.
+void KILN_CALL owner_retiring(KilnOwner owner, void*) { kiln::retire::mark(owner); }
 KilnSound KILN_CALL t_voiceover_play(KilnOwner owner, const uint8_t vo[16], KilnEntity speaker, const KilnVec3* position) {
     const KilnSound h = api_voiceover_play(owner, vo, speaker, position);
     record(owner, gs::kLocalAudioActVoiceover, "kiln.audio voiceover_play", h);
@@ -1147,6 +1177,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     if (api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_PRE, &on_client_pre, nullptr, &h) != KILN_OK)
         KA_W("audio: could not subscribe to client-world steps: PlayOn (follow) is unavailable");
     api->subscribe_world(owner, &on_world, nullptr, &h);
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        KA_I("audio: kiln.hooks has no owner cleanup: a revoked owner's sounds play on until stop_owner");
     info->on_ready = &on_ready;
     const KilnResult rc = api->register_service(owner, KilnStr{KILN_AUDIO_SERVICE, sizeof(KILN_AUDIO_SERVICE) - 1}, &kTable);
     if (rc == KILN_OK)

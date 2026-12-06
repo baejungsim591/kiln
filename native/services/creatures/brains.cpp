@@ -37,6 +37,7 @@
 #include <cstring>
 
 #include "internal.h"
+#include "../owner_retire.h"
 #include "services/kiln_caps.h"
 #include "services/kiln_world.h"
 
@@ -418,6 +419,7 @@ KilnResult KILN_CALL villager_brain_api(KilnOwner owner, KilnEntity e, uint32_t 
     if (!on_tick()) return KILN_ERR_WRONG_THREAD;
     if (!world()) return KILN_ERR_UNAVAILABLE;
     if (!owner || !e) return KILN_ERR_INVALID_ARGUMENT;
+    if (on && kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (!entity_exists(e)) return KILN_ERR_NOT_FOUND;
     if (g_armed < 0) brains_pre();  // a call before the world's first Pre (nothing runs yet): decide now
     if (g_armed != 1 || !is_body(e)) return KILN_ERR_UNAVAILABLE;

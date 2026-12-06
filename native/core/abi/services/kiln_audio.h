@@ -22,7 +22,10 @@
  *  - Unknown build or missing symbols: the service is not registered (feature audio.play off), or voiceover_play /
  *    narrate return 0 (features audio.voiceover / audio.narration off). Nothing is hooked that is not resolved.
  * Owners
- *  - The service cannot see owner_revoke: call stop_owner when an owner goes away (Kiln.Audio does for mods). */
+ *  - Call stop_owner when an owner goes away (Kiln.Audio does for mods). Since 0.2.0-dev.32.25 (bugs-1206) the service
+ *    also does it by itself when the core revokes an owner (owner_revoke: a mod unloading, a plugin whose start failed, a
+ *    stopped Greeneye generation; kiln.hooks' owner cleanup), with a 50 ms fade, and that owner's later play,
+ *    voiceover_play and narrate return 0. */
 #ifndef KILN_AUDIO_H
 #define KILN_AUDIO_H
 #include "../kiln_api.h"

@@ -501,7 +501,7 @@ void vk_status(KilnUiStatus* out);
 void vk_display_message(HWND hwnd, uint32_t msg, uint64_t wparam);
 uint64_t vk_presents();  // frames the game presented through Kiln's present hook (the overlay crash guard)
 bool vk_drawing();       // a present call is making the overlay's frame right now (vk.cpp draw(), past its checks)
-KilnResult vk_subscribe_pre_overlay(KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out);
+KilnResult vk_subscribe_pre_overlay(KilnOwner owner, KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out);
 bool vk_unsubscribe(KilnHandle handle);
 void vk_set_pre_overlay_demand(uint32_t count);
 void vk_add_swapchain_usage(uint32_t usage);

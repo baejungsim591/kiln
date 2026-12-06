@@ -317,6 +317,7 @@ void rules_pre_work();
 void rules_publish();
 bool rules_wants_listener();
 void rules_release_owner(KilnOwner owner);
+void rules_close_owner(KilnOwner owner);  // any thread, never waits: owner's job handlers go (owner-retiring observer)
 void rules_behavior_guard(uint8_t* ctx);
 uint32_t KILN_CALL rules_drain_api(KilnRuleWork* out, uint32_t capacity);
 KilnResult KILN_CALL rules_condition_set_api(KilnEntity e, uint32_t slot, uint32_t value);

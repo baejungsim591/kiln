@@ -46,7 +46,11 @@ bool entity_exists(KilnEntity e) { return e < 4 && test_exists[e]; }
 void* component(KilnEntity, uint32_t, uint32_t*) { return nullptr; }
 bool seh_read(const void*, void*, size_t) { return false; }
 bool seh_write(void*, const void*, size_t) { return false; }
-bool seh_current_entity(void*, uint32_t* out) { return *out = 0, false; }
+void (*g_on_current_entity)() = nullptr;  // review-owner-retire-p2: runs inside a job dispatch (ctx_entity)
+bool seh_current_entity(void*, uint32_t* out) {
+    if (g_on_current_entity) g_on_current_entity();
+    return *out = 0, false;
+}
 RuleUses arsenal_uses() { return {}; }
 }
 
@@ -173,5 +177,68 @@ int main() {
     }
     assert(g_raw_added == 2 * static_cast<int>(kMaxRounds) && g_raw_live == 2);  // parked, not revoked
     assert(rules_ensure_hooks() && g_rule_hooks && g_raw_added == 2 * static_cast<int>(kMaxRounds));
-    std::cout << "creatures rule queue: normal, replacement, target, lifecycle, fallback and link churn tests passed\n";
+
+    // bugs-1206 (owner-retire-p2): the core revoked owner 70 (a stopped Greeneye generation). The owner-retiring
+    // observer's admission part (creatures.cpp: mark, then rules_close_owner) takes its job handlers at once, on the
+    // revoking thread, so its next generation (owner 80) registers the same id; owner 70's later handler is refused and
+    // its later removal leaves owner 80's handler alone.
+    const KilnRuleJobFn old_fn = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 1; };
+    const KilnRuleJobFn new_fn = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 2; };
+    assert(rules_job_handler_api(70, 5, old_fn, nullptr) == KILN_OK && g_handlers[5].fn.load() == old_fn);
+    assert(rules_job_handler_api(70, 6, old_fn, nullptr) == KILN_OK);
+    assert(rules_job_handler_api(80, 5, new_fn, nullptr) == KILN_ERR_INVALID_ARGUMENT);  // a live owner's id stays its own
+    std::thread revoker([] {  // a client world's thread
+        kiln::retire::mark(70);
+        rules_close_owner(70);
+    });
+    revoker.join();
+    int retire_failures = 0;
+    auto check = [&](bool ok, const char* what) {
+        if (!ok) ++retire_failures, std::cerr << "FAIL owner-retire: " << what << "\n";
+    };
+    check(!g_handlers[5].fn.load() && !g_handlers[6].fn.load(), "the revoked owner's handlers are gone at the revoke");
+    check(rules_job_handler_api(80, 5, new_fn, nullptr) == KILN_OK, "the next generation registers the same id");
+    check(g_handlers[5].fn.load() == new_fn && g_handlers[5].owner == 80, "the id is the next generation's");
+    check(rules_job_handler_api(70, 7, old_fn, nullptr) == KILN_ERR_REVOKED, "the revoked owner's later handler is refused");
+    check(!g_handlers[7].fn.load(), "nothing of the revoked owner's was stored");
+    check(rules_job_handler_api(70, 5, nullptr, nullptr) == KILN_OK && g_handlers[5].fn.load() == new_fn,
+          "the revoked owner's later removal leaves the next generation's handler");
+    int live = 0;
+    for (const Handler& h : g_handlers) live += h.fn.load() != nullptr;
+    check(live == 1, "one handler left");
+
+    // review-owner-retire-p2: the observer frees an id on the revoking thread while job threads run, and the next
+    // generation may take it at once. A dispatch that loaded the revoked generation's function before that must never
+    // call it with the next generation's user. Here the close and the new registration land inside the dispatch, in
+    // ctx_entity (a compiler that evaluates the call's arguments left to right reads the user after it).
+    static int old_tag = 11, new_tag = 22;
+    static int got = 0, calls = 0;
+    const KilnRuleJobFn tagged_old = [](KilnEntity, uint32_t, uint32_t, void* user) -> uint32_t {
+        ++calls;
+        got = *static_cast<int*>(user);
+        return 1;
+    };
+    const KilnRuleJobFn tagged_new = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 1; };
+    check(rules_job_handler_api(90, 9, tagged_old, &old_tag) == KILN_OK, "owner 90 takes id 9");
+    static KilnRuleJobFn s_new = nullptr;
+    s_new = tagged_new;
+    g_on_current_entity = [] {
+        g_on_current_entity = nullptr;
+        kiln::retire::mark(90);
+        rules_close_owner(90);
+        rules_job_handler_api(91, 9, s_new, &new_tag);
+    };
+    uint8_t job_ctx[16]{};
+    RuleCond job_cond{};
+    job_cond.kind = KILN_RC_JOB;
+    job_cond.id = 9;
+    eval_kiln(job_ctx, &job_cond);
+    g_on_current_entity = nullptr;
+    check(!calls || got == old_tag, "a revoked generation's handler never gets the next generation's user");
+    check(g_handlers[9].fn.load() == tagged_new && g_handlers[9].owner == 91, "id 9 is the next generation's");
+    if (retire_failures) {
+        std::cerr << "creatures rule queue owner-retire: " << retire_failures << " failure(s)\n";
+        return 1;
+    }
+    std::cout << "creatures rule queue: normal, replacement, target, lifecycle, fallback, link churn and owner-retire tests passed\n";
 }

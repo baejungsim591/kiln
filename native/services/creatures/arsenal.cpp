@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "internal.h"
+#include "../owner_retire.h"
 #include "nlohmann/json.hpp"
 #include "services/kiln_creatures.h"
 
@@ -1050,6 +1051,7 @@ KilnResult KILN_CALL arsenal_define_api(KilnOwner owner, KilnStr text, char* err
     };
     if (!on_tick()) return err = "not on the tick thread", fail(KILN_ERR_WRONG_THREAD);
     if (!owner) return err = "no owner", fail(KILN_ERR_INVALID_ARGUMENT);
+    if (kiln::retire::gone(owner)) return err = "the owner was revoked", fail(KILN_ERR_REVOKED);  // bugs-1206 (owner_retiring)
     if (!arsenal_writer_ready()) {
         err = g_layout_error.empty() ? "the arsenal writer is not available on this build" : g_layout_error;
         return fail(KILN_ERR_UNAVAILABLE);

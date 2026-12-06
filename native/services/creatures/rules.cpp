@@ -33,6 +33,7 @@
 #include "safetyhook.hpp"  // Context only: mid handlers keep their safetyhook::Context& signature
 #include "services/kiln_time.h"
 #include "../world/kiln_world_aitarget_internal.h"  // kiln.internal.world.aitarget: the frame ai.target binder's preferences
+#include "../owner_retire.h"
 
 namespace kcr {
 
@@ -153,9 +154,22 @@ uint64_t g_tick_hz = 0;
 struct Handler {
     std::atomic<KilnRuleJobFn> fn{nullptr};
     std::atomic<void*> user{nullptr};
-    KilnOwner owner = 0;
+    KilnOwner owner = 0;  // under g_handler_mu
 };
 Handler g_handlers[kHandlers];
+// bugs-1206 (owner-retire-p2): a handler is registered on any thread and the owner-retiring observer runs on the revoking
+// thread: both, and release_owner, change `owner` under this lock. Job threads only load `fn`, without it.
+std::mutex g_handler_mu;
+// A handler's function and its user, as one pair (review-owner-retire-p2). The observer frees an id on the revoking thread
+// while job threads run, and the next owner may take it at once: a function loaded before that must never get the next
+// owner's user. Every change stores fn null first, then user (release), then fn; user is loaded (acquire) after fn and fn
+// again after it: still the same function, so the user is its own (a later store's user comes after the null).
+bool job_handler(uint32_t id, KilnRuleJobFn* fn, void** user) {
+    *fn = g_handlers[id].fn.load(std::memory_order_acquire);
+    if (!*fn) return false;
+    *user = g_handlers[id].user.load(std::memory_order_acquire);
+    return g_handlers[id].fn.load(std::memory_order_acquire) == *fn;
+}
 
 // Arsenals whose attack selection waits for an override. Written on the tick, read on job threads.
 constexpr uint32_t kMaxPick = 32;
@@ -313,9 +327,10 @@ bool eval_kiln(uint8_t* ctx, const RuleCond* c) {
         }
         case KILN_RC_JOB: {
             if (c->id >= kHandlers) return false;
-            const KilnRuleJobFn fn = g_handlers[c->id].fn.load(std::memory_order_acquire);
-            if (!fn) return false;
-            return fn(ctx_entity(ctx), c->id, c->slot, g_handlers[c->id].user.load(std::memory_order_relaxed)) != 0;
+            KilnRuleJobFn fn;
+            void* user;
+            if (!job_handler(c->id, &fn, &user)) return false;
+            return fn(ctx_entity(ctx), c->id, c->slot, user) != 0;
         }
         default: return false;
     }
@@ -533,9 +548,8 @@ uint64_t hk_action(uint8_t* ctx, uint32_t* rng, uint32_t* variant, uint64_t firs
             case KILN_RA_PHASE: want(W_PHASE, ctx_entity(ctx), a->id); break;
             case KILN_RA_ATTACK: run_attack(ctx, a->guid); break;
             case KILN_RA_JOB:
-                if (a->id < kHandlers)
-                    if (const KilnRuleJobFn fn = g_handlers[a->id].fn.load(std::memory_order_acquire))
-                        fn(ctx_entity(ctx), a->id, a->slot, g_handlers[a->id].user.load(std::memory_order_relaxed));
+                if (KilnRuleJobFn fn; a->id < kHandlers)
+                    if (void* user; job_handler(a->id, &fn, &user)) fn(ctx_entity(ctx), a->id, a->slot, user);
                 break;
             default: break;
         }
@@ -1019,17 +1033,27 @@ void rules_publish() {
 
 bool rules_wants_listener() { return !g_work.empty() || g_pump.load(std::memory_order_relaxed) != 0; }
 
+// bugs-1206 (services/owner_retire.h, owner-retire-p2): owner's job handlers go, and their ids are free for another
+// owner. Any thread, never waits: the owner-retiring observer's admission part (after kiln::retire::mark) and part of
+// release_owner. A registration racing it makes its final revoked check under g_handler_mu: refused, or stored first and
+// taken here. A job thread that loaded a handler just before finishes that one call inside the running sim step.
+void rules_close_owner(KilnOwner owner) {
+    if (!owner) return;
+    std::lock_guard lock(g_handler_mu);
+    for (Handler& h : g_handlers)
+        if (h.owner == owner) {
+            h.fn.store(nullptr, std::memory_order_release);
+            h.owner = 0;
+        }
+}
+
 void rules_release_owner(KilnOwner owner) {
     for (auto& [e, t] : g_tracks) {
         const size_t before = t.overrides.size();
         std::erase_if(t.overrides, [&](const Owned& o) { return o.owner == owner; });
         if (t.overrides.size() != before) g_dirty = true;
     }
-    for (Handler& h : g_handlers)
-        if (h.owner == owner) {
-            h.fn.store(nullptr, std::memory_order_release);
-            h.owner = 0;
-        }
+    rules_close_owner(owner);
     uint32_t n = g_pick_n.load(std::memory_order_relaxed);
     for (uint32_t i = 0; i < n;) {
         if (g_pick[i].owner == owner) {
@@ -1199,11 +1223,19 @@ KilnResult KILN_CALL rules_status_api(KilnRulesStatus* out) {
 
 KilnResult KILN_CALL rules_job_handler_api(KilnOwner owner, uint32_t id, KilnRuleJobFn fn, void* user) {
     if (id == 0 || id >= kHandlers || !owner) return KILN_ERR_INVALID_ARGUMENT;
-    Handler& h = g_handlers[id];
-    if (fn && h.owner && h.owner != owner) return KILN_ERR_INVALID_ARGUMENT;
-    h.user.store(user, std::memory_order_relaxed);
-    h.fn.store(fn, std::memory_order_release);
-    h.owner = fn ? owner : 0;
+    {
+        std::lock_guard lock(g_handler_mu);
+        Handler& h = g_handlers[id];
+        if (fn && kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206: the final check, under the observer's lock
+        // another owner's handler is neither replaced nor removed (a revoked generation's late removal keeps the next one's)
+        if (h.owner && h.owner != owner) return fn ? KILN_ERR_INVALID_ARGUMENT : KILN_OK;
+        if (h.fn.load(std::memory_order_relaxed) != fn || h.user.load(std::memory_order_relaxed) != user) {
+            h.fn.store(nullptr, std::memory_order_release);  // job_handler: never this user with the function before
+            h.user.store(user, std::memory_order_release);
+        }
+        h.fn.store(fn, std::memory_order_release);
+        h.owner = fn ? owner : 0;
+    }
     if (fn && on_tick() && !rules_ensure_hooks()) return KILN_ERR_UNAVAILABLE;
     return KILN_OK;
 }
@@ -1221,6 +1253,7 @@ KilnResult KILN_CALL attack_override_api(KilnOwner owner, KilnEntity e, const Ki
         refresh_override_flag();
         return KILN_OK;
     }
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (o->size < sizeof(KilnAttackOverride) || o->forced > 254 || o->forced < -1) return KILN_ERR_INVALID_ARGUMENT;
     if (!entity_exists(e)) return KILN_ERR_NOT_FOUND;
     if (!rules_ensure_attack_hooks()) return KILN_ERR_UNAVAILABLE;
@@ -1260,6 +1293,7 @@ KilnResult KILN_CALL attack_pick_arsenal_api(KilnOwner owner, const KilnGuid* ar
         return KILN_OK;
     }
     if (!enabled) return KILN_OK;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (n >= kMaxPick) return KILN_ERR_BUFFER_TOO_SMALL;
     if (!rules_ensure_attack_hooks()) return KILN_ERR_UNAVAILABLE;
     g_pick[n] = PickEntry{lo, hi, owner};
@@ -1284,6 +1318,7 @@ KilnResult KILN_CALL ai_switch_api(KilnOwner owner, KilnEntity e, uint32_t enabl
         }
         return KILN_OK;
     }
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     auto& owners = g_ai_off[e];
     std::erase(owners, owner);
     owners.push_back(owner);
@@ -1315,6 +1350,7 @@ KilnResult KILN_CALL target_prefer_api(KilnOwner owner, KilnEntity e, KilnEntity
         }
         return KILN_OK;
     }
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     // the binder writes every byte of it (no raw fallback): without it, or while it cannot apply, unavailable
     if (!target_ready()) return KILN_ERR_UNAVAILABLE;
     if (!entity_exists(e) || !entity_exists(target)) return KILN_ERR_NOT_FOUND;

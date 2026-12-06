@@ -425,7 +425,13 @@ typedef struct KilnCreaturesApi {
 
     /* ---- owners ---- */
     /* Drops everything `owner` set (values, copies, readiness): a mod unloading. Any thread (applied at the next
-     * Pre when called elsewhere). Returns what was dropped now (0 when deferred). */
+     * Pre when called elsewhere). Returns what was dropped now (0 when deferred).
+     * Since 0.2.0-dev.32.25 (bugs-1206) the service also does this by itself when the core revokes an owner (owner_revoke:
+     * a mod unloading, a plugin whose start failed, a stopped Greeneye generation; kiln.hooks' owner cleanup): on the
+     * revoking thread, without waiting, the owner's rule job handlers go and their ids are free for another owner; the
+     * rest follows on the tick thread before the next Pre. From then on the owner's set, ai_set, set_ready (force),
+     * arsenal_define, rules_job_handler, attack_override, attack_pick_arsenal, ai_switch (off), target_prefer and
+     * villager_brain (on) answer KILN_ERR_REVOKED. Calling release_owner as well (before or after) is safe. */
     uint32_t(KILN_CALL* release_owner)(KilnOwner owner);
 
     /* ---- behaviour ---- */
@@ -479,7 +485,9 @@ typedef struct KilnCreaturesApi {
     /* Counters and what resolved. Any thread. */
     KilnResult(KILN_CALL* rules_status)(KilnRulesStatus* out);
     /* Handler for KILN_RC_JOB / KILN_RA_JOB kinds, id 1..63, on the game's job threads inside the sim step: read only what is
-     * safe there, call no tick API, return fast. NULL removes it. Removed when `owner` is released. Any thread. */
+     * safe there, call no tick API, return fast. NULL removes it. Removed when `owner` is released. Any thread.
+     * Since 0.2.0-dev.32.25 (bugs-1206): also removed when the core revokes `owner` (see release_owner); KILN_ERR_REVOKED
+     * for a revoked owner's new handler; NULL leaves another owner's handler for that id in place (KILN_OK). */
     KilnResult(KILN_CALL* rules_job_handler)(KilnOwner owner, uint32_t id, KilnRuleJobFn fn, void* user);
 
     /* Attack override of `owner` for one creature; the newest owner's wins. override NULL drops owner's. A forced attack is

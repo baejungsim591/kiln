@@ -5,8 +5,9 @@
 // Since 0.2.0-dev.32 (INT3) a LIST: every owner may set one guard (dev.32's pets and 31.33's villager guard both guard
 // one start). At a lethal visit every guard is asked, in the order they were set, and any SKIP wins: each guard sees
 // the visit (so each keeps its own records, a pet's or a villager's), and the entity's death is skipped when one of them
-// says so. A guard is removed only by its own owner (`fn` NULL). The one refusal left: an owner that already has a guard
-// asks for another function (it is logged by the caller); the same function again changes nothing.
+// says so. A guard is removed only by its own owner (`fn` NULL), or when the core revokes that owner (retire, since
+// 0.2.0-dev.32.25: bugs-1206). The refusals: an owner that already has a guard asks for another function (it is logged by
+// the caller; the same function again changes nothing), and a revoked owner asks for one.
 //
 // Threads: set and remove under the caller's lock (any thread); ask on whatever thread the game's death program runs on
 // (the world thread or a worker, inside the simulation), lock-free: one acquire load of the published list. A list a
@@ -17,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 
 #include "services/kiln_decisions.h"
@@ -34,7 +36,7 @@ public:
         size_t n = 0;
         Entry e[kMax];
     };
-    enum class Change { Added, Same, Duplicate, Full, Removed, NotFound };
+    enum class Change { Added, Same, Duplicate, Full, Removed, NotFound, Revoked };
 
     // `fn` for `owner`: appended after the guards set before it (Added); the owner's own function again: Same; another
     // function of an owner that has a guard: Duplicate (refused, nothing changes); kMax owners already: Full.
@@ -51,8 +53,10 @@ public:
         return Change::Added;
     }
 
-    // What set would answer, changing nothing (the caller installs the hook only for a guard that is added).
+    // What set would answer, changing nothing (the caller installs the hook only for a guard that is added). Revoked: the
+    // owner was retired.
     Change check(KilnOwner owner, KilnDeathGuardFn fn) const {
+        if (retired_.count(owner)) return Change::Revoked;
         const List* cur = list_.load(std::memory_order_acquire);
         const size_t n = cur ? cur->n : 0;
         for (size_t i = 0; i < n; ++i)
@@ -76,6 +80,14 @@ public:
         if (!found) return Change::NotFound;
         publish(std::move(next));
         return Change::Removed;
+    }
+
+    // bugs-1206 (owner-retire-p2): the core revoked `owner`: its guard goes (Removed; NotFound when it had none) and, in
+    // the same hold of the caller's lock, its later set answers Revoked, so a guard racing the revoke is refused or
+    // removed, never kept. Never waits: a visit that loaded the list before asks that guard once more, as after remove.
+    Change retire(KilnOwner owner) {
+        retired_.insert(owner);
+        return remove(owner);
     }
 
     // Every guard, in order; KILN_DEATH_GUARD_SKIP when any of them answered it, else PASS. Any thread, lock-free.
@@ -102,6 +114,7 @@ private:
 
     std::atomic<const List*> list_{nullptr};
     std::vector<std::unique_ptr<List>> lists_;  // under the caller's lock
+    std::unordered_set<KilnOwner> retired_;      // under the caller's lock (owners are never reused)
 };
 
 }  // namespace kiln::decisions::death

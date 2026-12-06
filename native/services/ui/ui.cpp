@@ -621,9 +621,9 @@ KilnResult KILN_CALL t_wheel_open(KilnOwner o, const KilnUiWheel* def, KilnUiWhe
 }
 KilnResult KILN_CALL t_wheel_close(KilnHandle h) { return wheel_close(h); }
 bool KILN_CALL t_wheel_active() { return wheel_active(); }
-KilnResult KILN_CALL t_subscribe_pre_overlay(KilnOwner, KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out) {
+KilnResult KILN_CALL t_subscribe_pre_overlay(KilnOwner o, KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out) {
     if (!overlay_drawing_on()) return KILN_ERR_UNAVAILABLE;
-    return vk_subscribe_pre_overlay(fn, gone, user, out);
+    return vk_subscribe_pre_overlay(o, fn, gone, user, out);
 }
 
 // v4: the main-menu page and fonts

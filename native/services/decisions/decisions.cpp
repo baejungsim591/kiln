@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../../core/src/gate_events.h"
+#include "../owner_retire.h"
 #include "host.h"
 #include "kiln_api.h"
 #include "metadata.h"
@@ -332,6 +333,7 @@ KilnResult KILN_CALL d_enqueue_native(KilnOwner producer, const KilnDecisionRequ
     if (request_id) *request_id = 0;
     if (!g_on.load()) return KILN_ERR_UNAVAILABLE;
     if (!request || !request_id || !sink || producer == 0 || request->kind != KILN_DECISION_EQUIP_SET) return KILN_ERR_INVALID_ARGUMENT;
+    if (kiln::retire::gone(producer)) return KILN_ERR_REVOKED;  // bugs-1206: its requests filed before the revoke still end
     KilnWindowStateV1 s{};
     if (!entry_safe(&s)) return KILN_ERR_WRONG_THREAD;
     if (!holding()) return KILN_ERR_UNAVAILABLE;  // fail open: the caller lets the action run
@@ -424,6 +426,37 @@ void KILN_CALL d_window_end(uint64_t epoch, uint64_t step) {
 KilnResult KILN_CALL d_set_death_guard(KilnOwner owner, KilnDeathGuardFn guard) {
     if (!g_on.load() || (guard && !holding())) return KILN_ERR_UNAVAILABLE;
     return death_producer::set_guard(owner, guard);
+}
+
+// bugs-1206 (services/owner_retire.h, owner-retire-p2): the core revoked `owner` (a mod unloading, a plugin whose start
+// failed, a stopped Greeneye generation). On the revoking thread, never waiting on a guard: its native death guard goes
+// and its later set_death_guard answers KILN_ERR_REVOKED (death_guards.h retire, under the guards' lock: a guard racing
+// the revoke is refused or removed), and its later enqueue_native answers KILN_ERR_REVOKED. Requests it filed before stay
+// open and still end with one call of their sink (kiln_decisions.h). The guards' lock is a bounded one (2 ms): held by a
+// guard being set right then (its hook going in, a checked install of up to 100 ms), the removal runs again from a task
+// on Kiln's tick thread, posted again at every tick until it gets the lock (review-owner-retire-p2: never given up), and
+// set_death_guard checks the owner's mark under that lock meanwhile.
+bool retire_guard(KilnOwner owner) noexcept {
+    try {
+        death_producer::retire_owner(owner);
+        return true;
+    } catch (const LockUnavailable&) {
+        return false;
+    } catch (...) {
+        logf(KILN_LOG_WARN, "decisions: owner %llu was revoked but its native death guard could not be removed (out of memory)",
+             static_cast<unsigned long long>(owner));
+        return true;
+    }
+}
+void retire_guard_again(KilnOwner owner) {
+    // a stopped service asks no guard any more (its lock may stay held): nothing is left to remove then
+    if (retire_guard(owner) || !g_shutdown.holding() || kiln::retire::post<&retire_guard_again>(g_api, g_owner, owner)) return;
+    logf(KILN_LOG_WARN, "decisions: owner %llu was revoked but the guards' lock stayed busy and no task could be posted: its "
+         "native death guard stays until it removes it", static_cast<unsigned long long>(owner));
+}
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    if (!retire_guard(owner) && !kiln::retire::post<&retire_guard_again>(g_api, g_owner, owner)) retire_guard_again(owner);
 }
 
 // since 0.2.0-dev.29: a kind's producer ready to hold now (its hook goes in); any thread
@@ -627,7 +660,10 @@ void KILN_CALL on_ready_all(void* user) {
 }
 
 // The process exits (kiln_api.h on_unload: under Wine, and where kiln.json turns it on): logs only.
-void KILN_CALL on_unload_all(void*) { component_changes::at_exit(); }
+void KILN_CALL on_unload_all(void*) {
+    kiln::retire::shut_down();  // bugs-1206: no owner-retiring task runs after the exit
+    component_changes::at_exit();
+}
 
 }  // namespace
 
@@ -711,6 +747,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     if (info->size >= offsetof(KilnPluginInfo, on_unload) + sizeof(info->on_unload)) info->on_unload = &on_unload_all;
     lock_stopped.store(+[] { return !g_shutdown.holding(); });
     g_broker = new Broker();
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        host::logf(KILN_LOG_INFO, "decisions: kiln.hooks has no owner cleanup: a revoked owner's death guard stays until it removes it");
     const KilnResult rc = api->register_service(owner, KilnStr{KILN_DECISIONS_SERVICE, sizeof(KILN_DECISIONS_SERVICE) - 1}, &kTable);
     if (rc == KILN_OK) component_changes::register_table(api, owner);  // since 0.2.0-dev.29: the second table of this DLL
     return rc;
