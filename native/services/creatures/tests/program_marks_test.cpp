@@ -43,6 +43,21 @@ struct Captured {
 std::vector<Captured> programs;
 std::vector<uint32_t> states;
 std::string refused;
+KilnWorldEventFn lifecycle = nullptr;
+void* lifecycle_user = nullptr;
+KilnResult KILN_CALL subscribe(KilnOwner, KilnWorldEventFn fn, void* user, KilnHandle* out) {
+    lifecycle = fn;
+    lifecycle_user = user;
+    *out = 1;
+    return KILN_OK;
+}
+void world_event(uint32_t event, uint32_t kind = KILN_WORLD_SERVER) {
+    KilnWorldEvent e{};
+    e.size = sizeof e;
+    e.event = event;
+    e.kind = kind;
+    if (lifecycle) lifecycle(&e, lifecycle_user);
+}
 
 std::string str(KilnStr s) { return std::string(s.ptr, s.len); }
 KilnResult KILN_CALL reg(KilnOwner, const KilnProgramDesc* d, KilnHandle* out) {
@@ -118,6 +133,8 @@ bool world_accepts(const Captured& p, const std::map<std::string, int>& index) {
 int main(int argc, char** argv) {
     if (argc > 1) refused = argv[1];
     KilnApi api{};
+    api.size = sizeof api;
+    api.subscribe_world = &subscribe;
     api.symbol = &no_symbol;
     kcr::g_api = &api;
     KilnWorldApi w{};
@@ -227,6 +244,30 @@ int main(int argc, char** argv) {
     CHECK(!kcr::marks_pending());
     CHECK(written.size() == 2 * covered.size());
     for (const auto& n : covered) CHECK(std::count(written.begin(), written.end(), n) == 2);
+
+    // Pending IDs belong to one server world, even if the next world reuses the same IDs before the 100-step expiry.
+    CHECK(lifecycle != nullptr);
+    kcr::mark_request(7, kcr::MK_FACTION | kcr::MK_AGGRO);
+    world_event(KILN_WORLD_STOPPING, KILN_WORLD_CLIENT);
+    CHECK(kcr::marks_pending());
+    world_event(KILN_WORLD_STOPPING);
+    CHECK(!kcr::marks_pending());
+    // STARTED must also clear it when the core cannot report STOPPING (world.lifecycle unavailable).
+    world_event(KILN_WORLD_STARTED);
+    kcr::mark_request(7, kcr::MK_FACTION);
+    world_event(KILN_WORLD_STARTED);
+    CHECK(!kcr::marks_pending());
+    written.clear();
+    for (size_t i = 0; i < programs.size(); ++i) {
+        running = static_cast<KilnHandle>(i + 1);
+        programs[i].update(nullptr, programs[i].user);
+    }
+    CHECK(written.empty());
+    kcr::mark_request(7, kcr::MK_FACTION);
+    running = 1;
+    programs[0].update(nullptr, programs[0].user);
+    CHECK((written == std::vector<std::string>{"Faction"}));
+    CHECK(!kcr::marks_pending());
 
     std::printf("program marks: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

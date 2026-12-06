@@ -543,9 +543,11 @@ kiln.world assigns raw write slots by name before any world exists, then checks 
 regardless of their relative order on another build. In 0.2.0-dev.32.23, adding DynamicAggro (#7 on client 27093864,
 #8 on the server) to a multi-write program caused this guard to refuse all creature marks. The isolated programs use
 13 of kiln.world's 64 shared program slots. A refusal disables only that program's marks; the remaining programs keep
-working, but `status.marks` is true only when all 13 are active. Unprocessed requests expire after 100 simulation
-steps. Logs identify each program, for example `marks: kiln_creatures_marks: ... component(s) marked`. Client-visible
-replication and persistence still need in-game verification; registration and marking tests alone do not prove either.
+working, but `status.marks` is true only when all 13 are active. Unprocessed requests expire once they are more than
+100 simulation steps old. A server-world start or stop clears pending requests so entity IDs cannot carry into a new
+world; without lifecycle subscription support Kiln logs a warning and only expiry is available. Logs identify each
+program, for example `marks: kiln_creatures_marks: ... component(s) marked`. Client-visible replication and persistence
+still need in-game verification; registration and marking tests alone do not prove either.
 
 ## C table (kiln_creatures.h)
 

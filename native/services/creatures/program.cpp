@@ -212,6 +212,11 @@ void KILN_CALL mark_update(KilnProgramCtx* ctx, void* user) {
              P.mark->program, todo.size(), seen, left, static_cast<unsigned long long>(g_marked.load() - before), absent, untracked);
 }
 
+void KILN_CALL marks_world_event(const KilnWorldEvent* e, void*) {
+    if (e && e->kind == KILN_WORLD_SERVER && (e->event == KILN_WORLD_STARTED || e->event == KILN_WORLD_STOPPING))
+        marks_clear();  // STARTED is available even when the core cannot observe STOPPING
+}
+
 }  // namespace
 
 void program_register(const void* api) {
@@ -221,6 +226,10 @@ void program_register(const void* api) {
         KC_W("kiln.world is unavailable: commands and replication marks are off");
         return;
     }
+    KilnHandle lifecycle = 0;
+    if (g_api->size < offsetof(KilnApi, subscribe_world) + sizeof(g_api->subscribe_world) || !g_api->subscribe_world ||
+        g_api->subscribe_world(g_owner, &marks_world_event, nullptr, &lifecycle) != KILN_OK)
+        KC_W("marks: world lifecycle unavailable; pending requests can only expire");
     uintptr_t t = 0;
     if (g_api->symbol(kstr("gameplay/ProgramTime"), &t) == KILN_OK && t) g_time = reinterpret_cast<ProgramTimeFn>(t);
     // Villager.SetHome (since 0.2.0-dev.31.33, Living Legends #26): a villager's home is ActiveNpcStateSaved.spawnPosition,

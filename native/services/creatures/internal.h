@@ -217,6 +217,7 @@ void mark_request(KilnEntity e, uint32_t comps);
 void mark_snapshot(std::unordered_map<KilnEntity, uint32_t>* out);
 void mark_done(const std::vector<KilnEntity>& done, uint32_t bits);  // clears only `bits` (one marks program's)
 void marks_expire();
+void marks_clear();  // server world starts/stops: entity IDs must not carry to the next world
 bool marks_pending();
 // Private Enemy01BehaviorState copies (for the diagnostic copy-read counter in the behaviour hook).
 bool is_private_copy(const void* p);
