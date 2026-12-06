@@ -152,11 +152,16 @@ internal static unsafe class MapLayersRuntime
             return layer;
         }
         var t = MapLayersNative.T4;
-        if (t == null || !IsClient()) return layer;  // never draws here; Supply answers NotReady
+        if (t == null || !IsClient())
+        {
+            Watch(mod, layer);  // even a dormant layer belongs to the mod's lifetime
+            return layer;  // never draws here; Supply answers NotReady
+        }
         var owner = OwnerOf(mod);
         if (owner == 0)
         {
             MapCalls.Log(LogLevel.Warn, $"layer '{name}' has no native owner (the host made none); it never draws");
+            Watch(mod, layer);
             return layer;
         }
         var id = Interlocked.Increment(ref _nextId);
@@ -189,6 +194,7 @@ internal static unsafe class MapLayersRuntime
                 throw new ArgumentException("kiln.map refused the layer's options", nameof(options));
             default:
                 MapCalls.Log(LogLevel.Warn, $"layer '{name}' could not be made (kiln.map answered {rc}); it never draws");
+                Watch(mod, layer);
                 return layer;
         }
     }

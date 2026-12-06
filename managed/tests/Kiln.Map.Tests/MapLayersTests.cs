@@ -500,6 +500,23 @@ public sealed unsafe class MapLayersTests : MapTestBase, IDisposable
         Assert.Equal(2, Created.Count(c => c.Owner == 77));
     }
 
+    [Theory]
+    [InlineData("old-core")]
+    [InlineData("server")]
+    [InlineData("unavailable")]
+    public void UnloadAlsoDisposesLayersThatCannotDraw(string unavailable)
+    {
+        if (unavailable == "old-core") _table->Header.Size = 96;
+        if (unavailable == "server") MapRuntime.IsClientOverride = () => false;
+        if (unavailable == "unavailable") _createRc = MapNative.Unavailable;
+        var layer = Add();
+        Assert.False(layer.IsDisposed);
+        _mod.Retire();
+        Assert.True(layer.IsDisposed);
+        Assert.Equal(new MapSupplyResult(MapSupplyStatus.Refused, MapSupplyReason.LayerRemoved),
+            layer.Supply(1, 9, 1, 1, new byte[4]));
+    }
+
     [Fact]
     public void TheNativeOwnerRetiringFirstEndsTheLayerToo()
     {
