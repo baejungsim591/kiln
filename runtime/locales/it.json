@@ -96,8 +96,63 @@
     }
   },
   "shell": {
+    "brand": "Kiln",
+    "footer": "Framework per mod Kiln",
     "sections": {
+      "mods": "Mod",
+      "settings": "Impostazioni",
+      "keys": "Tasti",
+      "server": "Server",
+      "conflicts": "Conflitti",
+      "tools": "Strumenti",
       "commands": "Comandi"
+    },
+    "rail": {
+      "game_menu": "Menu di gioco",
+      "mods": "Mod",
+      "developer": "Sviluppatore",
+      "profile": "Profilo attivo"
+    },
+    "hints": {
+      "sections": "Sezioni",
+      "move": "Sposta",
+      "choose": "Scegli",
+      "back": "Indietro",
+      "search": "Cerca",
+      "scroll": "Scorri"
+    },
+    "meta": {
+      "connected": "Connesso",
+      "vanilla": "Server senza Kiln",
+      "refused": "Rifiutato",
+      "joining": "Connessione",
+      "hosting": "Host"
+    },
+    "legacy": {
+      "conflicts": "Quando due mod modificano lo stesso record del gioco, qui saranno elencate la scelta del Gate ed entrambe le mod."
+    },
+    "confirm": {
+      "kicker": "Conferma le modifiche",
+      "question": "Conferma",
+      "question_from": "{mod} chiede",
+      "reset": {
+        "title": "Ripristinare le impostazioni di {owner}?",
+        "body": "Riportare ai valori predefiniti le impostazioni modificabili di {owner}? Puoi annullare questa modifica.",
+        "safe": "Tieni le impostazioni",
+        "act": "Ripristina i predefiniti"
+      },
+      "disable": {
+        "title": "Disattivare {mod}?",
+        "body": "{mod} viene spenta nelle sue impostazioni di ShroudForge. ShroudForge la ferma entro pochi secondi, o al prossimo avvio del gioco se la mod modifica i dati di gioco. Se il tuo profilo Kiln la elenca, cambiala anche lì: il launcher imposta questo interruttore dal profilo quando avvia il gioco.",
+        "safe": "Tienila attiva",
+        "act": "Disattiva la mod"
+      },
+      "remove": {
+        "title": "Rimuovere {mod}?",
+        "body": "{mod} verrà rimossa da questo profilo. Puoi aggiungerla di nuovo nel Kiln Launcher.",
+        "safe": "Tieni la mod",
+        "act": "Rimuovi la mod"
+      }
     }
   },
   "mods": {
@@ -457,6 +512,123 @@
       "saved": "I menu e i messaggi di Kiln; i testi delle mod seguono la lingua del gioco. Salvato in kiln/kiln.json (\"ui\"), come mostrano le Impostazioni del launcher."
     }
   },
+  "settingspage": {
+    "title": "Impostazioni",
+    "title_short": "Impostazioni",
+    "search": "Cerca in Kiln o in una mod",
+    "group": {
+      "kiln": "Preferenze di Kiln",
+      "mods": "Impostazioni delle mod"
+    },
+    "count": {
+      "one": "{count} impostazione",
+      "other": "{count} impostazioni"
+    },
+    "count_page": "Una pagina di impostazioni propria",
+    "count_actions": "Azioni",
+    "marker": {
+      "restart": "Richiede riavvio",
+      "modified": "Modificato"
+    },
+    "empty": {
+      "title": "Nessuna impostazione corrispondente",
+      "hint": "Prova un altro nome di mod.",
+      "clear": "Cancella la ricerca"
+    },
+    "on": "Attivo",
+    "off": "Spento",
+    "general": "Generali",
+    "now": "Ora",
+    "applies_next": "Vale dal prossimo avvio",
+    "actions": "Azioni di {mod}",
+    "actions_failed": "Qui qualcosa è andato storto. Il log della mod dice cosa.",
+    "form_failed": "Non è stato possibile mostrare queste impostazioni: qualcosa è andato storto in Kiln mentre le disegnava (kiln.log dice cosa). Torna indietro e riaprile per riprovare; le impostazioni di tutte le altre mod funzionano come prima.",
+    "undo": "Annulla",
+    "reset": {
+      "button": "Ripristina i predefiniti",
+      "ask": {
+        "one": "Riportare {count} impostazione al valore predefinito?",
+        "other": "Riportare {count} impostazioni ai valori predefiniti?"
+      },
+      "keep": "Tieni le impostazioni",
+      "confirm": "Ripristina"
+    },
+    "locked": {
+      "server": "Bloccata dal server",
+      "server_config": "L'impostazione del server mentre sei connesso"
+    },
+    "who": {
+      "player": "Giocatore",
+      "host": "Host del mondo",
+      "server": "Host del server",
+      "game": "Il gioco"
+    },
+    "when": {
+      "now": "Subito",
+      "world": "Quando un mondo è in esecuzione",
+      "next_launch": "Prossimo avvio"
+    },
+    "inspector": {
+      "caption": "Dettagli dell'impostazione",
+      "none": "Questa mod qui non ha impostazioni proprie: seguono la sua pagina e le sue azioni.",
+      "value": "Valore",
+      "scope": "Ambito",
+      "current": "Attuale",
+      "default": "Predefinito",
+      "range": "Intervallo",
+      "increment": "Incremento",
+      "choices": "Scelte",
+      "format": "Formato",
+      "changed_by": "Modificato da",
+      "takes_effect": "Ha effetto",
+      "active": "Attivo in questa sessione · {value}",
+      "soft_min": "(si possono scrivere valori più bassi)",
+      "soft_max": "(si possono scrivere valori più alti)",
+      "soft_both": "(si possono scrivere altri valori)",
+      "exact": "Valore esatto",
+      "exact_refused": "Non è un valore accettato da questa impostazione.",
+      "raw": "# Mostra l'ID grezzo"
+    },
+    "kiln": {
+      "name": "Kiln",
+      "appearance": "Aspetto",
+      "look": "Stile",
+      "look_about": "Lo stile delle finestre delle mod nell'interfaccia di Kiln: quello del gioco, lo stile del gioco traslucido, il classico stile a brace di Kiln, o uno stile offerto da una mod.",
+      "background": "Opacità dello sfondo",
+      "background_about": "Quanto è pieno lo sfondo di una finestra traslucida.",
+      "opacity": "Opacità",
+      "opacity_about": "Quanto sono opache le finestre di Kiln, testo compreso.",
+      "size": "Dimensione",
+      "size_about": "La dimensione dell'interfaccia di Kiln, oltre alla scala dell'interfaccia del gioco. Vale quando rilasci il cursore.",
+      "text_scale": "Dimensione testo",
+      "text_scale_about": "La dimensione del testo nel menu di Kiln e nelle finestre disegnate nello stile del gioco. Vale quando rilasci il cursore.",
+      "blur": "Sfocatura dietro i menu",
+      "blur_about": "Cosa viene disegnato dietro il menu di Kiln e le sue finestre. Attiva: il mondo viene sfocato e scurito, come dietro i menu del gioco. Solo scurito: il semplice oscuramento di Kiln dietro il suo menu e le pagine a schermo intero, niente dietro le finestre normali. Spenta: niente dietro menu, pagine e finestre (solo le pagine di vecchio stile mantengono l'oscuramento, così il loro testo resta leggibile).",
+      "blur_on": "Attiva",
+      "blur_dim": "Solo scurito",
+      "blur_off": "Spenta",
+      "feedback": "Suono, movimento e controller",
+      "sounds": "Suoni dell'interfaccia",
+      "sounds_about": "I suoni dei menu del gioco quando ti sposti tra i controlli di Kiln e li modifichi.",
+      "reduced_motion": "Movimento ridotto",
+      "reduced_motion_about": "Il menu di Kiln, i suoi pannelli e controlli, e gli avvisi disegnati nello stile del gioco appaiono e cambiano all'istante, senza scorrimenti né dissolvenze.",
+      "glyphs": "Simboli del controller",
+      "glyphs_about": "I simboli dei pulsanti che i suggerimenti mostrano per un controller. Automatico mostra per ora lo stile Xbox: Kiln non distingue ancora i controller. Con un controller PlayStation o Nintendo Switch, scegli qui il suo stile.",
+      "glyph": {
+        "auto": "Automatico (per ora stile Xbox)",
+        "xbox": "Xbox",
+        "playstation": "PlayStation",
+        "switch": "Nintendo Switch"
+      },
+      "language_caption": "Lingua",
+      "language": "Lingua"
+    },
+    "graphics": {
+      "name": "Grafica",
+      "preset_default": "Predefinito",
+      "render_scale": "Scala di rendering"
+    }
+  },
   "set": {
     "about": "SET: impostazioni delle mod, compatibilità, entità, hook, binding, console e report di supporto locale.",
     "unavailable": "Gli strumenti di SET non sono disponibili (kiln-set non è in esecuzione).",
@@ -646,6 +818,15 @@
     "panels_off": "schermate aperte {screens}, pannelli di creazione {panels}, estensione menu disattivata",
     "test_toast": "Notifica di prova",
     "test_toast_text": "L'overlay di Kiln funziona"
+  },
+  "conflictspage": {
+    "before_kiln": "Valore di prima di Kiln",
+    "unnamed_key": "Voce senza nome di {map}",
+    "unattributed": {
+      "shroudforge": "Il passaggio all'avvio di una mod ShroudForge (Kiln non è riuscito a capire quale)",
+      "eml": "Il passaggio all'avvio di una mod EML (Kiln non è riuscito a capire quale)",
+      "loader": "Il passaggio all'avvio di una mod {loader} (Kiln non è riuscito a capire quale)"
+    }
   },
   "classic": {
     "tab": {
@@ -1350,15 +1531,6 @@
       "game_fsr3": "l'FSR 3 del gioco",
       "upscale_why": "{upscaler} non è in funzione: {why}",
       "upscale_restart": "Riavvia il gioco per usare {upscaler}"
-    }
-  },
-  "conflictspage": {
-    "before_kiln": "Valore di prima di Kiln",
-    "unnamed_key": "Voce senza nome di {map}",
-    "unattributed": {
-      "shroudforge": "Il passaggio all'avvio di una mod ShroudForge (Kiln non è riuscito a capire quale)",
-      "eml": "Il passaggio all'avvio di una mod EML (Kiln non è riuscito a capire quale)",
-      "loader": "Il passaggio all'avvio di una mod {loader} (Kiln non è riuscito a capire quale)"
     }
   }
 }
