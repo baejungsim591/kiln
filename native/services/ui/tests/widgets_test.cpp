@@ -336,6 +336,9 @@ static void slider_map() {
     CHECK(ws::map_ok(wide, 2));
     CHECK(ws::map_value(range, 0.5f) == 0);
     CHECK(near(ws::map_fraction(range, 0), 0.5f));
+    const KilnUiSliderKnot positive[] = {{0, 0}, {1, largest}};
+    const ws::SliderMap positive_range{positive, 2};
+    CHECK(ws::map_step_by(positive_range, largest, 1, 0, largest, largest) == largest);
     // not a mapping: too few, not from 0 to 1, a step back, the last value not above the first, not finite
     const KilnUiSliderKnot one[] = {{0, 0}}, short_[] = {{0, 0}, {0.9f, 1}}, back[] = {{0, 0}, {0.6f, 5}, {0.5f, 6}, {1, 9}},
                            down[] = {{0, 5}, {0.5f, 4}, {1, 9}}, same[] = {{0, 5}, {1, 5}}, inf[] = {{0, 0}, {1, INFINITY}};

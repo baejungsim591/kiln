@@ -265,7 +265,10 @@ inline float map_step_by(const SliderMap& m, float v, int n, float lo, float hi,
         for (uint32_t i = 0; i < m.n; ++i)
             if (m.k[i].value == from) at = m.k[i].at;
     float to = snap(map_value(m, at + 0.01f * static_cast<float>(n)), lo, hi, step);
-    if (to == from && step > 0 && std::isfinite(step)) to = snap(from + (n > 0 ? step : -step), lo, hi, step);
+    if (to == from && step > 0 && std::isfinite(step)) {
+        const double next = static_cast<double>(from) + (n > 0 ? step : -step);
+        to = snap(static_cast<float>(std::clamp(next, static_cast<double>(lo), static_cast<double>(hi))), lo, hi, step);
+    }
     return to;
 }
 
