@@ -104,6 +104,13 @@ pub struct Outcome {
     /// it was not compared with it and nothing was claimed or restored.
     #[serde(rename = "staleBackup", skip_serializing_if = "std::ops::Not::not")]
     pub stale_backup: bool,
+    /// An idle start found game data that differs from the vanilla backup and is not output kiln-eml can prove it
+    /// wrote, and left it as it is (`reason` says why).
+    #[serde(skip)]
+    pub unproven: bool,
+    /// "Play once: Without mods" (play-once no-mods): what kiln-eml's restore did (plugin.rs `play_once_restore`).
+    #[serde(rename = "playOnce", skip_serializing_if = "Option::is_none")]
+    pub play_once: Option<PlayOnce>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<serde_json::Value>,
     /// kiln-eml: EML loaders (`dbghelp.dll`, `dinput8.dll` and renamed builds) found in this process when it stood aside
@@ -114,6 +121,25 @@ pub struct Outcome {
     // kiln-eml: only in the state file of a run that is going on (`phase: running`): what it is doing (progress.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<Live>,
+}
+
+/// The state file's `playOnce`: a "Play once: Without mods" start, in which no EML mod runs and kiln-eml puts back the
+/// EML output an earlier start left in the game data (its no-EML-mods restore, with its ownership checks).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlayOnce {
+    /// `restored`: EML's vanilla backup went back over kiln-eml's own output. `clean`: nothing of kiln-eml's to put back
+    /// (the game data is its backup's, or kiln-eml never patched it). `shroudforge`: a startup pass of ShroudForge is on
+    /// record, and the game data differs from the backup and is not kiln-eml's own output, or the backup (the .kfc.bak
+    /// pair ShroudForge shares as its working baseline) is of an earlier game build: ShroudForge's, which kiln-shroudforge
+    /// puts back right after (its shroudforge.json `playOnce` says whether it did). `left`: the same
+    /// with no ShroudForge pass on record (another loader's output), so it stays. `not-restored`: kiln-eml has no
+    /// trustworthy clean copy (its backup is of another game build) or its restore failed: the game starts anyway.
+    pub restore: &'static str,
+    /// The game data may still carry the mods of an earlier start (`left`, `not-restored`).
+    #[serde(rename = "mayBeModified")]
+    pub may_be_modified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl Outcome {
@@ -138,6 +164,8 @@ impl Outcome {
             generation: None,
             loaders: Vec::new(),
             stale_backup: false,
+            unproven: false,
+            play_once: None,
             recovery: None,
             mods,
             progress: None,
@@ -852,6 +880,7 @@ fn idle(cfg: &RunConfig, file: &str, progress: &Progress, out: &mut Outcome) {
     if !differ { return; }
     if let Err(why) = owned(cfg, file) {
         out.reason = Some(unproven_sentence(&why));
+        out.unproven = true;
         return;
     }
     out.restored = lua::restore(&cfg.game_dir, file);
@@ -1454,7 +1483,7 @@ mod tests {
 
 #[cfg(test)]
 #[path = "runner_ownership_tests.rs"]
-mod ownership_tests;
+pub(crate) mod ownership_tests;
 
 #[cfg(test)]
 mod skip_reason_tests {
