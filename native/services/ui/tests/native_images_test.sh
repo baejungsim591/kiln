@@ -16,3 +16,7 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=address,undefine
 g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread -I"$here/../../../core/abi" -I"$here/.." \
     "${src[@]}" -o "$out/native_images_tsan_test"
 TSAN_OPTIONS=halt_on_error=1 "$out/native_images_tsan_test"
+# kiln.map's layers over these real native images (native_images_map_test.cpp: both real cores through the seam)
+g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -I"$here/../../../core/abi" -I"$here/.." \
+    "$here/native_images_map_test.cpp" "$here/../native_images_core.cpp" -o "$out/native_images_map_test"
+"$out/native_images_map_test"

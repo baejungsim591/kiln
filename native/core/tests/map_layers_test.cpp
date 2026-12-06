@@ -116,9 +116,10 @@ KilnResult KILN_CALL s_status(KilnHandle pool, KilnNativeImageStatus* out) {
     out->size = sizeof *out;
     out->available = seam.available;
     if (!seam.available) std::snprintf(out->reason, sizeof out->reason, "native images are off (test)");
+    // as the real seam: a pending tile is a CPU copy with no GPU image yet, so images counts the ready ones only
     for (const auto& [k, st] : seam.tiles)
         if (!pool || k.first == pool) {
-            ++out->images;
+            if (st == KILN_NIMG_READY) ++out->images;
             if (st == KILN_NIMG_PENDING) ++out->pending;
             out->gpu_bytes += st == KILN_NIMG_READY ? 256 * 256 * 4 : 0;
         }
