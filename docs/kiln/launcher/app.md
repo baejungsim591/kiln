@@ -1328,11 +1328,21 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   stay up to date: the NoDisplay nxm and `kiln://` handler entries (`kiln-launcher-nxm.desktop`,
   `kiln-launcher-links.desktop`, written by their own code and untouched by this) name `Icon=kiln-launcher`, and they
   keep working whatever the menu entry does. The window's taskbar icon then comes from the integrator's entry:
-  integrators copy the AppImage's own entry (Tauri's template: `StartupWMClass=kiln-launcher`, no `MimeType` for this
-  app), so the bar matches the window to it. Settings > Appearance, "Kiln Launcher in the app menu": the switch is off
+  integrators copy the AppImage's own entry (src-tauri/linux/kiln-launcher.desktop.hbs, also the deb's:
+  `StartupWMClass=kiln-launcher`, `Exec=kiln-launcher %f` and `MimeType=` the two package types), so the bar matches the
+  window to it and a double-clicked `.kiln` reaches it. Settings > Appearance, "Kiln Launcher in the app menu": the switch is off
   and not offered, and the line says "Gear Lever (or another AppImage integrator) already added Kiln to the app menu"
   with the other entry's file (`DesktopInfo.integrator`). `launcher.log` says so once, when Kiln's entry went. The
   deb, the rpm, the Steam Deck and a plain AppImage without an integrator work as before.
+- **`.kiln` and `.kilnpack` files** (`branding/filetypes`, shipped in `icons/filetypes/`): the deb ships the
+  shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, fallback
+  `package-x-generic`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` / `application-vnd.kiln.pack+zip`
+  (16 to 256 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
+  into `$XDG_DATA_HOME` at each start with its menu entry (an older launcher's XML is replaced, changed icons rewritten)
+  and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
+  no default (never through a linked mimeapps.list). Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
+  `kiln-pack.ico` beside the launcher, points the ProgIDs' `DefaultIcon` at them and tells Explorer
+  (SHChangeNotify); UserChoice is never written. Opening one runs the drop flow (commands/mod_files.rs).
 - **Windows**: `icons/icon.ico` (16, 24, 32, 48, 64, 256 px) is the exe's icon resource (Tauri), the window's icon,
   the NSIS setup's and uninstaller's icon, and the Start menu and desktop shortcuts' (they point at the exe). The
   shortcuts carry the AppUserModelID `io.frostdev.kiln.launcher` (Tauri's NSIS template); main.rs gives the process
