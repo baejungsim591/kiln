@@ -80,6 +80,13 @@ what it says.
   folder `assets/cooked` again if that is missing (without receipts), and a cook that ends well deletes every such
   folder. Nothing else is read from one: a mod that ships its own `.kiln-cooked-prev-*` gets at most a folder named
   `cooked` in its own `assets` folder, without receipts, as if it had shipped `assets/cooked`.
+  A `.kiln` package is cooked the same way, but never inside the package: in the folder Kiln unpacks it into for the
+  game's readers, `kiln/data/<id>/.kiln-content/<sha256 of the package>` (the profile's data folder when it has its
+  own), unpacked first if it is not there yet. An updated package is a new folder, so it is cooked again; Kiln keeps
+  that folder's `assets/cooked` at the next start. A package that ships its own `assets/cooked` is not cooked. A
+  package's cook must not change the package's files: ship `assets/assets.json`, `assets/cook.json` and
+  `blocks/*.materials.json` as your own cook writes them, or that cook fails with a notice and the folder is unpacked
+  again.
   "Cook again" in a mod's menu (the Deck: Y on its row) cooks one mod whenever you want. Details:
   [../launcher/app.md](../launcher/app.md), "Cooking mods".
 - **`kiln cook`**, for an author and a server operator: `kiln cook [mod folder] [--game DIR] [--check] [--force]`
@@ -87,7 +94,8 @@ what it says.
   cooked before receipts existed are cooked again once, so the game knows them); `--force`: every recipe, after a game
   update. It records what it wrote in the game folder it read (`--game`, `$KILN_GAME`, else the installed client), if
   that folder has Kiln (`kiln/`). `kiln build` runs the same cook first. [cli.md](cli.md).
-- **A dedicated server's operator** runs `kiln cook <server>/kiln/mods/<mod> --game <server>` for each mod with a recipe,
+- **A dedicated server's operator** runs `kiln cook <server>/kiln/mods/<mod> --game <server>` (`<mod>.kiln` for a
+  package) for each mod with a recipe,
   after installing or updating the mod and after a game update, and **once after updating Kiln to 0.2.0-dev.27 or
   newer**: with the default `"warn"` the server keeps loading files cooked by an older Kiln (they have no receipt) and
   warns about each; the default may change to `local` in a later release. The plain command writes their receipts.

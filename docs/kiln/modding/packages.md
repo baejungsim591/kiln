@@ -55,8 +55,13 @@ Native projects still produce their existing folder-layout ZIP, not a `.kiln`.
 
 KilnPack includes the output of the build-time bake, such as `blocks/generated/<id>.json`, after the build finishes.
 Keep your source data folders included as usual (`KilnModFolders` / `CopyToOutputDirectory`). `KilnPackExclude` still
-applies; its default leaves out `assets/cooked/**`. Those are game-derived outputs made on each player's machine,
-not the SDK's portable definition bake. Do not ship the player's config, state or caches inside your package.
+applies; its default leaves out `assets/cooked/**`. Those are game-derived outputs made on each player's machine, not
+the SDK's portable definition bake. The launcher's cook (and `kiln cook <server>/kiln/mods/<id>.kiln --game <server>` on
+a dedicated server) makes them for a package exactly as for a folder mod, never inside the `.kiln`: in the folder Kiln
+unpacks the package into for the game's readers, `kiln/data/<id>/.kiln-content/<sha256>/assets/cooked` (the profile's
+data folder when it has its own). Ship `assets/assets.json`, `assets/cook.json` and `blocks/*.materials.json` as your
+own cook writes them: a package's cook cannot change its files, and one that would fails with a notice that says so. Do
+not ship the player's config, state or caches inside your package.
 `kiln publish --project` uses the release ZIP and audits the mod inside it as well.
 
 ## Develop and deploy
