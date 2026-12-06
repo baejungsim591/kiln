@@ -5617,7 +5617,8 @@
       "changedAgain": "{name} changed again",
       "failed": "Could not use the changed files of {name}",
       "title": "{name} was changed in its folder",
-      "detail": "Its files are not the ones Kiln imported, so Kiln does not load it as it is. Use the changed files, or put the old files back."
+      "detail": "Its files are not the ones Kiln imported, so Kiln does not load it as it is. Use the changed files, or put the old files back.",
+      "onlyLog": "Only its log file changed: the mod rewrites it itself, which is safe. \"Use the changed files\" fixes it."
     },
     "modFiles": {
       "filterName": "Mods",

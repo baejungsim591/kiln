@@ -4410,7 +4410,8 @@
       "changedAgain": "{name} a encore changé",
       "failed": "Impossible d'utiliser les fichiers modifiés de {name}",
       "title": "{name} a été modifié dans son dossier",
-      "detail": "Ses fichiers ne sont pas ceux que Kiln a importés, Kiln ne le charge donc pas en l'état. Utilisez les fichiers modifiés, ou remettez les anciens fichiers."
+      "detail": "Ses fichiers ne sont pas ceux que Kiln a importés, Kiln ne le charge donc pas en l'état. Utilisez les fichiers modifiés, ou remettez les anciens fichiers.",
+      "onlyLog": "Seul son fichier journal a changé : le mod le réécrit lui-même, c'est sans danger. « Utiliser les fichiers modifiés » règle cela."
     },
     "modFiles": {
       "filterName": "Mods",

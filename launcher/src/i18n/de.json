@@ -4410,7 +4410,8 @@
       "changedAgain": "{name} hat sich erneut geändert",
       "failed": "Die geänderten Dateien von {name} ließen sich nicht nutzen",
       "title": "{name} wurde in seinem Ordner geändert",
-      "detail": "Die Dateien sind nicht die, die Kiln importiert hat, daher lädt Kiln sie nicht so, wie sie sind. Nutze die geänderten Dateien oder lege die alten Dateien zurück."
+      "detail": "Die Dateien sind nicht die, die Kiln importiert hat, daher lädt Kiln sie nicht so, wie sie sind. Nutze die geänderten Dateien oder lege die alten Dateien zurück.",
+      "onlyLog": "Nur seine Logdatei hat sich geändert: Die Mod schreibt sie selbst neu, das ist unbedenklich. „Geänderte Dateien nutzen“ behebt das."
     },
     "modFiles": {
       "filterName": "Mods",

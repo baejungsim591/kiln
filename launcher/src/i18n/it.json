@@ -4410,7 +4410,8 @@
       "changedAgain": "{name} è cambiata di nuovo",
       "failed": "Impossibile usare i file modificati di {name}",
       "title": "{name} è stata modificata nella sua cartella",
-      "detail": "I suoi file non sono quelli che Kiln ha importato, quindi Kiln non la carica così com'è. Usa i file modificati, o rimetti i vecchi file."
+      "detail": "I suoi file non sono quelli che Kiln ha importato, quindi Kiln non la carica così com'è. Usa i file modificati, o rimetti i vecchi file.",
+      "onlyLog": "È cambiato solo il suo file di log: la mod lo riscrive da sé, ed è sicuro. «Usa i file modificati» risolve il problema."
     },
     "modFiles": {
       "filterName": "Mod",
