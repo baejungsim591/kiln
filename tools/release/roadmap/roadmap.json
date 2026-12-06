@@ -5595,6 +5595,12 @@
           "kind": "fix"
         },
         {
+          "title": "Switched-off mods not asked of joining players",
+          "text": "Mods switched off in your profile are no longer listed as mods that players joining you need.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
           "title": "Rented servers that hide the server program",
           "text": "Hosts like G-Portal that hide enshrouded_server.exe from FTP can be read once Kiln has started the server there.",
           "area": "servers",
