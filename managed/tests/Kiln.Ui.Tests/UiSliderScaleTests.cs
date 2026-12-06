@@ -51,6 +51,23 @@ public sealed class UiSliderScaleTests
     }
 
     [Fact]
+    public void FiniteEndsDoNotOverflowDuringInterpolation()
+    {
+        var scale = UiSliderScale.Linear(-float.MaxValue, float.MaxValue);
+        Assert.Equal(0, scale.ToValue(0.5f));
+        Assert.Equal(0.5f, scale.ToPosition(0));
+        Assert.Equal(0.25f, scale.ToPosition(scale.ToValue(0.25f)), 0.0001f);
+    }
+
+    [Fact]
+    public void AFlatMaximumMapsToTheStartOfTheFlatPiece()
+    {
+        var scale = UiSliderScale.Piecewise([(0, 0), (0.5f, 50), (1, 50)]);
+        Assert.Equal(0.5f, scale.ToPosition(50));
+        Assert.Equal(1, scale.ToPosition(51));
+    }
+
+    [Fact]
     public void PointsThatMakeNoTrackAreRefused()
     {
         Assert.Throws<ArgumentException>(() => UiSliderScale.Log(0, 10));

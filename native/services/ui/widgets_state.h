@@ -232,12 +232,12 @@ inline bool map_ok(const KilnUiSliderKnot* k, uint32_t n) {
 inline float map_fraction(const SliderMap& m, float v) {
     if (!m.n) return 0.0f;
     if (std::isnan(v) || v <= m.k[0].value) return 0.0f;
-    if (v >= m.k[m.n - 1].value) return 1.0f;
+    if (v > m.k[m.n - 1].value) return 1.0f;
     for (uint32_t i = 1; i < m.n; ++i) {
         const KilnUiSliderKnot a = m.k[i - 1], b = m.k[i];
         if (v > b.value) continue;
-        const float span = b.value - a.value;
-        return span > 0 ? a.at + (b.at - a.at) * ((v - a.value) / span) : a.at;
+        const double span = static_cast<double>(b.value) - a.value;
+        return span > 0 ? static_cast<float>(a.at + (b.at - a.at) * ((static_cast<double>(v) - a.value) / span)) : a.at;
     }
     return 1.0f;
 }
@@ -249,7 +249,7 @@ inline float map_value(const SliderMap& m, float f) {
     for (uint32_t i = 1; i < m.n; ++i) {
         const KilnUiSliderKnot a = m.k[i - 1], b = m.k[i];
         if (f > b.at) continue;
-        return a.value + (b.value - a.value) * ((f - a.at) / (b.at - a.at));
+        return static_cast<float>(a.value + (static_cast<double>(b.value) - a.value) * ((f - a.at) / (b.at - a.at)));
     }
     return m.k[m.n - 1].value;
 }
@@ -258,7 +258,13 @@ inline float map_value(const SliderMap& m, float f) {
 inline float map_step_by(const SliderMap& m, float v, int n, float lo, float hi, float step) {
     const float from = snap(v, lo, hi, step);
     if (!n) return from;
-    float to = snap(map_value(m, map_fraction(m, from) + 0.01f * static_cast<float>(n)), lo, hi, step);
+    float at = map_fraction(m, from);
+    // Inverting a flat piece normally chooses its start. A right press must start at its far edge instead, or every
+    // repeat maps back to the same value and the knob can never leave the plateau (especially with step == 0).
+    if (n > 0)
+        for (uint32_t i = 0; i < m.n; ++i)
+            if (m.k[i].value == from) at = m.k[i].at;
+    float to = snap(map_value(m, at + 0.01f * static_cast<float>(n)), lo, hi, step);
     if (to == from && step > 0 && std::isfinite(step)) to = snap(from + (n > 0 ? step : -step), lo, hi, step);
     return to;
 }

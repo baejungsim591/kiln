@@ -323,6 +323,19 @@ static void slider_map() {
     CHECK(ws::map_ok(flat, 4));
     const ws::SliderMap f{flat, 4};
     CHECK(near(ws::map_fraction(f, 50), 0.5f) && near(ws::map_value(f, 0.6f), 50) && near(ws::map_value(f, 0.875f), 55));
+    // A right press must leave a flat piece even without a numerical step.
+    CHECK(ws::map_step_by(f, 50, 1, 0, 60, 0) > 50);
+    const KilnUiSliderKnot flat_ends[] = {{0, 0}, {0.25f, 0}, {0.75f, 50}, {1, 50}};
+    const ws::SliderMap ends{flat_ends, 4};
+    CHECK(ws::map_step_by(ends, 0, 1, 0, 50, 0) > 0);
+    CHECK(near(ws::map_fraction(ends, 50), 0.75f));
+    CHECK(ws::map_step_by(ends, 50, -1, 0, 50, 0) < 50);
+    const float largest = std::numeric_limits<float>::max();
+    const KilnUiSliderKnot wide[] = {{0, -largest}, {1, largest}};
+    const ws::SliderMap range{wide, 2};
+    CHECK(ws::map_ok(wide, 2));
+    CHECK(ws::map_value(range, 0.5f) == 0);
+    CHECK(near(ws::map_fraction(range, 0), 0.5f));
     // not a mapping: too few, not from 0 to 1, a step back, the last value not above the first, not finite
     const KilnUiSliderKnot one[] = {{0, 0}}, short_[] = {{0, 0}, {0.9f, 1}}, back[] = {{0, 0}, {0.6f, 5}, {0.5f, 6}, {1, 9}},
                            down[] = {{0, 5}, {0.5f, 4}, {1, 9}}, same[] = {{0, 5}, {1, 5}}, inf[] = {{0, 0}, {1, INFINITY}};

@@ -110,12 +110,12 @@ public sealed class UiSliderScale
     {
         var k = _knots;
         if (float.IsNaN(value) || value <= k[0].Value) return 0;
-        if (value >= k[^1].Value) return 1;
+        if (value > k[^1].Value) return 1;
         for (var i = 1; i < k.Length; i++)
         {
             if (value > k[i].Value) continue;
-            var span = k[i].Value - k[i - 1].Value;
-            return span > 0 ? k[i - 1].At + (k[i].At - k[i - 1].At) * ((value - k[i - 1].Value) / span) : k[i - 1].At;
+            var span = (double)k[i].Value - k[i - 1].Value;
+            return span > 0 ? (float)(k[i - 1].At + (k[i].At - k[i - 1].At) * (((double)value - k[i - 1].Value) / span)) : k[i - 1].At;
         }
         return 1;
     }
@@ -129,7 +129,7 @@ public sealed class UiSliderScale
         for (var i = 1; i < k.Length; i++)
         {
             if (position > k[i].At) continue;
-            return k[i - 1].Value + (k[i].Value - k[i - 1].Value) * ((position - k[i - 1].At) / (k[i].At - k[i - 1].At));
+            return (float)(k[i - 1].Value + ((double)k[i].Value - k[i - 1].Value) * ((position - k[i - 1].At) / (k[i].At - k[i - 1].At)));
         }
         return k[^1].Value;
     }
