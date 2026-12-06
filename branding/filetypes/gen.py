@@ -5,7 +5,7 @@
 
 Writes the sources here (kiln-mod.svg, kiln-pack.svg and their -small variants for 16 to 32 px; the label is
 Alegreya Sans SC Bold turned into paths, so the SVGs need no font) and the shipped icons in
-launcher/src-tauri/icons/filetypes/: PNGs 16 to 512 px (Linux hicolor mimetypes), the scalable SVG, and one .ico per
+launcher/src-tauri/icons/filetypes/: PNGs 16 to 256 px (Linux hicolor mimetypes), the scalable SVG, and one .ico per
 type (Windows DefaultIcon; every entry PNG-compressed, like icons/icon.ico). Needs fontTools (+ brotli for the woff2),
 rsvg-convert and Pillow.
 """
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FONT = os.path.join(REPO, 'launcher/src/assets/fonts/AlegreyaSansSC-Bold.woff2')
 OUT = os.path.join(REPO, 'launcher/src-tauri/icons/filetypes')
-PNG_SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
+PNG_SIZES = (16, 24, 32, 48, 64, 128, 256)
 ICO_SIZES = (16, 24, 32, 48, 64, 256)
 SMALL_MAX = 32  # the band's label is unreadable below 48 px: the small variant has none
 
