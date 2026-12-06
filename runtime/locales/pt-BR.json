@@ -205,6 +205,7 @@
     },
     "help": {
       "turn_on": "Ative-o no Kiln Launcher (Perfis) e inicie o jogo de novo.",
+      "emf_ini_off": "O próprio arquivo de configurações do mod o desativou. Defina enabled=1 em config\\emf\\{id}.ini do seu perfil e inicie o jogo de novo. Ou desative-o e ative-o de novo no Kiln Launcher (Perfis).",
       "kept": "Remova-o no Kiln Launcher, ou tire essa pasta da pasta mods do jogo, para ter certeza de que ele não roda.",
       "repair": "Repare ou remova-o no Kiln Launcher (Biblioteca) e inicie o jogo de novo."
     },

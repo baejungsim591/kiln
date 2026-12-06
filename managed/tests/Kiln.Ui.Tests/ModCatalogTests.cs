@@ -264,6 +264,38 @@ public sealed class ModCatalogTests : IDisposable
         Assert.Equal(EngineHealth.Ok, s.Engines.Single(e => e.Kind == "flame").Health);  // no state word while running: fine
     }
 
+    /// <summary>Beastmaster (Nexus 412, 12-06): on in the profile, but its own ini says enabled=0, so kiln-emf keeps it off.
+    /// "Turn it on in the Kiln launcher" is no help there (it is on); the help names the ini and the setting, or switching
+    /// it off and on in the launcher, which writes enabled=1. A mod switched off in the profile, or one of emf/mods that the
+    /// profile does not list, keeps the launcher's help.</summary>
+    [Fact]
+    public void An_emf_mod_its_own_ini_switched_off_names_that_file_not_the_launchers_switch()
+    {
+        var beast = Dir("library", "emf", "beastmaster", "1.17.1+aaaaaaaa");
+        var bounty = Dir("library", "emf", "bounty", "1.0.0+bbbbbbbb");
+        Profile(new()
+        {
+            ["emf"] =
+            [
+                new { id = "beastmaster", path = beast, version = "1.17.1", enabled = true },
+                new { id = "bounty", path = bounty, version = "1.0.0", enabled = false },
+            ],
+        });
+        Write("emf.json", new { format = 1, updatedUnixMs = StartMs + 5000, steppedAside = false, emfIdle = "", mods = new object[]
+        {
+            new { id = "beastmaster", status = "disabled", reason = "switched off (enabled=0)", folder = beast, profileId = "beastmaster" },
+            new { id = "bounty", status = "disabled", reason = "switched off in the profile", folder = bounty, profileId = "bounty" },
+            new { id = "loose", status = "disabled", reason = "switched off (enabled=0)", folder = Dir("game", "emf", "mods", "loose") },
+        } });
+        var s = Read();
+        var on = Mod(s, "emf", "beastmaster");
+        Assert.Equal((ModRunState.Disabled, "Switched off (enabled=0)"), (on.State, on.Reason));
+        Assert.Equal("Its own settings file switched it off. Set enabled=1 in your profile's config\\emf\\beastmaster.ini, then start the game " +
+                     "again. Or switch it off and on again in the Kiln launcher (Profiles).", on.Help);
+        Assert.Equal(KilnText.T("catalog.help.turn_on"), Mod(s, "emf", "bounty").Help);
+        Assert.Equal(KilnText.T("catalog.help.turn_on"), Mod(s, "emf", "loose").Help);
+    }
+
     [Fact]
     public void Eml_uses_its_pid_and_says_what_it_did()
     {

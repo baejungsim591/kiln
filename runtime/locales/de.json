@@ -205,6 +205,7 @@
     },
     "help": {
       "turn_on": "Schalte sie im Kiln Launcher (Profile) ein und starte das Spiel dann neu.",
+      "emf_ini_off": "Die eigene Einstellungsdatei der Mod hat sie ausgeschaltet. Setze in config\\emf\\{id}.ini deines Profils enabled=1 und starte das Spiel dann neu. Oder schalte sie im Kiln Launcher (Profile) aus und wieder ein.",
       "kept": "Entferne sie im Kiln Launcher oder verschiebe den Ordner aus dem Mods-Ordner des Spiels, damit sie sicher nicht läuft.",
       "repair": "Repariere oder entferne sie im Kiln Launcher (Bibliothek) und starte das Spiel dann neu."
     },
