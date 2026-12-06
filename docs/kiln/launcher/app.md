@@ -1340,7 +1340,10 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
   into `$XDG_DATA_HOME` at each start with its menu entry (an older launcher's XML is replaced, changed icons rewritten)
   and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
-  no default (never through a linked mimeapps.list). Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
+  no default (including desktop-specific, legacy and system mimeapps.list choices; never through linked registration
+  folders or mimeapps.list). Added defaults have `# X-Kiln-Package-Default=` markers: switching the menu entry off removes
+  only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. Cache tools resolve
+  through the host's cleaned PATH; missing or failing tools are non-fatal. Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
   `kiln-pack.ico` beside the launcher, points the ProgIDs' `DefaultIcon` at them and tells Explorer
   (SHChangeNotify); UserChoice is never written. Opening one runs the drop flow (commands/mod_files.rs).
 - **Windows**: `icons/icon.ico` (16, 24, 32, 48, 64, 256 px) is the exe's icon resource (Tauri), the window's icon,
