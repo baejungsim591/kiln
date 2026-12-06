@@ -5956,7 +5956,7 @@ void build_resolve() {
     if (!feat("crafting.build_sources")) return;
     if (!g_lock_current) sym("world/CurrentEntityId", &g_lock_current);
     int64_t material = -1, row_group = -1;
-    g_build_feat = cst("build/cursor.material", &material) && material > 0 && material < 0x100 && material % 8 == 0 &&
+    g_build_feat = cst("build/cursor.material", &material) && material > 0 && material < 0x80 && material % 8 == 0 &&
                    sym("build/CursorStockRet", &g_build.cursor_ret) && sym("build/StockCount", &g_build.stock_fn) &&
                    sym("rules/ApplyMaterials", &g_build.apply) && sym("build/BlueprintApplyRet", &g_build.blueprint_ret) &&
                    sym("build/ApplyMaterialsPaid", &g_build.paid) && sym("rules/InventoryPay", &g_build.pay_fn) &&

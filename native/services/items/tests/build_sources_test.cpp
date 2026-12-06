@@ -606,7 +606,9 @@ int main() {
         t_set_build_stock(0, nullptr, 0); pools.clear(); game_stride = 0x648; game_mode_at = 0x638;
         // a build whose constants did not resolve (or make no sense) keeps the game's checks: nothing is read at a guess
         for (const auto& [name, value] : std::vector<std::pair<std::string, int64_t>>{
-                 {"build/cursor.material", 0}, {"build/cursor.material", 0x7c}, {"build/client.row_group_stride", 0x18}}) {
+                 {"build/cursor.material", 0}, {"build/cursor.material", 0x7c},
+                 {"build/cursor.material", 0x80}, {"build/cursor.material", 0xf8},  // disp8 sign bit: -0x80 / -8, not positive offsets
+                 {"build/client.row_group_stride", 0x18}}) {
             constants = {{"build/cursor.material", 0x78}, {"build/client.row_group_stride", 0xa20}};
             constants[name] = value;
             g_build = {}; g_build_feat = g_build_ui_feat = false; lowered.clear();
