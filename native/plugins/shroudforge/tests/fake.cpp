@@ -89,22 +89,22 @@ extern "C" __declspec(dllexport) void shroudforge_input_host_end() {
 }
 #endif
 #if TEST_runtime
-// The fork's kiln/abi/host_skip.h (0.2.0-dev.32.25): every package off for this start ("Play once: Without mods"). The
-// key-feed runtimes lack it, as a runtime older than that does. KILN_SF_REFUSE_SKIP_ALL: it answers false.
-extern "C" __declspec(dllexport) bool shroudforge_host_skip_all_packages() {
-    mark("skip-all");
-    return !GetEnvironmentVariableW(L"KILN_SF_REFUSE_SKIP_ALL", nullptr, 0);
+// The fork's kiln/abi/restore_clean.h (0.2.0-dev.32.25), "Play once: Without mods": its clean copy back over its own
+// last output, nothing else. The key-feed runtimes lack it, as an older runtime does. KILN_SF_RESTORE_CLEAN: its answer
+// (default 1, restored); KILN_SF_RESTORE_REASON: its words; KILN_SF_RESTORE_FAULT: it faults.
+extern "C" __declspec(dllexport) int32_t shroudforge_restore_clean(const wchar_t* root, char* reason, size_t size) {
+    mark(root && *root ? "restore-clean" : "bad-root");
+    char words[1024] = "";
+    GetEnvironmentVariableA("KILN_SF_RESTORE_REASON", words, sizeof words);
+    if (reason && size) std::snprintf(reason, size, "%s", words);
+    if (GetEnvironmentVariableW(L"KILN_SF_RESTORE_FAULT", nullptr, 0)) RaiseException(0xc0000005, 0, 0, nullptr);
+    wchar_t v[16] = L"";
+    return GetEnvironmentVariableW(L"KILN_SF_RESTORE_CLEAN", v, 16) ? _wtoi(v) : 1;
 }
 #endif
 // KILN_SF_FAIL_PREPARE: the startup preparation fails (a startup asset mod that cannot be applied).
-// KILN_SF_PASS_RECORD=<file>: the pass writes that file's text as ShroudForge's record of it (<root>\shroudforge\state.json).
 extern "C" __declspec(dllexport) bool shroudforge_prepare_startup(const wchar_t* root) {
     mark(root && *root ? "prepare" : "bad-root");
-    wchar_t record[32768]{};
-    if (root && *root && GetEnvironmentVariableW(L"KILN_SF_PASS_RECORD", record, 32768)) {
-        CreateDirectoryW((std::wstring(root) + L"\\shroudforge").c_str(), nullptr);
-        CopyFileW(record, (std::wstring(root) + L"\\shroudforge\\state.json").c_str(), FALSE);
-    }
     return root && *root && !GetEnvironmentVariableW(L"KILN_SF_FAIL_PREPARE", nullptr, 0);
 }
 extern "C" __declspec(dllexport) void* shroudforge_create(const wchar_t* root) {

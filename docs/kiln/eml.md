@@ -116,7 +116,8 @@ hand it mods first (section 6). It does not run with kiln.json `"plugins": false
 It collects and runs no EML mod (profile entries, drop-ins and other plugins' mods alike) and runs its no-EML-mods
 restore, with all its ownership checks: its own output goes back to the vanilla backup, output it cannot prove it wrote
 stays. When a ShroudForge startup pass is on record (the two share the `.kfc.bak` pair), data that is not kiln-eml's
-own, or a backup of an earlier game build, is left to kiln-shroudforge, which runs ShroudForge's pass right after it.
+own, or a backup of an earlier game build, is left to kiln-shroudforge, which calls ShroudForge's restore-only entry
+right after it (it restores only output ShroudForge can prove its last pass left).
 `kiln/state/eml.json` `playOnce` says which: `restored`, `clean`, `shroudforge`, `left` or `not-restored`, with
 `mayBeModified` and, when there is one, `reason`. With no trustworthy clean copy (the backup is of an earlier game
 build, and no ShroudForge pass is on record) the start goes on anyway, with one kiln.log warning. A busy install

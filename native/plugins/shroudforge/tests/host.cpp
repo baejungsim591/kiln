@@ -29,7 +29,8 @@ static KilnResult path(int32_t kind, char* out, size_t cap, size_t* len) {
     if (cap < u.size()) return KILN_ERR_BUFFER_TOO_SMALL;
     std::memcpy(out, u.data(), u.size()); return KILN_OK;
 }
-static void log(KilnOwner, int32_t, KilnStr text) { std::printf("%.*s\n", int(text.len), text.ptr); }
+// flushed: a start that ends with ExitProcess (a busy or unusable install lock) keeps its last lines
+static void log(KilnOwner, int32_t, KilnStr text) { std::printf("%.*s\n", int(text.len), text.ptr); std::fflush(stdout); }
 // A fake kiln.hooks v2 (KILN_SF_FAKE_HOOKS=1): one "game" place at 0x1000 whose file bytes are AA BB CC DD EE FF 00 11 22 33
 // 44 55; "11 22 33 44 55 66" is ambiguous; mid2 links are kept so main() can fire them with made-up registers.
 struct Link { KilnMidFn fn; void* user; std::string label; uintptr_t target; };

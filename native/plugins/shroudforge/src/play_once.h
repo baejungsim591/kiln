@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: MIT
-// kiln-shroudforge in a "Play once: Without mods" start (kiln.profile no-mods): restore-only. No Windows code, so the host
-// test (tests/test-play-once.sh) builds it on Linux.
+// kiln-shroudforge in a "Play once: Without mods" start (kiln.profile no-mods): restore-only. No Windows code.
 //
 // Why: a player's "Play once without mods" ran on game data that ShroudForge's startup pass of his last modded start had
 // written (93,194 resources against the game's 92,960), and the game crashed. Kiln loaded no plugin in that mode, so
 // nothing put the clean data back. Now the core loads kiln-eml and this plugin at its early step in that mode (core
-// early_plugins.h), and this plugin runs ShroudForge's startup pass with every package off (the fork's
-// shroudforge_host_skip_all_packages): with no startup mod on, after an earlier pass, ShroudForge puts its clean copy of
-// the game data back (the fork's run_startup, as when the last startup mod is switched off). No ShroudForge mod runs: no
-// runtime is created, no DLL Manager DLL loads, and no package's files change, so the next start with mods applies them
-// again as after any profile change.
+// early_plugins.h), and this plugin calls the fork's restore-only entry, shroudforge_restore_clean (its
+// kiln/abi/restore_clean.h), instead of ShroudForge's startup preparation: ShroudForge puts its clean copy of the game
+// data back only over the output it can prove its last startup pass left, and runs nothing else (no settings, migrations,
+// updater, controller or package scan). No runtime is created and no package's files change, so the next start with
+// mods runs the pass again.
 //
-// When there is nothing trustworthy to put back (a pass that failed or refused the clean copy, a runtime that cannot run
-// the pass with every package off, ...), the start goes on anyway (owner, 2026-12-06): one kiln.log warning and
-// shroudforge.json "playOnce" ({restore, mayBeModified, reason}; the support report carries kiln/state/*.json) say why and
-// that the data may still be modified.
+// Only a proven, completed restore is "restored". Anything ShroudForge leaves as it is (output it cannot prove is its
+// own, a pass that did not finish or failed, an interrupted change, a clean copy it cannot use), a restore that did not
+// complete, or a start that does not reach the entry: the start goes on anyway (owner, 2026-12-06), with one kiln.log
+// warning and shroudforge.json "playOnce" ({restore, mayBeModified, reason}; the support report carries
+// kiln/state/*.json) saying why and that the data may still be modified.
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -22,7 +22,6 @@
 #include <string_view>
 
 #include "nlohmann/json.hpp"
-#include "startup_pass.h"
 
 namespace ksf::play_once {
 
@@ -30,9 +29,9 @@ namespace ksf::play_once {
 constexpr int kWarn = 2, kInfo = 3;
 
 struct Outcome {
-    // "restored": the pass ran with every package off and put the clean copy back; "clean": nothing of ShroudForge's to
-    // put back (no earlier pass, or an earlier start's pass with no startup mod left the clean copy); "not-restored":
-    // ShroudForge's output of an earlier start may still be in the game data, `reason` says why
+    // "restored": ShroudForge proved its last pass's output and put the clean copy back; "clean": nothing of ShroudForge's
+    // to put back (no pass on record, or the game data is its clean copy already); "not-restored": ShroudForge's output
+    // of an earlier start may still be in the game data, `reason` says why
     std::string restore;
     std::string reason;  // "" unless not-restored
     int level = kInfo;   // kiln.log level of `line`
@@ -91,43 +90,25 @@ inline Outcome not_run(std::optional<std::string_view> state_json, const std::st
     return not_restored(why);
 }
 
-// After shroudforge_prepare_startup with every package off: `prepared` its answer, `pass` startup_pass::classify of the
-// records before and after, `after` the record's text after it (for ShroudForge's own words).
-inline Outcome after_pass(bool prepared, const startup_pass::Pass& pass, std::optional<std::string_view> after) {
-    std::string words;
-    if (after) {
-        const auto doc = nlohmann::json::parse(after->begin(), after->end(), nullptr, false);
-        if (doc.is_object())
-            if (const auto a = doc.find("assets"); a != doc.end() && a->is_object())
-                for (const char* key : {"recoveryError", "error"})
-                    if (const auto e = a->find(key); e != a->end() && e->is_string() && !e->get_ref<const std::string&>().empty()) {
-                        words = play_once::one_line(e->get_ref<const std::string&>());
-                        break;
-                    }
+// kiln/abi/restore_clean.h's answers
+constexpr int32_t kRestored = 1, kNothing = 0, kUntouched = -1, kFailed = -2;
+
+// After shroudforge_restore_clean: `code` its answer, `reason` its words.
+inline Outcome after_restore(int32_t code, std::string_view reason) {
+    const std::string words = one_line(reason);
+    switch (code) {
+        case kRestored:
+            return {"restored", "", kInfo,
+                    "Play once without mods: ShroudForge put its clean copy of the game data back over the output of its "
+                    "last startup pass; no ShroudForge mod runs this start"};
+        case kNothing: return clean(words.empty() ? std::string("ShroudForge found nothing of its own in the game data") : words);
+        case kUntouched:
+            return not_restored(words.empty() ? std::string("ShroudForge could not prove the game data is its own output")
+                                              : words);
+        case kFailed:
+            return not_restored("ShroudForge's restore did not complete" + (words.empty() ? std::string() : ": " + words));
+        default: return not_restored("ShroudForge's restore answered " + std::to_string(code));
     }
-    const auto failed = [&](const char* what) {
-        return not_restored(words.empty() ? std::string(what) : std::string(what) + ": " + words);
-    };
-    if (!prepared) return failed("ShroudForge's startup pass failed (the [sf] lines say why)");
-    switch (pass.kind) {
-        case startup_pass::Kind::Ran:
-            if (pass.status == "failed") return failed("ShroudForge's startup pass failed");
-            if (pass.mods == 0)
-                return {"restored", "", kInfo,
-                        "Play once without mods: ShroudForge's startup pass ran with every mod off and put the clean copy "
-                        "of the game data back; no ShroudForge mod runs this start"};
-            return not_restored("ShroudForge's record of its pass does not say that it ran with no startup mod");
-        case startup_pass::Kind::Reused:
-            if (pass.mods == 0)
-                return clean("the game data is the clean copy that ShroudForge's pass of " +
-                             startup_pass::utc(pass.completed_at) + " put back, and nothing changed since");
-            return not_restored("ShroudForge kept the game data of its pass of " + startup_pass::utc(pass.completed_at) +
-                                startup_pass::counted(pass.mods));
-        case startup_pass::Kind::None: return clean("no startup pass of ShroudForge is on record");
-        case startup_pass::Kind::Unknown: break;
-    }
-    return not_restored("ShroudForge's record of its pass (shroudforge/state.json \"assets\") cannot tell whether the "
-                        "clean copy went back");
 }
 
 }  // namespace ksf::play_once

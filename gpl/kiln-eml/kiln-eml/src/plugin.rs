@@ -878,8 +878,9 @@ fn play_once_outcome(out: &Outcome, game: &Utf8Path) -> (runner::PlayOnce, i32, 
         return (row("restored", None), 3, "kiln-eml: play once without mods: the game data went back to vanilla from \
             EML's backup (.kfc.bak); no EML mod runs this start".into());
     }
-    // ShroudForge's pass is on record: the .kfc.bak pair is its working baseline too, and its startup pass (with every
-    // package off) is kiln-shroudforge's, next, at its own early on_ready (core early_plugins.h runs kiln-eml's first)
+    // ShroudForge's pass is on record: the .kfc.bak pair is its working baseline too, and its restore-only entry (only
+    // over output ShroudForge proves) is kiln-shroudforge's, next, at its own early on_ready (core early_plugins.h runs
+    // kiln-eml's first)
     let sf = || out.file.as_deref().is_some_and(|file| mod_loader::lua::sf_pass_on_record(game.as_std_path(), file));
     let to_shroudforge = |why: &str| {
         let reason = format!("{why}, and a startup pass of ShroudForge is on record: kiln-shroudforge puts ShroudForge's \
@@ -1923,8 +1924,8 @@ mod tests {
                     assert!(warnings.is_empty(), "no warning of kiln-eml's own: {warnings:?}");
                 }
                 // the vanilla backup is of an earlier game build, and ShroudForge's pass is on record: the pair is
-                // ShroudForge's working baseline too, and its pass (which takes a new clean copy after a game update)
-                // is kiln-shroudforge's
+                // ShroudForge's working baseline too, and whether it goes back is kiln-shroudforge's (its restore-only
+                // entry)
                 "stale-shroudforge" => {
                     assert_eq!(g.archives(), before, "a backup of another game build is never put back");
                     assert_eq!(*play_once, serde_json::json!({"restore": "shroudforge", "mayBeModified": false,

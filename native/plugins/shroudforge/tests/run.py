@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     env.pop('DISPLAY', None)
     MISSING = object()  # menu_key: no toggleKey in ShroudForge's config (None writes a JSON null)
     only = os.environ.get('KILN_SF_ONLY', '')  # run only the cases whose name starts with this
-    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None):
+    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, lock_dir=False, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None):
         if only and not name.startswith(only):
             return
         game = root / name
@@ -71,10 +71,14 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         if reservation:
             call_env['KILN_SF_' + reservation] = '1'
         call_env.update(extra_env or {})
+        if lock_dir:  # the install lock's path is a folder: not "busy", and kiln.log says so (review, 2026-12-06)
+            (game / '.kiln-eml.lock').mkdir()
         cmd = ['wine', str(build / 'sfhost.exe'), str(game), str(adapter)] + (['early'] if early else [])
         result = subprocess.run(cmd, env=call_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
-        if busy:
+        if busy or lock_dir:
             assert result.returncode == 32, (name, result.returncode, result.stdout)
+            words = b".kiln-eml.lock) is a folder or a link, not a file, so Kiln does not use it; this start stops before the game runs"
+            assert (result.stdout.count(words) == 1) == lock_dir, (name, result.stdout)
             assert not log.exists(), 'a busy install must never reach prepare or the game entry point'
             assert json.loads((game / 'kiln/state/shroudforge.json').read_text())['mode'] == 'failed'
             print('PASS', name)
@@ -131,6 +135,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     case('linked-layout', installed='corrupt', linked_layout=True)
     case('linked-game-folder', installed='corrupt', linked_game=True)
     case('standalone-busy-install', busy=True)
+    case('standalone-unsafe-lock-path', lock_dir=True)
     case('closed-reservation', installed='corrupt', early=True, reservation='DENY_RESERVATION')
     case('short-eml-table', installed='corrupt', early=True, reservation='SHORT_EML_TABLE')
 
@@ -532,22 +537,17 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
 
     # ---- 0.2.0-dev.32.25: "Play once: Without mods" (kiln.profile no-mods) is restore-only ----
     # The core loads only kiln-eml and this adapter in that mode, at its early step (core early_plugins.h). After kiln-eml's
-    # own restore (its early on_ready comes first, and it keeps the install lock), the adapter runs ShroudForge's startup
-    # pass with every package off (the fork's shroudforge_host_skip_all_packages), so that ShroudForge puts its clean copy
-    # of the game data back; no runtime is created, no mod runs. Nothing trustworthy to put back: the start goes on, with
-    # one kiln.log warning and shroudforge.json "playOnce". Calls: eml-phase (kiln-eml asked whether its run is over),
-    # skip-all, prepare (the fake runtime, fake.cpp).
+    # own restore (its early on_ready comes first, and it keeps the install lock), the adapter calls the runtime's
+    # restore-only entry (the fork's shroudforge_restore_clean) instead of its startup preparation: ShroudForge puts its
+    # clean copy back only over output it proves its own, and runs nothing else; no runtime is created, no mod runs. Only
+    # a proven, completed restore is "restored"; everything else goes on with one kiln.log warning and shroudforge.json
+    # "playOnce". Calls: eml-phase (kiln-eml asked whether its run is over), restore-clean (the fake runtime, fake.cpp).
     now = int(__import__('time').time())
     earlier = {'assets': {'status': 'applied', 'phase': 'startup', 'target': 'enshrouded', 'completedAt': now - 86400,
                           'mods': [{'id': 'pkg', 'version': '1.0.0'}]}}
-    put_back = {'assets': {'status': 'applied', 'phase': 'startup', 'target': 'enshrouded', 'completedAt': now, 'mods': []}}
-    stale = ("ShroudForge did not restore its clean copy: the game files still contain changes from a mod that isn't "
-             "installed. Verify the game files in Steam")
-    refused = {'assets': {'status': 'failed', 'phase': 'startup', 'target': 'enshrouded', 'completedAt': now, 'mods': [],
-                          'error': 'the working baseline was refused', 'recoveryError': stale}}
     def wpath(p):
         return 'Z:' + str(p).replace('/', '\\')
-    def play_once_case(name, state=earlier, after=None, eml_phase='4', eml=True, runtime='runtime', extra_env=None):
+    def play_once_case(name, state=earlier, eml_phase='4', eml=True, runtime='runtime', extra_env=None):
         game = root / name
         (game / 'kiln').mkdir(parents=True)
         for kind in ('shroudforge', 'kiln/plugins/shroudforge'):
@@ -572,9 +572,6 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         # KILN_SHROUDFORGE=1 (this file's default) must not make a no-mods start host ShroudForge's mods either
         call_env = dict(env, KILN_SF_TEST_LOG=wpath(log), KILN_SF_PROFILE=wpath(game / 'kiln/profile.json'),
                         KILN_SF_PROFILE_MODE='3', KILN_SF_EML_PHASE=eml_phase)
-        if after is not None:
-            (game / 'after.json').write_text(json.dumps(after))
-            call_env['KILN_SF_PASS_RECORD'] = wpath(game / 'after.json')
         call_env.update(extra_env or {})
         result = subprocess.run(['wine', str(build / 'sfhost.exe'), str(game), str(adapter), 'early'], env=call_env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
@@ -584,9 +581,11 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         status = json.loads((game / 'kiln/state/shroudforge.json').read_text())
         calls = log.read_text().splitlines() if log.exists() else []
         assert (game / 'mods/pkg/extended.mod.json').read_text() == switch, (name, 'the package switch changed')
-        # no ShroudForge mod runs: no runtime, no worker, no live game access; kiln-eml is never asked to stand aside
-        assert not set(calls) & {'create', 'update', 'init', 'tick', 'reserve'}, (name, calls)
+        # no startup preparation (its mods, migrations, controller), no runtime, no worker, no live game access; kiln-eml
+        # is never asked to stand aside
+        assert not set(calls) & {'prepare', 'create', 'update', 'init', 'tick', 'reserve'}, (name, calls)
         assert status['mode'] in ('off', 'failed') and status.get('runtime') != 'starting', (name, status)
+        assert 'startupPrepared' not in status and 'startupPass' not in status, (name, status)
         return status, calls, out
     def warned(out, why):
         line = ('Play once without mods: ShroudForge could not put the clean game data back (' + why + '); the game starts '
@@ -597,13 +596,15 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         if only and not name.startswith(only):
             return None
         return play_once_case(name, **kw)
-    if r := play_once('play-once-restores', after=put_back):
+    def answer(code, reason=''):
+        return {'KILN_SF_RESTORE_CLEAN': str(code), 'KILN_SF_RESTORE_REASON': reason}
+    if r := play_once('play-once-restores'):
         status, calls, out = r
-        assert calls == ['eml-phase', 'skip-all', 'prepare'], calls
+        assert calls == ['eml-phase', 'restore-clean'], calls
         assert status['playOnce'] == {'restore': 'restored', 'mayBeModified': False}, status
-        assert status['mode'] == 'off' and status['startupPrepared'] is True and status['startupPass'] == 'ran', status
-        assert out.count("Play once without mods: ShroudForge's startup pass ran with every mod off and put the clean copy "
-                         "of the game data back; no ShroudForge mod runs this start") == 1, out
+        assert status['mode'] == 'off' and status['reason'] == 'play-once without mods', status
+        assert out.count("Play once without mods: ShroudForge put its clean copy of the game data back over the output of "
+                         "its last startup pass; no ShroudForge mod runs this start") == 1, out
         print('PASS play-once-restores')
     if r := play_once('play-once-nothing-on-record', state=None):
         status, calls, out = r
@@ -612,53 +613,62 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         assert out.count('Play once without mods: no startup pass of ShroudForge is on record, so ShroudForge has nothing '
                          'to put back; no ShroudForge mod runs this start') == 1, out
         print('PASS play-once-nothing-on-record')
-    if r := play_once('play-once-already-clean', state=put_back):
+    clean_copy = "the game data is already ShroudForge's clean copy (enshrouded.kfc.bak, enshrouded.kfc_resources.bak)"
+    if r := play_once('play-once-already-clean', extra_env=answer(0, clean_copy)):
         status, calls, out = r
-        assert calls == ['eml-phase', 'skip-all', 'prepare'], calls
+        assert calls == ['eml-phase', 'restore-clean'], calls
         assert status['playOnce'] == {'restore': 'clean', 'mayBeModified': False}, status
-        assert status['startupPass'] == 'reused', status
+        assert out.count('Play once without mods: ' + clean_copy + ', so ShroudForge has nothing to put back; no '
+                         'ShroudForge mod runs this start') == 1, out
         print('PASS play-once-already-clean')
-    # the stale-backup case: ShroudForge refuses its clean copy (it holds an uninstalled mod's changes) and its preparation
-    # returns false; the start goes on, logged and in "playOnce", and shroudforge.json says "failed" with startupPrepared
-    # false, as after any failed preparation (kiln-manage sf_startup.rs then reads ShroudForge's record for the launcher)
-    if r := play_once('play-once-stale-copy', after=refused, extra_env={'KILN_SF_FAIL_PREPARE': '1'}):
+    # ShroudForge cannot prove the game data is its last pass's output (another writer's, a pass that did not finish or
+    # failed, an interrupted change, a clean copy it cannot use): it wrote nothing, and the start goes on with the warning
+    foreign = ("the game's enshrouded.kfc is not the one ShroudForge's last startup pass left: another program changed the "
+               "game data since")
+    if r := play_once('play-once-not-proven', extra_env=answer(-1, foreign)):
         status, calls, out = r
-        assert calls == ['eml-phase', 'skip-all', 'prepare'], calls
-        why = "ShroudForge's startup pass failed (the [sf] lines say why): " + stale
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': foreign}, status
+        assert status['mode'] == 'off', status
+        warned(out, foreign)
+        print('PASS play-once-not-proven')
+    if r := play_once('play-once-restore-failed', extra_env=answer(-2, 'the clean copy could not be put back')):
+        status, calls, out = r
+        why = "ShroudForge's restore did not complete: the clean copy could not be put back"
         assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': why}, status
-        assert status['mode'] == 'failed' and status['startupPrepared'] is False, status
         warned(out, why)
-        print('PASS play-once-stale-copy')
-    # a runtime without the skip-all export (an installed ShroudForge, an older bundled one) would run the packages: none
-    # is loaded for the pass
-    if r := play_once('play-once-old-runtime', after=put_back, runtime='runtime_feed'):
+        print('PASS play-once-restore-failed')
+    if r := play_once('play-once-restore-fault', extra_env={'KILN_SF_RESTORE_FAULT': '1'}):
         status, calls, out = r
-        assert 'prepare' not in calls and 'skip-all' not in calls, calls
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        why = "ShroudForge's restore did not complete: ShroudForge's restore-only entry stopped on a fault"
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': why}, status
+        warned(out, why)
+        print('PASS play-once-restore-fault')
+    # a runtime without the entry (an installed ShroudForge, an older bundled one) would have to run its startup
+    # preparation: none is loaded for the start
+    if r := play_once('play-once-old-runtime', runtime='runtime_feed'):
+        status, calls, out = r
+        assert 'restore-clean' not in calls, calls
         assert status['playOnce']['restore'] == 'not-restored' and status['playOnce']['mayBeModified'] is True, status
-        assert 'cannot run its startup pass with every mod off' in status['playOnce']['reason'], status
+        assert 'has no restore-only entry (shroudforge_restore_clean' in status['playOnce']['reason'], status
         warned(out, status['playOnce']['reason'])
         print('PASS play-once-old-runtime')
-    if r := play_once('play-once-skip-all-refused', after=put_back, extra_env={'KILN_SF_REFUSE_SKIP_ALL': '1'}):
-        status, calls, out = r
-        assert calls == ['eml-phase', 'skip-all'], calls
-        assert status['playOnce']['restore'] == 'not-restored', status
-        warned(out, status['playOnce']['reason'])
-        print('PASS play-once-skip-all-refused')
     # kiln-eml is here but its run is not over (it did not put its own output back first, and holds no install lock)
-    if r := play_once('play-once-kiln-eml-not-done', after=put_back, eml_phase='0'):
+    if r := play_once('play-once-kiln-eml-not-done', eml_phase='0'):
         status, calls, out = r
         assert calls == ['eml-phase'], calls
         assert status['playOnce']['restore'] == 'not-restored' and 'kiln-eml' in status['playOnce']['reason'], status
         warned(out, status['playOnce']['reason'])
         print('PASS play-once-kiln-eml-not-done')
     # no kiln-eml: the adapter takes the install lock itself, as every start of it without kiln-eml does
-    if r := play_once('play-once-without-kiln-eml', after=put_back, eml=False):
+    if r := play_once('play-once-without-kiln-eml', eml=False):
         status, calls, out = r
-        assert calls == ['skip-all', 'prepare'], calls
+        assert calls == ['restore-clean'], calls
         assert status['playOnce'] == {'restore': 'restored', 'mayBeModified': False}, status
         assert (root / 'play-once-without-kiln-eml/.kiln-eml.lock').exists()
         print('PASS play-once-without-kiln-eml')
-    if r := play_once('play-once-switched-off', after=put_back, extra_env={'KILN_SHROUDFORGE': '0'}):
+    if r := play_once('play-once-switched-off', extra_env={'KILN_SHROUDFORGE': '0'}):
         status, calls, out = r
         assert calls == [], calls
         assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': 'KILN_SHROUDFORGE=0'}, status
