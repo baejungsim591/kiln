@@ -831,7 +831,7 @@
         "help": "Wytwarzanie nie wymaga składników."
       },
       "no_consume": {
-        "label": "Zachowanie zużywalnych",
+        "label": "Bez zużywania przedmiotów",
         "help": "Strzały, przedmioty do rzucania, amunicja do lasek, jedzenie, mikstury i bandaże nie są zużywane."
       },
       "mining": {
@@ -1005,7 +1005,7 @@
       "help": "Jak bardzo przyspieszenie cię rozpędza: x1 to zwykłe przyspieszenie, x50 jest bardzo szybkie. Zapisane dla tego świata i tej postaci.",
       "server_cap": "Ten serwer pozwala najwyżej na x{cap}.",
       "held": "Wybrano x{want}, ale ten serwer pozwala najwyżej na x{cap}, więc przyspieszenie używa x{cap}.",
-      "fixed": "Ten serwer utrzymuje przyspieszenie lotni na zwykłej sile."
+      "fixed": "Ten serwer pozostawia zwykłą siłę przyspieszenia lotni."
     },
     "flight": {
       "caption": "Lot postaci",
