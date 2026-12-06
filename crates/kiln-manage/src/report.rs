@@ -12,7 +12,8 @@
 //! - [`write_zip`] (feature `zip`) writes the zip.
 //!
 //! Layout of the zip: `summary.txt` (for a forum post), `report.json` (findings and failed sections), `game/<path>`
-//! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, XHL-Core's XHL-Native-Plugin-Host.log,
+//! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, the game's own enshrouded.log or
+//! logs/enshrouded_server.log ([`GAME_LOGS`]), XHL-Core's XHL-Native-Plugin-Host.log,
 //! other mods' logs in the game folder (BuildingTools.log, shroudlink.log, auto-loot-plus.log: OTHER_MOD_LOGS; Advanced Terrain
 //! Edit's AdvancedTerrainEdit/*.log: FOLDER_MOD_LOGS), the newest crash
 //! report; `kiln/state/*.json`, `kiln/profile.json`,
@@ -43,6 +44,12 @@ pub const SMALL_LOG_MAX: u64 = 192 * 1024;
 pub const TICK_STATS_MAX: u64 = 1024 * 1024;
 /// The newest crash report.
 pub const CRASH_MAX: u64 = 64 * 1024;
+/// (0.2.0-dev.32.25) Tail of the game's own log ([`GAME_LOGS`]) in the zip: at most this many bytes, and of those the
+/// last [`GAME_LOG_LINES`] lines. Its end is where the game says why it stopped (report somamint-1206).
+pub const GAME_LOG_MAX: u64 = 64 * 1024;
+pub const GAME_LOG_LINES: usize = 400;
+/// The game's own log: the client's `enshrouded.log` in the game folder, a dedicated server's `logs/enshrouded_server.log`.
+pub const GAME_LOGS: [&str; 2] = ["enshrouded.log", "logs/enshrouded_server.log"];
 /// One Greeneye log or status file (Greeneye Loader's loader.log, a Greeneye mod's own log in its folder).
 pub const GREENEYE_LOG_MAX: u64 = 64 * 1024;
 /// Greeneye mod folders whose own log and status files are read, and files read in each.
@@ -343,6 +350,17 @@ fn player_spans(line: &str) -> Vec<(usize, usize)> {
     {
         push(p + "Kiln.Saves: ".len(), p + e);
     }
+    // the game's own log (a server's logs/enshrouded_server.log, a co-op host's enshrouded.log; the shapes
+    // native/services/players/log_tracker.h follows): `[server] Player 'Name' logged in with Permissions:`,
+    // `[server] Remove Entity for Player 'Name'`, `[server] Remove Player 'Name'`
+    for lead in ["[server] Player '", "[server] Remove Entity for Player '", "[server] Remove Player '"] {
+        let Some(p) = line.find(lead) else { continue };
+        let s = p + lead.len();
+        let rest = &line[s..];
+        if let Some(e) = if lead == "[server] Player '" { rest.rfind("' logged in") } else { rest.rfind('\'') } {
+            push(s, s + e);
+        }
+    }
     // ShroudLink's host (native/plugins/shroudlink: mods.rs, world.rs)
     for lead in ["shroudlink: client ", "world: client "] {
         let Some(p) = line.find(lead) else { continue };
@@ -384,7 +402,9 @@ fn hex_paren(s: &str) -> Option<usize> {
 
 /// Every name [`player_spans`] finds becomes `<player>` in its line.
 fn redact_player_lines(text: &str) -> String {
-    if !text.contains("players: ") && !text.contains("net: ") && !text.contains("Kiln.Saves: ") && !text.contains(" client ") {
+    if !text.contains("players: ") && !text.contains("net: ") && !text.contains("Kiln.Saves: ") && !text.contains(" client ")
+        && !text.contains("Player '")
+    {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len());
@@ -1035,6 +1055,8 @@ pub fn file_kind(path: &str) -> (FileGroup, &'static str) {
         "game/kiln/logs/eml.log" => return (Kiln, "eml-log"),
         "game/kiln/logs/tick-stats.jsonl" => return (Kiln, "tick-stats"),
         "game/kiln/logs/greeneye-loader.log" => return (Kiln, "greeneye-bridge"),
+        // (0.2.0-dev.32.25) the game's own log: support needs it, as the launcher's game-start.log
+        "game/enshrouded.log" | "game/logs/enshrouded_server.log" => return (Kiln, "game-log"),
         "game/kiln/profile.json" => return (Settings, "profile"),
         "game/kiln/chain.ini" | "game/dinput8-chain.ini" => return (Settings, "chain"),
         "game/kiln/kiln.json" => return (Settings, "kiln-json"),
@@ -1276,6 +1298,14 @@ fn head(path: &Path, max: u64) -> std::result::Result<Option<(Vec<u8>, bool)>, S
     let cut = buf.len() as u64 > max;
     buf.truncate(max as usize);
     Ok(Some((buf, cut)))
+}
+
+/// The last `n` lines of `text` (n > 0), and whether older lines were left out.
+fn last_lines(text: &str, n: usize) -> (&str, bool) {
+    match text.strip_suffix('\n').unwrap_or(text).rmatch_indices('\n').nth(n.saturating_sub(1)) {
+        Some((at, _)) => (&text[at + 1..], true),
+        None => (text, false),
+    }
 }
 
 /// `<kind> <size> <modified> <path>` lines, `depth` levels below `root` (symlinks are listed, never followed).
@@ -1579,6 +1609,22 @@ impl Ctx<'_> {
         }
     }
 
+    /// (0.2.0-dev.32.25) The game's own log ([`GAME_LOGS`]): its last [`GAME_LOG_LINES`] lines within [`GAME_LOG_MAX`],
+    /// redacted as every file.
+    fn add_game_log(&mut self, r: &str) {
+        let Some(game) = self.game else { return };
+        match tail(&rel(game, r), GAME_LOG_MAX) {
+            Ok(Some((text, cut))) => {
+                let (text, fewer) = last_lines(&text, GAME_LOG_LINES);
+                let note = (cut || fewer).then(|| format!("... (older lines left out: the last {GAME_LOG_LINES} lines within {} only)",
+                    crate::util::human_size(GAME_LOG_MAX)));
+                self.add_text(&format!("game/{r}"), text, note.as_deref());
+            }
+            Ok(None) => {}
+            Err(e) => self.err(&format!("game/{r}"), format!("could not read: {e}")),
+        }
+    }
+
     /// A JSON or INI game file, redacted (JSON field by field when it parses).
     fn add_file(&mut self, r: &str) {
         let Some(game) = self.game else { return };
@@ -1623,7 +1669,9 @@ pub fn build(input: &ReportInput) -> Report {
     let game_dir: Option<PathBuf> = install.as_ref().map(|i| i.path.clone()).or_else(|| input.game_dir.clone());
     // other people's names: the players the logs in the report name (a co-op host's friends, a server's players)
     if let Some(g) = game_dir.as_deref() {
-        for (r, max) in [("kiln/logs/kiln.log", KILN_LOG_MAX), ("shroudlink.log", SMALL_LOG_MAX)] {
+        for (r, max) in [("kiln/logs/kiln.log", KILN_LOG_MAX), ("shroudlink.log", SMALL_LOG_MAX), (GAME_LOGS[0], GAME_LOG_SCAN_MAX),
+            (GAME_LOGS[1], GAME_LOG_SCAN_MAX)]
+        {
             if let Ok(Some((t, _))) = tail(&rel(g, r), max) {
                 red.add_players_from(&t);
             }
@@ -2279,6 +2327,7 @@ pub fn build(input: &ReportInput) -> Report {
         }
         Err(e) => cx.err("kiln/crash-reports", e.message),
     }
+    check_game_logs(&mut cx, &mut ls, game);
     // after Kiln's own logs and the crash report, so they never take TOTAL_MAX's room from those
     for name in OTHER_MOD_LOGS {
         cx.add_tail(name, SMALL_LOG_MAX);
@@ -3030,8 +3079,57 @@ fn sf_report_versions(cx: &mut Ctx, game: &Path, root: &str) -> Vec<(crate::shro
     mods
 }
 
-/// The game's own log is read for the lines below only: nothing of it goes into the report.
+/// The game's own log is read this far for the findings below (and the players it names); the zip has only its tail
+/// ([`GAME_LOG_MAX`], [`Ctx::add_game_log`]).
 const GAME_LOG_SCAN_MAX: u64 = 4 << 20;
+
+/// The game's fatal while it sets up its game data (its template infos, after the data files loaded and before a save
+/// is read). Report somamint-1206: every start whose game data held three EML packs' changes stopped there.
+const ALLOCATOR_FATAL: &str = "No allocator set in BaseDynamicArray";
+
+/// (0.2.0-dev.32.25, bugs-1206) The game's own logs: their tails go into the zip, and a log that stopped with
+/// [`ALLOCATOR_FATAL`] while ShroudForge's last startup pass had written startup mods into that side's game data
+/// ([`crate::sf_startup::applied`]) is the warning `allocator-fatal-startup-mods`; with no such pass, a line in "The last
+/// start". In Kiln's interpreter mode ShroudForge's record is not read (as for `sf-startup-failed`).
+fn check_game_logs(cx: &mut Ctx, ls: &mut String, game: &Path) {
+    for r in GAME_LOGS {
+        cx.add_game_log(r);
+    }
+    let pass = (!crate::sfi_routing::route_of(game).interpreter()).then(|| crate::sf_startup::applied(game)).flatten();
+    for r in GAME_LOGS {
+        let Ok(Some((log, _))) = tail(&rel(game, r), GAME_LOG_SCAN_MAX) else { continue };
+        let server = r != GAME_LOGS[0];
+        match allocator_fatal(&log, r, pass.as_ref().filter(|p| p.server == server)) {
+            Some(Ok(text)) => cx.find("allocator-fatal-startup-mods", Level::Warning, text),
+            Some(Err(line)) => {
+                let _ = writeln!(ls, "{line}");
+            }
+            None => {}
+        }
+    }
+}
+
+/// None: `log` (the game log `name`) has no [`ALLOCATOR_FATAL`]. Ok: the finding's sentence, naming the mods of `pass`.
+/// Err: the neutral line for "The last start" (no pass wrote startup mods into this side's game data).
+fn allocator_fatal(log: &str, name: &str, pass: Option<&crate::sf_startup::SfAppliedPass>) -> Option<std::result::Result<String, String>> {
+    if !log.lines().any(|l| l.contains(ALLOCATOR_FATAL)) {
+        return None;
+    }
+    let file = name.rsplit('/').next().unwrap_or(name);
+    let Some(p) = pass else {
+        return Some(Err(format!("Game log:      {file} has the game's fatal \"{ALLOCATOR_FATAL}\"; no ShroudForge startup pass on record wrote startup mods into this game data")));
+    };
+    let when = p.at.as_deref().map(|t| format!(" ({t})")).unwrap_or_default();
+    let (which, test) = if p.mods.len() == 1 {
+        ("this startup mod", "To test whether it causes this, switch it off, start the game once, then turn it back on.")
+    } else {
+        ("these startup mods", "To test whether one of them causes this, switch them off, start the game once, then turn them back on \
+            one at a time, starting the game after each.")
+    };
+    Some(Ok(format!(
+        "The game stopped with \"{ALLOCATOR_FATAL}\" ({file}) while it was setting up its game data. ShroudForge's last startup \
+         pass{when} wrote changes from {which} into that game data: {}. {test}", p.mods.join(", "))))
+}
 
 /// KR-KZRX (0.2.0-dev.31.28 and older): on Windows 11 the game reads its files through the I/O ring, which those Kilns do not
 /// answer for their own container, so a mod's served blobs (models, materials, VFX) read as an empty file and the game stops
@@ -3486,7 +3584,7 @@ pub const LEFT_OUT: &str = "Never collected:
 - the contents of your mods (only folder and file names, sizes and times are listed, plus ShroudForge manifest ids and versions in findings);
 - Steam's own files, besides the compat tool and launch options shown above.
 Replaced in every file: your home folder (<home>), user name (<user>), computer name (<host>), Steam names and ids
-(<steam-name>, <steamid>), the names of other players in Kiln's and ShroudLink's logs (<player>), IP and MAC addresses
+(<steam-name>, <steamid>), the names of other players in Kiln's, ShroudLink's and the game's logs (<player>), IP and MAC addresses
 (<ip>, <mac>), mail addresses (<email>), and the values of fields named like passwords, tokens, keys, addresses, hosts,
 URLs or account names (<redacted>; the server you joined last keeps its name, not its address).";
 

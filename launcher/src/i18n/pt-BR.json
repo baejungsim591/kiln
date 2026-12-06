@@ -3899,6 +3899,7 @@
       "crash": "O relatório de crash mais recente do Kiln",
       "launcher-log": "O log do próprio launcher",
       "game-start": "O que o jogo mostrou quando o launcher o iniciou",
+      "game-log": "O final do log do próprio jogo da última vez que ele abriu",
       "kiln-other": "Um dos logs do Kiln",
       "state": "O que o Kiln viu na última inicialização",
       "profile": "Seu perfil: quais mods estão ativados",
@@ -3943,7 +3944,7 @@
     "copiedDetail": "Cole-o no seu post. O zip tem os detalhes.",
     "copyFailed": "Não foi possível copiar o resumo",
     "title": "Relatório de suporte",
-    "hint": "Os mods não carregam? Salve um zip com os logs do Kiln, os arquivos de estado, o perfil e uma lista da pasta do jogo. Seu nome, caminhos e endereços de servidor são substituídos; saves e configurações de mods ficam de fora.",
+    "hint": "Os mods não carregam? Salve um zip com os logs do Kiln, os arquivos de estado, o final do log do próprio jogo, o perfil e uma lista da pasta do jogo. Seu nome, caminhos e endereços de servidor são substituídos; saves e configurações de mods ficam de fora.",
     "save": "Salvar relatório...",
     "copy": "Copiar resumo"
   },
@@ -5343,7 +5344,7 @@
           "info": "Nota"
         },
         "zip": "O zip do relatório",
-        "zipHint": "{size}, {count} arquivos: os logs e arquivos de estado do Kiln, o perfil, o log do launcher e listas da pasta do jogo.",
+        "zipHint": "{size}, {count} arquivos: os logs e arquivos de estado do Kiln, o final do log do próprio jogo, o perfil, o log do launcher e listas da pasta do jogo.",
         "showFiles": "Mostrar os arquivos",
         "hideFiles": "Ocultar os arquivos",
         "who": "Quem vê o zip do relatório?",

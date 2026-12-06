@@ -3899,6 +3899,7 @@
       "crash": "Der neueste Absturzbericht von Kiln",
       "launcher-log": "Das eigene Log des Launchers",
       "game-start": "Was das Spiel ausgegeben hat, als der Launcher es gestartet hat",
+      "game-log": "Das Ende des eigenen Protokolls des Spiels vom letzten Start",
       "kiln-other": "Eins von Kilns Logs",
       "state": "Was Kiln beim letzten Start gesehen hat",
       "profile": "Dein Profil: welche Mods an sind",
@@ -5343,7 +5344,7 @@
           "info": "Hinweis"
         },
         "zip": "Das Bericht-Zip",
-        "zipHint": "{size}, {count} Dateien: Kilns Protokolle und Statusdateien, das Profil, das Protokoll des Launchers und Listen des Spielordners.",
+        "zipHint": "{size}, {count} Dateien: Kilns Protokolle und Statusdateien, das Ende des eigenen Protokolls des Spiels, das Profil, das Protokoll des Launchers und Listen des Spielordners.",
         "showFiles": "Dateien zeigen",
         "hideFiles": "Dateien ausblenden",
         "who": "Wer sieht das Bericht-Zip?",

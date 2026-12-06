@@ -497,6 +497,55 @@ pub fn skipped(game_dir: &Path) -> Option<SfStartupSkipped> {
     })
 }
 
+/// The startup mods ShroudForge's last pass wrote into the game data (bugs-1206 K3: the support report's
+/// `allocator-fatal-startup-mods`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SfAppliedPass {
+    /// "id version" of each mod in the record's `mods` (EML packs and ShroudForge mods that need the pass), at most
+    /// [`MAX_SKIPPED`]; never empty.
+    pub mods: Vec<String>,
+    /// The record's `completedAt`, RFC 3339 (UTC).
+    pub at: Option<String>,
+    /// The dedicated server's pass (`target` `enshrouded_server`).
+    pub server: bool,
+}
+
+/// The game data as ShroudForge's last startup pass left it, when that pass wrote startup mods into it: the record says
+/// `applied` with a non-empty `mods`. Not tied to Kiln's last start: a later start without ShroudForge ("Play once:
+/// without mods") still runs on that data. None when the game's data files (`<target>.kfc`, `.kfc_resources`) were
+/// written after the pass ([`BOOT_SLACK`] allowed): a Steam update, file check or reinstall put other data there. Reads only.
+pub fn applied(game_dir: &Path) -> Option<SfAppliedPass> {
+    let assets = record(game_dir)?;
+    if assets.get("status")?.as_str()? != "applied" {
+        return None;
+    }
+    let mods: Vec<String> = assets.get("mods")?.as_array()?.iter().filter_map(|m| {
+        let id = m.get("id")?.as_str()?.trim();
+        let version = m.get("version").and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty());
+        (!id.is_empty()).then(|| version.map_or_else(|| id.to_string(), |v| format!("{id} {v}")))
+    }).take(MAX_SKIPPED).collect();
+    if mods.is_empty() {
+        return None;
+    }
+    let server = match assets.get("target").and_then(|v| v.as_str()) {
+        Some("enshrouded_server") => true,
+        Some("enshrouded") => false,
+        _ => game_dir.join(crate::game::SERVER_EXE).is_file() && !game_dir.join(crate::game::CLIENT_EXE).is_file(),
+    };
+    let completed = assets.get("completedAt").and_then(|v| v.as_u64());
+    if let Some(c) = completed {
+        let stem = if server { "enshrouded_server" } else { "enshrouded" };
+        let newer = ["kfc", "kfc_resources"].iter().any(|ext| {
+            std::fs::metadata(game_dir.join(format!("{stem}.{ext}"))).and_then(|m| m.modified()).ok()
+                .is_some_and(|t| u64::try_from(crate::util::unix(t)).is_ok_and(|t| t > c.saturating_add(BOOT_SLACK)))
+        });
+        if newer {
+            return None;
+        }
+    }
+    Some(SfAppliedPass { mods, at: completed.and_then(|c| i64::try_from(c).ok()).map(crate::util::rfc3339), server })
+}
+
 /// "ShroudForge 1.7.9's own loader", "ShroudForge, hosted by Kiln,".
 fn who(own_loader: bool, version: Option<&str>) -> String {
     match (own_loader, version) {
