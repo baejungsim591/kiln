@@ -2514,12 +2514,17 @@ thread_local! {
 /// came. An engine mod's logs, which a plain import leaves out (`engine_mods::import_engine_mod`), stay: a pack made from
 /// an entry that holds its log (imported by an older Kiln, or taken over) names the kdh1 that counted it.
 pub(crate) fn import_exact(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress) -> Result<ImportReport> {
+    import_scoped(dirs, paths, progress, true)
+}
+
+// A plain import nested in a progress callback must not inherit the caller's exact mode.
+fn import_scoped(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress, exact: bool) -> Result<ImportReport> {
     struct Reset(bool);
     impl Drop for Reset {
         fn drop(&mut self) { EXACT.with(|e| e.set(self.0)); }
     }
-    let _reset = Reset(EXACT.with(|e| e.replace(true)));
-    import(dirs, paths, progress)
+    let _reset = Reset(EXACT.with(|e| e.replace(exact)));
+    import_inner(dirs, paths, progress)
 }
 
 /// Inside [`import_exact`].
@@ -2528,6 +2533,10 @@ pub(crate) fn importing_exact() -> bool {
 }
 
 pub fn import(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress) -> Result<ImportReport> {
+    import_scoped(dirs, paths, progress, false)
+}
+
+fn import_inner(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress) -> Result<ImportReport> {
     let mut report = ImportReport::default();
     for p in paths {
         if is_archive(p) && p.is_file() {

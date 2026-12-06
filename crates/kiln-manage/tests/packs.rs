@@ -790,9 +790,35 @@ fn share_logs_a_pack_with_an_imported_log_installs_as_shared() {
     let dirs = DataDirs::at(t.0.join("player"));
     let install = InstallRequest { source: ModpackSource::Path { path: built.file.clone(), sha256: Some(built.sha256.clone()) }, consent: true,
         allow_http: false, name: None, optional: BTreeMap::new(), activate: None };
-    let done = pack::install(&dirs, None, &install, &mut NoProgress).unwrap_or_else(|e| panic!("{e:?}"));
+    let loose = skill_text_src(&t.0.join("unrelated"));
+    put(&loose, "item-skill-text.log", b"unrelated runtime log\n");
+    let unrelated = DataDirs::at(t.0.join("unrelated-data"));
+    let mut nested = None;
+    let done = pack::install(&dirs, None, &install, &mut |_, message: &str| {
+        if nested.is_none() && message.starts_with("importing ") && message != "importing into the library" {
+            let entry = find(&import(&unrelated, std::slice::from_ref(&loose)), "item-skill-text");
+            assert!(!library::path_of(&unrelated, &entry).unwrap().join("item-skill-text.log").exists(),
+                "a plain import in a progress callback must not inherit the pack's exact mode");
+            let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = library::import(&unrelated, &[], &mut |_, _: &str| panic!("interrupt nested import"));
+            }));
+            assert!(interrupted.is_err());
+            assert!(library::import(&unrelated, &[loose.join("missing.dll")], &mut NoProgress).is_err());
+            let other_thread = DataDirs::at(t.0.join("thread-data"));
+            let refs = std::thread::scope(|s| s.spawn(|| import(&other_thread, std::slice::from_ref(&loose))).join().unwrap());
+            assert!(!library::path_of(&other_thread, &find(&refs, "item-skill-text")).unwrap().join("item-skill-text.log").exists());
+            let inner = DataDirs::at(t.0.join("nested-pack"));
+            pack::install(&inner, None, &install, &mut NoProgress).unwrap();
+            assert!(library::path_of(&inner, &r).unwrap().join("item-skill-text.log").exists());
+            nested = Some(entry);
+        }
+    }).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(nested.is_some(), "the exact import called its progress callback");
     assert_eq!(done.profile.mods.shroudtopia, [pm(&r, true)]);
     assert!(library::path_of(&dirs, &r).unwrap().join("item-skill-text.log").exists(), "the pack's copy keeps its log");
+    let after = DataDirs::at(t.0.join("after-pack"));
+    let entry = find(&import(&after, &[loose]), "item-skill-text");
+    assert!(!library::path_of(&after, &entry).unwrap().join("item-skill-text.log").exists(), "the exact scope ended");
 }
 
 #[test]
