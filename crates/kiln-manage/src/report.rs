@@ -44,7 +44,7 @@ pub const SMALL_LOG_MAX: u64 = 192 * 1024;
 pub const TICK_STATS_MAX: u64 = 1024 * 1024;
 /// The newest crash report.
 pub const CRASH_MAX: u64 = 64 * 1024;
-/// (0.2.0-dev.32.25) Tail of the game's own log ([`GAME_LOGS`]) in the zip: at most this many bytes, and of those the
+/// (0.2.0-dev.32.24) Tail of the game's own log ([`GAME_LOGS`]) in the zip: at most this many bytes, and of those the
 /// last [`GAME_LOG_LINES`] lines. Its end is where the game says why it stopped (report somamint-1206).
 pub const GAME_LOG_MAX: u64 = 64 * 1024;
 pub const GAME_LOG_LINES: usize = 400;
@@ -1091,7 +1091,7 @@ pub fn file_kind(path: &str) -> (FileGroup, &'static str) {
         "game/kiln/logs/eml.log" => return (Kiln, "eml-log"),
         "game/kiln/logs/tick-stats.jsonl" => return (Kiln, "tick-stats"),
         "game/kiln/logs/greeneye-loader.log" => return (Kiln, "greeneye-bridge"),
-        // (0.2.0-dev.32.25) the game's own log: support needs it, as the launcher's game-start.log
+        // (0.2.0-dev.32.24) the game's own log: support needs it, as the launcher's game-start.log
         "game/enshrouded.log" | "game/logs/enshrouded_server.log" => return (Kiln, "game-log"),
         "game/kiln/profile.json" => return (Settings, "profile"),
         "game/kiln/chain.ini" | "game/dinput8-chain.ini" => return (Settings, "chain"),
@@ -1789,7 +1789,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// (0.2.0-dev.32.25) The game's own log ([`GAME_LOGS`]): its last [`GAME_LOG_LINES`] lines within [`GAME_LOG_MAX`],
+    /// (0.2.0-dev.32.24) The game's own log ([`GAME_LOGS`]): its last [`GAME_LOG_LINES`] lines within [`GAME_LOG_MAX`],
     /// redacted as every file.
     fn add_game_log(&mut self, log: &GameLog) {
         match &log.content {
@@ -3278,7 +3278,7 @@ const GAME_LOG_SCAN_MAX: u64 = 4 << 20;
 /// is read). Report somamint-1206: every start whose game data held three EML packs' changes stopped there.
 const ALLOCATOR_FATAL: &str = "No allocator set in BaseDynamicArray";
 
-/// (0.2.0-dev.32.25, bugs-1206) The game's own logs: their tails go into the zip, and a log that stopped with
+/// (0.2.0-dev.32.24, bugs-1206) The game's own logs: their tails go into the zip, and a log that stopped with
 /// [`ALLOCATOR_FATAL`] while ShroudForge's last startup pass had written startup mods into that side's game data
 /// ([`crate::sf_startup::applied`]) is the warning `allocator-fatal-startup-mods`; with no such pass, a line in "The last
 /// start". In Kiln's interpreter mode ShroudForge's record is not read (as for `sf-startup-failed`).
