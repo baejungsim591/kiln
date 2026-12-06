@@ -5,6 +5,7 @@
 #include "emf_internal.h"
 #include "ground_model.h"
 #include "services/kiln_queries.h"
+#include "../../../services/queries/water_core.h"
 
 #include <cmath>
 #include <cstdio>
@@ -49,6 +50,7 @@ struct World {
     std::string refuse;     // every ray refused with this reason
     g::Water water{};       // the water read over the ground
     bool water_ok = true;
+    double water_surface = NAN;  // finite: use kiln.queries' real water-level sampler in the adapter test
     double water_at = 0, water_rise = 0;
 
     bool inside(double y) const {
@@ -342,8 +344,18 @@ static KilnResult KILN_CALL ray_by(KilnOwner owner, const KilnQueryRayRequest* r
 static KilnResult KILN_CALL ray_plain(const KilnQueryRayRequest* req, KilnQueryRayResult* out) { return ray_by(0, req, out); }
 static KilnResult KILN_CALL water(KilnOwner, const KilnQueryWaterRequest* req, KilnQueryWaterResult* out) {
     CHECK(tick_thread);
-    CHECK(req->size == sizeof *req && out->size == sizeof *out && req->max_rise > 0);
+    CHECK(req->size == sizeof *req && out->size == sizeof *out && req->max_rise >= 0);
     fw.water_at = req->at.y;
+    if (std::isfinite(fw.water_surface)) {
+        const auto level = kq::water_level(req->max_rise, [&](double rise) {
+            return kq::water_fixed(req->at.y + rise) < kq::water_fixed(fw.water_surface) ? 1 : 0;
+        });
+        out->ok = 1;
+        out->wet = level.wet;
+        out->surface = level.surface;
+        out->depth = level.depth;
+        return KILN_OK;
+    }
     out->ok = fw.water.known;
     out->wet = fw.water.wet;
     out->surface = fw.water.surface;
@@ -559,6 +571,19 @@ static void test_adapter() {
     ground_after_step(W(), EMF_WORLD_SERVER);
     CHECK(got.size() == 1 && got[0].g.water == 1 && got[0].g.water_y == 105 && got[0].g.y == 100 && fw.water_at == 100.5);
     fw.water = {};
+    // The native sampler returns the last wet bound, up to 1/64 m below the actual surface. EMF's inclusive 1 m
+    // threshold must not misclassify a 1 m lake as dry, nor round a just-shallower pond up to it.
+    for (double depth : {1.0, 0.999, 0.99, 64.0, 64.01}) {
+        got.clear();
+        fw.water_surface = 100 + depth;
+        CHECK(t.ground_at(W(), 80, 80, &on_ground, &got));
+        ground_after_step(W(), EMF_WORLD_SERVER);
+        ground_after_step(W(), EMF_WORLD_SERVER);
+        const bool lake = depth >= 1 && depth <= 64;
+        CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK && (got[0].g.water != 0) == lake);
+        if (lake && !got.empty()) CHECK(std::fabs(got[0].g.water_y - fw.water_surface) <= 1.0 / 64);
+    }
+    fw.water_surface = NAN;
     // the server world stops: what waits is answered (FAILED, "the world changed")
     got.clear();
     CHECK(t.ground_at(W(), 90, 90, &on_ground, &got));
