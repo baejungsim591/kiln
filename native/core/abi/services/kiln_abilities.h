@@ -382,7 +382,8 @@ typedef struct KilnAbilitiesApi {
      * native_declare / native_register / program_refresh). */
     KilnResult(KILN_CALL* native_declare)(uint32_t hash, uint32_t argc);
     /* tick. A managed native `name` (full "<modid>.<Name>", hash = FNV-1a-32 of it) with argc 0..31. Answers come
-     * through MANAGED_CALL events. Collisions with a vanilla or a live Kiln native: INVALID_ARGUMENT. */
+     * through MANAGED_CALL events. Collisions with a vanilla or a live Kiln native: INVALID_ARGUMENT. KILN_ERR_REVOKED
+     * (since 0.2.0-dev.32.24, bugs-1206): the core revoked `owner` (see release_owner). */
     KilnResult(KILN_CALL* native_register)(KilnOwner owner, KilnStr name, uint32_t argc, uint32_t* out_hash);
     /* tick. Takes a managed native off (programs that call it error out from then on). */
     KilnResult(KILN_CALL* native_unregister)(uint32_t hash);
@@ -398,7 +399,13 @@ typedef struct KilnAbilitiesApi {
     void(KILN_CALL* call_original)(KilnNativeCall* call);
     /* tick, outside a native call. Closes owner admission and drops its natives and attachments.
      * Waits at most 2 ms; KILN_OK does not mean an earlier callback returned. Caller-owned fn/user resources must
-     * remain valid until its in-flight callbacks return (deferred retirements are reported by native_counters). */
+     * remain valid until its in-flight callbacks return (deferred retirements are reported by native_counters).
+     * Since 0.2.0-dev.32.24 (bugs-1206) the service also does this by itself when the core revokes an owner
+     * (owner_revoke: a mod unloading, a plugin whose start failed, a stopped Greeneye generation; kiln.hooks' owner
+     * cleanup): admission closes at once on the revoking thread, so no call enters the owner's natives or attachments
+     * after the revoke; the rest runs on the tick thread without waiting (a call still inside finishes in a later
+     * Pre). From then on the owner's native_register, native_register_sync and native_attach answer KILN_ERR_REVOKED.
+     * Calling release_owner as well (before or after the revoke) is safe. */
     KilnResult(KILN_CALL* release_owner)(KilnOwner owner);
 
     /* ---- attributes (tick) ----
@@ -429,7 +436,8 @@ typedef struct KilnAbilitiesApi {
      * block and must not call tick-only functions. native_unregister / release_owner take it off like a managed native:
      * from then on the hash answers 0x1F. `fn` and `user` must stay valid until every in-flight call returns, including after removal.
      * KILN_OK: *out_hash set. INVALID_ARGUMENT: a bad name, argc or fn (*out_refusal 0), or a refusal (*out_refusal is
-     * KILN_NATIVE_REFUSED_*). UNAVAILABLE: no natives on this build. */
+     * KILN_NATIVE_REFUSED_*). UNAVAILABLE: no natives on this build. REVOKED (since 0.2.0-dev.32.24, bugs-1206): the
+     * core revoked `owner` (see release_owner; *out_refusal 0). */
     KilnResult(KILN_CALL* native_register_sync)(KilnOwner owner, KilnStr name, uint32_t argc, KilnNativeWrapFn fn,
                                                 void* user, uint32_t* out_hash, uint32_t* out_refusal);
     /* any thread. Counters of the native thunks (KilnNativeCounters; set out->size first). */
@@ -445,7 +453,8 @@ typedef struct KilnAbilitiesApi {
      * native (at the site): else a refusal. Before the world has its natives or programs, the attachment waits; one
      * that does not fit them then is logged and stays off. *out: the handle for native_detach; release_owner drops
      * an owner's. INVALID_ARGUMENT: a bad stage, filter or fn, or a refusal (*out_refusal: KILN_NATIVE_REFUSED_*).
-     * UNAVAILABLE: no natives on this build. */
+     * UNAVAILABLE: no natives on this build. REVOKED (since 0.2.0-dev.32.24, bugs-1206): the core revoked `owner` (see
+     * release_owner). */
     KilnResult(KILN_CALL* native_attach)(KilnOwner owner, uint32_t hash, const KilnNativeFilter* filter, int32_t stage,
                                          int32_t priority, KilnNativeWrapFn fn, void* user, KilnHandle* out,
                                          uint32_t* out_refusal);

@@ -132,6 +132,7 @@ KilnResult Store::bind(KilnOwner owner, KilnStr ns) {
     if (!owner || !valid_identifier(ns.ptr, ns.len)) return KILN_ERR_INVALID_ARGUMENT;
     const std::string_view name(ns.ptr, ns.len);
     std::lock_guard g(mu_);
+    if (retired_.count(owner)) return KILN_ERR_REVOKED;  // bugs-1206: under the lock retire takes
     if (Binding* b = bound(owner)) return ledger_[b->ledger].ns == name ? KILN_OK : KILN_ERR_INVALID_ARGUMENT;
     uint32_t index = 0;
     for (; index < ledger_.size(); ++index)
@@ -154,6 +155,17 @@ KilnResult Store::bind(KilnOwner owner, KilnStr ns) {
 KilnResult Store::release(KilnOwner owner) {
     if (!owner) return KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard g(mu_);
+    return release_locked(owner);
+}
+
+KilnResult Store::retire(KilnOwner owner) {
+    if (!owner) return KILN_ERR_INVALID_ARGUMENT;
+    std::lock_guard g(mu_);
+    retired_.insert(owner);
+    return release_locked(owner);
+}
+
+KilnResult Store::release_locked(KilnOwner owner) {
     Binding* b = bound(owner);
     if (!b) return KILN_OK;
     if (const uint32_t n = static_cast<uint32_t>(b->local.size())) {

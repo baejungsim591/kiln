@@ -15,6 +15,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "arena.h"
@@ -133,8 +134,12 @@ public:
     }
 
     // ---- publishers ----
-    KilnResult bind(KilnOwner owner, KilnStr ns);
+    KilnResult bind(KilnOwner owner, KilnStr ns);  // KILN_ERR_REVOKED: the owner was retired (retire)
     KilnResult release(KilnOwner owner);  // the owner's records (one CLEARED per nonempty scope) and its binding
+    // bugs-1206 (owner-retire-p1): the core revoked `owner` (the owner-retiring observer, any thread, never waits): as
+    // release, and in the same hold of the lock its later bind answers KILN_ERR_REVOKED, so a bind racing the revoke is
+    // refused or released, never kept.
+    KilnResult retire(KilnOwner owner);
 
     // ---- the local store (header: set_local, remove_local, clear_local) ----
     KilnResult set_local(KilnOwner owner, const KilnMarkerSpec* spec, KilnMarkerResult* result);
@@ -245,8 +250,11 @@ private:
     FollowRelease follow_release_ = nullptr;
     void* follow_ctx_ = nullptr;
 
+    KilnResult release_locked(KilnOwner owner);  // mu_ held
+
     mutable std::mutex mu_;
     std::map<KilnOwner, Binding> bindings_;
+    std::unordered_set<KilnOwner> retired_;  // revoked owners (retire; owners are never reused)
     std::unordered_map<uint64_t, KilnOwner> by_generation_;
     std::vector<LedgerEntry> ledger_;
     uint64_t next_generation_ = 0;

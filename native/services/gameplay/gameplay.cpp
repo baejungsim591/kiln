@@ -17,6 +17,7 @@
 #include "services/kiln_players.h"
 #include "services/kiln_spawn.h"
 #include "services/kiln_world.h"
+#include "../owner_retire.h"
 
 namespace kg {
 
@@ -101,6 +102,21 @@ void recompute_mask() {
     g_mask.store(m, std::memory_order_release);
 }
 
+// bugs-1206 (services/owner_retire.h, owner-retire-p1): the list's thread (the tick thread) looks at its owners again
+// whenever an owner was revoked since it last looked, before it calls any subscriber: a revoked owner's subscribers are
+// switched off as unsubscribe does, so none of them runs after the observer returned, even in the step that is running
+// when another thread revokes it (the observer itself never touches the list).
+uint64_t g_swept = 0;  // kiln::retire::epoch() at the last sweep (the list's thread)
+void sweep_retired() {
+    const uint64_t e = kiln::retire::epoch();
+    if (e == g_swept) return;
+    g_swept = e;
+    bool any = false;
+    for (auto& s : g_subs)
+        if (s.live && kiln::retire::gone(s.owner)) s.live = false, any = true;
+    if (any) recompute_mask();
+}
+
 }  // namespace
 
 bool has_subscribers(uint32_t kind) { return kind < 32 && (g_mask.load(std::memory_order_acquire) & (1u << kind)) != 0; }
@@ -159,6 +175,7 @@ bool dispatch(KilnGameplayEvent* ev) {
     kiln::gate::events::Dispatch gate_dispatch(g_events, ev, sizeof *ev);
     // Index loop: a subscriber may subscribe or unsubscribe (vector may grow; entries are only marked dead).
     for (size_t i = 0; i < g_subs.size(); ++i) {
+        sweep_retired();  // an owner revoked meanwhile (any thread): its subscribers run no more
         Sub s = g_subs[i];
         if (!s.live || !(s.mask & (1u << ev->kind))) continue;
         uint32_t verdict = KILN_GAMEPLAY_KEEP;
@@ -187,6 +204,9 @@ namespace {
 KilnResult KILN_CALL t_subscribe(KilnOwner owner, uint32_t mask, KilnGameplayFn f, void* user, KilnHandle* out) {
     if (!f || !mask) return KILN_ERR_INVALID_ARGUMENT;
     if (g_api->on_tick_thread && !g_api->on_tick_thread() && g_step != 0) return KILN_ERR_WRONG_THREAD;
+    // bugs-1206: a revoked owner is refused; one revoked after this check is switched off by the next sweep (the list's
+    // thread sweeps before every call, and the mark moves the epoch it compares)
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;
     if (!hooks_interest(mask,owner)) return KILN_ERR_UNAVAILABLE;
     Sub s{g_next_handle++, owner, mask, f, user, true};
     g_subs.push_back(s);
@@ -205,6 +225,16 @@ KilnResult KILN_CALL t_unsubscribe(KilnHandle h) {
             return KILN_OK;
         }
     return KILN_ERR_NOT_FOUND;
+}
+
+// bugs-1206 (services/owner_retire.h): the core revoked `owner`. The mark closes admission at once on any thread: the
+// list's thread sweeps before it calls any subscriber (sweep_retired), so none of the owner's runs after this returns,
+// and its later subscribe answers KILN_ERR_REVOKED. The sweep itself (switching them off as unsubscribe does, and the
+// worker hooks' mask) runs on the list's thread: here when this is the tick thread, else from a task posted there.
+void subs_owner_retired(KilnOwner) { sweep_retired(); }
+void KILN_CALL subs_owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    kiln::retire::on_tick<&subs_owner_retired>(g_api, g_owner, owner);
 }
 
 bool tick_ok() { return !g_api->on_tick_thread || g_api->on_tick_thread() || g_step == 0; }
@@ -391,6 +421,7 @@ void KILN_CALL on_late_pre(const KilnTickInfo*, void*) { g_in_sim.store(true, st
 void tick_subscribers() {
     bool changed = false;
     for (size_t i = 0; i < g_subs.size(); ++i) {
+        sweep_retired();  // bugs-1206: an owner revoked meanwhile (any thread): its subscribers run no more
         Sub s = g_subs[i];
         if (!s.live || !(s.mask & 1u)) continue;
         KilnGameplayEvent ev;
@@ -619,6 +650,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     info->id = KilnStr{KILN_GAMEPLAY_SERVICE, sizeof(KILN_GAMEPLAY_SERVICE) - 1};
     info->version = KilnStr{"1", 1};
     info->on_ready = &on_ready;
+    info->on_unload = [](void*) { kiln::retire::shut_down(); };  // bugs-1206: no owner-retiring task runs after the exit
     resolve();
     recipes_init();
     hooks_install();
@@ -643,6 +675,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
          H.craft_request, H.accept_offer, H.loot, H.pickup, H.accepted, H.declined);
     if (!F.intercept && !F.craft && !F.build && !F.terraform && !F.spawn && !F.components && !entity_hooks)
         return KILN_ERR_UNAVAILABLE;
+    if (!kiln::retire::attach(api, owner, &subs_owner_retiring))
+        KG_W("kiln.gameplay: kiln.hooks has no owner cleanup: a revoked owner's subscribers stay until it unsubscribes");
     const KilnResult rc = api->register_service(owner, KilnStr{KILN_GAMEPLAY_SERVICE, sizeof(KILN_GAMEPLAY_SERVICE) - 1}, &kTable);
     if (rc == KILN_OK && protect_register(owner) != KILN_OK) KG_W("kiln.gameplay.protect could not be published");
     if (rc == KILN_OK && hammer_register(owner) != KILN_OK) KG_W("kiln.gameplay.hammer could not be published");

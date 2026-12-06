@@ -5,7 +5,7 @@
 // Rules: a callback never runs under a lock that an API call takes (the store's lock, the subscription list's lock); only
 // one batch is delivered at a time (deliveries are serialized among themselves, never against API calls); a callback that
 // faults is unsubscribed; unsubscribe from inside a callback returns at once, from another thread it waits for that
-// subscription's running callback.
+// subscription's running callback. close_owner (the owner-retiring observer) never waits: it only closes admission.
 #ifndef KILN_MARKERS_EVENTS_H
 #define KILN_MARKERS_EVENTS_H
 #include <atomic>
@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <unordered_set>
 #include <vector>
 
 #include "services/kiln_markers.h"
@@ -38,13 +39,20 @@ public:
     using LogFn = void (*)(int level, const char* text);
     explicit Subscribers(LogFn log = nullptr) : log_(log) {}
 
-    // KILN_ERR_INVALID_ARGUMENT: owner 0, no callback at all, or out NULL.
+    // KILN_ERR_INVALID_ARGUMENT: owner 0, no callback at all, or out NULL. KILN_ERR_REVOKED: the owner was closed
+    // (close_owner), checked under the list's lock.
     KilnResult subscribe(KilnOwner owner, KilnMarkerChangedFn changed, KilnMarkerVisibilityFn visibility, KilnMarkerCatalogFn catalog,
                          void* user, KilnHandle* out);
     // KILN_ERR_NOT_FOUND: no such subscription (or it was removed already).
     KilnResult unsubscribe(KilnHandle handle);
-    // Every subscription of `owner` (release_owner).
+    // Every subscription of `owner` (release_owner), those close_owner closed included: waits for their running callbacks
+    // (unless this thread is inside one).
     void remove_owner(KilnOwner owner);
+    // bugs-1206 (owner-retire-p1): the core revoked `owner` (the owner-retiring observer: any thread, also inside one of
+    // its callbacks). Under the list's lock its subscriptions leave the list and take no new call (a delivery that holds
+    // a copy of the list skips them), and its later subscribe answers KILN_ERR_REVOKED. Never waits: a callback of it
+    // already running finishes by itself; remove_owner still waits for it.
+    void close_owner(KilnOwner owner);
 
     // Takes a batch with `take` and delivers it in order. Deliveries are serialized among themselves (a batch taken
     // first is delivered first); on a thread that is delivering already it takes nothing and returns, so the notes stay
@@ -71,6 +79,8 @@ private:
     LogFn log_;
     mutable std::mutex mu_;  // the list
     std::vector<std::shared_ptr<Sub>> subs_;
+    std::vector<std::shared_ptr<Sub>> closing_;  // closed by close_owner, a callback maybe still running (mu_)
+    std::unordered_set<KilnOwner> closed_;       // owners close_owner closed (mu_; owners are never reused)
     KilnHandle next_ = 0;
     std::mutex deliver_mu_;  // serializes deliveries only; never taken by an API call
 };

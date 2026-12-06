@@ -94,6 +94,21 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined -fno-s
   -o "$out/ready_test"
 "$out/ready_test"
 
+# bugs-1206 (owner-retire-p1): the owner-retiring observer and release_owner (markers.cpp, cut out here) over the real
+# subscription list and store: the observer never waits for the retiring owner's running callback, none of its callbacks
+# starts after it, its later subscribe and bind_owner are refused under their locks, release_owner still waits.
+python3 -I - "$src/markers.cpp" "$out/marker_retire_under_test.h" <<'PYCODE'
+from pathlib import Path
+import sys
+s = Path(sys.argv[1]).read_text()
+a = s.index("KilnResult KILN_CALL t_release_owner(KilnOwner owner) {")
+Path(sys.argv[2]).write_text(s[a:s.index("KilnResult KILN_CALL t_catalog_count", a)])
+PYCODE
+g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined -fno-sanitize-recover=undefined -I"$out" -I"$src" \
+  -I"$abi" "$here/retire_test.cpp" "$src/store.cpp" "$src/events.cpp" "$src/arena.cpp" "$src/text.cpp" "$src/guard.cpp" \
+  -o "$out/retire_test"
+"$out/retire_test"
+
 # kiln.markers.map v1 (issue 154): the rows a client step put on the map, for Kiln.Map's hit test.
 printf '#include "services/kiln_markers_map.h"\n_Static_assert(sizeof(KilnMarkerMapRow) == 176, "row");\n' |
   gcc -std=c11 -Wall -Wextra -pedantic -fsyntax-only -I"$abi" -x c -

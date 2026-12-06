@@ -228,6 +228,12 @@ KilnResult release(KilnOwner o) {
         return KILN_ERR_INTERNAL;
     }
 }
+void close_owner(KilnOwner o) {
+    try {
+        subscribers.close_owner(o);
+    } catch (...) {
+    }
+}
 void shutdown() {
     qualified = false;
     mask = 0;
