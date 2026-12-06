@@ -32,7 +32,11 @@ bool has_water(const KilnQueriesApi* q) {
     return q->header.size >= offsetof(KilnQueriesApi, water) + sizeof(q->water) && q->water;
 }
 EmfWorld* server_world() {
-    return g_api && g_api->world ? reinterpret_cast<EmfWorld*>(g_api->world(KILN_WORLD_SERVER)) : nullptr;
+    // ground_at accepts worker-thread calls. KilnApi.world is tick-only; session is the any-thread snapshot.
+    KilnSessionInfo s{};
+    s.size = sizeof s;
+    return g_api && g_api->session && g_api->session(&s) == KILN_OK
+               ? reinterpret_cast<EmfWorld*>(s.worlds[KILN_WORLD_SERVER]) : nullptr;
 }
 bool running(const Mod* m) {
     return !m || (m->status != EMF_MOD_DISABLED && m->status != EMF_MOD_REJECTED && m->status != EMF_MOD_FAILED);

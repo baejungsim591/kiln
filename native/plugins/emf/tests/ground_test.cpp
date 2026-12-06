@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -303,7 +304,10 @@ static void test_refused_and_moving() {
 
 // ---- the production adapter on fake services ----------------------------------------------------------------------
 static uintptr_t server = 0x1000;
-static bool tick_thread = true;
+static thread_local bool tick_thread = true;
+static int wrong_thread_worlds = 0;
+static KilnResult session_rc = KILN_OK;
+static uint32_t session_id = 1;
 static bool publish_queries = true;
 static World fw;
 static int owned_rays = 0;
@@ -348,7 +352,16 @@ static KilnResult KILN_CALL ready(const int32_t o[3], const uint32_t d[3]) {
     CHECK(o[1] <= std::floor((g::kMinHeight + 512) / 0.5) && o[1] + int64_t(d[1]) >= std::floor((g::kFromHeight + 512) / 0.5));
     return fw.loaded ? KILN_OK : KILN_ERR_UNAVAILABLE;
 }
-static uintptr_t KILN_CALL world(uint32_t kind) { return kind == KILN_WORLD_SERVER ? server : 0; }
+static uintptr_t KILN_CALL world(uint32_t kind) {
+    if (!tick_thread) { ++wrong_thread_worlds; return 0; }
+    return kind == KILN_WORLD_SERVER ? server : 0;
+}
+static KilnResult KILN_CALL session(KilnSessionInfo* out) {
+    CHECK(out->size == sizeof *out);
+    out->worlds[KILN_WORLD_SERVER] = server;
+    out->sessions[KILN_WORLD_SERVER] = session_id;
+    return session_rc;
+}
 static bool KILN_CALL on_tick() { return tick_thread; }
 static const void* KILN_CALL service(KilnStr name, uint32_t) {
     return publish_queries && std::string(name.ptr, name.len) == KILN_QUERIES_SERVICE ? &queries : nullptr;
@@ -372,6 +385,7 @@ static void test_adapter() {
     api.world = &world;
     api.on_tick_thread = &on_tick;
     api.service = &service;
+    api.session = &session;
     g_api = &api;
     queries.header = {sizeof queries, KILN_QUERIES_VERSION};
     queries.ray_voxels = &ray_plain;
@@ -409,6 +423,24 @@ static void test_adapter() {
     }
     ground_after_step(W(), EMF_WORLD_SERVER);
     CHECK(got.size() == 1);  // once
+    // Any-thread admission must use session(), not the tick-only world() accessor. No ray/build call on the worker.
+    got.clear();
+    const int rays_before_worker = owned_rays, loads_before_worker = ready_calls;
+    bool accepted_worker = false;
+    std::thread worker([&] {
+        tick_thread = false;
+        accepted_worker = t.ground_at(W(), 50, 60, &on_ground, &got);
+    });
+    worker.join();
+    CHECK(accepted_worker && wrong_thread_worlds == 0);
+    CHECK(owned_rays == rays_before_worker && ready_calls == loads_before_worker && got.empty());
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].world_cb && got[0].g.status == EMF_GROUND_OK);
+    // A failed snapshot is not evidence of a live server, even if the output holds its old pointer.
+    session_rc = KILN_ERR_UNAVAILABLE;
+    CHECK(!t.ground_at(W(), 1, 1, &on_ground, &got));
+    session_rc = KILN_OK;
     // no Kiln-side waiting limit: 200 searches wait together (EMF refuses a 65th)
     got.clear();
     for (int i = 0; i < 200; ++i) CHECK(t.ground_at(W(), 10 + i, 10, &on_ground, &got));
