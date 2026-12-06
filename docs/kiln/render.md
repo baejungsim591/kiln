@@ -502,4 +502,5 @@ capability row:
   `client.d/native-images.json` (feature `ui.native_images`, qualified on all four client builds); the game's code:
   [re/map.md](../re/map.md#14-kiln-owned-native-images-kiln184-clients-26430625-27054636-27063612-27093864-static-only).
   Tests: `native/services/ui/tests/native_images_test.cpp` (state machine, clock rule, pacing, eviction, threads),
+  `native_images_map_test.cpp` (kiln.map's layers over these real images: a layer's tiles, ready or pending),
   `native_images_sigdb_test.py`. Not yet tried in a real game.

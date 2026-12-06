@@ -48,12 +48,19 @@ typedef struct KilnNativeImageUse {     /* resolve's answer for this UI frame */
     uint32_t epoch;                     /* 20 moves when images were dropped or forgotten: see "Epoch" above */
 } KilnNativeImageUse;                   /* 24 bytes */
 
+/* The first record (up to and including reason): status takes any size from this one up. */
+#define KILN_NATIVE_IMAGE_STATUS_V1_SIZE 208u
+
 typedef struct KilnNativeImageStatus {
-    uint32_t size, available;           /*  0, 4 */
-    uint32_t images, pending;           /*  8, 12  (pool 0: all pools) */
+    uint32_t size, available;           /*  0, 4  size: in, the caller's struct; out, the bytes status filled */
+    uint32_t images, pending;           /*  8, 12  GPU images (a diagnostic; pool 0: every one Kiln holds, retired and
+                                                    kept-free ones too); keys waiting for or in upload (pool 0: all pools) */
     uint64_t gpu_bytes, uploaded, evicted, upload_bytes_last_frame; /* 16..47 */
     char reason[160];                   /* 48  why available is 0 */
-} KilnNativeImageStatus;                /* 208 bytes */
+    /* appended (216 bytes, 0.2.0-dev.32.25): */
+    uint32_t tiles;                     /* 208 keys held: queued, uploading, uploaded or READY (pool 0: all pools) */
+    uint32_t reserved;                  /* 212 0 */
+} KilnNativeImageStatus;                /* 216 bytes */
 
 typedef struct KilnNativeImageApi {
     KilnServiceHeader header;                                                                      /*  0 */
@@ -84,18 +91,21 @@ typedef struct KilnNativeImageApi {
  *  resolve: KILN_OK with *out filled, epoch included (out->size >= 24, set by the caller); INVALID_ARGUMENT for out
  *    NULL, a short out or widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
  *  set_idle: KILN_OK; NOT_FOUND for an unknown pool.
- *  status: KILN_OK with *out filled (out->size >= 208); pool 0 is the service as a whole; INVALID_ARGUMENT for out NULL
- *    or a short out; NOT_FOUND for an unknown pool. */
+ *  status: KILN_OK with *out filled; pool 0 is the service as a whole; INVALID_ARGUMENT for out NULL or out->size
+ *    below KILN_NATIVE_IMAGE_STATUS_V1_SIZE; NOT_FOUND for an unknown pool. It fills the largest record it knows that
+ *    fits out->size (208 or 216 bytes), writes nothing past it and sets out->size to it: read tiles after checking
+ *    out->size >= 216. */
 
 #ifdef __cplusplus
 }
 static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
                   offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, epoch) == 20,
               "KilnNativeImageUse is 24 bytes");
-static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
+static_assert(sizeof(KilnNativeImageStatus) == 216 && offsetof(KilnNativeImageStatus, images) == 8 &&
                   offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
-                  offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48,
-              "KilnNativeImageStatus is 208 bytes");
+                  offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48 &&
+                  offsetof(KilnNativeImageStatus, tiles) == KILN_NATIVE_IMAGE_STATUS_V1_SIZE,
+              "KilnNativeImageStatus is 216 bytes, tiles appended at 208");
 static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNativeImageApi, supply) == 24 &&
                   offsetof(KilnNativeImageApi, resolve) == 48 && offsetof(KilnNativeImageApi, status) == 64 &&
                   sizeof(KilnNativeImageApi) == 72,
@@ -104,10 +114,11 @@ static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNat
 _Static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
                    offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, epoch) == 20,
                "KilnNativeImageUse is 24 bytes");
-_Static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
+_Static_assert(sizeof(KilnNativeImageStatus) == 216 && offsetof(KilnNativeImageStatus, images) == 8 &&
                    offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
-                   offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48,
-               "KilnNativeImageStatus is 208 bytes");
+                   offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48 &&
+                   offsetof(KilnNativeImageStatus, tiles) == KILN_NATIVE_IMAGE_STATUS_V1_SIZE,
+               "KilnNativeImageStatus is 216 bytes, tiles appended at 208");
 _Static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNativeImageApi, supply) == 24 &&
                    offsetof(KilnNativeImageApi, resolve) == 48 && offsetof(KilnNativeImageApi, status) == 64 &&
                    sizeof(KilnNativeImageApi) == 72,

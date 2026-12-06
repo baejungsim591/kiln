@@ -58,7 +58,8 @@ fi
 "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_build.h -x c /dev/null; n=$((n + 1))
 "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_build.h -x c++ /dev/null; n=$((n + 1))
 # kiln.ui.native_image v1 (Kiln-internal, not in the SDK's headers: kiln.map's layers read kiln-ui's native images, kiln#184):
-# its static_asserts (24-byte use, 208-byte status, 72-byte table) as C11 and C++20, and the same layout from a probe
+# its static_asserts (24-byte use, 216-byte status with tiles appended at 208, 72-byte table) as C11 and C++20, and the
+# same layout from a probe
 ni_probe='#include <stddef.h>
 #include "services/kiln_native_image.h"
 #ifdef __cplusplus
@@ -67,7 +68,7 @@ ni_probe='#include <stddef.h>
 #define NI_ASSERT _Static_assert
 #endif
 NI_ASSERT(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, state) == 4 && offsetof(KilnNativeImageUse, height) == 16, "use");
-NI_ASSERT(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, available) == 4 && offsetof(KilnNativeImageStatus, pending) == 12 && offsetof(KilnNativeImageStatus, uploaded) == 24 && offsetof(KilnNativeImageStatus, evicted) == 32, "status");
+NI_ASSERT(sizeof(KilnNativeImageStatus) == 216 && offsetof(KilnNativeImageStatus, available) == 4 && offsetof(KilnNativeImageStatus, pending) == 12 && offsetof(KilnNativeImageStatus, uploaded) == 24 && offsetof(KilnNativeImageStatus, evicted) == 32 && offsetof(KilnNativeImageStatus, tiles) == 208 && offsetof(KilnNativeImageStatus, reserved) == 212 && KILN_NATIVE_IMAGE_STATUS_V1_SIZE == 208, "status");
 NI_ASSERT(offsetof(KilnNativeImageApi, pool_destroy) == 16 && offsetof(KilnNativeImageApi, release) == 32 && offsetof(KilnNativeImageApi, clear) == 40 && offsetof(KilnNativeImageApi, set_idle) == 56 && sizeof(KilnNativeImageApi) == 72, "table");
 NI_ASSERT(KILN_NIMG_MISSING == 0 && KILN_NIMG_PENDING == 1 && KILN_NIMG_READY == 2 && KILN_NATIVE_IMAGE_VERSION == 1, "numbers");'
 printf '%s\n' "$ni_probe" | "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c -; n=$((n + 1))

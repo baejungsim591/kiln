@@ -427,7 +427,9 @@ KilnResult Layers::info(KilnHandle layer, KilnMapLayerInfo* out) {
     st.size = sizeof st;
     const bool have_status = have_seam && (pool || !layer) && s->status(pool, &st) == KILN_OK;
     if (have_status) {
-        i.tiles = st.images;
+        // tiles held, ready or pending (images counts GPU images only: a waiting copy has none, a retired one no tile);
+        // a seam that filled only the v1 record has no tile count, and its image count is the nearest
+        i.tiles = st.size >= sizeof st ? st.tiles : st.images;
         i.pending = st.pending;
         i.gpu_bytes = st.gpu_bytes;
         i.uploaded = st.uploaded;

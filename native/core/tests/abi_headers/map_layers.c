@@ -61,12 +61,14 @@ KILN_TEST_ASSERT(KILN_NATIVE_IMAGE_VERSION == 1u && KILN_NIMG_MISSING == 0u && K
 KILN_TEST_ASSERT(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, state) == 4 &&
                  offsetof(KilnNativeImageUse, ui_id) == 8 && offsetof(KilnNativeImageUse, width) == 12 &&
                  offsetof(KilnNativeImageUse, height) == 16 && offsetof(KilnNativeImageUse, epoch) == 20, "KilnNativeImageUse");
-KILN_TEST_ASSERT(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, available) == 4 &&
+KILN_TEST_ASSERT(sizeof(KilnNativeImageStatus) == 216 && offsetof(KilnNativeImageStatus, available) == 4 &&
                  offsetof(KilnNativeImageStatus, images) == 8 && offsetof(KilnNativeImageStatus, pending) == 12 &&
                  offsetof(KilnNativeImageStatus, gpu_bytes) == 16 && offsetof(KilnNativeImageStatus, uploaded) == 24 &&
                  offsetof(KilnNativeImageStatus, evicted) == 32 &&
                  offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 &&
-                 offsetof(KilnNativeImageStatus, reason) == 48, "KilnNativeImageStatus");
+                 offsetof(KilnNativeImageStatus, reason) == 48 && offsetof(KilnNativeImageStatus, tiles) == 208 &&
+                 offsetof(KilnNativeImageStatus, reserved) == 212 && KILN_NATIVE_IMAGE_STATUS_V1_SIZE == 208u,
+                 "KilnNativeImageStatus");
 KILN_TEST_ASSERT(sizeof(KilnNativeImageApi) == 72 && offsetof(KilnNativeImageApi, pool_create) == 8 &&
                  offsetof(KilnNativeImageApi, pool_destroy) == 16 && offsetof(KilnNativeImageApi, supply) == 24 &&
                  offsetof(KilnNativeImageApi, release) == 32 && offsetof(KilnNativeImageApi, clear) == 40 &&

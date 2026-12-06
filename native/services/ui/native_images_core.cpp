@@ -307,8 +307,8 @@ KilnResult Core::set_idle(KilnHandle pool, uint32_t idle) {
     return KILN_OK;
 }
 
-KilnResult Core::status(KilnHandle pool, KilnNativeImageStatus* out) {
-    if (!out || out->size < sizeof(KilnNativeImageStatus)) return KILN_ERR_INVALID_ARGUMENT;
+KilnResult Core::status(KilnHandle pool, KilnNativeImageStatus* caller) {
+    if (!caller || caller->size < KILN_NATIVE_IMAGE_STATUS_V1_SIZE) return KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard lk(mu_);
     const Pool* only = nullptr;
     if (pool) {
@@ -316,14 +316,16 @@ KilnResult Core::status(KilnHandle pool, KilnNativeImageStatus* out) {
         if (it == pools_.end()) return KILN_ERR_NOT_FOUND;
         only = &it->second;
     }
-    const uint32_t size = out->size;
-    std::memset(out, 0, sizeof *out);
-    out->size = size;
+    // the largest record that fits the caller's: a v1 caller gets 208 bytes and nothing past them
+    KilnNativeImageStatus st{};
+    KilnNativeImageStatus* const out = &st;
+    out->size = caller->size >= sizeof st ? uint32_t(sizeof st) : KILN_NATIVE_IMAGE_STATUS_V1_SIZE;
     out->available = avail_ && !off_ ? 1u : 0u;
     if (!out->available) std::snprintf(out->reason, sizeof out->reason, "%s", why_);
     out->upload_bytes_last_frame = upload_bytes_last_;
     auto count_pool = [&](const Pool& p) {
         for (const auto& [key, k] : p.keys) {
+            if (k.has_copy || k.uploading || k.incoming || k.image) ++out->tiles;  // held: queued, uploading, uploaded, READY
             if (k.has_copy || k.uploading || k.incoming) ++out->pending;
             if (only) {
                 for (uint64_t id : {k.image, k.incoming}) {
@@ -346,6 +348,7 @@ KilnResult Core::status(KilnHandle pool, KilnNativeImageStatus* out) {
         out->uploaded = uploaded_;
         out->evicted = evicted_;
     }
+    std::memcpy(caller, &st, st.size);
     return KILN_OK;
 }
 

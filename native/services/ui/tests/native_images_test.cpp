@@ -255,7 +255,13 @@ void test_state_machine() {
     CHECK(r.use(p, 9).state == KILN_NIMG_MISSING);
     CHECK(r.supply(p, 9, 4, 2, 0xff0000ff) == knimg::kAccepted);
     CHECK(r.use(p, 9).state == KILN_NIMG_PENDING);
+    KilnNativeImageStatus s{};
+    s.size = sizeof s;
+    // a waiting copy: a tile held, pending, no GPU image yet
+    CHECK(r.c.status(p, &s) == KILN_OK && s.size == sizeof s && s.tiles == 1 && s.pending == 1 && s.images == 0);
+    CHECK(r.c.status(0, &s) == KILN_OK && s.tiles == 1 && s.pending == 1 && s.images == 0);
     r.step();  // uploaded in this frame
+    CHECK(r.c.status(p, &s) == KILN_OK && s.tiles == 1 && s.pending == 1 && s.images == 1);
     CHECK(r.f.uploads == 1);
     CHECK(r.use(p, 9).state == KILN_NIMG_PENDING);  // a copy queued in this render frame is not READY yet
     r.step();
@@ -265,14 +271,15 @@ void test_state_machine() {
     CHECK(r.f.pixel(1, 3, 1) == 0xff0000ffu && r.f.pixel(1, 0, 0) == 0xff0000ffu);
     const auto u2 = r.use(p, 9);
     CHECK(u2.ui_id == u.ui_id && r.f.registers == 1 && r.f.binds == 2);  // registered once, bound on every use
-    KilnNativeImageStatus s{};
-    s.size = sizeof s;
-    CHECK(r.c.status(p, &s) == KILN_OK && s.images == 1 && s.pending == 0 && s.gpu_bytes == 32 && s.uploaded == 1 && s.available == 1);
+    CHECK(r.c.status(p, &s) == KILN_OK && s.tiles == 1 && s.images == 1 && s.pending == 0 && s.gpu_bytes == 32 &&
+          s.uploaded == 1 && s.available == 1);
     CHECK(r.c.release(p, 9) == KILN_OK && r.c.release(p, 12345) == KILN_OK);
     CHECK(r.use(p, 9).state == KILN_NIMG_MISSING);
-    CHECK(r.c.status(p, &s) == KILN_OK && s.images == 0);
+    CHECK(r.c.status(p, &s) == KILN_OK && s.images == 0 && s.tiles == 0);
+    CHECK(r.c.status(0, &s) == KILN_OK && s.images == 1 && s.tiles == 0);  // a retired image is no tile
     r.step(4);
     CHECK(r.c.free_images() == 1);  // kept for a tile of its size
+    CHECK(r.c.status(0, &s) == KILN_OK && s.images == 1 && s.tiles == 0);  // nor is a kept-free one
     CHECK(r.f.violations == 0);
 }
 
@@ -674,8 +681,15 @@ void test_arguments() {
     CHECK(r.c.resolve(p, 7, nullptr, &u) == KILN_ERR_INVALID_ARGUMENT && r.c.resolve(999, 7, &r.w, &u) == KILN_ERR_NOT_FOUND);
     CHECK(r.c.resolve(p, 0, &r.w, &u) == KILN_OK && u.state == KILN_NIMG_MISSING);
     KilnNativeImageStatus st{};
-    st.size = 207;
+    st.size = KILN_NATIVE_IMAGE_STATUS_V1_SIZE - 1;
     CHECK(r.c.status(p, &st) == KILN_ERR_INVALID_ARGUMENT && r.c.status(p, nullptr) == KILN_ERR_INVALID_ARGUMENT);
+    // a v1 caller (208 bytes): the v1 record and its size back, nothing written past it
+    std::memset(&st, 0xab, sizeof st);
+    st.size = KILN_NATIVE_IMAGE_STATUS_V1_SIZE;
+    CHECK(r.c.status(p, &st) == KILN_OK && st.size == KILN_NATIVE_IMAGE_STATUS_V1_SIZE && st.available == 1 &&
+          st.tiles == 0xababababu && st.reserved == 0xababababu);
+    st.size = sizeof st + 8;  // a later, larger caller: the record this service knows (key 7, READY, is the one tile)
+    CHECK(r.c.status(p, &st) == KILN_OK && st.size == sizeof st && st.tiles == 1 && st.reserved == 0);
     st.size = sizeof st;
     CHECK(r.c.status(999, &st) == KILN_ERR_NOT_FOUND);
     CHECK(r.c.release(999, 1) == KILN_ERR_NOT_FOUND && r.c.clear(999) == KILN_ERR_NOT_FOUND && r.c.set_idle(999, 1) == KILN_ERR_NOT_FOUND);
