@@ -22,9 +22,11 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    mod finds a Lua mod only by its folder in `emf/mods`, so activation copies each enabled one to
    `<game>/emf/mods/<id>/` with Kiln's marker, with or without EMF's own loader, and the profile names that copy (a
    folder of the same mod you put there yourself is used as it is). EMF's DLL mods still run from the Library.
-   Kiln bundles EMF's unmodified Lua 1.43.0 host. `kiln-emf` uses it when an enabled Lua script needs a host and
-   no `lua` mod was selected by the profile or allowed drop-ins. An explicit Lua install or disable wins, and
-   `Play without mods` does not run the host. Kiln hosts the mods itself, without chaining EMF's loader.
+   Kiln bundles EMF's unmodified Lua 1.43.0 host from EMF 0.6.23, built for the game's 2026-12-02 update (EMF
+   0.6.22's host refuses `world:get`/`world:template` there: "has N bytes in the game"). `kiln-emf` uses it when an
+   enabled Lua script needs a host and no `lua` mod was selected by the profile or allowed drop-ins.
+   An explicit Lua install or disable wins, and `Play without mods` does not run the host. Kiln hosts the mods
+   itself, without chaining EMF's loader.
    For a different host version, add the built `game/emf/mods/lua` folder with both `lua.dll` and
    `mod.json`, not the DLL alone (which Kiln sees as `0.0.0`).
 3. Switch it on. Most shipped EMF mods start switched off in `emf/mods` (a profile entry is switched in the launcher). Edit
@@ -38,7 +40,12 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    `configDir` is `<game>/kiln/config`, or the active profile's `configDir`. kiln-emf creates the file at the first
    start, with every setting at its `mod.json` default. If EMF ran in this folder before, the first start takes the
    values from EMF's own `<game>/emf/config/<id>.ini`. For a profile entry, only the other settings are imported:
-   the game-wide mirror's `enabled` switch is not that profile's own choice.
+   the game-wide mirror's `enabled` switch is not that profile's own choice. Kiln reads EMF's file as UTF-8, or as
+   the UTF-16 EMF saves once a value is not plain ASCII; Kiln's own files stay UTF-8.
+   A mod in `<game>/emf/mods` (not a profile entry) that was switched in EMF's own loader since Kiln last wrote its
+   file: at the next Kiln start, `enabled` is taken from EMF's `<game>/emf/config/<id>.ini` once, when that file is
+   newer than Kiln's and was written by EMF (Windows' `\r\n` line ends or UTF-16, which Kiln never writes). Kiln then
+   rewrites the mirror, and Kiln's file wins as before. The other settings keep Kiln's values.
 4. Start the server or the game. `kiln/logs/kiln.log` has one line per mod. Each mod logs under `[emf:<id>]`, for
    example `[emf:big_stacks] big_stacks 1.0.0 (big_stacks\, legacy): loaded in 1.4 ms`. Every mod's status is also in
    `kiln/state/emf.json`.

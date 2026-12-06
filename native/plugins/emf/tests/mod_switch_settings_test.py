@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-# Production ini import, switch seed/read and persistence with in-memory files (no game or Wine).
+# Production ini import, switch seed/read and persistence with in-memory files (no game or Wine). Also: EMF's UTF-16LE
+# (BOM) and UTF-8 BOM files import (bugs-1206 item 2), and a drop-in takes EMF's switch once when EMF's loader wrote its
+# file after Kiln's (item 3).
 from pathlib import Path
 import subprocess
 import sys
@@ -11,7 +13,9 @@ code = r'''
 #include <cassert>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -30,6 +34,8 @@ std::wstring to_wide(const std::string& s) { return {s.begin(), s.end()}; }
 std::string path_utf8(const std::filesystem::path& p) { return p.generic_string(); }
 bool read_file(const std::filesystem::path& p, std::string* s) { auto it = files.find(p); if (it == files.end()) return false; *s = it->second; return true; }
 bool write_file_atomic(const std::filesystem::path& p, const std::string& s) { files[p] = s; return true; }
+std::map<std::filesystem::path, int> mtimes;  // fake last write times
+bool file_newer(const std::filesystem::path& a, const std::filesystem::path& b) { return files.count(a) && files.count(b) && mtimes[a] > mtimes[b]; }
 constexpr int KILN_LOG_WARN = 1, KILN_LOG_INFO = 2;
 void logf(int, const char*, ...) {}
 void io_post(const char*, std::function<void()> job) { job(); }
@@ -71,6 +77,54 @@ int main() {
         ++cases;
     }
     std::printf("EMF switch ini import/read/persistence: %d scenarios passed\n", cases);
+
+    const auto kini = P.config / "emf" / "sample.ini", mir = P.emf / "config" / "sample.ini";
+    auto u16 = [](std::u16string t) { std::string b = "\xFF\xFE"; for (char16_t c : t) { b += char(c & 0xFF); b += char(c >> 8); } return b; };
+    auto start = [&](bool profile_entry) -> Store& { g_stores.clear(); return make_store("sample", profile_entry); };
+    auto check = [](bool ok, const char* what) { if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); std::exit(1); } };
+    // item 2: EMF rewrites its file as UTF-16LE with a BOM once a value is not ASCII (upstream make_unicode)
+    files.clear(); mtimes.clear();
+    files[mir] = u16(u"[sample]\r\nenabled=1\r\nname=Café \U0001F525\r\nvalue=7\r\n");
+    {
+        Store& st = start(false);
+        check(st.values.count("enabled") && st.values.at("enabled") == "1", "UTF-16 import: enabled");
+        check(st.values.count("name") && st.values.at("name") == "Caf\xC3\xA9 \xF0\x9F\x94\xA5", "UTF-16 import: non-ASCII value as UTF-8");
+        check(st.values.count("value") && st.values.at("value") == "7", "UTF-16 import: value");
+        persist(st);
+        check(files.at(kini).find("\nname=Caf\xC3\xA9 \xF0\x9F\x94\xA5\n") != std::string::npos, "Kiln's own file stays UTF-8");
+        check(files.at(mir).find('\0') == std::string::npos && files.at(mir).find("\nvalue=7\n") != std::string::npos,
+              "the mirror is rewritten as Kiln writes it, with its values");
+    }
+    files.clear(); files[mir] = "\xEF\xBB\xBF[sample]\r\nenabled=1\r\nvalue=5\r\n";
+    check(start(false).values.at("value") == "5", "UTF-8 BOM import");
+    // item 3: a drop-in takes `enabled` from EMF's file once, when EMF's loader wrote it after Kiln's file
+    struct Case { const char* what; const char* kiln; std::string emf; int kt, et; bool profile; const char* expect; };
+    const Case cases3[] = {
+        {"EMF newer, 1", "0", "[sample]\r\nenabled=1\r\nvalue=9\r\n", 1, 2, false, "1"},
+        {"EMF newer, 0 (UTF-16)", "1", u16(u"[sample]\r\nenabled=0\r\nvalue=9\r\n"), 1, 2, false, "0"},
+        {"EMF older", "0", "[sample]\r\nenabled=1\r\n", 2, 1, false, "0"},
+        {"EMF file missing", "0", "", 1, 2, false, "0"},
+        {"newer but written by Kiln (another profile)", "0", "[sample]\nenabled=1\nvalue=7\n", 1, 2, false, "0"},
+        {"profile entry: its own ini wins", "0", "[sample]\r\nenabled=1\r\n", 1, 2, true, "0"},
+    };
+    for (const auto& c : cases3) {
+        files.clear(); mtimes.clear();
+        files[kini] = std::string("[sample]\nenabled=") + c.kiln + "\nvalue=7\n"; mtimes[kini] = c.kt;
+        if (!c.emf.empty()) { files[mir] = c.emf; mtimes[mir] = c.et; }
+        Store& st = start(c.profile);
+        if (st.values.at("enabled") != c.expect || st.values.at("value") != "7") {
+            std::fprintf(stderr, "FAIL: item 3 %s: enabled=%s value=%s\n", c.what, st.values.at("enabled").c_str(), st.values.at("value").c_str());
+            return 1;
+        }
+        if (std::string(c.what) == "EMF newer, 1") {  // once: Kiln's next write makes both files Kiln's, and Kiln's wins
+            persist(st);
+            check(files.at(kini).find("\nenabled=1\n") != std::string::npos && files.at(mir).find('\r') == std::string::npos, "import persisted");
+            mtimes[kini] = 3; mtimes[mir] = 4;  // Kiln writes its file, then the mirror
+            files[kini] = "[sample]\nenabled=0\nvalue=7\n";  // later switched off in Kiln
+            check(start(false).values.at("enabled") == "0", "after the import Kiln's file wins");
+        }
+    }
+    std::printf("EMF UTF-16/BOM import and EMF-ran-last drop-in switch: %zu scenarios passed\n", std::size(cases3) + 2);
 }
 '''
 f = out / "mod_switch_settings_test.cpp"
