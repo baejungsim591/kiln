@@ -26,6 +26,8 @@ kiln_plugin(emf
     src/api_v40.cpp
     src/api_orders.cpp
     src/api_paths.cpp
+    src/api_ground.cpp
+    src/ground_model.cpp
     src/api_villagers.cpp
     src/villager_model.cpp
     src/orders_model.cpp

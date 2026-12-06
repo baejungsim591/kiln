@@ -81,6 +81,12 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
     -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \
     "$here/terrain_test.cpp" "$here/../src/api_terrain.cpp" -o "$out/terrain_test"
 "$out/terrain_test"
+# v34 ground_at (kiln#142 G1): EMF's ground search on kiln.queries rays/water and kiln.build loading, the model and the
+# production adapter on fake services.
+g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
+    -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \
+    "$here/ground_test.cpp" "$here/../src/api_v40.cpp" "$here/../src/api_ground.cpp" "$here/../src/ground_model.cpp" -o "$out/ground_test"
+"$out/ground_test"
 # v34 cursor/clicks and v35 fog/game-map snapshots on native map services.
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
     -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \
