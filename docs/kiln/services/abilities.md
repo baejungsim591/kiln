@@ -671,7 +671,7 @@ foreach (var e in p.Applied)                                     // a burn, a sl
 
 How the numbers are made:
 - **The hit** follows the game's steps in float32: the hit's damage scaled by the attribute the spell scales with
-  (Intelligence: `attribute x 0.05 + 1`, the game's damage scale per point), the staff's weapon category
+  (Intelligence: `attribute x scale + 1`, the scale per point read from the game's balancing table, 0.05 today), the staff's weapon category
   (`WeaponCategoryDamageMod_Staff`) and the hit's attack modifier; then the caster's `DamageMod` and, for a magic hit,
   `MagicDamageMod` and the per-type magic mods; summed and rounded half away from zero, as the game rounds.
 - **The critical hit**: the chance is `CritChance` plus `CritChance_Adder_Magic` for a magic hit, added in the game's order
