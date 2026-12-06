@@ -177,7 +177,8 @@ A unit whose name ends in `.kiln` (any letter case) is a package: `mod.<id>.kiln
 - **Other units.** When a change takes away another unit's entry (the folder a package replaced), that unit's kept
   version, rollback request, probation and attempts go with it, because a rollback of it would bring a second copy back.
   A start first finishes or puts back every open change, and only then handles probations, rollbacks and staged
-  updates. A plan that would replace an entry whose unit has its own change open, staged or requested is refused.
+  updates. A plan that would replace an entry whose unit has its own change open, staged or requested is refused, so
+  Kiln.Admin refuses `update_remove` and `update_rollback` of a unit whose entry another unit's staged change replaces.
 - **Removal.** `update_remove {folder: "<file>.kiln"}` removes the package wherever it sits, and a rollback puts it back there.
 - **Switched on or off since.** A rollback puts every kept copy back where it was before the change. A package of the
   change that was switched on or off since (moved between `kiln/mods` and `kiln/disabled/kiln`) goes into the kept version

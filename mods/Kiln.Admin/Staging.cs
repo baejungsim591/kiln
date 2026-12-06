@@ -466,6 +466,24 @@ internal static class Staging
         if (File.Exists(p.RollbackFile(unit))) throw new StagingError($"a rollback of {name} is requested; cancel it first (update_cancel)");
     }
 
+    /// <summary>No other unit's staged change replaces this unit's entry (its staged.json <c>replaces</c>): a removal or a
+    /// rollback of it now would make the start refuse that change and drop it (staged.cpp other_busy). A package's entry
+    /// is the same unit on or off, and letter case does not count (Windows).</summary>
+    private static void RefuseReplaced(Layout p, string unit)
+    {
+        var staged = Path.Combine(p.Staged, "mods");
+        if (unit == "kiln" || !Directory.Exists(staged)) return;
+        var name = unit["mod.".Length..];
+        foreach (var d in Directory.EnumerateDirectories(staged))
+        {
+            var other = "mod." + Path.GetFileName(d);
+            if (other == unit || ReadObject(Path.Combine(d, "staged.json")) is not { } s || s["replaces"] is not JsonArray replaces) continue;
+            foreach (var r in replaces)
+                if (Text(r, "path") is { } path && string.Equals(path[(path.LastIndexOf('/') + 1)..], name, StringComparison.OrdinalIgnoreCase))
+                    throw new StagingError($"the change of mod {Text(s, "id")} staged as {other} replaces {path}; cancel it first (update_cancel)");
+        }
+    }
+
     // Puts a built .stage-* folder in place (one rename) and clears the attempts of an earlier staged change.
     private static void Commit(Layout p, string unit, string stage)
     {
@@ -756,6 +774,7 @@ internal static class Staging
             if (id is not null && id != mid)
                 throw new StagingError(mid is null ? $"kiln/mods/{folder} has no readable kiln.mod.json, so it is not mod {id}" : $"kiln/mods/{folder} holds mod {mid}, not {id}");
             RefuseBusy(p, unit, $"mod folder {folder}");
+            RefuseReplaced(p, unit);
             // the start renames the folder whole, but its files then sit deeper (tx/, previous/) for the rollback
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
             PathsFit(p, unit, dir.EnumerateFiles("*", options).Take(MaxFiles).Select(f => Path.GetRelativePath(dir.FullName, f.FullName).Replace('\\', '/')));
@@ -783,6 +802,7 @@ internal static class Staging
         if (id is not null && read?.Id != id)
             throw new StagingError(read is { } r ? $"{rel} holds mod {r.Id}, not {id}" : $"{rel} cannot be read as a .kiln package, so it is not mod {id}");
         RefuseBusy(p, unit, $"mod package {name}");
+        RefuseReplaced(p, unit);
         Fits(EntryPaths(p, unit, rel, []));
         return new JsonObject
         {
@@ -1095,6 +1115,7 @@ internal static class Staging
             var kept = ReadObject(Path.Combine(p.PreviousDir(unit), "kept.json"))
                        ?? throw new StagingError($"no earlier version of {unit} is kept (only a change made by a staged update can be rolled back)");
             RefuseBusy(p, unit, unit);
+            RefuseReplaced(p, unit);
             // the kept version holds only the files its change changed: over a Kiln that kilnctl or the launcher installed
             // since (another receipt), it would make a mix of two versions (the start refuses it too: staged.cpp plan_rollback)
             if (unit == "kiln" && Text(kept, "receipt") is { } keptReceipt &&
