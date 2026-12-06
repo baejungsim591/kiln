@@ -198,7 +198,8 @@ if (bridge && bridge(host->token, &kiln) == KILN_OK)
 - `KILN_OK`: `version` (`KILN_GREENEYE_BRIDGE_VERSION`, 1), `api` and `owner` are filled and `size` says how many bytes
   were. Later versions append fields: the plugin fills the smaller of the caller's `size` and its own struct and never
   writes past the caller's `size`. Every kiln-greeneye answers a struct of at least `KILN_GREENEYE_BRIDGE_V1_SIZE` (24
-  bytes, version 1), so a mod built against version 1 keeps working with every later Kiln.
+  bytes, version 1). This preserves the version 1 binary layout, not the original process-lifetime owner contract
+  (see the compatibility note below).
 - `KILN_ERR_NOT_FOUND`: the token is not one kiln-greeneye handed a mod. `KILN_ERR_REVOKED`: the token's generation
   has stopped (the next generation took over, or its start failed; see below). `KILN_ERR_INVALID_ARGUMENT`: no token,
   no struct, or a `size` below 24 (nothing is written then). `KILN_ERR_UNAVAILABLE`: no owner could be made. On an
@@ -209,6 +210,13 @@ if (bridge && bridge(host->token, &kiln) == KILN_OK)
 - Any thread, from `GreeneyeModStart` on. `api` stays valid for the life of the process (the plugin is never
   unloaded). `owner` is valid while its generation runs: under hot reload each generation gets its own owner, with the
   same name, from its own token.
+
+**Compatibility with the original 32.17 contract (bugs-1206).** The original bridge returned one process-lifetime
+Gate sub-owner for all of a mod's generations. It now returns a separate owner per generation, even to a version 1
+mod: the struct is still 24 bytes and version 1, but the owner lifetime has changed. A v1 mod that keeps its old owner
+across reloads has that owner revoked too: owner-checking services return `KILN_ERR_REVOKED` (or their own refusal), and
+calling the bridge with the old generation's token gets `KILN_ERR_REVOKED`, not a fresh owner. Reacquire with the new
+generation's token on every start. The API table itself remains process-lifetime.
 
 **What happens to a generation's Kiln owner when it stops.** A generation stops for good when the next one took over
 after a hot reload (the swap happened: `hotload.status` says `active generation N`), or when its own start failed
@@ -225,7 +233,9 @@ start, the old one keeps running and keeps its owner; only the failed one's owne
   waits for the owner's Kiln callbacks that are already running, and one of those may be waiting for its mod's lease):
   a failed first start right away (before the game's entry point); on a client the top of the next UI frame or the
   next client-world step; on a dedicated server Kiln's next server tick (the reload watcher before the first tick).
-  Never inside a mod's own `host->poll`, which may run inside a Kiln callback of the generation being retired.
+  Never inside a mod's own `host->poll`, which may run inside a Kiln callback of the generation being retired. A UI
+  or world safe point nested inside a mod lease, start or swap also defers retirement until a lock-free safe point.
+  Safe-point calls arriving after the host's `Stop` do not start retirement.
 - What it does not touch: the mod's hook sites (they stay written for every generation, and kiln.gate keeps recording
   them under the mod's Gate sub-owner `greeneye:<id>` for the life of the process), its DLL (no generation is ever
   unloaded, so a callback already running finishes safely), `host->keep` blocks, and threads the mod started itself
@@ -242,8 +252,10 @@ frame clock replaces its guessed wait (`framesInFlight + 2`) with the frame the 
 `native/plugins/greeneye/tests/bridge_test.cpp` (in `tests/run.sh`: the token table, every answer and refusal, nothing
 written past the caller's struct, adds during lookups under ThreadSanitizer; each generation's own owner, its
 retirement, the revoke order (kiln.hooks first, then the owner), and bridge calls racing a retirement never leaving a
-live owner). The reload and failed-start paths in a running plugin are not covered by a host test yet. Not yet called
-by a real Greeneye mod.
+live owner). `native/plugins/greeneye/tests/retire_test.cpp` (cross-build target `greeneye-retire-test`, run under
+Wine) exercises the production Swap/Decline and safe-point code, real mod leases, nested start/swap deferral and late
+safe points after Stop, with a fake revoker. These Windows paths are not run under TSan; end-to-end registration and
+cleanup through a real core are not covered by these tests. Not yet called by a real Greeneye mod.
 
 ## Manual test (real client)
 

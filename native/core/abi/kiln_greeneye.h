@@ -24,6 +24,9 @@
  * through kiln.hooks, tick subscriptions, posted tasks, UI, markers, render textures, ...), calls with it are refused
  * (KILN_ERR_REVOKED), and so is that generation's token. Ask in every generation (GreeneyeModStart is a good place) and
  * never carry the owner over a reload (host->keep): the new generation's own owner is the one that stays.
+ * Compatibility: this replaces 32.17's process-lifetime, shared Gate sub-owner contract, also for version 1 mods.
+ * A v1 mod retaining its old owner across a reload has it revoked too: owner-checking services return KILN_ERR_REVOKED
+ * (or their own refusal), and a bridge call with the old token gets KILN_ERR_REVOKED. The 24-byte v1 layout is unchanged.
  */
 #ifndef KILN_GREENEYE_H
 #define KILN_GREENEYE_H
@@ -41,8 +44,9 @@ extern "C" {
 
 /* What kiln_greeneye_bridge fills. Later versions append fields: a caller sets size to the struct it knows, and the
  * plugin fills the smaller of that and its own struct, writing no byte past the caller's size. Every kiln-greeneye
- * answers a caller whose size is at least KILN_GREENEYE_BRIDGE_V1_SIZE, so a mod built against version 1 keeps working
- * with every later plugin (it gets version 1's fields); a newer mod on an older plugin sees the older version and size. */
+ * answers a caller whose size is at least KILN_GREENEYE_BRIDGE_V1_SIZE, so a mod built against version 1 keeps getting
+ * version 1's fields (the owner lifetime change above still applies); a newer mod on an older plugin sees the older
+ * version and size. */
 typedef struct KilnGreeneyeBridge {
     uint32_t size;      /* set by the caller to sizeof(KilnGreeneyeBridge); on KILN_OK, the bytes the plugin filled */
     uint32_t version;   /* KILN_GREENEYE_BRIDGE_VERSION of the plugin that filled it */

@@ -1136,6 +1136,11 @@ void Poll()
 // of those may be waiting for its mod's gate. A generation that never asked the bridge has nothing to revoke.
 void RetireDue()
 {
+    // Calling the original from a mod detour can reenter a UI/world safe point with the detour's lease still held.
+    // Start/prepare/resume can reenter one too, while this thread owns the swap gate. Poll returning does not release
+    // any of those caller-owned locks. Keep the queue for the next genuinely lock-free point, and ignore late calls
+    // after Stop (the pinned UI hook and an already-admitted tick callback can still reach us during exit).
+    if (g_stopping || t_depth || t_overflow || g_staging || t_swapping) return;
     g_retiring.drain(g_tokens, [](const void* token, KilnOwner owner) {
         const auto* g = static_cast<const Generation*>(token);
         if (g_revoke)
