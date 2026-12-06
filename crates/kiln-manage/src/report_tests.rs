@@ -3163,6 +3163,56 @@ fn review_k1k3_player_name_collection_has_a_count_limit() {
 }
 
 #[test]
+fn review_k1k3_allocator_requires_a_known_side_and_valid_pass_time() {
+    let f = Fx::healthy("review-allocator-record");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    for target in ["unknown", ""] {
+        applied_pass(&f, target, crate::util::now_unix() as u64, beastmaster());
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "unknown target must not guess the client's side");
+    }
+    for at in [u64::MAX, crate::util::now_unix() as u64 + 121] {
+        applied_pass(&f, "enshrouded", at, beastmaster());
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "invalid/future time must not bypass the data guard: {at}");
+    }
+    f.w("shroudforge/state.json", serde_json::json!({"assets": {"status": "applied", "target": "enshrouded", "mods": beastmaster()}}).to_string());
+    assert!(crate::sf_startup::applied(&f.game).is_none(), "without completedAt the guard cannot run");
+}
+
+#[test]
+fn review_k1k3_allocator_guard_checks_subseconds_and_both_data_files() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let f = Fx::healthy("review-allocator-time");
+    let completed = crate::util::now_unix() as u64 - 1000;
+    for ext in ["kfc", "kfc_resources"] {
+        let name = format!("enshrouded.{ext}");
+        f.w(&name, "game data");
+        let data = std::fs::File::options().write(true).open(f.game.join(&name)).unwrap();
+        applied_pass(&f, "enshrouded", completed, beastmaster());
+        data.set_modified(UNIX_EPOCH + Duration::from_secs(completed + 120)).unwrap();
+        assert!(crate::sf_startup::applied(&f.game).is_some(), "exactly 120 seconds is allowed");
+        data.set_modified(UNIX_EPOCH + Duration::from_secs(completed + 120) + Duration::from_millis(500)).unwrap();
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "more than 120 seconds, including subseconds, invalidates the pass");
+        drop(data);
+        f.rm(&name);
+    }
+}
+
+#[test]
+fn review_k1k3_allocator_does_not_name_a_later_pass_for_an_old_log() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let f = Fx::healthy("review-allocator-old-log");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    let completed = crate::util::now_unix() as u64 - 1000;
+    applied_pass(&f, "enshrouded", completed, beastmaster());
+    let log = std::fs::File::options().write(true).open(f.game.join("enshrouded.log")).unwrap();
+    log.set_modified(UNIX_EPOCH + Duration::from_secs(completed - 121)).unwrap();
+    assert!(!build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"),
+        "a fatal logged before these packs were applied must not name them");
+    log.set_modified(UNIX_EPOCH + Duration::from_secs(completed - 120)).unwrap();
+    assert!(build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "allow bounded clock skew");
+}
+
+#[test]
 fn review_k1k3_game_log_does_not_leak_short_common_or_overlong_names() {
     let f = Fx::healthy("review-game-log-name-length");
     for name in ["Al".to_string(), "Q".to_string(), "root".to_string(), "👻".to_string(), "LongPrivateName".repeat(8)] {

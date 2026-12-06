@@ -1322,6 +1322,7 @@ struct GameLogContent {
     text: String,
     report_tail: String,
     truncated: bool,
+    modified: Option<SystemTime>,
 }
 
 /// Open only the two known game logs, pinning the parent while opening the leaf. Checking the leaf's metadata alone
@@ -1415,6 +1416,7 @@ fn read_game_log(game: &Path, name: &str) -> std::result::Result<Option<GameLogC
         text: game_log_text(&bytes, start > 0),
         report_tail: game_log_text(&bytes[report_start..], start > 0 || report_start > 0),
         truncated: start > 0 || report_start > 0,
+        modified: m.modified().ok(),
     }))
 }
 
@@ -3247,7 +3249,10 @@ fn check_game_logs(cx: &mut Ctx, ls: &mut String, game: &Path, logs: &[GameLog; 
     for log in logs {
         let Ok(Some(t)) = &log.content else { continue };
         let server = log.name != GAME_LOGS[0];
-        match allocator_fatal(&t.text, log.name, pass.as_ref().filter(|p| p.server == server)) {
+        // An old fatal cannot describe a pass applied later. Permit the same bounded clock slack as the data guard.
+        let pass = pass.as_ref().filter(|p| p.server == server
+            && t.modified.and_then(|t| t.checked_add(std::time::Duration::from_secs(120))).is_some_and(|t| t >= p.completed_at));
+        match allocator_fatal(&t.text, log.name, pass) {
             Some(Ok(text)) => cx.find("allocator-fatal-startup-mods", Level::Warning, text),
             Some(Err(line)) => {
                 let _ = writeln!(ls, "{line}");

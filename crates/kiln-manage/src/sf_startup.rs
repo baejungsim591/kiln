@@ -508,6 +508,8 @@ pub struct SfAppliedPass {
     pub at: Option<String>,
     /// The dedicated server's pass (`target` `enshrouded_server`).
     pub server: bool,
+    /// Validated completion time, used to rule out a game log from before this pass.
+    pub completed_at: std::time::SystemTime,
 }
 
 /// The game data as ShroudForge's last startup pass left it, when that pass wrote startup mods into it: the record says
@@ -530,20 +532,27 @@ pub fn applied(game_dir: &Path) -> Option<SfAppliedPass> {
     let server = match assets.get("target").and_then(|v| v.as_str()) {
         Some("enshrouded_server") => true,
         Some("enshrouded") => false,
-        _ => game_dir.join(crate::game::SERVER_EXE).is_file() && !game_dir.join(crate::game::CLIENT_EXE).is_file(),
+        _ => return None,
     };
-    let completed = assets.get("completedAt").and_then(|v| v.as_u64());
-    if let Some(c) = completed {
-        let stem = if server { "enshrouded_server" } else { "enshrouded" };
-        let newer = ["kfc", "kfc_resources"].iter().any(|ext| {
-            std::fs::metadata(game_dir.join(format!("{stem}.{ext}"))).and_then(|m| m.modified()).ok()
-                .is_some_and(|t| u64::try_from(crate::util::unix(t)).is_ok_and(|t| t > c.saturating_add(BOOT_SLACK)))
-        });
-        if newer {
-            return None;
+    // An absent, malformed or implausibly future timestamp cannot establish the data's provenance. Allow the same
+    // two-minute clock slack, but compare SystemTimes: rounding an mtime down admits writes past the 120 s boundary.
+    let completed = assets.get("completedAt")?.as_u64()?;
+    let completed_at = std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(completed))?;
+    let latest = completed_at.checked_add(std::time::Duration::from_secs(BOOT_SLACK))?;
+    if completed_at > std::time::SystemTime::now().checked_add(std::time::Duration::from_secs(BOOT_SLACK))? {
+        return None;
+    }
+    let stem = if server { "enshrouded_server" } else { "enshrouded" };
+    for ext in ["kfc", "kfc_resources"] {
+        match std::fs::metadata(game_dir.join(format!("{stem}.{ext}"))) {
+            Ok(m) if m.modified().ok()? > latest => return None,
+            Ok(_) => {}
+            // A missing file is not evidence of a rewrite; unreadable metadata cannot establish the guard.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
         }
     }
-    Some(SfAppliedPass { mods, at: completed.and_then(|c| i64::try_from(c).ok()).map(crate::util::rfc3339), server })
+    Some(SfAppliedPass { mods, at: Some(crate::util::rfc3339(i64::try_from(completed).ok()?)), server, completed_at })
 }
 
 /// "ShroudForge 1.7.9's own loader", "ShroudForge, hosted by Kiln,".
