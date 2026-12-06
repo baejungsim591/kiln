@@ -259,8 +259,10 @@ impl KilnBuild {
         Some(KilnBuild { version: version.to_string(), created, api: None })
     }
 
-    /// KilnBuild.IsNewerThan: by the semantic version, then by the commit time when both have one, else by the day in the
-    /// build part. Two builds of one day without a time can't be told apart: not newer.
+    /// KilnBuild.IsNewerThan: by the semantic version. Two builds of one numbered release (`is_numbered_release`) are the same
+    /// Kiln whatever their commit times: a release's runtime and SDK may come from different commits (32.23: a launcher-only
+    /// fix and a resumed build). Two builds of one working version (`0.2.0-dev`) order by the commit time when both have one,
+    /// else by the day in the build part; two of one day without a time can't be told apart: not newer.
     pub fn is_newer_than(&self, other: &KilnBuild) -> bool {
         let (a, ad) = split_build(&self.version);
         let (b, bd) = split_build(&other.version);
@@ -269,6 +271,9 @@ impl KilnBuild {
             std::cmp::Ordering::Greater => return true,
             std::cmp::Ordering::Less => return false,
             std::cmp::Ordering::Equal => {}
+        }
+        if is_numbered_release(&a) {
+            return false;
         }
         if let (Some(x), Some(y)) = (&self.created, &other.created) {
             return x > y;
@@ -288,6 +293,13 @@ fn is_utc_time(s: &str) -> bool {
             19 => c == b'Z',
             _ => c.is_ascii_digit(),
         })
+}
+
+/// A numbered release's version (tools/release/version.sh: `X.Y.Z`, `X.Y.Z-dev.N`, quick fix `X.Y.Z-dev.N.M`): no pre-release
+/// part, or one that ends in a number. VERSION's working version (`0.2.0-dev`, what local builds stamp) and `0.0.0-unknown`
+/// are not. Same rule as KilnBuild.cs IsNumberedRelease.
+fn is_numbered_release(v: &SemVersion) -> bool {
+    v.pre.last().is_none_or(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
 }
 
 /// "0.2.0-dev+20261106.0f0a3f6" -> (0.2.0-dev, "20261106")
@@ -1505,6 +1517,24 @@ mod tests {
         assert!(!b("0.2.0-dev+20261201.0f0a3f6", Some("2026-12-01T00:00:00Z")).is_newer_than(&b("0.3.0", None)));
         assert!(KilnBuild::from_parts("not a version", None).is_none());
         assert_eq!(b("0.2.0", Some("yesterday")).created, None);
+    }
+
+    /// The same cases as Kiln.Host.Tests' NewerRuntimeTests.A_numbered_release_is_one_build_whatever_its_commit_times. 32.23's
+    /// runtime was built at 8fdcec3 (06:59Z) and its SDK at 2fc1f50 (07:55Z): every mod built with that SDK was named as
+    /// needing a newer Kiln on the 32.23 runtime.
+    #[test]
+    fn a_numbered_release_is_one_build_whatever_its_commit_times() {
+        let runtime = b("0.2.0-dev.32.23+20261206.8fdcec3", Some("2026-12-06T06:59:00Z"));
+        let sdk = b("0.2.0-dev.32.23+20261206.2fc1f50", Some("2026-12-06T07:55:00Z"));
+        assert!(!sdk.is_newer_than(&runtime));
+        assert!(!runtime.is_newer_than(&sdk));
+        assert!(!b("0.2.0-dev.32.23+20261207.2fc1f50", None).is_newer_than(&b("0.2.0-dev.32.23+20261206.8fdcec3", None)));
+        assert!(!b("0.3.0+20270102.2fc1f50", Some("2027-01-02T00:00:00Z")).is_newer_than(&b("0.3.0+20270101.8fdcec3", Some("2027-01-01T00:00:00Z"))));
+        // the release number still orders: a later release, a quick fix
+        assert!(b("0.2.0-dev.32.24+20261206.1111111", Some("2026-12-06T01:00:00Z")).is_newer_than(&runtime));
+        assert!(b("0.2.0-dev.32.23.1+20261206.1111111", Some("2026-12-06T01:00:00Z")).is_newer_than(&runtime));
+        // a dev build of a working version (VERSION's 0.2.0-dev, 0.0.0-unknown) still orders by its time, then its day
+        assert!(b("0.0.0-unknown+20261107.0f0a3f6", None).is_newer_than(&b("0.0.0-unknown+20261106.0f0a3f6", None)));
     }
 
     fn example(name: &str) -> String {

@@ -28,6 +28,25 @@ public sealed class NewerRuntimeTests : ModsFixture
         Assert.Null(KilnBuild.From("0.2.0", "yesterday")!.Created);
     }
 
+    /// <summary>32.23's runtime was built at 8fdcec3 (06:59Z) and its SDK at 2fc1f50 (07:55Z): every mod built with that SDK was
+    /// named as needing a newer Kiln on the 32.23 runtime. One numbered release is one build, whatever its commit times.
+    /// crates/kiln-manage/src/manifest.rs has the same cases.</summary>
+    [Fact]
+    public void A_numbered_release_is_one_build_whatever_its_commit_times()
+    {
+        var runtime = new KilnBuild("0.2.0-dev.32.23+20261206.8fdcec3", "2026-12-06T06:59:00Z");
+        var sdk = new KilnBuild("0.2.0-dev.32.23+20261206.2fc1f50", "2026-12-06T07:55:00Z");
+        Assert.False(sdk.IsNewerThan(runtime));
+        Assert.False(runtime.IsNewerThan(sdk));
+        Assert.False(new KilnBuild("0.2.0-dev.32.23+20261207.2fc1f50", null).IsNewerThan(new KilnBuild("0.2.0-dev.32.23+20261206.8fdcec3", null)));
+        Assert.False(new KilnBuild("0.3.0+20270102.2fc1f50", "2027-01-02T00:00:00Z").IsNewerThan(new KilnBuild("0.3.0+20270101.8fdcec3", "2027-01-01T00:00:00Z")));
+        // the release number still orders: a later release, a quick fix
+        Assert.True(new KilnBuild("0.2.0-dev.32.24+20261206.1111111", "2026-12-06T01:00:00Z").IsNewerThan(runtime));
+        Assert.True(new KilnBuild("0.2.0-dev.32.23.1+20261206.1111111", "2026-12-06T01:00:00Z").IsNewerThan(runtime));
+        // a dev build of a working version (VERSION's 0.2.0-dev, 0.0.0-unknown) still orders by its time, then its day
+        Assert.True(new KilnBuild("0.0.0-unknown+20261107.0f0a3f6", null).IsNewerThan(new KilnBuild("0.0.0-unknown+20261106.0f0a3f6", null)));
+    }
+
     [Fact]
     public void Kiln_Api_carries_its_build()
     {

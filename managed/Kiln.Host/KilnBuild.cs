@@ -43,17 +43,27 @@ internal sealed record KilnBuild(string Version, string? Created)
         return From(version, created);
     }
 
-    /// <summary>Whether this build is newer than <paramref name="other"/>: by the semantic version, then by the commit time when both
-    /// have one, else by the day in the build part. Two builds of one day without a time can't be told apart: not newer.</summary>
+    /// <summary>Whether this build is newer than <paramref name="other"/>: by the semantic version. Two builds of one numbered release
+    /// (<see cref="IsNumberedRelease"/>) are the same Kiln whatever their commit times: a release's runtime and SDK may come from
+    /// different commits (32.23: a launcher-only fix and a resumed build). Two builds of one working version (<c>0.2.0-dev</c>)
+    /// order by the commit time when both have one, else by the day in the build part; two of one day without a time can't be
+    /// told apart: not newer.</summary>
     public bool IsNewerThan(KilnBuild other)
     {
         var (a, ad) = Split(Version);
         var (b, bd) = Split(other.Version);
         var c = a.CompareTo(b);
         if (c != 0) return c > 0;
+        if (IsNumberedRelease(a)) return false;
         if (Created != null && other.Created != null) return string.CompareOrdinal(Created, other.Created) > 0;
         return ad.Length == 8 && bd.Length == 8 && string.CompareOrdinal(ad, bd) > 0;
     }
+
+    /// <summary>A numbered release's version (tools/release/version.sh: <c>X.Y.Z</c>, <c>X.Y.Z-dev.N</c>, quick fix
+    /// <c>X.Y.Z-dev.N.M</c>): no pre-release part, or one that ends in a number. VERSION's working version (<c>0.2.0-dev</c>,
+    /// what local builds stamp) and <c>0.0.0-unknown</c> are not. Same rule as manifest.rs is_numbered_release.</summary>
+    private static bool IsNumberedRelease(SemVersion v) =>
+        v.Pre.Length == 0 || v.Pre[^1] is { Length: > 0 } last && last.All(char.IsAsciiDigit);
 
     // "0.2.0-dev+20261106.0f0a3f6" -> (0.2.0-dev, "20261106")
     private static (SemVersion Version, string Day) Split(string text)
