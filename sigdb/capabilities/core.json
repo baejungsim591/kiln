@@ -4908,7 +4908,7 @@
         "sigdb/symbols/client.d/map-layers.json:88",
         "native/core/src/services/ui_map_layers.cpp:118-158",
         "native/core/src/services/ui_map_layers.cpp:182-199",
-        "native/core/src/services/ui_map_layers_core.cpp:524-552",
+        "native/core/src/services/ui_map_layers_core.cpp:525-553",
         "native/core/tests/map_layers_sigdb_test.py:106"
       ],
       "confidence": "checked",
