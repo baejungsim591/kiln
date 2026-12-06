@@ -381,9 +381,11 @@ if (r.Status == StationActionStatus.Refused) Log.Info($"skipped: {r.Reason}");  
 ```
 
 `Stations.Plan` answers the same refusal for the same options. Both are off by default (the fill's meaning before
-0.2.0-dev.32.24). On a Kiln whose kiln-items.dll does not take them (`kiln.stations`' `fill_flags()` names neither:
-older than 0.2.0-dev.32.24, or while `stations.fill` is off) setting either throws `InvalidOperationException` from
-`Fill` and `Plan`; a mod built against the newer API needs mod API 0.2.48 or later anyway. Native: the request flags
+0.2.0-dev.32.24). On an older Kiln whose kiln-items.dll does not take them (`kiln.stations`' `fill_flags()` names
+neither), setting either throws `InvalidOperationException` from `Fill` and `Plan`, provided their capabilities are on.
+When `stations.fill` is off, `Fill` throws `KilnUnavailableException` before checking guard support; `Plan` throws
+`InvalidOperationException` because `fill_flags()` names neither guard (or `KilnUnavailableException` if `stations.read`
+is off too). A mod built against the newer API needs mod API 0.2.48 or later anyway. Native: the request flags
 `KILN_STATION_FILL_IF_SELECTED` (0x400) and `KILN_STATION_FILL_IF_USE_ALL` (0x800); an older `kiln.stations` answers
 `KILN_ERR_INVALID_ARGUMENT` for either (it never ignores an unknown flag); an item fill (`KILN_STATION_FILL_ITEM`) takes
 neither.

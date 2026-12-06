@@ -414,6 +414,30 @@ public sealed unsafe class StationsTests : IDisposable
         _fake.HasFillGuards = true;
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void GuardSupportIsCheckedAfterThePublicCallsCapabilities(bool selected, bool useAll)
+    {
+        using var kiln = Kiln();
+        var station = new EntityId(3300);
+        var options = new FillOptions { Recipe = 0x1234, OnlyIfSelected = selected, OnlyIfUseAllOptions = useAll };
+        _fake.HasFillGuards = false;
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => { _ = Stations.Fill(station, options); }));
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => Stations.Plan(station, options)));
+
+        _fake.State = (true, false, true, true, "stations.fill is off");
+        var e = kiln.Run(() => Assert.Throws<KilnUnavailableException>(() => { _ = Stations.Fill(station, options); }));
+        Assert.Equal(Stations.FillCapability, e.Capability);
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => Stations.Plan(station, options)));
+
+        _fake.State = (false, false, true, true, "stations.read is off");
+        e = kiln.Run(() => Assert.Throws<KilnUnavailableException>(() => Stations.Plan(station, options)));
+        Assert.Equal(Stations.ReadCapability, e.Capability);
+        Assert.Empty(_fake.Submitted);
+        Assert.Empty(_fake.Planned);
+    }
+
     [Fact]
     public void APlanCarriesTheGuardsAndTheirRefusal()
     {

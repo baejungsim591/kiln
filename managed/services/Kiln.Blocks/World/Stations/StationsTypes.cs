@@ -278,7 +278,10 @@ public sealed record FillOptions
     /// always passes; <see cref="Choices"/> are not compared. <see cref="Stations.Plan"/> answers the same. Default false.
     /// Since 0.2.0-dev.32.24.</summary>
     /// <exception cref="InvalidOperationException">From <see cref="Stations.Fill"/> and <see cref="Stations.Plan"/> on a
-    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24), or while stations.fill is off.</exception>
+    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24); also from <see cref="Stations.Plan"/> while
+    /// stations.fill is off and stations.read is on.</exception>
+    /// <exception cref="KilnUnavailableException">From <see cref="Stations.Fill"/> when stations.fill is off (before the
+    /// guard-support check); from <see cref="Stations.Plan"/> when stations.read is off.</exception>
     public bool OnlyIfSelected { get; init; }
 
     /// <summary>Refuse unless the station's "use all ingredient options" switch (<see cref="StationInfo.UseAllOptions"/>) is
@@ -288,7 +291,10 @@ public sealed record FillOptions
     /// <see cref="StationResult.Reason"/> says "use all ingredient options is off". <see cref="Stations.Plan"/> answers the
     /// same. Default false. Since 0.2.0-dev.32.24.</summary>
     /// <exception cref="InvalidOperationException">From <see cref="Stations.Fill"/> and <see cref="Stations.Plan"/> on a
-    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24), or while stations.fill is off.</exception>
+    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24); also from <see cref="Stations.Plan"/> while
+    /// stations.fill is off and stations.read is on.</exception>
+    /// <exception cref="KilnUnavailableException">From <see cref="Stations.Fill"/> when stations.fill is off (before the
+    /// guard-support check); from <see cref="Stations.Plan"/> when stations.read is off.</exception>
     public bool OnlyIfUseAllOptions { get; init; }
 }
 
