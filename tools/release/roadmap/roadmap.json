@@ -5669,6 +5669,12 @@
           "kind": "fix"
         },
         {
+          "title": "No short freezes from the mod folder check",
+          "text": "Kiln checks mod folders for content changes away from the game's own thread, so a slow or busy drive no longer freezes the game for a moment (thanks HTR).",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
           "title": "\"Open saves folder\" button",
           "text": "The Saves page's open-folder action is a labelled button in every language (thanks HTR).",
           "area": "launcher",
