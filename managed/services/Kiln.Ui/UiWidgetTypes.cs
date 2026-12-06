@@ -357,7 +357,7 @@ public readonly struct UiListRange
 [ClientOnly]
 [RenderThread]
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
-public sealed unsafe class UiScrollList
+public sealed unsafe partial class UiScrollList
 {
     // pinned for the list's life: kiln.ui reads and writes it between list_begin and list_end
     private readonly WidgetsNative.ListState[] _state = GC.AllocateArray<WidgetsNative.ListState>(1, pinned: true);

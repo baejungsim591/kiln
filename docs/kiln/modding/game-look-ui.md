@@ -480,6 +480,25 @@ private void DrawList(UiDraw ui, IReadOnlyList<Lantern> lanterns)
 }
 ```
 
+**Section captions (since 0.2.0-dev.32.23).** A list can carry group headers that scroll with its rows ("WEAPONS" over
+the weapons, "ARMOUR" over the armour): build one list of captions and items, name the caption rows with
+`SetCaptions`, and draw them with `ui.ListCaption(caption, trailing)` in their row's place. A caption has the section
+divider's look (the gold capitals, the diamond-tipped rule, a muted count at its right end); the arrows, the d-pad, free
+scrolling and `ScrollToTop` step over it, and a `Selected` set on one moves to the row after it. Captions count as rows
+(`Count`, `Visible`), and every row has the list's one height. Call `SetCaptions` again whenever the rows change (null:
+none). On a Kiln before 0.2.0-dev.32.23 a caption is a plain row the selection can land on.
+
+```csharp
+_list.SetCaptions(rows.Select((r, i) => (r, i)).Where(x => x.r.Group is not null).Select(x => x.i));
+if (_list.Begin(ui, "stock", rows.Count, 60))
+{
+    foreach (var i in _list.Visible)
+        if (_list.IsCaption(i)) ui.ListCaption(rows[i].Group!, rows[i].Count.ToString());
+        else if (ui.ListRow("stock" + i, rows[i].Content, new() { Selected = i == _list.Selected })) _list.Selected = i;
+    _list.End();
+}
+```
+
 ### Card, ItemSlotTile and Meter
 
 `Card` is a picture with a small capitals caption, a title and a second line (`UiCardContent`). `ItemSlotTile` is the

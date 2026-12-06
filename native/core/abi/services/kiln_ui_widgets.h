@@ -188,7 +188,12 @@ typedef struct KilnUiListState {
     float scroll;           /* out: the scroll offset, UI units (kept per id across frames and sections) */
     float scroll_max;       /* out: its largest value, UI units */
     float row_height;       /* out: one row, pixels */
-    uint32_t reserved[6];
+    /* 0.2.0-dev.32.23 (zero before it: no captions) */
+    const uint32_t* captions; /* in: the rows that are section captions (list_row with KILN_UI_ROW_CAPTION), ascending;
+                                 NULL: none. The arrows, the d-pad, the left stick, free scrolling and REQ_TOP never select
+                                 one: they step over it to the next row (back, at the list's end) */
+    uint32_t caption_count; /* in: how many */
+    uint32_t reserved[3];
 } KilnUiListState;          /* 72 bytes */
 
 /* list_row: a library row (82 units: the icon at 56 units, the name, a subtitle, a right-aligned trailing text and a
@@ -196,6 +201,10 @@ typedef struct KilnUiListState {
 enum {  /* KilnUiRow.row_flags */
     KILN_UI_ROW_CHEVRON = 1u,           /* a ">" at the right end: the row opens something */
     KILN_UI_ROW_SMALL_ICON = 2u,        /* the icon at text height (plate 13's list row), not the 56-unit slot */
+    KILN_UI_ROW_CAPTION = 4u,           /* 0.2.0-dev.32.23: a section caption in a list (the divider's look: the title in
+                                           gold capitals, the diamond-tipped rule, the trailing words muted at its right
+                                           end, at the row's foot), no item: never focused, selected or clicked. Name its
+                                           row in KilnUiListState.captions. An older kiln.ui draws a plain row */
 };
 typedef struct KilnUiRow {
     uint32_t size;          /* sizeof(KilnUiRow) */

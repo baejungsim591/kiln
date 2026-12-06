@@ -129,6 +129,10 @@ take its colours from `k.RowInk(ui.LastWidget, UiToken.Sub)`: on the cream focus
 (`UiToken.FocusInk`, `UiToken.FocusSub`), elsewhere it keeps the token you give. `k.FillShown(state)` says whether the
 fill shows. Kiln's Tools page draws its log rows this way.
 
+Group headers inside the list ("WEAPONS", "ARMOUR") are section captions (since 0.2.0-dev.32.23): name their rows with
+`_list.SetCaptions(rows)` and draw them with `ui.ListCaption("Weapons", "12")`. They scroll with the rows and the
+selection steps over them; see [UiScrollList and ListRow](game-look-ui.md#uiscrolllist-and-listrow).
+
 ### Rows and tiles drawn by hand
 
 When a row is not a list row (a boxed record, a tile with a picture), make it clickable with `k.Hit`, draw it, and give it

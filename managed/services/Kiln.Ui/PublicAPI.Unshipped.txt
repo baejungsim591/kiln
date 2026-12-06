@@ -3,6 +3,7 @@
 [KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
 [KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
 [KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
+[KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void
 [KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiKey.A = 23 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.B = 24 -> Kiln.UiKey
@@ -32,6 +33,9 @@
 [KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
 [KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
+[KILNX033]Kiln.UiScrollList.Captions.get -> System.Collections.Generic.IReadOnlyList<int>!
+[KILNX033]Kiln.UiScrollList.IsCaption(int row) -> bool
+[KILNX033]Kiln.UiScrollList.SetCaptions(System.Collections.Generic.IEnumerable<int>? rows) -> void
 [KILNX033]Kiln.UiSliderScale
 [KILNX033]Kiln.UiSliderScale.DisplayName.get -> string!
 [KILNX033]Kiln.UiSliderScale.Max.get -> float

@@ -512,6 +512,9 @@ public sealed unsafe partial class WidgetsTests : IDisposable
         Assert.Equal(28, At<WidgetsNative.ListState>(nameof(WidgetsNative.ListState.Count)));
         Assert.Equal(36, At<WidgetsNative.ListState>(nameof(WidgetsNative.ListState.Scroll)));
         Assert.Equal(44, At<WidgetsNative.ListState>(nameof(WidgetsNative.ListState.RowHeight)));
+        Assert.Equal(48, At<WidgetsNative.ListState>(nameof(WidgetsNative.ListState.Captions)));
+        Assert.Equal(56, At<WidgetsNative.ListState>(nameof(WidgetsNative.ListState.CaptionCount)));
+        Assert.Equal(8, sizeof(WidgetsNative.Knot));
         Assert.Equal(8, At<WidgetsNative.Row>(nameof(WidgetsNative.Row.Icon)));
         Assert.Equal(16, At<WidgetsNative.Row>(nameof(WidgetsNative.Row.Title)));
         Assert.Equal(80, At<WidgetsNative.Row>(nameof(WidgetsNative.Row.Error)));

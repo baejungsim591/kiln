@@ -1059,35 +1059,12 @@ void KILN_CALL t_divider(KilnStr caption, KilnStr trailing) {
     if (win->SkipItems) return;
     const w::Env e = w::env();
     const float s = e.s;
-    float cw = 0, ch = 0, tw = 0, th = 0;
-    w::measure(e, KILN_TEXT_STYLE_UI_CAPTION, caption.ptr, caption.len, 0, &cw, &ch);
-    w::measure(e, KILN_TEXT_STYLE_UI_SECONDARY, trailing.ptr, trailing.len, geo::kTrailingText, &tw, &th);
-    const float line = std::max({ch, th, type_px(e, KILN_TEXT_STYLE_UI_CAPTION) * 1.2f});
+    const float line = w::divider_line_height(e, caption, trailing);
     const float x0 = win->DC.CursorPos.x, y0 = win->DC.CursorPos.y, x1 = x0 + std::max(1.0f, ImGui::GetContentRegionAvail().x);
     const float hpx = (geo::kDividerTop + geo::kDividerBottom) * s + line;
     ImGui::ItemSize(ImVec2(x1 - x0, hpx));
     if (!ImGui::ItemAdd(ImRect(ImVec2(x0, y0), ImVec2(x1, y0 + hpx)), 0)) return;
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    const float cy = y0 + geo::kDividerTop * s + line * 0.5f, gap = geo::kDividerGap * s;
-    float lx0 = x0, lx1 = x1;
-    if (caption.len) {
-        w::text(d, e, KILN_TEXT_STYLE_UI_CAPTION, x0, cy, caption.ptr, caption.len, w::color(e, KILN_UI_TOKEN_CAPTION_GOLD), e.alpha,
-                KILN_RENDER_TEXT_CENTER_Y);
-        lx0 = x0 + cw + gap;
-    }
-    if (trailing.len) {
-        w::text(d, e, KILN_TEXT_STYLE_UI_SECONDARY, x1, cy, trailing.ptr, trailing.len, w::color(e, KILN_UI_TOKEN_MUTED), e.alpha,
-                KILN_RENDER_TEXT_RIGHT | KILN_RENDER_TEXT_CENTER_Y, geo::kTrailingText);
-        lx1 = x1 - tw - gap;
-    }
-    if (lx1 > lx0) {
-        const float hl = e.t.metrics[KILN_UI_METRIC_HAIRLINE] * s;
-        const ImU32 left = im(ws::alpha_times(w::color(e, KILN_UI_TOKEN_DIVIDER), 0.6f), e.alpha);
-        const ImU32 right = im(ws::alpha_times(w::color(e, KILN_UI_TOKEN_RULE), 0.27f), e.alpha);
-        d->AddRectFilledMultiColor(ImVec2(lx0, cy - hl * 0.5f), ImVec2(lx1, cy + hl * 0.5f), left, right, right, left);
-        diamond(d, lx0 + geo::kDiamond * 0.5f * s, cy, geo::kDiamond * 0.72f * s,
-                im(ws::mix(w::color(e, KILN_UI_TOKEN_DIVIDER), w::color(e, KILN_UI_TOKEN_CAPTION_GOLD), 0.5f), e.alpha));
-    }
+    w::divider_line(ImGui::GetWindowDrawList(), e, x0, x1, y0 + geo::kDividerTop * s + line * 0.5f, caption, trailing, e.alpha);
 }
 
 uint32_t KILN_CALL t_value_row(KilnStr key, KilnStr value, uint32_t flags) {
@@ -1779,6 +1756,43 @@ void sound(const Item& it, uint32_t s) {
 
 // One hint: B2's drawing of the hint bar's piece (widgets_list.cpp: "+" caps, arrow caps), so hint() and hint_bar() agree.
 uint32_t hint_one(const KilnUiHint& h) { return list_hint_one(h); }
+
+// The divider's line: one line of the caption style or the trailing words, at least 1.2 em of the caption (t_divider and
+// a list's caption row lay out by it).
+float divider_line_height(const Env& e, KilnStr caption, KilnStr trailing) {
+    float cw = 0, ch = 0, tw = 0, th = 0;
+    measure(e, KILN_TEXT_STYLE_UI_CAPTION, caption.ptr, caption.len, 0, &cw, &ch);
+    measure(e, KILN_TEXT_STYLE_UI_SECONDARY, trailing.ptr, trailing.len, geo::kTrailingText, &tw, &th);
+    return std::max({ch, th, type_px(e, KILN_TEXT_STYLE_UI_CAPTION) * 1.2f});
+}
+
+// The divider drawn across (x0, x1) with its line's middle at cy: the caption in gold capitals, the diamond-tipped rule,
+// the trailing words muted at the right end (t_divider; a list's caption row).
+void divider_line(ImDrawList* d, const Env& e, float x0, float x1, float cy, KilnStr caption, KilnStr trailing, float alpha) {
+    const float s = e.s, gap = geo::kDividerGap * s;
+    float cw = 0, ch = 0, tw = 0, th = 0;
+    measure(e, KILN_TEXT_STYLE_UI_CAPTION, caption.ptr, caption.len, 0, &cw, &ch);
+    measure(e, KILN_TEXT_STYLE_UI_SECONDARY, trailing.ptr, trailing.len, geo::kTrailingText, &tw, &th);
+    float lx0 = x0, lx1 = x1;
+    if (caption.len) {
+        text(d, e, KILN_TEXT_STYLE_UI_CAPTION, x0, cy, caption.ptr, caption.len, color(e, KILN_UI_TOKEN_CAPTION_GOLD), alpha,
+             KILN_RENDER_TEXT_CENTER_Y);
+        lx0 = x0 + cw + gap;
+    }
+    if (trailing.len) {
+        text(d, e, KILN_TEXT_STYLE_UI_SECONDARY, x1, cy, trailing.ptr, trailing.len, color(e, KILN_UI_TOKEN_MUTED), alpha,
+             KILN_RENDER_TEXT_RIGHT | KILN_RENDER_TEXT_CENTER_Y, geo::kTrailingText);
+        lx1 = x1 - tw - gap;
+    }
+    if (lx1 > lx0) {
+        const float hl = e.t.metrics[KILN_UI_METRIC_HAIRLINE] * s;
+        const ImU32 left = im(ws::alpha_times(color(e, KILN_UI_TOKEN_DIVIDER), 0.6f), alpha);
+        const ImU32 right = im(ws::alpha_times(color(e, KILN_UI_TOKEN_RULE), 0.27f), alpha);
+        d->AddRectFilledMultiColor(ImVec2(lx0, cy - hl * 0.5f), ImVec2(lx1, cy + hl * 0.5f), left, right, right, left);
+        diamond(d, lx0 + geo::kDiamond * 0.5f * s, cy, geo::kDiamond * 0.72f * s,
+                im(ws::mix(color(e, KILN_UI_TOKEN_DIVIDER), color(e, KILN_UI_TOKEN_CAPTION_GOLD), 0.5f), alpha));
+    }
+}
 
 }  // namespace w
 }  // namespace kui

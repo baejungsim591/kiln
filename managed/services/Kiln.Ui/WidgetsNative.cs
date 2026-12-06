@@ -28,7 +28,7 @@ internal static unsafe class WidgetsNative
     public const uint ListSelectionMoved = 1, ListScrolled = 2, ListAtTop = 4, ListAtBottom = 8, ListFits = 16, ListFocused = 32;
 
     // KilnUiRow.row_flags
-    public const uint RowChevron = 1, RowSmallIcon = 2;
+    public const uint RowChevron = 1, RowSmallIcon = 2, RowCaption = 4;
 
     // KilnUiSlotLook.look (KILN_UI_SLOT_*, 0.2.0-dev.32.9)
     public const uint SlotHovered = 1u << 0, SlotPressed = 1u << 1, SlotFocused = 1u << 2, SlotSelected = 1u << 3, SlotDisabled = 1u << 4;
@@ -74,7 +74,9 @@ internal static unsafe class WidgetsNative
         public int Selected, First, Last, FirstFull, LastFull;
         public uint Count, Flags;
         public float Scroll, ScrollMax, RowHeight;
-        public fixed uint Reserved[6];
+        public uint* Captions;  // 0.2.0-dev.32.23: the caption rows, ascending (UiScrollList.SetCaptions)
+        public uint CaptionCount;
+        public fixed uint Reserved[3];
     }
 
     /// <summary>KilnUiRow, 120 bytes.</summary>
