@@ -254,7 +254,7 @@ pub struct KilnReplItemSite {
     pub offset: u16,
     pub count: u16,
     pub stride: u16,
-    pub pad: u16,
+    pub clear: u16,
 }
 
 #[repr(C)]

@@ -4,10 +4,11 @@
 // slot). Kiln runs it by itself on every server and hosted world: while Kiln-only items exist, every peer that lacks them
 // (Peers.LackingContent: vanilla clients, Kiln clients without the server's content) is sent each Kiln-only item id as its
 // look-alike, or 0. The native step (remap.cpp) fails closed; this side builds its table: the item-id sites of every
-// component that can travel (from the live registry and the game's reflected types), the game's own item ids, and each
-// Kiln-only item's look-alike (ItemDefinition.VanillaLook, else the game item it is based on when that one is a game
-// item of the same kind, else none). While Kiln-only items exist and the remap is not working, clients without Kiln are
-// refused at the door (NetAdmission), as letting them in could crash them.
+// component that can travel (from the live registry and the game's reflected types), each with its slot's clear (an id
+// that becomes 0 empties its whole slot: the 12-06 client crash), the game's own item ids, and each Kiln-only item's
+// look-alike (its declared ItemDefinition.VanillaLook when that is a game item of the same kind, else none: the item it
+// is based on is not used). While Kiln-only items exist and the remap is not working, clients without Kiln are refused at
+// the door (NetAdmission), as letting them in could crash them.
 namespace Kiln;
 
 internal static unsafe class ItemRemap
@@ -385,7 +386,7 @@ internal static unsafe class ItemRemap
     }
 
     /// <summary>Every keen::ItemId inside a component that may travel (its registry usage has a client or prediction bit),
-    /// through structs and fixed arrays (tools/replinspect sites follows the same rule).</summary>
+    /// through structs and fixed arrays, each with its slot's clear (<see cref="SitesOf"/>).</summary>
     internal static ReplNetNative.ItemSite[] BuildSites()
     {
         var list = new List<ReplNetNative.ItemSite>();
@@ -402,44 +403,69 @@ internal static unsafe class ItemRemap
         {
             var info = Replication.Component(c.QualifiedName);
             if (info is null || !(info.MayBeOnClientChannel || info.MayBeOnPredictionChannel)) continue;
-            var found = new List<(int Offset, int Count, int Stride)>();
-            Walk(c, 0, found, 0);
-            foreach (var (off, count, stride) in found)
+            foreach (var (off, count, stride, clear) in SitesOf(c))
             {
                 if (off < 0 || off > ushort.MaxValue || count < 1 || count > ushort.MaxValue || stride > ushort.MaxValue) continue;
                 if (off + (count - 1) * stride + 4 > info.Size) continue;
                 list.Add(new ReplNetNative.ItemSite
                 {
                     ComponentHash = info.Hash, Offset = (ushort)off, Count = (ushort)count, Stride = (ushort)(count > 1 ? stride : 0),
+                    Clear = SlotFits(off, count, stride, clear, info.Size) ? (ushort)clear : (ushort)0,
                 });
             }
         }
         return [.. list];
     }
 
+    /// <summary>A slot's clear the native step takes (remap_set refuses the whole table otherwise): more than the id, inside
+    /// the component, and in an array no longer than the stride. One that does not fit (never on a sound type) leaves the
+    /// id alone, as before.</summary>
+    internal static bool SlotFits(int offset, int count, int stride, int clear, int size) =>
+        clear is > 4 and <= ushort.MaxValue && (count == 1 || clear <= stride) && offset + (long)(count - 1) * stride + clear <= size;
+
+    /// <summary>The game's item slot structs (reflected types): an item id with that item's instance data. An id the remap
+    /// turns into 0 takes the rest of its slot with it, so the peer reads an empty slot and never an item entity (pide)
+    /// without its item: the 12-06 client crash, where a zeroed wand kept its count and item entity in the hotbar's
+    /// keen::ItemStack and the game's armour step read the perks of a null ItemInfo. keen::ItemStack {id; data {count,
+    /// pide}}; keen::ItemInstanceInfo {slotId; itemId; pide; stateMask}: the slot it names stays, as in the game's own
+    /// instance of an empty slot.</summary>
+    internal static readonly string[] SlotTypes = ["keen::ItemStack", "keen::ItemInstanceInfo"];
+
+    /// <summary>One component type's item-id sites: (offset, count, stride, clear). clear: for the item id of an item slot
+    /// (<see cref="SlotTypes"/>, its only one) the bytes from the id to the end of that struct, else 0.</summary>
+    internal static List<(int Offset, int Count, int Stride, int Clear)> SitesOf(GameType component)
+    {
+        var found = new List<(int Offset, int Count, int Stride, int Clear)>();
+        Walk(component, 0, found, 0, 0);
+        return found;
+    }
+
     internal static bool IsItemId(GameType t) =>
         t.QualifiedName == "keen::ItemId" || (t.Kind != GameTypeKind.Struct && t.Inner is { QualifiedName: "keen::ItemId" });
 
-    private static void Walk(GameType t, int baseOffset, List<(int, int, int)> found, int depth)
+    private static void Walk(GameType t, int baseOffset, List<(int Offset, int Count, int Stride, int Clear)> found, int depth, int clear)
     {
         if (depth > 12) return;
         if (IsItemId(t))
         {
-            found.Add((baseOffset, 1, 0));
+            found.Add((baseOffset, 1, 0, clear));
             return;
         }
         if (t.Kind == GameTypeKind.StaticArray && t.Inner is { Size: > 0 } inner)
         {
             var n = t.ArrayLength;
-            var sub = new List<(int Offset, int Count, int Stride)>();
-            Walk(inner, 0, sub, depth + 1);
-            foreach (var (o, c, s) in sub)
-                if (c == 1) found.Add((baseOffset + o, n, inner.Size));
-                else for (var i = 0; i < n; i++) found.Add((baseOffset + i * inner.Size + o, c, s));
+            var sub = new List<(int Offset, int Count, int Stride, int Clear)>();
+            Walk(inner, 0, sub, depth + 1, 0);
+            foreach (var (o, c, s, k) in sub)
+                if (c == 1) found.Add((baseOffset + o, n, inner.Size, k));
+                else for (var i = 0; i < n; i++) found.Add((baseOffset + i * inner.Size + o, c, s, k));
             return;
         }
         if (t.Kind != GameTypeKind.Struct) return;
-        foreach (var f in t.AllFields) Walk(f.Type, baseOffset + f.Offset, found, depth + 1);
+        var fields = t.AllFields.ToArray();
+        var slot = SlotTypes.Contains(t.QualifiedName) && fields.Count(f => IsItemId(f.Type)) == 1;
+        foreach (var f in fields)
+            Walk(f.Type, baseOffset + f.Offset, found, depth + 1, slot && IsItemId(f.Type) ? t.Size - f.Offset : 0);
     }
 }
 

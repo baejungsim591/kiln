@@ -45,12 +45,13 @@ internal static unsafe class ReplNetNative
         public uint* Failed;
     }
 
-    /// <summary>KilnReplItemSite (12 bytes).</summary>
+    /// <summary>KilnReplItemSite (12 bytes). Clear (was pad before 0.2.0-dev.32.25): the bytes from the id to the end of
+    /// its slot struct, zeroed with an id the remap turns into 0; 0: the id alone.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct ItemSite
     {
         public uint ComponentHash;
-        public ushort Offset, Count, Stride, Pad;
+        public ushort Offset, Count, Stride, Clear;
     }
 
     /// <summary>KilnReplItemMap (8 bytes).</summary>

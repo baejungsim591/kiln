@@ -251,9 +251,14 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
   To every peer in `Peers.LackingContent` each Kiln-only item id in a component's item fields (inventories, item states,
   equipment, pickups: every `keen::ItemId` field of a component that can travel, found from the game's reflected types)
   becomes the item's look-alike (`ItemDefinition.VanillaLook`, `ItemBlock.VanillaLook`, JSON `"vanillaLook"`: a game item
-  of the same kind) or 0, an empty slot (owner decision 2026-11-20: no declared look-alike = an empty slot).
-- **Fails closed:** an id that is neither a game item nor a known Kiln-only item becomes 0; a fault in the remap zeroes
-  every item field of that component; while Kiln-only items exist and the remap is not working (an unsupported game
+  of the same kind) or 0, an empty slot (owner decision 2026-11-20: no declared look-alike = an empty slot; the item it
+  is based on is not used). Since 0.2.0-dev.32.25 an id that becomes 0 takes the rest of its slot with it (an
+  `ItemStack`'s count and item entity, an `ItemInstanceInfo`'s item entity and state; the slot it names stays): the peer
+  reads a really empty slot. Before, the slot kept its count and item entity, and a game client that selected such a
+  slot could crash (a hotbar item with a level and a perk: the game's armour step read the perks of an item it could not
+  find). A look-alike keeps the slot as it is.
+- **Fails closed:** an id that is neither a game item nor a known Kiln-only item becomes 0 (with its slot); a fault in the
+  remap empties every item slot of that component; while Kiln-only items exist and the remap is not working (an unsupported game
   build), clients without Kiln are refused at the door (NetAdmission requirement `repl.itemremap`). A server owner can let
   them in anyway with `kiln/config/replication.json` `{"vanillaWithoutRemap": "allow"}` (default `"refuse"`), at their own risk.
 - `Replication.RemapItems(PeerSelector)` hides Kiln-only items from more peers; `Replication.RemapStats()` and the

@@ -8599,10 +8599,10 @@
         "KilnReplItemSite": {
           "align": 4,
           "fields": {
+            "clear": 10,
             "component_hash": 0,
             "count": 6,
             "offset": 4,
-            "pad": 10,
             "stride": 8
           },
           "size": 12
@@ -8779,7 +8779,7 @@
           "size": 48
         }
       },
-      "sha256": "3c104a7ca785549208967910f6359867208cfa06426a8d08113aa2218aa7846a"
+      "sha256": "a215aa808e78a1d5ba75cb0ac0348c1600767ce7bf9fc042023d578321edb074"
     },
     "native/core/abi/services/kiln_routines.h": {
       "function_macros": [],
@@ -14055,7 +14055,7 @@
   },
   "outputs": {
     "src/bindings.rs": "2e02272c81ca9711cd2b3e90ce3d23c5f88aa8ec30b7c8adb460fc61b44f316f",
-    "src/layout.rs": "81ecda4d1da44dacdf24cea66179dd2bbae06740f56884fd7434a3fb0e8f54e3",
+    "src/layout.rs": "bc400f4ff8a9ff75b5d5aaeb1d715b01cc4c131591fc26e687fbcc956a309d90",
     "src/services/kiln_abilities.rs": "c3da9af67f24ca6cda6df041b818c75a8f9e4f4f3a09d731ae8901f116cf01db",
     "src/services/kiln_action_speed.rs": "a06289a6762a788439d26ef4beb86f3918103f0db1492a41f3e1441dfef246b2",
     "src/services/kiln_assets.rs": "4bdaf9fca201118cf90cf8b8c93d0db7f7e46e855bf2ee08829c28057e3ea426",
@@ -14135,7 +14135,7 @@
     "src/services/kiln_registry_live.rs": "da9a69836002b7be3e9ae74260cc342c848da7ff6a71b1c6ca9ef8424f079805",
     "src/services/kiln_registry_view.rs": "3b9f0e24d87b8f23b8b18590ee5642b77456a701c1eb270d2d3026f1f7827956",
     "src/services/kiln_render.rs": "14ef01ec379190a6e8a9085461548b2fbd5b41a56809edc3657ff10041bdf991",
-    "src/services/kiln_repl.rs": "944f080e9d7dcd2348087aaf8f46b3bba795dfd91d26e2998f7ebf027163347d",
+    "src/services/kiln_repl.rs": "8c2db82ccb6fe51694e7afc836137c9505b03378d7dc3952a24356b1952b3974",
     "src/services/kiln_routines.rs": "0fc673ffd0779da62c111ea49bd1d31c40c47edbf6a6ca6659d5f49bdf959c21",
     "src/services/kiln_rules.rs": "0f0af53cb016649643c10260e6a0891ce8e055712c4f62979a305d1fe739ce03",
     "src/services/kiln_saves.rs": "5fd5115e53d4752eb34066f5ffde817ecaa7d3d252643a8baa0c1b8e7ecbfdbd",

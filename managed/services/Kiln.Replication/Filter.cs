@@ -87,7 +87,8 @@ public static partial class Replication
     /// <summary>
     /// Hides Kiln-only items from the peers <paramref name="peers"/> selects, besides the ones Kiln always hides them
     /// from (vanilla clients and Kiln clients without the server's content): each Kiln-only item id the server would
-    /// send them becomes the item's look-alike (<c>VanillaLook</c>, else the game item it is based on) or an empty slot.
+    /// send them becomes the item's look-alike (its declared <c>VanillaLook</c>) or an empty slot (the id with its count
+    /// and item entity).
     /// </summary>
     /// <returns>Dispose it to stop (Kiln's own rule stays).</returns>
     /// <exception cref="KilnUnavailableException"><c>repl.itemremap</c> is off.</exception>

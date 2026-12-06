@@ -6100,7 +6100,7 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemSite, offset) == 4);
     assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemSite, count) == 6);
     assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemSite, stride) == 8);
-    assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemSite, pad) == 10);
+    assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemSite, clear) == 10);
     assert!(core::mem::size_of::<crate::services::kiln_repl::KilnReplItemMap>() == 8);
     assert!(core::mem::align_of::<crate::services::kiln_repl::KilnReplItemMap>() == 4);
     assert!(core::mem::offset_of!(crate::services::kiln_repl::KilnReplItemMap, from) == 0);

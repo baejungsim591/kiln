@@ -13,13 +13,30 @@
 
 namespace repl {
 
+// clear: the bytes from an id to the end of its slot struct (KilnReplItemSite.clear), zeroed with an id that becomes 0;
+// under 4, the id alone.
 struct RemapSite {
-    uint16_t offset, count, stride;
+    uint16_t offset, count, stride, clear;
 };
 
+// The bytes an id at s clears when it becomes 0: its clear, never under the id's 4.
+inline uint32_t clear_span(const RemapSite& s) { return s.clear > 4 ? s.clear : 4u; }
+
+// remap_set's check of one site of a component of size bytes (count 0 counts as 1): every id and its clear inside the
+// component; in an array a stride of at least an id and a clear no longer than the stride (one slot's clear never reaches
+// the next slot's id).
+inline bool site_fits(uint32_t offset, uint32_t count, uint32_t stride, uint32_t clear, uint32_t size) {
+    const uint32_t n = count ? count : 1;
+    const uint32_t span = clear > 4 ? clear : 4;
+    if (n > 1 && (stride < 4 || span > stride)) return false;
+    return uint64_t{offset} + uint64_t{n - 1} * stride + span <= size;
+}
+
 // The ids at one component's sites (data: size bytes): 0 and a game id (game: sorted) stay; a Kiln-only id in map
-// (sorted by from) becomes its look-alike when that is a game id; anything else becomes 0. Never reads or writes past
-// size. remapped / zeroed count the ids replaced.
+// (sorted by from) becomes its look-alike when that is a game id; anything else becomes 0, and with it the rest of its
+// slot (the site's clear: an ItemStack's count and item entity, an ItemInstanceInfo's item entity and state), so the game
+// reads an empty slot and never an item entity without its item (the 12-06 client crash). A look-alike keeps the slot.
+// Never reads or writes past size. remapped / zeroed count the ids replaced.
 inline void remap_ids(const RemapSite* sites, uint32_t n, const uint32_t* game, size_t ngame, const KilnReplItemMap* map,
                       size_t nmap, uint8_t* data, uint32_t size, uint64_t* remapped, uint64_t* zeroed) {
     const auto is_game = [&](uint32_t id) { return std::binary_search(game, game + ngame, id); };
@@ -35,13 +52,18 @@ inline void remap_ids(const RemapSite* sites, uint32_t n, const uint32_t* game, 
             const KilnReplItemMap* it =
                 std::lower_bound(map, map + nmap, id, [](const KilnReplItemMap& m, uint32_t v) { return m.from < v; });
             const uint32_t to = it != map + nmap && it->from == id && it->to && is_game(it->to) ? it->to : 0;
-            std::memcpy(data + off, &to, 4);
-            ++(to ? *remapped : *zeroed);
+            if (to) {
+                std::memcpy(data + off, &to, 4);
+                ++*remapped;
+            } else {
+                std::memset(data + off, 0, static_cast<size_t>(std::min<uint64_t>(clear_span(s), size - off)));
+                ++*zeroed;
+            }
         }
     }
 }
 
-// Every id at the sites becomes 0 (the remap's fail-closed path).
+// Every id at the sites becomes 0 with the rest of its slot (the remap's fail-closed path): every slot reads empty.
 inline void zero_ids(const RemapSite* sites, uint32_t n, uint8_t* data, uint32_t size) {
     for (uint32_t k = 0; k < n; ++k) {
         const RemapSite& s = sites[k];
@@ -49,7 +71,7 @@ inline void zero_ids(const RemapSite* sites, uint32_t n, uint8_t* data, uint32_t
         for (uint32_t j = 0; j < count; ++j) {
             const uint64_t off = uint64_t{s.offset} + uint64_t{j} * s.stride;
             if (off + 4 > size) break;
-            std::memset(data + off, 0, 4);
+            std::memset(data + off, 0, static_cast<size_t>(std::min<uint64_t>(clear_span(s), size - off)));
         }
     }
 }

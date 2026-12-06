@@ -26,5 +26,7 @@
     <ProjectReference Include="../../services/Kiln.Client/Kiln.Client.csproj" />
     <ProjectReference Include="../../services/Kiln.Content/Kiln.Content.csproj" />
     <ProjectReference Include="../../services/Kiln.Items/Kiln.Items.csproj" />
+    <!-- kiln.types in the kit (RemapSlotTests: the item remap's sites on the game's reflected layouts) -->
+    <ProjectReference Include="../../Kiln.Game/Kiln.Game.csproj" />
   </ItemGroup>
 </Project>
