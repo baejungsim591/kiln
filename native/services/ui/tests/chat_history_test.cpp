@@ -29,7 +29,7 @@ static Names names_of(const std::string& prefix, const std::vector<std::string>&
     return n;
 }
 
-// GitHub #44 leftovers (0.2.0-dev.32.25): a command the server marks sensitive, and the built-in list, keep its lines out
+// GitHub #44 leftovers (0.2.0-dev.32.24): a command the server marks sensitive, and the built-in list, keep its lines out
 // of the history; names that arrive later take the lines already kept out too, from memory and from the persisted list.
 static void sensitive_commands() {
     // the built-in list on any server, with or without the server's names

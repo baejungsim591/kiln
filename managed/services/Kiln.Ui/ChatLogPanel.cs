@@ -499,7 +499,7 @@ internal static class ChatLogPanel
     internal static Func<(bool On, int Lines)?> HistoryState = ChatHistoryNative.State;
     internal static Func<bool> ClearHistory = ChatHistoryNative.Clear;
 
-    // #44 leftovers (0.2.0-dev.32.25): "Clear Up/Down history" beside Clear, shown while the chat history is on; it asks first
+    // #44 leftovers (0.2.0-dev.32.24): "Clear Up/Down history" beside Clear, shown while the chat history is on; it asks first
     // (the question takes the chips' row: Forget / Keep; Esc or B keeps)
     private const long HistoryStateMs = 1000;
     private static bool _historyOn, _askHistory;

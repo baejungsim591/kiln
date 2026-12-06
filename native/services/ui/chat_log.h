@@ -13,7 +13,7 @@
 //  - session(): the server link changed (a connect, a disconnect, another world): one separator line.
 //  - rich(): a RichLine body for the current link: kept with the line whose tag2 is its id (either order).
 //  - sensitive_names(): the commands the server marks sensitive (chat_sensitive.h): a line that runs one, or one of the
-//    built-in list, is never kept (#44 leftovers, 0.2.0-dev.32.25); names that arrive later take the lines kept before.
+//    built-in list, is never kept (#44 leftovers, 0.2.0-dev.32.24); names that arrive later take the lines kept before.
 //    Nor is its rich body, before or after the line (the link's refused ids are remembered, at most kRejectedIds).
 //  - drawn(): a line the game drew (LineRender): the speaker's name for players' lines (types 0-3), the text the game
 //    drew for a line whose text is a loca tag (tag1 != 0; join/leave, emotes), and whether it is the player's own line.

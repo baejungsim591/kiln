@@ -371,7 +371,7 @@ Commands.Register("time", ctx =>
   `/component`, `/quests`, `/kick` ...) among them, goes on to the game untouched, as before.
 - Handlers run on the tick thread in their mod's context (Scheduler, `await`, services attribute work to that mod).
 
-### Sensitive commands (since 0.2.0-dev.32.25)
+### Sensitive commands (since 0.2.0-dev.32.24)
 A command that takes a password, a PIN or another secret should say so. Players' Kiln clients then keep no line of it:
 not in the Up/Down chat history (not even until the game quits), not in its file, and not in the chat log or its panel
 ([chat-history.md](../chat-history.md#what-is-kept)).
@@ -522,9 +522,9 @@ The Kiln menu's Commands section (PR #169, by bisdat; on the menu's rail while t
 [ui.md](../ui.md#commands-the-command-browser-since-020-dev324)) asks for an index on the separate, optional internal
 `kiln:commands` version `1` channel, with `maxMessageBytes: 64 * 1024`. It leaves `kiln:chat`
 unchanged. No index is polled in the background or stored on disk. It asks while the section is on screen (the menu
-shows Commands, or on an older kiln.ui the old page's Commands tab), and since 0.2.0-dev.32.25 once more when the client
+shows Commands, or on an older kiln.ui the old page's Commands tab), and since 0.2.0-dev.32.24 once more when the client
 joins a server or world (a kiln.ui with the chat log): the chat's [usage hint](../chat-history.md#tab-completion) and
-the [sensitive commands](#sensitive-commands-since-020-dev3225) come from that answer. That first request retries once
+the [sensitive commands](#sensitive-commands-since-020-dev3224) come from that answer. That first request retries once
 after five seconds and then waits for the section to open.
 
 Message bodies use the normal little-endian Kiln network codec; strings have a varint UTF-8 byte
@@ -533,7 +533,7 @@ length. The message id is the channel message type, outside the body:
 ```text
 1 IndexRequest C->S: u32 id
 2 IndexReply   S->C: u32 id, u8 flags (1 = truncated), prefix (8 B), u16 count (512), Command[count]
-3 Sensitive    S->C: u32 id, u16 count (512; bit 15 = overflow), name (48 B)[count]   (since 0.2.0-dev.32.25,
+3 Sensitive    S->C: u32 id, u16 count (512; bit 15 = overflow), name (48 B)[count]   (since 0.2.0-dev.32.24,
                sent just before its reply, only when the player may use a sensitive command; names: no spaces
                or controls; overflow: more than 512, these are the first 512)
 Command: name (48 B), u8 aliases count (8) + aliases (48 B each), description (256 B),
@@ -562,7 +562,7 @@ awaited id and server link can supply a response. Disconnects and world-session 
 index, outstanding request and pending Use. Hosted games use a bounded local slot drained on the
 server tick for the actual local player, with the same permission and rate checks.
 
-Message 3 is additive within version 1: a client from before 0.2.0-dev.32.25 has no handler for it and drops it
+Message 3 is additive within version 1: a client from before 0.2.0-dev.32.24 has no handler for it and drops it
 unread, and an older server never sends it (no names: the client's built-in list only). The client keeps message 3's
 names only when its id is the request it is waiting for, from the same server link, and only with the reply that
 follows; a stray one is ignored. The overflow flag (bit 15 of the count) keeps the layout. A reader that does not know

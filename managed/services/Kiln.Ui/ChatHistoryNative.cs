@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// GitHub #44 leftovers (0.2.0-dev.32.25): Kiln.Ui's side of kiln.ui's chat_lines ops 9-11 (native/services/ui/ui.h
+// GitHub #44 leftovers (0.2.0-dev.32.24): Kiln.Ui's side of kiln.ui's chat_lines ops 9-11 (native/services/ui/ui.h
 // kChatLines*, chat_input_probe.cpp chat_history_io), past kiln_ui.h's 1-8 and kept out of the public header:
 //  9 the server's sensitive commands (Kiln.Commands' CommandRegistration.Sensitive, from the server's command list:
 //    kiln:commands message 3): kiln.ui keeps no line of them in the Up/Down chat history nor in the chat log, beside its

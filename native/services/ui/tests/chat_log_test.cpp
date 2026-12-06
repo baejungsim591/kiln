@@ -304,7 +304,7 @@ static void test_local_lines() {
     CHECK(read_all(s).front().flags & kLocal);
 }
 
-// GitHub #44 leftovers (0.2.0-dev.32.25): a line that runs a sensitive command (the built-in list, or a name the server
+// GitHub #44 leftovers (0.2.0-dev.32.24): a line that runs a sensitive command (the built-in list, or a name the server
 // marked) is not kept; names that arrive later take the lines already kept (the generation moves, the panel reloads), and
 // paging goes on over the gap they leave.
 static kui::chat_sensitive::Names names_of(const std::string& prefix, const std::vector<std::string>& names) {

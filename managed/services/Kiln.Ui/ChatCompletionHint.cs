@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// GitHub #44 leftovers (0.2.0-dev.32.25): the Tab completion list's usage hint. Under the matches, the command of the match
+// GitHub #44 leftovers (0.2.0-dev.32.24): the Tab completion list's usage hint. Under the matches, the command of the match
 // that is chosen (or pointed at, else the first) shows its usage line and description: the same words the Kiln menu's
-// Commands browser shows, from the same list (CommandBrowser.Model.Reply, asked once per server since 32.25). Client only;
+// Commands browser shows, from the same list (CommandBrowser.Model.Reply, asked once per server since 32.24). Client only;
 // nothing new crosses kiln:chat (v1, frozen). A server that does not share its list (vanilla, older Kiln): no hint, the list
 // as before. Pure (Kiln.Ui.Tests); ChatCompletionPanel draws it.
 namespace Kiln;

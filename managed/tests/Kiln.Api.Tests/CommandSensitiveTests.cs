@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Sensitive commands (GitHub #44 leftovers, 0.2.0-dev.32.25): a mod marks a command that takes a secret
+// Sensitive commands (GitHub #44 leftovers, 0.2.0-dev.32.24): a mod marks a command that takes a secret
 // (CommandRegistration.Sensitive(), [Command(Sensitive = true)]); the server lists the names and aliases of those the
 // player may use with its command list (kiln:commands message 3, just before the reply, which is unchanged v1), so the
 // player's Kiln client keeps no line of them. Message 3's codec, the registration, the server's list, the loopback, an

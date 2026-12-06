@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// GitHub #44 leftovers (lane chat-extras, 0.2.0-dev.32.25): the Tab completion list's usage hint (the chosen match's
+// GitHub #44 leftovers (lane chat-extras, 0.2.0-dev.32.24): the Tab completion list's usage hint (the chosen match's
 // command, its usage and description from the server's command list), the chat log panel's "Clear Up/Down history" with
 // its question, the server's sensitive commands handed to kiln.ui (chat_lines op 9) from the command list, and the command
 // list asked once per server while the browser is closed (prefetch).

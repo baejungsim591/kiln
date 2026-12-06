@@ -5,7 +5,7 @@ internal enum CommandIndexStatus { NoWorld, Unsupported, Waiting, Ready, NoAnswe
 internal enum CommandIndexLink { NoWorld, Connecting, Unsupported, Available }
 
 /// <summary>Render-thread lifecycle. A timeout retries once; a fresh answer never causes periodic requests. With
-/// <c>prefetch</c> (since 0.2.0-dev.32.25) a new link is asked once, browser closed or not: the chat's usage hint and the
+/// <c>prefetch</c> (since 0.2.0-dev.32.24) a new link is asked once, browser closed or not: the chat's usage hint and the
 /// server's sensitive commands come from the same list.</summary>
 internal sealed class CommandBrowserModel
 {

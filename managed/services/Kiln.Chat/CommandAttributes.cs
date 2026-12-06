@@ -41,7 +41,7 @@ public sealed class CommandAttribute(string path) : Attribute
 
     /// <summary>The command takes a secret (a password, a PIN, a token): players' Kiln clients keep no line of it, not in
     /// the chat history nor in the chat log (<see cref="CommandRegistration.Sensitive"/>). On any method of the command, it
-    /// marks the whole command. Since 0.2.0-dev.32.25.</summary>
+    /// marks the whole command. Since 0.2.0-dev.32.24.</summary>
     public bool Sensitive { get; init; }
 }
 

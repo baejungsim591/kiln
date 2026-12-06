@@ -198,7 +198,7 @@ bool chat_rich_install();        // game_install: the two mid hooks in the chat 
 void chat_rich_after_frame();    // game's UI thread, after each UI frame: pins, crash guard, the style colours' read
 void chat_rich_exit();           // on_unload: the crash guard's marker goes
 KilnResult chat_lines_io(KilnUiChatLines* io);  // internal Kiln.Ui RichLine feed and Caps flags, NOT a game call
-// chat_lines ops past kiln_ui.h's 1-8 (GitHub #44 leftovers, 0.2.0-dev.32.25; Kiln.Ui only, like the rest of the slot, and
+// chat_lines ops past kiln_ui.h's 1-8 (GitHub #44 leftovers, 0.2.0-dev.32.24; Kiln.Ui only, like the rest of the slot, and
 // kept out of the public header as the completion slot's ops 6-9 are): 9 the server's sensitive commands, 10 the chat
 // history's state, 11 clear the chat history (chat_input_probe.cpp chat_history_io; Kiln.Ui ChatHistoryNative.cs).
 inline constexpr uint32_t kChatLinesSensitive = 9, kChatLinesHistory = 10, kChatLinesHistoryClear = 11;

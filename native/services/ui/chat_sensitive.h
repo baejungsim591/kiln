@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Sensitive chat commands (GitHub #44 leftovers, 0.2.0-dev.32.25): a line that runs one is kept nowhere on this client,
+// Sensitive chat commands (GitHub #44 leftovers, 0.2.0-dev.32.24): a line that runs one is kept nowhere on this client,
 // not in the Up/Down history (chat_history.h: memory and chat-history.json) and not in the chat log (chat_log.h: the log
 // panel's store). Two sources:
 //  - kBuiltIn, the safety net on every server: /login, /password, /register, /auth;

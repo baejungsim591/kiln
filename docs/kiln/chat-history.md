@@ -37,15 +37,15 @@ A line is never kept, not even until you quit, when it holds one of these words,
 (`myToken`) is not caught: type secrets with care.
 
 The file is plain JSON, oldest first. Delete it to forget your commands, or use **Clear Up/Down history** in the
-[chat log panel](#chat-log-panel) (since 0.2.0-dev.32.25). It belongs to the game folder, not to a Steam account or a
+[chat log panel](#chat-log-panel) (since 0.2.0-dev.32.24). It belongs to the game folder, not to a Steam account or a
 server: everyone who plays from this folder shares it.
 
-**Commands that take a secret** (since 0.2.0-dev.32.25). Lines of these commands are never kept, neither in Up/Down
+**Commands that take a secret** (since 0.2.0-dev.32.24). Lines of these commands are never kept, neither in Up/Down
 (not even until you quit) nor in the [chat log](#chat-log-panel):
 - `/login`, `/password`, `/register` and `/auth`, on every server (Kiln's built-in list, in `kiln-ui.dll`);
 - every command the server's mods mark as taking a secret ([For mod authors](#for-mod-authors)). Kiln learns them from
   the server's command list when you join a Kiln server, and lines already kept are dropped then. On a server without
-  Kiln, or with a Kiln from before 0.2.0-dev.32.25, only the built-in list applies.
+  Kiln, or with a Kiln from before 0.2.0-dev.32.24, only the built-in list applies.
 
 ## Ctrl+R reverse search (issue #44, Phase 1c)
 
@@ -181,9 +181,9 @@ Players on other clients (vanilla, other loaders) see the same lines as plain te
 ## For mod authors
 - The history is the player's, and Kiln never reads or logs the text (kiln.log gets counts only). The one API: a
   command that takes a password, a PIN or another secret should be marked sensitive (`Commands.Register(...).Sensitive()`
-  or `[Command("login", Sensitive = true)]`, since 0.2.0-dev.32.25). Players' Kiln clients then keep no line of it in
+  or `[Command("login", Sensitive = true)]`, since 0.2.0-dev.32.24). Players' Kiln clients then keep no line of it in
   Up/Down or in the chat log ([Commands that take a secret](#what-is-kept);
-  [services/chat.md](services/chat.md#sensitive-commands-since-020-dev3225)).
+  [services/chat.md](services/chat.md#sensitive-commands-since-020-dev3224)).
 - It does not see your mod's chat messages or replies, only what the player sends from these two fields.
 - Kiln hooks the game's text-field function and acts only on the HUD and Social chat calls (by return address). A
   mod that draws its own text field, or another loader that hooks the same function, is not touched.
@@ -231,7 +231,7 @@ testers). Off, Tab and the chat field are the game's own again.
   and the server neither runs it nor writes it anywhere.
 - On a game build Kiln has no definitions for yet, completion stays off on its own (kiln.log: `ui: chat completion
   unavailable: ...; history unaffected`).
-- **Usage hint** (since 0.2.0-dev.32.25). Under the matches, the chosen match's command shows how to type it (for
+- **Usage hint** (since 0.2.0-dev.32.24). Under the matches, the chosen match's command shows how to type it (for
   example `/zone create <name> [size]`) and what it does: the match the mouse points at, else the one Tab put in, else
   the first. The words come from the same list as the [Command browser](#command-browser), asked once when you join a
   Kiln server. A server without that list (no Kiln, or a Kiln from before 0.2.0-dev.32.4) shows no hint.

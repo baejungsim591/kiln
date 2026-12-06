@@ -211,7 +211,7 @@ public sealed class CommandIndexLoopbackTests : KilnTest
         Assert.Equal(sent, _loop.Sent.Count);
     }
 
-    // #44 leftovers (0.2.0-dev.32.25): the sensitive commands' names cross as message 3, just before the reply.
+    // #44 leftovers (0.2.0-dev.32.24): the sensitive commands' names cross as message 3, just before the reply.
     private void SensitiveCommands() => As(NewMod("auth"), () =>
     {
         Commands.Register("login", _ => { }, usage: "<password>", aliases: ["signin"]).Sensitive();
@@ -277,7 +277,7 @@ public sealed class CommandIndexLoopbackTests : KilnTest
         SensitiveCommands();
         CommandIndexNetwork.Start();
         Join(Guest);
-        // a client from before 0.2.0-dev.32.25: its kiln:commands has messages 1 and 2 only (the server still sends 3)
+        // a client from before 0.2.0-dev.32.24: its kiln:commands has messages 1 and 2 only (the server still sends 3)
         var channel = NetEngine.AllChannels().Single(c => c.Name == CommandIndexNetwork.ChannelName);
         lock (NetEngine.Lock) Assert.True(channel.ById.Remove(CommandIndexSensitive.MessageId));
         var id = CommandIndexNetwork.Ask();
@@ -296,7 +296,7 @@ public sealed class CommandIndexLoopbackTests : KilnTest
         CommandIndexNetwork.Start();
         Join(Guest);
         var server = NetEngine.ServerLink!;
-        // what a server from before 0.2.0-dev.32.25 sends: the reply alone
+        // what a server from before 0.2.0-dev.32.24 sends: the reply alone
         var id = CommandIndexNetwork.Ask();
         CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), server);
         Assert.True(CommandIndexNetwork.TakeReply(out var reply));

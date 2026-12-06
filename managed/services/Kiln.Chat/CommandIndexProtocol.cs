@@ -21,7 +21,7 @@ internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix,
 {
     /// <summary>The names and aliases of the sensitive commands (CommandRegistration.Sensitive) this player may use, typed
     /// after <see cref="Prefix"/>. Not part of message 2 (v1, unchanged): the server's Build fills it, message 3 carries it
-    /// to a remote client just before the reply. Empty from a server older than 0.2.0-dev.32.25.</summary>
+    /// to a remote client just before the reply. Empty from a server older than 0.2.0-dev.32.24.</summary>
     internal string[] Sensitive { get; init; } = [];
 
     /// <summary>The player may use more sensitive commands than <see cref="Sensitive"/> holds (512, message 3's bound):
@@ -51,7 +51,7 @@ internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix,
     }
 }
 
-/// <summary>kiln:commands message 3, server to client (since 0.2.0-dev.32.25, GitHub #44 leftovers): the sensitive commands of
+/// <summary>kiln:commands message 3, server to client (since 0.2.0-dev.32.24, GitHub #44 leftovers): the sensitive commands of
 /// the reply <see cref="Id"/>, sent just before that reply (message 2), only when there is one: u32 id, u16 count (at most
 /// 512; bit 15 is the overflow flag), count x str name (1-48 bytes, no spaces or control characters). Additive within v1: a
 /// client from before it has no handler for message 3 and the engine drops it unread; an older server never sends it.

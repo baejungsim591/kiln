@@ -473,7 +473,7 @@ void save_history() {
     saver->request(g_history.persisted());
 }
 
-// GitHub #44 leftovers (0.2.0-dev.32.25), Kiln.Ui's chat_lines ops 9-11 (chat_history_io, any thread) hand these to the UI
+// GitHub #44 leftovers (0.2.0-dev.32.24), Kiln.Ui's chat_lines ops 9-11 (chat_history_io, any thread) hand these to the UI
 // thread, which owns g_history: the server's sensitive commands (chat_sensitive.h; each op 9 moves the count) and the
 // player's "clear history". g_history_count is what op 10 reports.
 std::atomic<uint32_t> g_sensitive_set{0};         // moves after each g_history_gate.publish
@@ -1129,7 +1129,7 @@ KilnResult chat_completion_io(KilnUiChatCompletion* io) {
     }
 }
 
-// chat_lines ops 9-11 (GitHub #44 leftovers, 0.2.0-dev.32.25; ui.h kChatLines*), Kiln.Ui only (ui.cpp refuses native plugins).
+// chat_lines ops 9-11 (GitHub #44 leftovers, 0.2.0-dev.32.24; ui.h kChatLines*), Kiln.Ui only (ui.cpp refuses native plugins).
 // Any thread; g_history changes on the UI thread (history_requests).
 //  9 sensitive: data/data_len = the server's sensitive commands (chat_sensitive.h Names::replace; data_len 0: none, the
 //    built-in list only). The chat history and the chat log keep no line of them from now on, and drop the ones they kept.

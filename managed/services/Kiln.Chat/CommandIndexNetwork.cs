@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 namespace Kiln;
 
-/// <summary>On-demand player-scoped index. No dashboard permission metadata crosses this channel. Since 0.2.0-dev.32.25 a
+/// <summary>On-demand player-scoped index. No dashboard permission metadata crosses this channel. Since 0.2.0-dev.32.24 a
 /// reply with sensitive commands is preceded by message 3 (<see cref="CommandIndexSensitive"/>): their names, which the
 /// client keeps out of its chat history and chat log.</summary>
 internal static class CommandIndexNetwork
