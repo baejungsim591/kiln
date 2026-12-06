@@ -338,21 +338,38 @@ bool mod_folder_ok(const std::string& folder) {
 
 namespace {
 
+// ---- packages (0.2.0-dev.32.25) ----
+// A .kiln (any letter case, as Kiln.Host's ModPackage.IsPackage): a mod unit with such a name is a package, one file.
+bool package_name(std::string_view name) { return name.size() > 5 && lower(name.substr(name.size() - 5)) == ".kiln"; }
+constexpr std::string_view kMods = "kiln/mods/", kOff = "kiln/disabled/kiln/";  // a package switched off sits in kOff
+constexpr size_t kMaxReplaced = 16;
+std::string last_segment(const std::string& p) { return p.substr(p.rfind('/') + 1); }
+// A mod entry a mod unit's change may name: kiln/mods/<name>, or kiln/disabled/kiln/<name> for a package.
+bool mod_entry_ok(const std::string& path) {
+    const std::string n = last_segment(path);
+    return mod_folder_ok(n) && (path == std::string(kMods) + n || (package_name(n) && path == std::string(kOff) + n));
+}
+
 // ---- units ----
 struct Unit {
     bool kiln = false;
-    std::string folder;  // a mod's folder under kiln/mods
+    std::string folder;  // a mod's entry under kiln/mods: a folder, or a package file (<name>.kiln)
+    bool pkg() const { return !kiln && package_name(folder); }
     std::string key() const { return kiln ? "kiln" : "mod." + folder; }
     std::string root() const { return kiln ? std::string() : "kiln/mods/" + folder; }  // what it changes
-    std::string name() const { return kiln ? std::string("Kiln") : "mod folder " + folder; }
+    std::string name() const { return kiln ? std::string("Kiln") : (pkg() ? "mod package " : "mod folder ") + folder; }
     std::string staged_dir() const { return std::string(kStaged) + (kiln ? "/kiln" : "/mods/" + folder); }
     std::string previous_dir() const { return std::string(kStaged) + "/previous" + (kiln ? "/kiln" : "/mods/" + folder); }
     std::string tx_dir() const { return std::string(kStaged) + "/tx/" + key(); }
-    // where a target's copy lives inside a kept version (`base` = previous/<unit> or tx/<unit>/prev)
+    // where a target's copy lives inside a kept version (`base` = previous/<unit> or tx/<unit>/prev): a folder unit's own
+    // folder at files (the 32.24 layout), any other mod entry (a package, a copy a switch replaced) at entries/<path>
     std::string kept_path(const std::string& base, const std::string& target) const {
-        return kiln ? base + "/files/" + target : base + "/files";
+        if (kiln) return base + "/files/" + target;
+        return !pkg() && target == root() ? base + "/files" : base + "/entries/" + target;
     }
 };
+// A package's entry is a file; a folder unit's, and every other mod entry not named .kiln, a folder.
+bool file_entry(const Unit& u, const std::string& target) { return u.kiln || package_name(last_segment(target)); }
 
 struct Step {
     std::string target, source, backup;  // relative to the server folder; source empty: the target is removed
@@ -533,11 +550,22 @@ std::string mod_version(const fs::path& dir) {
     std::string why;
     return read_json(dir / "kiln.mod.json", m, why, true) ? str(m, "version") : std::string();
 }
+std::string mod_id_of(const fs::path& dir) {
+    json m;
+    std::string why;
+    return read_json(dir / "kiln.mod.json", m, why, true) ? str(m, "id") : std::string();
+}
+
+struct Replaced {
+    std::string path, id, sha256;  // a folder: the id it holds; a package: its SHA-256 when it was staged
+};
 
 struct Staged {
     std::string id, version, from;
     std::vector<FileEntry> files, removes;
-    bool remove = false;  // a mod: its folder goes (update_remove, 0.2.0-dev.31.31); no files, version ""
+    bool remove = false;   // a mod: its folder goes (update_remove, 0.2.0-dev.31.31); no files, version ""
+    bool package = false;  // a mod: a .kiln (0.2.0-dev.32.25): files lists the one file, named as the unit
+    std::vector<Replaced> replaces;  // a mod: the other copies of its id this change replaces (0.2.0-dev.32.25)
 };
 
 // kiln/staged/<unit>/staged.json and its files, checked now: the format, every path, the receipt it was planned on (a
@@ -556,6 +584,13 @@ bool load_staged(Ctx& c, const Unit& u, Staged& s, std::string& why) {
         if (!rm->is_boolean() || !rm->get<bool>()) return why = "staged.json: remove is not true", false;
         s.remove = true;
     }
+    if (const auto pk = doc.find("package"); !u.kiln) {
+        if (pk != doc.end() && !pk->is_boolean()) return why = "staged.json: package is not true or false", false;
+        s.package = pk != doc.end() && pk->get<bool>();
+        if (s.package != u.pkg())
+            return why = std::string("staged.json: package is ") + (s.package ? "true" : "false") + ", but " + u.key() + " is a " +
+                         (u.pkg() ? "package's unit (<file>.kiln)" : "folder's unit"), false;
+    }
     if (s.remove) {
         if (!s.version.empty()) return why = "staged.json: a removal has the version \"\" (not installed)", false;
     } else if (s.version.empty()) {
@@ -573,6 +608,18 @@ bool load_staged(Ctx& c, const Unit& u, Staged& s, std::string& why) {
         if (present(dir / "files")) return why = "a removal stages no files, but " + u.staged_dir() + "/files is there", false;
         return true;
     }
+    if (const auto rp = doc.find("replaces"); !u.kiln && rp != doc.end()) {
+        if (!rp->is_array() || rp->size() > kMaxReplaced) return why = "staged.json: replaces is not a list of at most 16 copies", false;
+        std::set<std::string> listed;
+        for (const auto& e : *rp) {
+            Replaced r{e.is_object() ? str(e, "path") : "", e.is_object() ? str(e, "id") : "", e.is_object() ? str(e, "sha256") : ""};
+            if (!mod_entry_ok(r.path)) return why = "staged.json: replaces " + dump(json(r.path)) + ", not a mod entry in kiln/mods or kiln/disabled/kiln", false;
+            if (package_name(last_segment(r.path)) ? !lower_hex(r.sha256, 64) : r.id != s.id)
+                return why = "staged.json: replaces " + r.path + " without its sha256 or the mod's id", false;
+            if (!listed.insert(lower(r.path)).second) return why = "staged.json: replaces " + r.path + " twice", false;
+            s.replaces.push_back(std::move(r));
+        }
+    }
     std::set<std::string> seen;
     if (!doc.contains("files")) return why = "staged.json: no files", false;
     if (!read_entries(doc, "files", u.kiln, true, s.files, seen, why)) return false;
@@ -589,12 +636,14 @@ bool load_staged(Ctx& c, const Unit& u, Staged& s, std::string& why) {
         const std::string want = r.is_string() ? r.get<std::string>() : std::string();
         if (!(r.is_null() || r.is_string()) || now != want)
             return why = "Kiln changed since this update was staged (kiln/.install.json is not the one it was planned for): stage it again", false;
+    } else if (s.package) {
+        if (s.files.size() != 1 || s.files[0].path != u.folder) return why = "staged.json: a package stages one file, " + u.folder, false;
     } else {
         if (std::none_of(s.files.begin(), s.files.end(), [](const FileEntry& f) { return f.path == "kiln.mod.json"; }))
             return why = "the staged files have no kiln.mod.json", false;
     }
-    if (!verify_files(dir / "files", s.files, u.kiln ? std::set<std::string>{} : std::set<std::string>{".disabled"}, why)) return false;
-    if (!u.kiln) {
+    if (!verify_files(dir / "files", s.files, u.kiln || s.package ? std::set<std::string>{} : std::set<std::string>{".disabled"}, why)) return false;
+    if (!u.kiln && !s.package) {
         json m;
         if (!read_json(dir / "files" / "kiln.mod.json", m, why, true)) return why = "the staged kiln.mod.json: " + why, false;
         if (str(m, "id") != s.id) return why = "the staged kiln.mod.json says id " + dump(json(str(m, "id"))) + ", staged.json says " + s.id, false;
@@ -614,9 +663,79 @@ bool target_ok(const Ctx& c, const Unit& u, const std::string& target, std::stri
     const fs::path t = c.abs(target);
     if (!present(t)) return true;
     if (is_link(t)) return why = target + " is a link", false;
-    if (u.kiln ? !is_file(t) : !is_dir(t)) return why = target + (u.kiln ? " is not a file" : " is not a folder"), false;
+    const bool file = file_entry(u, target);
+    if (file ? !is_file(t) : !is_dir(t)) return why = target + (file ? " is not a file" : " is not a folder"), false;
     std::string real;
     if (!own_name(t, real)) return why = target + " is " + real + " by another name (a Windows short name): use its own name", false;
+    return true;
+}
+
+// Where a package's entry is now: kiln/mods (on), kiln/disabled/kiln (off), or "" (neither). Both at once is refused.
+bool locate(const Ctx& c, const std::string& name, std::string& at, std::string& why) {
+    const std::string on = std::string(kMods) + name, off = std::string(kOff) + name;
+    const bool a = present(c.abs(on)), b = present(c.abs(off));
+    if (a && b) return why = on + " and " + off + " are both there (one mod switched on and off): remove one", false;
+    at = a ? on : b ? off : std::string();
+    return true;
+}
+// Another unit whose entry a change would replace or put back must have no change of its own open, staged or requested.
+bool other_busy(const Ctx& c, const Unit& u, const std::string& entry, std::string& why) {
+    const Unit v{false, last_segment(entry)};
+    if (v.folder == u.folder) return false;
+    if (!present(c.abs(v.tx_dir()) / "journal.json") && !present(c.abs(v.staged_dir()) / "staged.json") && !present(rollback_file(c, v))) return false;
+    why = v.name() + " has a change of its own open, staged or requested (" + v.key() + "): " + u.name() + " does not change it under that";
+    return true;
+}
+
+// A mod's change (0.2.0-dev.32.25): every copy of its id there now (its own entry, the ones staged.json replaces) goes
+// into the kept version, and the new version goes on or off as the folder-wins rule has the mod now: a folder copy
+// decides (on without .disabled: Kiln.Host lets any folder of the id shadow a package), else a package in kiln/mods
+// means on, only switched-off packages mean off, nothing means on. A folder unit without other copies is the one step
+// of 32.24.
+bool plan_mod(Ctx& c, const Unit& u, const Staged& s, Tx& tx, const std::string& base, std::string& why) {
+    std::vector<std::string> copies;
+    std::string own = present(c.abs(u.root())) ? u.root() : std::string();
+    if (u.pkg() && !locate(c, u.folder, own, why)) return false;
+    if (!own.empty() && !target_ok(c, u, own, why)) return false;
+    if (!own.empty()) copies.push_back(own);
+    for (const auto& r : s.replaces) {
+        const std::string n = last_segment(r.path);
+        std::string at = r.path;
+        if (lower(n) == lower(u.folder)) continue;  // its own entry, found above
+        if (package_name(n) && !locate(c, n, at, why)) return false;
+        if (at.empty() || !present(c.abs(at))) continue;  // gone since it was staged: nothing to replace
+        if (!target_ok(c, u, at, why)) return false;
+        if (package_name(n) && file_sha256(c.abs(at)) != r.sha256)
+            return why = at + " changed since this update was staged (it is not the package it replaces): stage it again", false;
+        if (!package_name(n) && mod_id_of(c.abs(at)) != r.id)
+            return why = at + " no longer holds mod " + r.id + " (it changed since this update was staged): stage it again", false;
+        if (other_busy(c, u, at, why)) return false;
+        copies.push_back(at);
+    }
+    bool folder = false, folder_on = false, pkg_on = false, pkg_off = false;
+    for (const auto& at : copies) {
+        if (!file_entry(u, at)) {
+            folder = true;
+            folder_on = folder_on || !present(c.abs(at) / ".disabled");
+        } else {
+            (starts_with(at, kOff) ? pkg_off : pkg_on) = true;
+        }
+    }
+    const bool on = folder ? folder_on : pkg_on || !pkg_off;
+    Step st{u.pkg() && !on ? std::string(kOff) + u.folder : u.root(), u.staged_dir() + "/files" + (u.pkg() ? "/" + u.folder : ""), "", false};
+    st.backup = u.kept_path(base, st.target);
+    if (!target_ok(c, u, st.target, why)) return false;
+    st.had = present(c.abs(st.target));
+    tx.from = !u.pkg() && st.had ? mod_version(c.abs(st.target)) : copies.empty() ? std::string() : s.from;
+    // A folder switched off with .disabled stays switched off, and so does a mod whose package was off.
+    const fs::path flag = c.abs(st.source) / ".disabled";
+    if (!u.pkg() && !on && !present(flag)) {
+        std::string err;
+        if (!write_atomic(flag, "", err)) return why = "cannot carry .disabled over: " + err, false;
+    }
+    for (const auto& at : copies)
+        if (at != st.target) tx.steps.push_back(Step{at, "", u.kept_path(base, at), true});
+    tx.steps.push_back(std::move(st));
     return true;
 }
 
@@ -625,28 +744,21 @@ bool plan_update(Ctx& c, const Unit& u, const Staged& s, Tx& tx, std::string& wh
     tx.version = s.version;
     const std::string base = u.tx_dir() + "/prev";
     if (!u.kiln && s.remove) {
-        // the folder goes into the kept version (one rollback puts it back); nothing loads it, so no probation
-        Step st{u.root(), "", u.kept_path(base, u.root()), true};
+        // the folder or package goes into the kept version (one rollback puts it back); nothing loads it, so no probation
+        std::string at = u.root();
+        if (u.pkg() && !locate(c, u.folder, at, why)) return false;
+        Step st{at.empty() ? u.root() : at, "", "", true};
+        st.backup = u.kept_path(base, st.target);
         if (!target_ok(c, u, st.target, why)) return false;
         if (!present(c.abs(st.target))) return why = st.target + " is not there (nothing to remove)", false;
-        tx.from = mod_version(c.abs(st.target));
+        tx.from = u.pkg() ? s.from : mod_version(c.abs(st.target));
         tx.version.clear();
         tx.steps.push_back(std::move(st));
         tx.probation = json();
         return true;
     }
     if (!u.kiln) {
-        Step st{u.root(), u.staged_dir() + "/files", u.kept_path(base, u.root()), false};
-        if (!target_ok(c, u, st.target, why)) return false;
-        st.had = present(c.abs(st.target));
-        tx.from = st.had ? mod_version(c.abs(st.target)) : std::string();
-        // A folder switched off with .disabled stays switched off.
-        const fs::path flag = c.abs(st.source) / ".disabled";
-        if (st.had && present(c.abs(st.target) / ".disabled") && !present(flag)) {
-            std::string err;
-            if (!write_atomic(flag, "", err)) return why = "cannot carry .disabled over: " + err, false;
-        }
-        tx.steps.push_back(std::move(st));
+        if (!plan_mod(c, u, s, tx, base, why)) return false;
     } else {
         tx.from = s.from;
         std::vector<Step> files, removes;
@@ -713,7 +825,8 @@ bool read_kept(Ctx& c, const Unit& u, const fs::path& file, Kept& k, std::string
     for (const auto& x : *e) {
         const std::string path = x.is_object() ? str(x, "path") : std::string();
         const std::string before = x.is_object() ? str(x, "before") : std::string();
-        if (u.kiln ? !kiln_path_ok(path, &why) : path != u.root()) return why = "kept.json: " + (u.kiln ? why : "an entry is not " + u.root()), false;
+        if (u.kiln ? !kiln_path_ok(path, &why) : !mod_entry_ok(path))
+            return why = "kept.json: " + (u.kiln ? why : "an entry is not a mod entry in kiln/mods or kiln/disabled/kiln (" + path + ")"), false;
         if (before != "present" && before != "absent") return why = "kept.json: before is not present or absent", false;
         if (!seen.insert(lower(path)).second) return why = "kept.json: " + path + " twice", false;
         k.entries.emplace_back(path, before == "present");
@@ -741,13 +854,26 @@ bool plan_rollback(Ctx& c, const Unit& u, const std::string& op, Tx& tx, std::st
         Step st{path, was ? u.kept_path(prev, path) : std::string(), u.kept_path(base, path), false};
         if (was) {
             const fs::path src = c.abs(st.source);
-            if (!present(src) || is_link(src) || (u.kiln ? !is_file(src) : !is_dir(src)))
+            if (!present(src) || is_link(src) || (file_entry(u, path) ? !is_file(src) : !is_dir(src)))
                 return why = "the kept version is incomplete: " + st.source + " is missing", false;
         }
-        if (!target_ok(c, u, st.target, why)) return false;
+        if (!target_ok(c, u, st.target, why) || (!u.kiln && other_busy(c, u, st.target, why))) return false;
         st.had = present(c.abs(st.target));
         if (!st.had && st.source.empty()) continue;  // absent before and absent now
         steps.push_back(std::move(st));
+    }
+    // A package switched on or off since its change (the launcher or the panel moved it between kiln/mods and
+    // kiln/disabled/kiln): its other place goes into the kept version too, so the rollback leaves the package only where
+    // the kept version has it, never on and off at once (one copy of the mod, as the change left it).
+    for (const auto& [path, was] : k.entries) {
+        const std::string n = last_segment(path);
+        if (u.kiln || !package_name(n)) continue;
+        const std::string twin = (starts_with(path, kOff) ? std::string(kMods) : std::string(kOff)) + n;
+        if (!present(c.abs(twin)) ||
+            std::any_of(k.entries.begin(), k.entries.end(), [&](const auto& e) { return lower(e.first) == lower(twin); }))
+            continue;
+        if (!target_ok(c, u, twin, why) || other_busy(c, u, twin, why)) return false;
+        steps.push_back(Step{twin, "", u.kept_path(base, twin), true});
     }
     std::stable_sort(steps.begin(), steps.end(), [](const Step& a, const Step& b) { return kiln_rank(a.target) < kiln_rank(b.target); });
     tx.steps = std::move(steps);
@@ -787,12 +913,20 @@ bool read_journal(Ctx& c, const Unit& u, const fs::path& file, Tx& tx, std::stri
     const std::string backup_root = u.tx_dir() + "/prev/files";
     const std::string source_root = tx.op == "update" ? u.staged_dir() + "/files" : u.previous_dir() + "/files";
     auto under = [](const std::string& p, const std::string& root) { return p == root || starts_with(p, root + "/"); };
+    // A mod's step is where its plan puts it, by its target (a mod entry; 0.2.0-dev.32.25: several): the kept copy at
+    // kept_path, the new version from the staged files into its own entry, a rollback from the kept version.
+    auto mod_fits = [&](const Step& st) {
+        if (!mod_entry_ok(st.target) || st.backup != u.kept_path(u.tx_dir() + "/prev", st.target)) return false;
+        if (st.source.empty()) return true;
+        if (tx.op != "update") return st.source == u.kept_path(u.previous_dir(), st.target);
+        return last_segment(st.target) == u.folder && st.source == u.staged_dir() + "/files" + (u.pkg() ? "/" + u.folder : "");
+    };
     for (const auto& s : *steps) {
         if (!s.is_object() || !s.contains("had") || !s["had"].is_boolean()) return why = "a step is not an object", false;
         Step st{str(s, "target"), str(s, "source"), str(s, "backup"), s["had"].get<bool>()};
-        const bool target_fits = u.kiln ? kiln_path_ok(st.target, nullptr) : st.target == u.root();
-        if (!target_fits || !rel_path_ok(st.backup, nullptr) || !under(st.backup, backup_root) ||
-            (!st.source.empty() && (!rel_path_ok(st.source, nullptr) || !under(st.source, source_root))))
+        const bool kiln_fits = u.kiln && kiln_path_ok(st.target, nullptr) && rel_path_ok(st.backup, nullptr) && under(st.backup, backup_root) &&
+                               (st.source.empty() || (rel_path_ok(st.source, nullptr) && under(st.source, source_root)));
+        if (!(u.kiln ? kiln_fits : mod_fits(st)))
             return why = "a step's paths are not this unit's (" + st.target + ")", false;
         tx.steps.push_back(std::move(st));
     }
@@ -853,6 +987,19 @@ bool undo_steps(Ctx& c, const Tx& tx, std::string& err) {
     return true;
 }
 
+// Ends unit `v`'s state after `by` took its entry away (kept.json first, so a half-removed kept version is no kept version).
+void retire(Ctx& c, const Unit& v, const Unit& by) {
+    const fs::path prev = c.abs(v.previous_dir());
+    if (present(prev)) {
+        remove_file(prev / "kept.json");
+        remove_tree(prev);
+        c.log(Level::Info, v.name() + ": its kept version is dropped: " + by.name() + " replaced it, and one rollback is " + by.name() + "'s now");
+    }
+    remove_file(rollback_file(c, v));
+    remove_file(probation_file(c, v));
+    remove_file(attempts_file(c, v));
+}
+
 // After the commit: tx/<unit>/prev becomes the kept version, what was staged (or the rollback request) goes, the
 // probation and the result are written, then the transaction folder. Every part checks before it acts, so a start that
 // finds a committed journal runs it again from the top.
@@ -898,6 +1045,10 @@ bool finish(Ctx& c, const Unit& u, const Tx& tx, std::string& err) {
             drop_staged(c, u);
         }
     }
+    // An entry of another unit this change took away (the folder a switch replaced): that unit's state ends with it. Its
+    // kept version, rollback request or probation would put a second copy of the mod back next to this one.
+    for (const auto& st : tx.steps)
+        if (!u.kiln && st.source.empty() && last_segment(st.target) != u.folder) retire(c, Unit{false, last_segment(st.target)}, u);
     remove_file(attempts_file(c, u));
     remove_if_empty(attempts_file(c, u).parent_path());
     record(c, u, tx.id, tx.op, true, tx.version, tx.from, "", tx.note);
@@ -1201,8 +1352,8 @@ void staged_update(Ctx& c, const Unit& u) {
     ++c.sum.applied;
 }
 
-void run_unit(Ctx& c, const Unit& u) {
-    if (!recover(c, u)) return;
+void run_unit(Ctx& c, const Unit& u, bool recover_first = true) {
+    if (recover_first && !recover(c, u)) return;
     // A new change only through plain folders: kiln/, kiln/staged and the unit's folders in it must not be links,
     // junctions or files (their contents would be elsewhere, where a rename lands outside the server folder or fails
     // across volumes three starts in a row). An open transaction was finished or put back above all the same.
@@ -1290,13 +1441,18 @@ Summary boot_mods(const Env& env) {
     for (const auto& n : unit_names(root / "tx", "mod.", "", true)) folders.insert(n);
     for (const auto& n : unit_names(root / "rollback", "mod.", ".json", false)) folders.insert(n);
     for (const auto& n : unit_names(root / "probation", "mod.", ".json", false)) folders.insert(n);
+    std::vector<Unit> units;
     for (const auto& f : folders) {
-        if (!mod_folder_ok(f)) {
-            c.log(Level::Warn, "ignored " + dump(json(f)) + ": not a mod folder name a staged update may use");
-            continue;
-        }
-        run_unit(c, Unit{false, f});
+        if (mod_folder_ok(f)) units.push_back(Unit{false, f});
+        else c.log(Level::Warn, "ignored " + dump(json(f)) + ": not a mod folder name a staged update may use");
     }
+    // Every open change first (0.2.0-dev.32.25): a switch that committed before a crash finishes, and ends the replaced
+    // unit's state, before that unit's probation or rollback request could put its old copy back next to the new one.
+    std::set<std::string> left;  // a journal that cannot be used: the unit is left alone this start
+    for (const auto& u : units)
+        if (!recover(c, u)) left.insert(u.folder);
+    for (const auto& u : units)
+        if (!left.count(u.folder)) run_unit(c, u, false);
     // Kiln.Admin stages into kiln/staged/.stage-<random> and renames it into place: one left here was interrupted.
     std::error_code ec;
     if (!is_link(root))

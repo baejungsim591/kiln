@@ -16,11 +16,13 @@ internal sealed class StagingError(string message) : Exception(message);
 /// whose path rules these mirror). A source is a folder the caller prepared under kiln/staged/incoming (the web mod
 /// downloads and checks the signature first); it is copied, never moved or changed, and every file is hashed as it is
 /// copied. A staged unit appears at once or not at all: it is built in kiln/staged/.stage-&lt;random&gt; with its
-/// staged.json written last, then renamed into place. Nothing here reads or writes kiln/data. Plain System.* code, so a
-/// test project links this file as it is.</summary>
+/// staged.json written last, then renamed into place. Nothing here reads or writes kiln/data. Plain System.* code (and
+/// Kiln.Api's internal ModPackageReader for a .kiln, 0.2.0-dev.32.25), so a test project links this file as it is.
+/// A mod unit names its entry in kiln/mods: a folder, or a package file (&lt;name&gt;.kiln; switched off, it sits in
+/// kiln/disabled/kiln). A staged mod replaces every copy of its id, so the next start leaves exactly one.</summary>
 internal static class Staging
 {
-    public const int Format = 1, MaxFiles = 20000, MaxRelPath = 240, ResultsListed = 20;
+    public const int Format = 1, MaxFiles = 20000, MaxRelPath = 240, ResultsListed = 20, MaxReplaced = 16;
     private static readonly object Gate = new();  // one change of kiln/staged at a time
 
     /// <summary>Tests only: called at named points of a staging ("manifest": kiln-runtime.json was read; "copy": the files are
@@ -178,6 +180,7 @@ internal static class Staging
         public string Staged => Path.Combine(Kiln, "staged");
         public string Incoming => Path.Combine(Staged, "incoming");
         public string Mods => Path.Combine(Kiln, "mods");
+        public string Disabled => Path.Combine(Kiln, "disabled", "kiln");  // packages switched off (the launcher, Kilnwarden)
         public string Receipt => Path.Combine(Kiln, ".install.json");
         public string StagedDir(string unit) => unit == "kiln" ? Path.Combine(Staged, "kiln") : Path.Combine(Staged, "mods", Folder(unit));
         public string PreviousDir(string unit) => unit == "kiln" ? Path.Combine(Staged, "previous", "kiln") : Path.Combine(Staged, "previous", "mods", Folder(unit));
@@ -283,16 +286,19 @@ internal static class Staging
     // ---- files ----
     private static bool IsLink(FileSystemInfo i) => (i.Attributes & FileAttributes.ReparsePoint) != 0 || i.LinkTarget is not null;
 
-    /// <summary>The source folder: under kiln/staged/incoming, a real folder, no link on the way.</summary>
-    private static string Source(Layout p, string? source)
+    /// <summary>The source folder (or .kiln file): under kiln/staged/incoming, a real folder or file, no link on the way.</summary>
+    private static string Source(Layout p, string? source, bool file = false)
     {
-        if (string.IsNullOrWhiteSpace(source)) throw new StagingError("source required (a folder under kiln/staged/incoming)");
+        var what = file ? "a .kiln file" : "a folder";
+        if (string.IsNullOrWhiteSpace(source)) throw new StagingError($"source required ({what} under kiln/staged/incoming)");
         var incoming = Path.GetFullPath(p.Incoming);
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.IsPathRooted(source) ? source : Path.Combine(incoming, source)));
         var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!full.StartsWith(incoming + Path.DirectorySeparatorChar, cmp))
-            throw new StagingError($"source must be a folder under {incoming} (sources are copied from there only)");
-        for (var d = new DirectoryInfo(full); d is not null && !string.Equals(d.FullName.TrimEnd(Path.DirectorySeparatorChar), incoming, cmp); d = d.Parent)
+            throw new StagingError($"source must be {what} under {incoming} (sources are copied from there only)");
+        if (file && (!File.Exists(full) || IsLink(new FileInfo(full)))) throw new StagingError($"source {full} does not exist or is a link");
+        for (var d = file ? new FileInfo(full).Directory : new DirectoryInfo(full);
+             d is not null && !string.Equals(d.FullName.TrimEnd(Path.DirectorySeparatorChar), incoming, cmp); d = d.Parent)
         {
             if (!d.Exists) throw new StagingError($"source {full} does not exist");
             if (IsLink(d)) throw new StagingError($"source {full} leads through a link ({d.FullName})");
@@ -460,6 +466,24 @@ internal static class Staging
         if (File.Exists(p.RollbackFile(unit))) throw new StagingError($"a rollback of {name} is requested; cancel it first (update_cancel)");
     }
 
+    /// <summary>No other unit's staged change replaces this unit's entry (its staged.json <c>replaces</c>): a removal or a
+    /// rollback of it now would make the start refuse that change and drop it (staged.cpp other_busy). A package's entry
+    /// is the same unit on or off, and letter case does not count (Windows).</summary>
+    private static void RefuseReplaced(Layout p, string unit)
+    {
+        var staged = Path.Combine(p.Staged, "mods");
+        if (unit == "kiln" || !Directory.Exists(staged)) return;
+        var name = unit["mod.".Length..];
+        foreach (var d in Directory.EnumerateDirectories(staged))
+        {
+            var other = "mod." + Path.GetFileName(d);
+            if (other == unit || ReadObject(Path.Combine(d, "staged.json")) is not { } s || s["replaces"] is not JsonArray replaces) continue;
+            foreach (var r in replaces)
+                if (Text(r, "path") is { } path && string.Equals(path[(path.LastIndexOf('/') + 1)..], name, StringComparison.OrdinalIgnoreCase))
+                    throw new StagingError($"the change of mod {Text(s, "id")} staged as {other} replaces {path}; cancel it first (update_cancel)");
+        }
+    }
+
     // Puts a built .stage-* folder in place (one rename) and clears the attempts of an earlier staged change.
     private static void Commit(Layout p, string unit, string stage)
     {
@@ -476,6 +500,11 @@ internal static class Staging
     public static JsonObject StageMod(string kiln, string? source, string? id, string? folder, IReadOnlyDictionary<string, string>? expect,
         string? label, string by, CancellationToken ct = default)
     {
+        if (PackageSource(new Layout(kiln), source))
+        {
+            if (folder is not null) throw new StagingError("folder is not taken for a .kiln: it goes to kiln/mods/<id>.kiln");
+            return StagePackage(kiln, source, id, expect, label, by, ct);
+        }
         lock (Gate)
         {
             var p = new Layout(kiln);
@@ -488,6 +517,7 @@ internal static class Staging
             if (id is not null && id != mid) throw new StagingError($"kiln.mod.json says id {mid}, not {id}");
             folder ??= FolderOf(p, mid) ?? mid;
             if (!ModFolderOk(folder)) throw new StagingError($"{JsonSerializer.Serialize(folder)} cannot be a folder under kiln/mods (pass folder)");
+            if (IsPackageName(folder)) throw new StagingError($"{folder} is a package's name: a mod folder's name may not end in .kiln");
             var unit = "mod." + folder;
             PlainStaged(p);
             if (OtherName(p.Mods, folder))
@@ -495,20 +525,25 @@ internal static class Staging
             if (KilnOwns(p, $"kiln/mods/{folder}/"))
                 throw new StagingError($"kiln/mods/{folder} is part of Kiln (its install receipt lists it); it is updated with Kiln");
             RefuseBusy(p, unit, $"mod folder {folder}");
+            // the mod's packages go when its folder comes (0.2.0-dev.32.25): one copy of the mod after the start
+            var replaced = CopiesOf(p, mid).Where(c => c.Package).ToList();
+            Replaceable(p, unit, mid, replaced);
             var sources = Walk(src);
             PathsFit(p, unit, sources.Select(f => f.Rel));
+            Fits(replaced.SelectMany(c => CopyPaths(p, unit, c)));
             RoomFor(p, sources.Sum(f => new FileInfo(f.Full).Length));
             var stage = NewStageDir(p);
             try
             {
                 var files = sources.Select(f => Copy(f.Full, Path.Combine(stage, "files", f.Rel), f.Rel, ct)).ToList();
                 Expect(expect, files);
-                var from = Text(ReadObject(Path.Combine(p.Mods, folder, "kiln.mod.json"), lenient: true), "version");
+                var from = Text(ReadObject(Path.Combine(p.Mods, folder, "kiln.mod.json"), lenient: true), "version") ?? Effective(replaced);
                 var doc = new JsonObject
                 {
                     ["format"] = Format, ["kind"] = "mod", ["folder"] = folder, ["id"] = mid, ["version"] = version, ["from"] = from,
                     ["staged"] = Now(), ["by"] = by, ["label"] = label, ["files"] = FilesJson(files),
                 };
+                if (replaced.Count > 0) doc["replaces"] = ReplacesJson(replaced, mid);
                 WriteFlushed(Path.Combine(stage, "staged.json"), doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 Commit(p, unit, stage);
                 return new JsonObject { ["unit"] = unit, ["staged"] = StagedSummary(doc), ["note"] = "applied at the next start of the server" };
@@ -519,6 +554,198 @@ internal static class Staging
                 throw;
             }
         }
+    }
+
+    // ---- a .kiln package (0.2.0-dev.32.25) ----
+    internal static bool IsPackageName(string name) => name.EndsWith(".kiln", StringComparison.OrdinalIgnoreCase);
+
+    // a .kiln-named source that is not a folder is a package (Kilnwarden may still stage a package's files as a folder)
+    private static bool PackageSource(Layout p, string? source) =>
+        !string.IsNullOrWhiteSpace(source) && IsPackageName(Path.TrimEndingDirectorySeparator(source)) &&
+        !Directory.Exists(Path.IsPathRooted(source) ? source : Path.Combine(p.Incoming, source));
+
+    private static string Rel(Layout p, string full) => Path.GetRelativePath(p.Game, full).Replace('\\', '/');
+
+    /// <summary>A package's id and version, by Kiln.Host's own reader (never extracted); refused with the reader's reason.</summary>
+    private static (string Id, string Version) ReadPackage(string file, string shown)
+    {
+        var read = global::Kiln.ModPackageReader.Read ?? throw new StagingError("this Kiln cannot read .kiln packages (no Kiln.Host)");
+        try
+        {
+            return read(file);
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException)
+        {
+            throw new StagingError($"{shown} is not a valid .kiln package: {e.Message}");
+        }
+    }
+
+    private static (string Id, string Version)? TryReadPackage(string file)
+    {
+        try
+        {
+            return ReadPackage(file, Path.GetFileName(file));
+        }
+        catch (StagingError)
+        {
+            return null;  // unreadable: no copy of any mod (the loader does not load it either)
+        }
+    }
+
+    /// <summary>An installed copy of a mod: <paramref name="Path"/> from the server folder (kiln/mods/&lt;name&gt; or
+    /// kiln/disabled/kiln/&lt;name&gt;), its full path, version, and a package's SHA-256 (the start checks it again).</summary>
+    internal sealed record ModCopy(string Path, bool Package, string Full, string? Version, string? Sha256);
+
+    /// <summary>Every copy of mod <paramref name="id"/> there now: folders in kiln/mods whose kiln.mod.json says it, packages
+    /// in kiln/mods and kiln/disabled/kiln whose manifest says it.</summary>
+    private static List<ModCopy> CopiesOf(Layout p, string id)
+    {
+        var list = new List<ModCopy>();
+        if (Directory.Exists(p.Mods))
+            foreach (var d in Directory.EnumerateDirectories(p.Mods))
+                if (ReadObject(Path.Combine(d, "kiln.mod.json"), lenient: true) is { } m && Text(m, "id") == id)
+                    list.Add(new ModCopy(Rel(p, d), false, d, Text(m, "version"), null));
+        foreach (var dir in new[] { p.Mods, p.Disabled })
+            if (Directory.Exists(dir))
+                foreach (var f in Directory.EnumerateFiles(dir).Where(f => IsPackageName(f)))
+                    if (TryReadPackage(f) is { } read && read.Id == id)
+                        list.Add(new ModCopy(Rel(p, f), true, f, read.Version, Sha256Of(f)));
+        return [.. list.OrderBy(c => c.Path, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The version that loads now, by the folder-wins rule: a folder's, else a switched-on package's, else any.</summary>
+    private static string? Effective(List<ModCopy> copies) =>
+        copies.OrderBy(c => c.Package).ThenBy(c => c.Path.StartsWith("kiln/disabled/", StringComparison.Ordinal)).FirstOrDefault()?.Version;
+
+    private static JsonArray ReplacesJson(List<ModCopy> copies, string id) => new([.. copies.Select(c =>
+    {
+        var o = new JsonObject { ["path"] = c.Path, ["id"] = id, ["version"] = c.Version };
+        if (c.Sha256 is { } sha) o["sha256"] = sha;
+        return (JsonNode)o;
+    })]);
+
+    /// <summary>The copies a staged change of <paramref name="unit"/> replaces can be: no link, no short name, not part of
+    /// Kiln, their own units quiet; and no other staged change of the same id (each would replace the other's copies).</summary>
+    private static void Replaceable(Layout p, string unit, string id, List<ModCopy> copies)
+    {
+        if (copies.Count > MaxReplaced) throw new StagingError($"mod {id} is installed {copies.Count} times; remove the extra copies first");
+        foreach (var c in copies)
+        {
+            var name = Path.GetFileName(c.Full);
+            if (!ModFolderOk(name) || OtherName(Path.GetDirectoryName(c.Full)!, name))
+                throw new StagingError($"{c.Path} cannot be replaced by a staged update (its name): remove it by hand while the server is stopped");
+            if (IsLink(c.Package ? new FileInfo(c.Full) : new DirectoryInfo(c.Full)))
+                throw new StagingError($"{c.Path} is a link or a junction: remove it by hand while the server is stopped");
+            // the start refuses (and drops) a change whose package copy is on and off at once (staged.cpp locate)
+            if (c.Package && File.Exists(Path.Combine(p.Mods, name)) && File.Exists(Path.Combine(p.Disabled, name)))
+                throw new StagingError($"kiln/mods/{name} and kiln/disabled/kiln/{name} are both there (one mod switched on and off): remove one");
+            if (!c.Package && KilnOwns(p, c.Path + "/")) throw new StagingError($"{c.Path} is part of Kiln (its install receipt lists it); it is updated with Kiln");
+            if ("mod." + name != unit) RefuseBusy(p, "mod." + name, (c.Package ? "mod package " : "mod folder ") + name);
+        }
+        var staged = Path.Combine(p.Staged, "mods");
+        if (Directory.Exists(staged))
+            foreach (var d in Directory.EnumerateDirectories(staged))
+                if ("mod." + Path.GetFileName(d) != unit && Text(ReadObject(Path.Combine(d, "staged.json")), "id") == id)
+                    throw new StagingError($"a change of mod {id} is staged already (mod.{Path.GetFileName(d)}); cancel it first (update_cancel)");
+    }
+
+    // The paths a mod entry's kept copy takes at the start (tx/<unit>/prev/entries/<entry>/..., previous/mods/<name>/entries/...).
+    private static IEnumerable<string> EntryPaths(Layout p, string unit, string entry, IEnumerable<string> inner)
+    {
+        foreach (var rel in inner.DefaultIfEmpty(""))
+        {
+            var tail = (rel.Length == 0 ? entry : entry + "/" + rel).Replace('/', Path.DirectorySeparatorChar);
+            yield return Path.Combine(p.TxDir(unit), "prev", "entries", tail);
+            yield return Path.Combine(p.PreviousDir(unit), "entries", tail);
+        }
+    }
+
+    private static IEnumerable<string> CopyPaths(Layout p, string unit, ModCopy c) => EntryPaths(p, unit, c.Path, c.Package ? Enumerable.Empty<string>() :
+        new DirectoryInfo(c.Full).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .Take(MaxFiles).Select(f => Path.GetRelativePath(c.Full, f.FullName).Replace('\\', '/')));
+
+    private static void Fits(IEnumerable<string> paths)
+    {
+        if (MaxPath is not { } max) return;
+        var longest = paths.MaxBy(x => x.Length);
+        if (longest is not null && longest.Length > max)
+            throw new StagingError($"the start would use {longest} ({longest.Length} characters), longer than Windows' {max}: move the server to a shorter folder");
+    }
+
+    /// <summary>Stages a .kiln (update_stage with a .kiln source, 0.2.0-dev.32.25) as kiln/mods/&lt;id&gt;.kiln for the next
+    /// start. The file is copied and hashed, then the copy is checked with Kiln.Host's reader (never extracted): the bytes
+    /// checked are the bytes the start puts in place. Every copy of that id (folders, packages on or off) is listed in
+    /// staged.json <c>replaces</c>: the start moves them all into the kept version, so one rollback brings them back, and
+    /// places the package on or off as the folder-wins rule has the mod now.</summary>
+    public static JsonObject StagePackage(string kiln, string? source, string? id, IReadOnlyDictionary<string, string>? expect,
+        string? label, string by, CancellationToken ct = default)
+    {
+        lock (Gate)
+        {
+            var p = new Layout(kiln);
+            var src = Source(p, source, file: true);
+            var shown = Path.GetFileName(src);
+            PlainStaged(p);
+            RoomFor(p, new FileInfo(src).Length);
+            var stage = NewStageDir(p);
+            try
+            {
+                var copied = Path.Combine(stage, "files", "package.kiln");
+                var entry = Copy(src, copied, shown, ct);
+                Expect(expect, [entry]);
+                var (mid, version) = ReadPackage(copied, shown);
+                if (id is not null && id != mid) throw new StagingError($"{shown}'s kiln.mod.json says id {mid}, not {id}");
+                var name = mid + ".kiln";
+                if (!ModFolderOk(name)) throw new StagingError($"mod id {mid} cannot name a package file in kiln/mods");
+                var unit = "mod." + name;
+                var on = Path.Combine(p.Mods, name);
+                var off = Path.Combine(p.Disabled, name);
+                foreach (var at in new[] { on, off })
+                {
+                    if (Directory.Exists(at)) throw new StagingError($"{Rel(p, at)} is a folder: a package cannot go there");
+                    if (OtherName(Path.GetDirectoryName(at)!, name)) throw new StagingError($"{Rel(p, at)} is another file there by its Windows short name");
+                    if (File.Exists(at) && TryReadPackage(at) is { } held && held.Id != mid) throw new StagingError($"{Rel(p, at)} holds mod {held.Id}, not {mid}");
+                }
+                if (File.Exists(on) && File.Exists(off))
+                    throw new StagingError($"kiln/mods/{name} and kiln/disabled/kiln/{name} are both there (one mod switched on and off): remove one");
+                RefuseBusy(p, unit, $"mod package {name}");
+                var copies = CopiesOf(p, mid);
+                Replaceable(p, unit, mid, copies);
+                Fits(copies.SelectMany(c => CopyPaths(p, unit, c)).Concat(EntryPaths(p, unit, "kiln/mods/" + name, []))
+                    .Concat(EntryPaths(p, unit, "kiln/disabled/kiln/" + name, [])).Append(Path.Combine(p.StagedDir(unit), "files", name)));
+                File.Move(copied, Path.Combine(stage, "files", name));
+                var doc = new JsonObject
+                {
+                    ["format"] = Format, ["kind"] = "mod", ["package"] = true, ["folder"] = name, ["id"] = mid, ["version"] = version,
+                    ["from"] = Effective(copies), ["staged"] = Now(), ["by"] = by, ["label"] = label, ["files"] = FilesJson([entry with { Path = name }]),
+                    ["replaces"] = ReplacesJson(copies.Where(c => c.Path != "kiln/mods/" + name && c.Path != "kiln/disabled/kiln/" + name).ToList(), mid),
+                };
+                WriteFlushed(Path.Combine(stage, "staged.json"), doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                Commit(p, unit, stage);
+                return new JsonObject
+                {
+                    ["unit"] = unit, ["staged"] = StagedSummary(doc),
+                    ["note"] = "applied at the next start of the server, in place of every other copy of the mod (kept for one rollback)",
+                };
+            }
+            catch
+            {
+                TryDeleteTree(stage);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>The mods op (0.2.0-dev.32.25): whether a mod's source is a .kiln, and the unit (mod.&lt;name&gt;) that
+    /// manages it when it sits in this server's kiln/mods (null: a profile's or the launcher's Library copy).</summary>
+    public static (bool Package, string? Unit) EntryOf(string kiln, string? directory)
+    {
+        if (string.IsNullOrEmpty(directory)) return (false, null);
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var name = Path.GetFileName(full);
+        var mods = Path.Combine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(kiln)), "mods");
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return (IsPackageName(name) && !Directory.Exists(full), string.Equals(Path.GetDirectoryName(full), mods, cmp) && ModFolderOk(name) ? "mod." + name : null);
     }
 
     /// <summary>Stages the removal of kiln/mods/&lt;folder&gt; for the next start (update_remove, 0.2.0-dev.31.31): the start
@@ -535,6 +762,8 @@ internal static class Staging
             if (folder is null || !ModFolderOk(folder)) throw new StagingError("folder must be the name of a folder under kiln/mods");
             var unit = "mod." + folder;
             PlainStaged(p);
+            var doc = IsPackageName(folder) ? PackageRemoval(p, unit, folder, id, by, label) : null;
+            if (doc is not null) return CommitRemoval(p, unit, doc);
             var dir = new DirectoryInfo(Path.Combine(p.Mods, folder));
             if (File.Exists(dir.FullName)) throw new StagingError($"kiln/mods/{folder} is a file, not a mod folder");
             if (!dir.Exists) throw new StagingError($"kiln/mods/{folder} is not there (nothing to remove)");
@@ -548,32 +777,62 @@ internal static class Staging
             if (id is not null && id != mid)
                 throw new StagingError(mid is null ? $"kiln/mods/{folder} has no readable kiln.mod.json, so it is not mod {id}" : $"kiln/mods/{folder} holds mod {mid}, not {id}");
             RefuseBusy(p, unit, $"mod folder {folder}");
+            RefuseReplaced(p, unit);
             // the start renames the folder whole, but its files then sit deeper (tx/, previous/) for the rollback
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
             PathsFit(p, unit, dir.EnumerateFiles("*", options).Take(MaxFiles).Select(f => Path.GetRelativePath(dir.FullName, f.FullName).Replace('\\', '/')));
-            var doc = new JsonObject
+            return CommitRemoval(p, unit, new JsonObject
             {
                 ["format"] = Format, ["kind"] = "mod", ["folder"] = folder, ["id"] = string.IsNullOrEmpty(mid) ? folder : mid, ["version"] = "",
                 ["from"] = Text(manifest, "version"), ["remove"] = true, ["staged"] = Now(), ["by"] = by, ["label"] = label, ["files"] = new JsonArray(),
-            };
-            var stage = NewStageDir(p);
-            try
-            {
-                Directory.CreateDirectory(stage);
-                WriteFlushed(Path.Combine(stage, "staged.json"), doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                Commit(p, unit, stage);
-            }
-            catch
-            {
-                TryDeleteTree(stage);
-                throw;
-            }
-            return new JsonObject
-            {
-                ["unit"] = unit, ["staged"] = StagedSummary(doc),
-                ["note"] = "removed at the next start of the server; the removed version is kept for one rollback",
-            };
+            });
         }
+    }
+
+    /// <summary>A package's removal (update_remove {folder: "x.kiln"}, 0.2.0-dev.32.25), wherever it sits (on or off).</summary>
+    private static JsonObject PackageRemoval(Layout p, string unit, string name, string? id, string by, string? label)
+    {
+        var on = Path.Combine(p.Mods, name);
+        var off = Path.Combine(p.Disabled, name);
+        if (Directory.Exists(on)) throw new StagingError($"kiln/mods/{name} is a folder, not a .kiln package");
+        if (File.Exists(on) && File.Exists(off))
+            throw new StagingError($"kiln/mods/{name} and kiln/disabled/kiln/{name} are both there (one mod switched on and off): remove one by hand");
+        var full = File.Exists(on) ? on : File.Exists(off) ? off : throw new StagingError($"kiln/mods/{name} is not there (nothing to remove)");
+        var rel = Rel(p, full);
+        if (IsLink(new FileInfo(full))) throw new StagingError($"{rel} is a link: remove it by hand while the server is stopped");
+        if (OtherName(Path.GetDirectoryName(full)!, name)) throw new StagingError($"{rel} is another file there by its Windows short name: pass its own name");
+        var read = TryReadPackage(full);
+        if (id is not null && read?.Id != id)
+            throw new StagingError(read is { } r ? $"{rel} holds mod {r.Id}, not {id}" : $"{rel} cannot be read as a .kiln package, so it is not mod {id}");
+        RefuseBusy(p, unit, $"mod package {name}");
+        RefuseReplaced(p, unit);
+        Fits(EntryPaths(p, unit, rel, []));
+        return new JsonObject
+        {
+            ["format"] = Format, ["kind"] = "mod", ["package"] = true, ["folder"] = name, ["id"] = read?.Id ?? name[..^".kiln".Length], ["version"] = "",
+            ["from"] = read?.Version, ["remove"] = true, ["staged"] = Now(), ["by"] = by, ["label"] = label, ["files"] = new JsonArray(),
+        };
+    }
+
+    private static JsonObject CommitRemoval(Layout p, string unit, JsonObject doc)
+    {
+        var stage = NewStageDir(p);
+        try
+        {
+            Directory.CreateDirectory(stage);
+            WriteFlushed(Path.Combine(stage, "staged.json"), doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Commit(p, unit, stage);
+        }
+        catch
+        {
+            TryDeleteTree(stage);
+            throw;
+        }
+        return new JsonObject
+        {
+            ["unit"] = unit, ["staged"] = StagedSummary(doc),
+            ["note"] = "removed at the next start of the server; the removed version is kept for one rollback",
+        };
     }
 
     /// <summary>The kiln/mods folder whose kiln.mod.json says <paramref name="id"/> (the only one), if any.</summary>
@@ -859,6 +1118,7 @@ internal static class Staging
             var kept = ReadObject(Path.Combine(p.PreviousDir(unit), "kept.json"))
                        ?? throw new StagingError($"no earlier version of {unit} is kept (only a change made by a staged update can be rolled back)");
             RefuseBusy(p, unit, unit);
+            RefuseReplaced(p, unit);
             // the kept version holds only the files its change changed: over a Kiln that kilnctl or the launcher installed
             // since (another receipt), it would make a mix of two versions (the start refuses it too: staged.cpp plan_rollback)
             if (unit == "kiln" && Text(kept, "receipt") is { } keptReceipt &&
@@ -885,6 +1145,9 @@ internal static class Staging
             ["remove"] = (doc["remove"] as JsonArray)?.Count,
             // a mod folder's removal (update_remove): the folder goes at the next start
             ["removal"] = doc["remove"] is JsonValue r && r.TryGetValue<bool>(out var removal) && removal,
+            // a .kiln, and the other copies of the mod it replaces (0.2.0-dev.32.25)
+            ["package"] = doc["package"] is JsonValue pv && pv.TryGetValue<bool>(out var package) && package,
+            ["replaces"] = doc["replaces"] is JsonArray ra ? new JsonArray([.. ra.Select(x => (JsonNode?)Text(x, "path"))]) : null,
         };
     }
 
@@ -908,6 +1171,10 @@ internal static class Staging
                 if (n == "kiln" || (n.StartsWith("mod.", StringComparison.Ordinal) && ModFolderOk(n[4..]))) units.Add(n);
             }
         }
+        foreach (var dir in new[] { p.Mods, p.Disabled })  // every installed package is a unit (0.2.0-dev.32.25)
+            if (Directory.Exists(dir))
+                foreach (var f in Directory.EnumerateFiles(dir).Select(Path.GetFileName).OfType<string>())
+                    if (IsPackageName(f) && ModFolderOk(f)) units.Add("mod." + f);
         Folders(Path.Combine(p.Staged, "mods"), "mod.");
         Folders(Path.Combine(p.Staged, "previous", "mods"), "mod.");
         if (Directory.Exists(Path.Combine(p.Staged, "kiln")) || Directory.Exists(Path.Combine(p.Staged, "previous", "kiln"))) units.Add("kiln");
@@ -923,11 +1190,19 @@ internal static class Staging
             var kept = ReadObject(Path.Combine(p.PreviousDir(unit), "kept.json"));
             var rollback = ReadObject(p.RollbackFile(unit));
             var probation = ReadObject(p.ProbationFile(unit));
-            var current = kilnUnit ? Text(ReadObject(p.Receipt)?["runtime"], "version") : Text(ReadObject(Path.Combine(p.Mods, folder!, "kiln.mod.json"), true), "version");
+            // a mod: its folder's manifest, or a package's (read as the loader reads it), on or off
+            var package = !kilnUnit && IsPackageName(folder!);
+            var at = kilnUnit ? null : !package ? Path.Combine(p.Mods, folder!) : new[] { Path.Combine(p.Mods, folder!), Path.Combine(p.Disabled, folder!) }.FirstOrDefault(File.Exists);
+            var read = package && at is not null ? TryReadPackage(at) : null;
+            var manifest = kilnUnit || package ? null : ReadObject(Path.Combine(at!, "kiln.mod.json"), true);
+            var current = kilnUnit ? Text(ReadObject(p.Receipt)?["runtime"], "version") : package ? read?.Version : Text(manifest, "version");
+            bool? enabled = kilnUnit ? null : package ? (at is null ? null : at.StartsWith(p.Mods + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                : Directory.Exists(at) ? !File.Exists(Path.Combine(at!, ".disabled")) : null;
             list.Add(new JsonObject
             {
                 ["unit"] = unit, ["kind"] = kilnUnit ? "kiln" : "mod", ["folder"] = folder,
-                ["id"] = kilnUnit ? null : Text(ReadObject(Path.Combine(p.Mods, folder!, "kiln.mod.json"), true), "id") ?? Text(staged, "id"),
+                ["id"] = kilnUnit ? null : (package ? read?.Id : Text(manifest, "id")) ?? Text(staged, "id"),
+                ["package"] = kilnUnit ? null : package, ["enabled"] = enabled,
                 ["current"] = current is null ? null : new JsonObject { ["version"] = current },
                 ["staged"] = staged is null ? null : StagedSummary(staged),
                 ["previous"] = kept is null ? null : new JsonObject

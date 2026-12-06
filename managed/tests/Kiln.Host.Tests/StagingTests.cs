@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,6 +22,7 @@ public sealed class StagingTests : IDisposable
     public StagingTests()
     {
         Staging.TestFreeSpace = _ => 1L << 50;  // hermetic: the test volume's free space never decides (the free-space tests set it)
+        global::Kiln.ModPackageReader.Read = ModCandidate.ReadPackageManifest;  // as Kiln.Host sets it (Entry)
         Directory.CreateDirectory(Path.Combine(Kiln, "mods"));
         // persistent state no staged change may touch (dev.31: kiln/data/registry)
         Put(Path.Combine(Kiln, "data", "kiln-network", "server-id"), "srv-4b8e2c\n");
@@ -305,6 +307,236 @@ public sealed class StagingTests : IDisposable
         Staging.StageMod(Kiln, "ok", null, "m", null, null, "t");
         Assert.Contains("is staged already", Assert.Throws<StagingError>(() => Staging.Rollback(Kiln, "mod.m", "t")).Message, StringComparison.Ordinal);
         DataSame(data);
+    }
+
+    // ---- .kiln packages (0.2.0-dev.32.25) ----
+    private static string Pack(string file, string id, string version)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+            foreach (var (name, text) in ModFiles(id, version))
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(text);
+            }
+        return file;
+    }
+
+    private static string FileSha(string file) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
+    private static JsonNode Unit(JsonObject list, string unit) => ((JsonArray)list["units"]!).Single(u => u!["unit"]!.GetValue<string>() == unit)!;
+
+    [Fact]
+    public void A_package_is_staged_with_every_copy_it_replaces()
+    {
+        var data = DataBefore();
+        foreach (var (rel, text) in ModFiles("foo", "1.0.0")) Put(Path.Combine(Kiln, "mods", "foo-folder", rel), text);  // the folder wins
+        var off = Pack(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"), "foo", "0.9.0");
+        Pack(Path.Combine(Kiln, "mods", "bar.kiln"), "bar", "3.0.0");
+        var src = Pack(Path.Combine(Incoming, "foo-2.0.0.kiln"), "foo", "2.0.0");
+        var r = Staging.StageMod(Kiln, "foo-2.0.0.kiln", "foo", null, new Dictionary<string, string> { ["foo-2.0.0.kiln"] = FileSha(src) },
+            "nexus 9", "kilnwarden: alice");
+        Assert.Equal("mod.foo.kiln", r["unit"]!.GetValue<string>());
+        var dir = Path.Combine(Staged, "mods", "foo.kiln");
+        var doc = Read(Path.Combine(dir, "staged.json"));
+        Assert.True(doc["package"]!.GetValue<bool>());
+        Assert.Equal("foo.kiln", doc["folder"]!.GetValue<string>());
+        Assert.Equal("foo", doc["id"]!.GetValue<string>());
+        Assert.Equal("2.0.0", doc["version"]!.GetValue<string>());
+        Assert.Equal("1.0.0", doc["from"]!.GetValue<string>());
+        var file = Assert.Single((JsonArray)doc["files"]!)!;
+        Assert.Equal("foo.kiln", file["path"]!.GetValue<string>());
+        Assert.Equal(FileSha(src), file["sha256"]!.GetValue<string>());
+        Assert.Equal(new FileInfo(src).Length, file["size"]!.GetValue<long>());
+        Assert.Equal(File.ReadAllBytes(src), File.ReadAllBytes(Path.Combine(dir, "files", "foo.kiln")));
+        Assert.True(File.Exists(src));  // copied, not moved
+        var replaces = ((JsonArray)doc["replaces"]!).Select(x => x!.AsObject()).ToList();
+        Assert.Equal(new[] { "kiln/disabled/kiln/old-foo.kiln", "kiln/mods/foo-folder" }, replaces.Select(x => x["path"]!.GetValue<string>()));
+        Assert.All(replaces, x => Assert.Equal("foo", x["id"]!.GetValue<string>()));
+        Assert.Equal(FileSha(off), replaces[0]["sha256"]!.GetValue<string>());
+        Assert.Null(replaces[1]["sha256"]);
+        Assert.Empty(Directory.EnumerateDirectories(Staged, ".stage-*"));
+
+        // listed: the staged unit and every installed package, with its manifest's version and where it sits
+        var list = Staging.List(Kiln);
+        var staged = Unit(list, "mod.foo.kiln");
+        Assert.True(staged["package"]!.GetValue<bool>());
+        Assert.True(staged["staged"]!["package"]!.GetValue<bool>());
+        Assert.Equal(2, staged["staged"]!["replaces"]!.AsArray().Count);
+        Assert.Null(staged["current"]);
+        Assert.Equal("3.0.0", Unit(list, "mod.bar.kiln")["current"]!["version"]!.GetValue<string>());
+        Assert.True(Unit(list, "mod.bar.kiln")["enabled"]!.GetValue<bool>());
+        Assert.Equal("0.9.0", Unit(list, "mod.old-foo.kiln")["current"]!["version"]!.GetValue<string>());
+        Assert.False(Unit(list, "mod.old-foo.kiln")["enabled"]!.GetValue<bool>());
+        Assert.Equal("foo", Unit(list, "mod.old-foo.kiln")["id"]!.GetValue<string>());
+
+        // one staged change per mod id; the package unit cancels as a folder's does
+        Assert.Contains("is staged already; cancel it first", Assert.Throws<StagingError>(() => Staging.StageMod(Kiln, "foo-2.0.0.kiln", null, null, null, null, "t")).Message,
+            StringComparison.Ordinal);
+        Source("foo-3", ModFiles("foo", "3.0.0"));
+        Assert.Contains("a change of mod foo is staged already (mod.foo.kiln)", Assert.Throws<StagingError>(() => Staging.StageMod(Kiln, "foo-3", null, null, null, null, "t")).Message,
+            StringComparison.Ordinal);
+        Assert.Equal(new[] { "update" }, Staging.Cancel(Kiln, "mod.foo.kiln")["canceled"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.False(Directory.Exists(dir));
+        DataSame(data);
+    }
+
+    [Fact]
+    public void Package_refusals_leave_nothing_staged()
+    {
+        var data = DataBefore();
+        void Refused(string what, Action stage)
+        {
+            var e = Assert.Throws<StagingError>(stage);
+            Assert.Contains(what, e.Message, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(Staged, "mods")) && Directory.EnumerateDirectories(Path.Combine(Staged, "mods")).Any(), what);
+            Assert.Empty(Directory.Exists(Staged) ? Directory.EnumerateDirectories(Staged, ".stage-*") : []);
+        }
+        Put(Path.Combine(Incoming, "garbage.kiln"), "not a zip");
+        Refused("garbage.kiln is not a valid .kiln package", () => Staging.StageMod(Kiln, "garbage.kiln", null, null, null, null, "t"));
+        using (var zip = ZipFile.Open(Path.Combine(Incoming, "nomanifest.kiln"), ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Mod.dll").Open())) w.Write("x");
+        Refused("missing root kiln.mod.json", () => Staging.StageMod(Kiln, "nomanifest.kiln", null, null, null, null, "t"));
+        var src = Pack(Path.Combine(Incoming, "foo.kiln"), "foo", "2.0.0");
+        Refused("says id foo, not other", () => Staging.StageMod(Kiln, "foo.kiln", "other", null, null, null, "t"));
+        Refused("files: foo.kiln is", () => Staging.StageMod(Kiln, "foo.kiln", null, null, new Dictionary<string, string> { ["foo.kiln"] = Sha("x") }, null, "t"));
+        Refused("must be a .kiln file under", () => Staging.StageMod(Kiln, Pack(Path.Combine(Kiln, "data", "x", "foo.kiln"), "foo", "2.0.0"), null, null, null, null, "t"));
+        data = DataBefore();
+        Refused("folder is not taken for a .kiln", () => Staging.StageMod(Kiln, "foo.kiln", null, "elsewhere", null, null, "t"));
+        // the target name is taken by a folder, or by another mod's package; on and off at once
+        Directory.CreateDirectory(Path.Combine(Kiln, "mods", "foo.kiln"));
+        Refused("kiln/mods/foo.kiln is a folder", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        Directory.Delete(Path.Combine(Kiln, "mods", "foo.kiln"));
+        Pack(Path.Combine(Kiln, "mods", "foo.kiln"), "bar", "1.0.0");
+        Refused("kiln/mods/foo.kiln holds mod bar, not foo", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        File.Delete(Path.Combine(Kiln, "mods", "foo.kiln"));
+        Pack(Path.Combine(Kiln, "mods", "foo.kiln"), "foo", "1.0.0");
+        Pack(Path.Combine(Kiln, "disabled", "kiln", "foo.kiln"), "foo", "0.9.0");
+        Refused("are both there", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        File.Delete(Path.Combine(Kiln, "disabled", "kiln", "foo.kiln"));
+        // another package of the mod both on and off: the start would refuse the change (and drop it), so it is refused now
+        Pack(Path.Combine(Kiln, "mods", "old-foo.kiln"), "foo", "0.8.0");
+        Pack(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"), "foo", "0.8.0");
+        Refused("kiln/mods/old-foo.kiln and kiln/disabled/kiln/old-foo.kiln are both there", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        Source("foo-folder", ModFiles("foo", "2.0.0"));
+        Refused("kiln/mods/old-foo.kiln and kiln/disabled/kiln/old-foo.kiln are both there", () => Staging.StageMod(Kiln, "foo-folder", null, null, null, null, "t"));
+        File.Delete(Path.Combine(Kiln, "mods", "old-foo.kiln"));
+        File.Delete(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"));
+        // a copy it would replace: part of Kiln, or a unit with its own change waiting
+        foreach (var (rel, text) in ModFiles("foo", "1.0.0")) Put(Path.Combine(Kiln, "mods", "foo-dev", rel), text);
+        Put(Path.Combine(Staged, "rollback", "mod.foo-dev.json"), "{}");
+        Refused("a rollback of mod folder foo-dev is requested", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        File.Delete(Path.Combine(Staged, "rollback", "mod.foo-dev.json"));
+        Put(Path.Combine(Kiln, ".install.json"), """{"format":1,"side":"server","runtime":{"version":"1"},"files":[{"path":"kiln/mods/foo-dev/Mod.dll","sha256":"00"}]}""");
+        Refused("is part of Kiln", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        // a mod folder may not be named like a package
+        Source("dev", ModFiles("foo", "2.0.0"));
+        Refused("a package's name", () => Staging.StageMod(Kiln, "dev", null, "x.kiln", null, null, "t"));
+        Assert.True(File.Exists(src));
+        DataSame(data);
+    }
+
+    [Fact]
+    public void A_folder_staged_over_a_package_replaces_it()
+    {
+        var pkg = Pack(Path.Combine(Kiln, "mods", "foo.kiln"), "foo", "1.0.0");
+        Source("foo-2", ModFiles("foo", "2.0.0"));
+        var r = Staging.StageMod(Kiln, "foo-2", "foo", null, null, null, "t");
+        Assert.Equal("mod.foo", r["unit"]!.GetValue<string>());
+        var doc = Read(Path.Combine(Staged, "mods", "foo", "staged.json"));
+        Assert.Null(doc["package"]);
+        Assert.Equal("1.0.0", doc["from"]!.GetValue<string>());
+        var replaced = Assert.Single((JsonArray)doc["replaces"]!)!;
+        Assert.Equal("kiln/mods/foo.kiln", replaced["path"]!.GetValue<string>());
+        Assert.Equal(FileSha(pkg), replaced["sha256"]!.GetValue<string>());
+        // without a package copy, a folder's staged.json is what it was before packages
+        Source("bar", ModFiles("bar", "1.0.0"));
+        Staging.StageMod(Kiln, "bar", null, null, null, null, "t");
+        Assert.Null(Read(Path.Combine(Staged, "mods", "bar", "staged.json"))["replaces"]);
+    }
+
+    [Fact]
+    public void A_packages_removal_is_staged_where_it_sits()
+    {
+        var data = DataBefore();
+        Pack(Path.Combine(Kiln, "disabled", "kiln", "x-1.0.kiln"), "x", "1.0.0");
+        Assert.Contains("holds mod x, not y", Assert.Throws<StagingError>(() => Staging.StageRemove(Kiln, "x-1.0.kiln", "y", null, "t")).Message, StringComparison.Ordinal);
+        Assert.Contains("is not there (nothing to remove)", Assert.Throws<StagingError>(() => Staging.StageRemove(Kiln, "gone.kiln", null, null, "t")).Message,
+            StringComparison.Ordinal);
+        var r = Staging.StageRemove(Kiln, "x-1.0.kiln", "x", "removed in the panel", "kilnwarden: olivia");
+        Assert.Equal("mod.x-1.0.kiln", r["unit"]!.GetValue<string>());
+        Assert.True(r["staged"]!["removal"]!.GetValue<bool>());
+        var dir = Path.Combine(Staged, "mods", "x-1.0.kiln");
+        var doc = Read(Path.Combine(dir, "staged.json"));
+        Assert.True(doc["package"]!.GetValue<bool>());
+        Assert.True(doc["remove"]!.GetValue<bool>());
+        Assert.Equal("x", doc["id"]!.GetValue<string>());
+        Assert.Equal("", doc["version"]!.GetValue<string>());
+        Assert.Equal("1.0.0", doc["from"]!.GetValue<string>());
+        Assert.Empty((JsonArray)doc["files"]!);
+        Assert.Equal(new[] { "staged.json" }, Directory.EnumerateFileSystemEntries(dir).Select(f => Path.GetFileName(f)));
+        Assert.True(File.Exists(Path.Combine(Kiln, "disabled", "kiln", "x-1.0.kiln")));  // nothing is removed now
+        Assert.Equal(new[] { "update" }, Staging.Cancel(Kiln, "mod.x-1.0.kiln")["canceled"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Pack(Path.Combine(Kiln, "mods", "x-1.0.kiln"), "x", "1.0.0");
+        Assert.Contains("are both there", Assert.Throws<StagingError>(() => Staging.StageRemove(Kiln, "x-1.0.kiln", null, null, "t")).Message, StringComparison.Ordinal);
+        DataSame(data);
+    }
+
+    [Fact]
+    public void A_package_units_rollback_is_requested_and_canceled()
+    {
+        Put(Path.Combine(Staged, "previous", "mods", "foo.kiln", "kept.json"),
+            """{"format":1,"unit":"mod.foo.kiln","version":"1.0.0","replacedBy":"2.0.0","kept":"2026-12-06T10:00:00.000Z","reason":"update","entries":[{"path":"kiln/mods/foo","before":"present"},{"path":"kiln/mods/foo.kiln","before":"absent"}]}""");
+        Pack(Path.Combine(Kiln, "mods", "foo.kiln"), "foo", "2.0.0");
+        var r = Staging.Rollback(Kiln, "mod.foo.kiln", "kilnwarden: bob");
+        Assert.Equal("1.0.0", r["to"]!.GetValue<string>());
+        Assert.Equal("2.0.0", r["from"]!.GetValue<string>());
+        Assert.Equal("mod.foo.kiln", Read(Path.Combine(Staged, "rollback", "mod.foo.kiln.json"))["unit"]!.GetValue<string>());
+        var unit = Unit(Staging.List(Kiln), "mod.foo.kiln");
+        Assert.Equal("2.0.0", unit["current"]!["version"]!.GetValue<string>());
+        Assert.Equal("1.0.0", unit["previous"]!["version"]!.GetValue<string>());
+        Assert.Equal("kilnwarden: bob", unit["rollback"]!["by"]!.GetValue<string>());
+        Assert.Equal(new[] { "rollback" }, Staging.Cancel(Kiln, "mod.foo.kiln")["canceled"]!.AsArray().Select(x => x!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void A_copy_a_staged_change_replaces_is_not_removed_or_rolled_back_under_it()
+    {
+        // the start would refuse (and drop) the staged change when the unit of a copy it replaces has a change of its own
+        foreach (var (rel, text) in ModFiles("foo", "1.0.0")) Put(Path.Combine(Kiln, "mods", "foo-dev", rel), text);
+        Put(Path.Combine(Staged, "previous", "mods", "foo-dev", "kept.json"),
+            """{"format":1,"unit":"mod.foo-dev","version":"0.9.0","replacedBy":"1.0.0","kept":"2026-12-06T10:00:00.000Z","reason":"update","entries":[{"path":"kiln/mods/foo-dev","before":"present"}]}""");
+        var off = Pack(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"), "foo", "0.8.0");
+        Put(Path.Combine(Staged, "previous", "mods", "old-foo.kiln", "kept.json"),
+            """{"format":1,"unit":"mod.old-foo.kiln","version":"0.7.0","replacedBy":"0.8.0","kept":"2026-12-06T10:00:00.000Z","reason":"update","entries":[{"path":"kiln/disabled/kiln/old-foo.kiln","before":"present"}]}""");
+        Pack(Path.Combine(Incoming, "foo.kiln"), "foo", "2.0.0");
+        Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t");
+        string Refused(Func<JsonObject> op) => Assert.Throws<StagingError>(op).Message;
+        Assert.Contains("mod.foo.kiln replaces kiln/mods/foo-dev; cancel it first", Refused(() => Staging.StageRemove(Kiln, "foo-dev", null, null, "t")),
+            StringComparison.Ordinal);
+        Assert.Contains("mod.foo.kiln replaces kiln/mods/foo-dev; cancel it first", Refused(() => Staging.Rollback(Kiln, "mod.foo-dev", "t")), StringComparison.Ordinal);
+        Assert.Contains("mod.foo.kiln replaces kiln/disabled/kiln/old-foo.kiln; cancel it first",
+            Refused(() => Staging.StageRemove(Kiln, "old-foo.kiln", null, null, "t")), StringComparison.Ordinal);
+        Assert.Contains("mod.foo.kiln replaces kiln/disabled/kiln/old-foo.kiln; cancel it first", Refused(() => Staging.Rollback(Kiln, "mod.old-foo.kiln", "t")),
+            StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(Staged, "mods", "foo-dev")) || Directory.Exists(Path.Combine(Staged, "mods", "old-foo.kiln")));
+        Assert.False(Directory.Exists(Path.Combine(Staged, "rollback")) && Directory.EnumerateFiles(Path.Combine(Staged, "rollback")).Any());
+        // canceled: both may go ahead
+        Staging.Cancel(Kiln, "mod.foo.kiln");
+        Staging.StageRemove(Kiln, "foo-dev", null, null, "t");
+        Staging.Rollback(Kiln, "mod.old-foo.kiln", "t");
+        Assert.True(File.Exists(off));
+    }
+
+    [Fact]
+    public void The_mods_op_says_package_and_unit()
+    {
+        var pkg = Pack(Path.Combine(Kiln, "mods", "foo.kiln"), "foo", "1.0.0");
+        Assert.Equal((true, "mod.foo.kiln"), Staging.EntryOf(Kiln, pkg));
+        Directory.CreateDirectory(Path.Combine(Kiln, "mods", "bar"));
+        Assert.Equal((false, "mod.bar"), Staging.EntryOf(Kiln, Path.Combine(Kiln, "mods", "bar")));
+        var library = Pack(Path.Combine(_game, "library", "foo", "1.0.0", "foo.kiln"), "foo", "1.0.0");
+        Assert.Equal((true, (string?)null), Staging.EntryOf(Kiln, library));  // the launcher's Library: no update unit manages it
+        Assert.Equal((false, (string?)null), Staging.EntryOf(Kiln, ""));
     }
 
     // ---- Kiln ----

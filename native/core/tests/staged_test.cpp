@@ -7,7 +7,7 @@
 //   - a requested rollback; the automatic rollback of a mod that failed to load (or whose start ended while it loaded)
 //     and of a Kiln update whose next start did not confirm it, once and never in a loop;
 //   - every crash point: a child process runs the start and ends itself at the k-th change (each rename and journal
-//     write), for every k, in six scenarios; the next start must see the old version before it tries again (or the
+//     write), for every k, in ten scenarios (0.2.0-dev.32.25: the folder/package switches); the next start must see the old version before it tries again (or the
 //     new one when the crash came after the commit) and end with the new version; a crash while putting back too;
 //   - a change interrupted three times is dropped; a rename that fails puts everything back; a damaged or foreign
 //     journal is left alone;
@@ -163,6 +163,36 @@ static void stage_removal(const fs::path& game, const std::string& folder, const
                 {"staged", "2026-11-28T10:00:00Z"}, {"by", "test"}, {"files", json::array()}};
     if (edit) edit(doc);
     put(staged(game) / "mods" / folder / "staged.json", doc.dump(2));
+}
+
+// ---- a package (0.2.0-dev.32.25): one file the start never opens, so any bytes stand for one ----
+static std::string pkg(const std::string& id, const std::string& version) { return "PK kiln " + id + " " + version; }
+// What Kiln.Admin's update_stage writes for a .kiln: files/<name>, then staged.json with the copies it replaces.
+static void stage_package(const fs::path& game, const std::string& name, const std::string& id, const std::string& version,
+                          const std::string& from, const json& replaces, const std::function<void(json&)>& edit = {}) {
+    const fs::path dir = staged(game) / "mods" / name;
+    put(dir / "files" / name, pkg(id, version));
+    json doc = {{"format", 1}, {"kind", "mod"}, {"package", true}, {"folder", name}, {"id", id}, {"version", version}, {"from", from},
+                {"staged", "2026-12-06T10:00:00Z"}, {"by", "test"}, {"files", manifest_of({{name, pkg(id, version)}})}, {"replaces", replaces}};
+    if (edit) edit(doc);
+    put(dir / "staged.json", doc.dump(2));
+}
+static json folder_copy(const std::string& path, const std::string& id) { return {{"path", path}, {"id", id}}; }
+static json package_copy(const fs::path& game, const std::string& path, const std::string& id) {
+    return {{"path", path}, {"id", id}, {"sha256", sha(read(game / path))}};
+}
+// Every installed copy of every mod: kiln/mods and kiln/disabled, as mods/... and disabled/...
+static Tree installed(const fs::path& game) {
+    Tree out;
+    for (const char* top : {"mods", "disabled"})
+        for (const auto& [rel, text] : tree(game / "kiln" / top)) out[std::string(top) + "/" + rel] = text;
+    return out;
+}
+static Tree at(const std::string& prefix, Tree t, bool off = false) {
+    Tree out;
+    if (off) t[".disabled"] = "";
+    for (const auto& [rel, text] : t) out[prefix + "/" + rel] = text;
+    return out;
 }
 
 // ---- Kiln ----
@@ -594,6 +624,266 @@ static void test_mod_removal() {
         CHECK_MSG(lb.has("is refused and removed") && lb.has(b.reason), std::string(b.name) + ": " + lb.all());
         const auto rb = results(x);
         CHECK_MSG(rb.size() == 1 && !rb[0].value("ok", true), b.name);
+        fs::remove_all(x);
+    }
+}
+
+// ---- packages (0.2.0-dev.32.25) ----
+static void put_json(const fs::path& p, const json& j) { put(p, j.dump()); }
+static void request_rollback(const fs::path& g, const std::string& unit) { put_json(staged(g) / "rollback" / (unit + ".json"), {{"format", 1}, {"unit", unit}}); }
+
+// A package replaced by a package: the kept copy, the probation Kiln.Host reads for kiln/mods/p.kiln, the automatic
+// rollback, and a package switched off since it was staged.
+static void test_package_update() {
+    const fs::path g = fresh("pkg-update");
+    put(g / "kiln/mods/p.kiln", pkg("p", "1.0.0"));
+    put(g / "kiln/mods/other.kiln", pkg("other", "1.0.0"));
+    stage_package(g, "p.kiln", "p", "2.0.0", "1.0.0", json::array({package_copy(g, "kiln/mods/p.kiln", "p")}));
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && s.failed == 0, log.all());
+    CHECK_MSG(installed(g) == (Tree{{"mods/p.kiln", pkg("p", "2.0.0")}, {"mods/other.kiln", pkg("other", "1.0.0")}}), log.all());
+    CHECK(read(staged(g) / "previous/mods/p.kiln/entries/kiln/mods/p.kiln") == pkg("p", "1.0.0"));
+    const json kept = read_json(staged(g) / "previous/mods/p.kiln/kept.json");
+    CHECK(kept.value("version", "") == "1.0.0" && kept.value("replacedBy", "") == "2.0.0" && kept["entries"].size() == 1 &&
+          kept["entries"][0].value("path", "") == "kiln/mods/p.kiln" && kept["entries"][0].value("before", "") == "present");
+    json p = read_json(staged(g) / "probation/mod.p.kiln.json");
+    CHECK(p.value("state", "") == "pending" && p.value("id", "") == "p" && p.value("version", "") == "2.0.0");
+    CHECK_MSG(log.has("mod package p.kiln: updated to 2.0.0 (from 1.0.0)"), log.all());
+    CHECK(!there(staged(g) / "mods/p.kiln"));
+    p["state"] = "failed";
+    p["error"] = "OnLoad threw";
+    put_json(staged(g) / "probation/mod.p.kiln.json", p);
+    Log l2;
+    s = boot(Kind::Mods, g, &l2);
+    CHECK_MSG(s.rolled_back == 1 && read(g / "kiln/mods/p.kiln") == pkg("p", "1.0.0"), l2.all());
+    CHECK(read(staged(g) / "previous/mods/p.kiln/entries/kiln/mods/p.kiln") == pkg("p", "2.0.0"));
+    fs::remove_all(g);
+
+    // switched off after it was staged (the launcher or the panel moved it): the new version goes where it is now
+    const fs::path o = fresh("pkg-update-off");
+    put(o / "kiln/mods/p.kiln", pkg("p", "1.0.0"));
+    stage_package(o, "p.kiln", "p", "2.0.0", "1.0.0", json::array({package_copy(o, "kiln/mods/p.kiln", "p")}));
+    fs::create_directories(o / "kiln/disabled/kiln");
+    fs::rename(o / "kiln/mods/p.kiln", o / "kiln/disabled/kiln/p.kiln");
+    Log l3;
+    s = boot(Kind::Mods, o, &l3);
+    CHECK_MSG(s.applied == 1 && installed(o) == (Tree{{"disabled/kiln/p.kiln", pkg("p", "2.0.0")}}), l3.all());
+    request_rollback(o, "mod.p.kiln");
+    Log l4;
+    s = boot(Kind::Mods, o, &l4);
+    CHECK_MSG(s.rolled_back == 1 && installed(o) == (Tree{{"disabled/kiln/p.kiln", pkg("p", "1.0.0")}}), l4.all());
+    fs::remove_all(o);
+}
+
+// A folder replaced by a package and back: exactly one copy after every start, one rollback undoes the switch, and the
+// folder's own unit (its kept version, its probation) ends, so no rollback of it can put a second copy back.
+static void setup_switch(const fs::path& g) {
+    write_tree(g / "kiln/mods/foo", mod_files("foo", "1.0.0"));
+    write_tree(staged(g) / "previous/mods/foo/files", mod_files("foo", "0.9.0"));
+    put_json(staged(g) / "previous/mods/foo/kept.json", {{"format", 1}, {"unit", "mod.foo"}, {"version", "0.9.0"}, {"replacedBy", "1.0.0"},
+                                                        {"entries", json::array({{{"path", "kiln/mods/foo"}, {"before", "present"}}})}});
+    put_json(staged(g) / "probation/mod.foo.json", {{"format", 1}, {"unit", "mod.foo"}, {"state", "pending"}, {"version", "1.0.0"}});
+    stage_package(g, "foo.kiln", "foo", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/foo", "foo")}));
+}
+static void test_folder_package_switch() {
+    const fs::path g = fresh("switch");
+    setup_switch(g);
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && s.failed == 0, log.all());
+    CHECK_MSG(installed(g) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), log.all());
+    CHECK(tree(staged(g) / "previous/mods/foo.kiln/entries/kiln/mods/foo") == mod_files("foo", "1.0.0"));
+    const json kept = read_json(staged(g) / "previous/mods/foo.kiln/kept.json");
+    CHECK(kept.value("version", "") == "1.0.0" && kept["entries"].size() == 2);
+    CHECK(!there(staged(g) / "previous/mods/foo") && !there(staged(g) / "probation/mod.foo.json"));
+    CHECK(read_json(staged(g) / "probation/mod.foo.kiln.json").value("state", "") == "pending");
+    request_rollback(g, "mod.foo.kiln");
+    Log l2;
+    s = boot(Kind::Mods, g, &l2);
+    CHECK_MSG(s.rolled_back == 1 && installed(g) == at("mods/foo", mod_files("foo", "1.0.0")), l2.all());
+    request_rollback(g, "mod.foo.kiln");
+    Log l3;
+    s = boot(Kind::Mods, g, &l3);
+    CHECK_MSG(s.rolled_back == 1 && installed(g) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), l3.all());
+    fs::remove_all(g);
+
+    // the folder was switched off: the package goes to kiln/disabled/kiln; a folder staged over a switched-off package
+    // gets .disabled, and the package unit's kept version ends with the package
+    const fs::path d = fresh("switch-off");
+    write_tree(d / "kiln/mods/foo", mod_files("foo", "1.0.0"));
+    put(d / "kiln/mods/foo/.disabled", "");
+    stage_package(d, "foo.kiln", "foo", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/foo", "foo")}));
+    Log l4;
+    s = boot(Kind::Mods, d, &l4);
+    CHECK_MSG(s.applied == 1 && installed(d) == (Tree{{"disabled/kiln/foo.kiln", pkg("foo", "2.0.0")}}), l4.all());
+    stage_mod(d, "foo", "foo", "3.0.0", mod_files("foo", "3.0.0"), [&](json& doc) {
+        doc["from"] = "2.0.0";
+        doc["replaces"] = json::array({package_copy(d, "kiln/disabled/kiln/foo.kiln", "foo")});
+    });
+    Log l5;
+    s = boot(Kind::Mods, d, &l5);
+    CHECK_MSG(s.applied == 1 && installed(d) == at("mods/foo", mod_files("foo", "3.0.0"), true), l5.all());
+    CHECK(read(staged(d) / "previous/mods/foo/entries/kiln/disabled/kiln/foo.kiln") == pkg("foo", "2.0.0"));
+    CHECK(read_json(staged(d) / "previous/mods/foo/kept.json").value("version", "") == "2.0.0");
+    CHECK(!there(staged(d) / "previous/mods/foo.kiln"));
+    request_rollback(d, "mod.foo");
+    Log l6;
+    s = boot(Kind::Mods, d, &l6);
+    CHECK_MSG(s.rolled_back == 1 && installed(d) == (Tree{{"disabled/kiln/foo.kiln", pkg("foo", "2.0.0")}}), l6.all());
+    fs::remove_all(d);
+}
+
+// A switch that committed before a power cut finishes first at the next start (ending the folder unit's state), before
+// that unit's rollback request could put its kept folder back next to the package.
+static void test_switch_finishes_first() {
+    const fs::path clean = fresh("switch-count");
+    setup_switch(clean);
+    g_calls = 0;
+    g_names.clear();
+    g_step_hook = &count_hook;
+    boot(Kind::Mods, clean, nullptr);
+    g_step_hook = nullptr;
+    int commit = 0;
+    for (size_t i = 0; i < g_names.size(); ++i)
+        if (g_names[i] == "commit") commit = static_cast<int>(i) + 1;
+    fs::remove_all(clean);
+    const fs::path g = fresh("switch-order");
+    setup_switch(g);
+    CHECK(commit > 0 && run_child(Kind::Mods, g, commit) == 77);
+    request_rollback(g, "mod.foo");
+    Log log;
+    boot(Kind::Mods, g, &log);
+    CHECK_MSG(installed(g) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), log.all());
+    CHECK(!there(staged(g) / "rollback/mod.foo.json") && !there(staged(g) / "previous/mods/foo"));
+    fs::remove_all(g);
+}
+
+// A package switched on or off after its change (the launcher or the panel moved it between kiln/mods and
+// kiln/disabled/kiln): a rollback still leaves exactly one copy. The copy that moved goes into the kept version with the
+// rest, and rolling back again brings it back where it was.
+static void test_rollback_after_on_off() {
+    // an update of a package that was on; switched off since
+    const fs::path g = fresh("pkg-rollback-moved");
+    put(g / "kiln/mods/p.kiln", pkg("p", "1.0.0"));
+    stage_package(g, "p.kiln", "p", "2.0.0", "1.0.0", json::array({package_copy(g, "kiln/mods/p.kiln", "p")}));
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && installed(g) == (Tree{{"mods/p.kiln", pkg("p", "2.0.0")}}), log.all());
+    fs::create_directories(g / "kiln/disabled/kiln");
+    fs::rename(g / "kiln/mods/p.kiln", g / "kiln/disabled/kiln/p.kiln");
+    request_rollback(g, "mod.p.kiln");
+    Log l2;
+    s = boot(Kind::Mods, g, &l2);
+    CHECK_MSG(s.rolled_back == 1 && s.failed == 0 && installed(g) == (Tree{{"mods/p.kiln", pkg("p", "1.0.0")}}), l2.all());
+    request_rollback(g, "mod.p.kiln");
+    Log l3;
+    s = boot(Kind::Mods, g, &l3);
+    CHECK_MSG(s.rolled_back == 1 && installed(g) == (Tree{{"disabled/kiln/p.kiln", pkg("p", "2.0.0")}}), l3.all());
+    fs::remove_all(g);
+
+    // a folder replaced by a package, the package switched off since: the rollback brings the folder back, the package goes
+    const fs::path w = fresh("switch-rollback-moved");
+    write_tree(w / "kiln/mods/foo", mod_files("foo", "1.0.0"));
+    stage_package(w, "foo.kiln", "foo", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/foo", "foo")}));
+    Log l4;
+    s = boot(Kind::Mods, w, &l4);
+    CHECK_MSG(s.applied == 1 && installed(w) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), l4.all());
+    fs::create_directories(w / "kiln/disabled/kiln");
+    fs::rename(w / "kiln/mods/foo.kiln", w / "kiln/disabled/kiln/foo.kiln");
+    request_rollback(w, "mod.foo.kiln");
+    Log l5;
+    s = boot(Kind::Mods, w, &l5);
+    CHECK_MSG(s.rolled_back == 1 && s.failed == 0 && installed(w) == at("mods/foo", mod_files("foo", "1.0.0")), l5.all());
+    fs::remove_all(w);
+
+    // a package's removal, then the same package installed again switched the other way: the rollback leaves one copy
+    const fs::path r = fresh("pkg-removal-moved");
+    put(r / "kiln/mods/x.kiln", pkg("x", "1.0.0"));
+    stage_removal(r, "x.kiln", "x", "1.0.0", [](json& d) { d["package"] = true; });
+    Log l6;
+    s = boot(Kind::Mods, r, &l6);
+    CHECK_MSG(s.applied == 1 && installed(r).empty(), l6.all());
+    put(r / "kiln/disabled/kiln/x.kiln", pkg("x", "1.1.0"));
+    request_rollback(r, "mod.x.kiln");
+    Log l7;
+    s = boot(Kind::Mods, r, &l7);
+    CHECK_MSG(s.rolled_back == 1 && installed(r) == (Tree{{"mods/x.kiln", pkg("x", "1.0.0")}}), l7.all());
+    fs::remove_all(r);
+}
+
+// A package's removal (update_remove {folder: "x.kiln"}) wherever it sits, and its rollback to that place.
+static void test_package_removal() {
+    const fs::path g = fresh("pkg-removal");
+    put(g / "kiln/disabled/kiln/x.kiln", pkg("x", "1.0.0"));
+    stage_removal(g, "x.kiln", "x", "1.0.0", [](json& d) { d["package"] = true; });
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && installed(g).empty(), log.all());
+    CHECK(read(staged(g) / "previous/mods/x.kiln/entries/kiln/disabled/kiln/x.kiln") == pkg("x", "1.0.0"));
+    CHECK(!there(staged(g) / "probation/mod.x.kiln.json"));
+    CHECK_MSG(log.has("mod package x.kiln: removed (it was 1.0.0)"), log.all());
+    request_rollback(g, "mod.x.kiln");
+    Log l2;
+    s = boot(Kind::Mods, g, &l2);
+    CHECK_MSG(s.rolled_back == 1 && installed(g) == (Tree{{"disabled/kiln/x.kiln", pkg("x", "1.0.0")}}), l2.all());
+    fs::remove_all(g);
+}
+
+static void test_package_refusals() {
+    struct Bad {
+        const char* name;
+        std::function<void(const fs::path&)> setup;
+        const char* reason;
+        int failed = 1;
+    };
+    auto old_pkg = [](const fs::path& x) {
+        put(x / "kiln/mods/zz-old.kiln", pkg("p", "1.0.0"));  // its unit runs after p.kiln's
+        stage_package(x, "p.kiln", "p", "2.0.0", "1.0.0", json::array({package_copy(x, "kiln/mods/zz-old.kiln", "p")}));
+    };
+    const Bad bad[] = {
+        {"changed", [&](const fs::path& x) { old_pkg(x); put(x / "kiln/mods/zz-old.kiln", pkg("p", "1.0.1")); }, "changed since this update was staged"},
+        {"folder-changed",
+         [](const fs::path& x) {
+             write_tree(x / "kiln/mods/p", mod_files("p", "1.0.0"));
+             stage_package(x, "p.kiln", "p", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/p", "p")}));
+             write_tree(x / "kiln/mods/p", mod_files("q", "1.0.0"));
+         },
+         "no longer holds mod p"},
+        {"busy",
+         [&](const fs::path& x) { old_pkg(x); put_json(staged(x) / "rollback/mod.zz-old.kiln.json", {{"format", 1}, {"unit", "mod.zz-old.kiln"}}); },
+         "has a change of its own", 2},  // and that rollback, with nothing kept, is refused too
+        {"on-and-off",
+         [](const fs::path& x) {
+             put(x / "kiln/mods/p.kiln", pkg("p", "1.0.0"));
+             put(x / "kiln/disabled/kiln/p.kiln", pkg("p", "0.9.0"));
+             stage_package(x, "p.kiln", "p", "2.0.0", "1.0.0", json::array());
+         },
+         "are both there"},
+        {"target-folder",
+         [](const fs::path& x) {
+             write_tree(x / "kiln/mods/p.kiln", mod_files("p", "1.0.0"));
+             stage_package(x, "p.kiln", "p", "2.0.0", "1.0.0", json::array());
+         },
+         "kiln/mods/p.kiln is not a file"},
+        {"not-a-package-name", [](const fs::path& x) { stage_package(x, "p", "p", "2.0.0", "", json::array()); }, "package is true"},
+        {"package-name-folder", [](const fs::path& x) { stage_mod(x, "p.kiln", "p", "2.0.0", mod_files("p", "2.0.0")); }, "package is false"},
+        {"other-file", [](const fs::path& x) { stage_package(x, "p.kiln", "p", "2.0.0", "", json::array(), [](json& d) { d["files"][0]["path"] = "q.kiln"; }); },
+         "a package stages one file"},
+        {"bad-replace",
+         [](const fs::path& x) { stage_package(x, "p.kiln", "p", "2.0.0", "", json::array({folder_copy("kiln/data/p", "p")})); },
+         "not a mod entry"},
+    };
+    for (const auto& b : bad) {
+        const fs::path x = fresh(std::string("pkg-refused-") + b.name);
+        b.setup(x);
+        const Tree before = installed(x);
+        Log lb;
+        const Summary sb = boot(Kind::Mods, x, &lb);
+        CHECK_MSG(sb.failed == b.failed && sb.applied == 0, std::string(b.name) + ": " + lb.all());
+        CHECK_MSG(installed(x) == before, b.name);
+        CHECK_MSG(!there(staged(x) / "mods/p.kiln") && !there(staged(x) / "mods/p") && !there(staged(x) / "tx"), b.name);
+        CHECK_MSG(lb.has("is refused and removed") && lb.has(b.reason), std::string(b.name) + ": " + lb.all());
         fs::remove_all(x);
     }
 }
@@ -1221,6 +1511,50 @@ static void test_crash_points() {
     crash_everywhere(kiln_auto);
 }
 
+// The switches (0.2.0-dev.32.25): a folder replaced by a package, a package by a folder, and a switch rolled back.
+static void test_package_crash_points() {
+    Scenario to_package{"switch-to-package", Kind::Mods, &setup_switch, &installed, at("mods/foo", mod_files("foo", "1.0.0")),
+                        Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}},
+                        [](const fs::path& g) {
+                            CHECK(tree(staged(g) / "previous/mods/foo.kiln/entries/kiln/mods/foo") == mod_files("foo", "1.0.0"));
+                            CHECK(!there(staged(g) / "previous/mods/foo") && !there(staged(g) / "probation/mod.foo.json"));
+                            CHECK(!there(staged(g) / "mods/foo.kiln"));
+                        }};
+    crash_everywhere(to_package);
+    Scenario to_folder{"switch-to-folder", Kind::Mods,
+                       [](const fs::path& g) {
+                           put(g / "kiln/mods/foo.kiln", pkg("foo", "1.0.0"));
+                           stage_mod(g, "foo", "foo", "2.0.0", mod_files("foo", "2.0.0"),
+                                     [&](json& d) { d["from"] = "1.0.0"; d["replaces"] = json::array({package_copy(g, "kiln/mods/foo.kiln", "foo")}); });
+                       },
+                       &installed, Tree{{"mods/foo.kiln", pkg("foo", "1.0.0")}}, at("mods/foo", mod_files("foo", "2.0.0")),
+                       [](const fs::path& g) { CHECK(read(staged(g) / "previous/mods/foo/entries/kiln/mods/foo.kiln") == pkg("foo", "1.0.0")); }};
+    crash_everywhere(to_folder);
+    Scenario back{"switch-rollback", Kind::Mods,
+                  [](const fs::path& g) {
+                      setup_switch(g);
+                      boot(Kind::Mods, g, nullptr);
+                      request_rollback(g, "mod.foo.kiln");
+                  },
+                  &installed, Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}, at("mods/foo", mod_files("foo", "1.0.0")),
+                  [](const fs::path& g) { CHECK(read(staged(g) / "previous/mods/foo.kiln/entries/kiln/mods/foo.kiln") == pkg("foo", "2.0.0")); }};
+    crash_everywhere(back);
+    // the same rollback after the package was switched off: its switched-off copy goes into the kept version
+    Scenario back_moved{"switch-rollback-moved", Kind::Mods,
+                        [](const fs::path& g) {
+                            setup_switch(g);
+                            boot(Kind::Mods, g, nullptr);
+                            fs::create_directories(g / "kiln/disabled/kiln");
+                            fs::rename(g / "kiln/mods/foo.kiln", g / "kiln/disabled/kiln/foo.kiln");
+                            request_rollback(g, "mod.foo.kiln");
+                        },
+                        &installed, Tree{{"disabled/kiln/foo.kiln", pkg("foo", "2.0.0")}}, at("mods/foo", mod_files("foo", "1.0.0")),
+                        [](const fs::path& g) {
+                            CHECK(read(staged(g) / "previous/mods/foo.kiln/entries/kiln/disabled/kiln/foo.kiln") == pkg("foo", "2.0.0"));
+                        }};
+    crash_everywhere(back_moved);
+}
+
 // ---- review of 30.9 (round 5) ----
 // Journals copied at named steps of a change (test_replayed_journals): the "applying" one and the "committed" one.
 static fs::path g_tap_game;
@@ -1386,6 +1720,11 @@ int main(int argc, char** argv) {
     test_mod_loading_state_and_new_mod();
     test_disabled_carried_over();
     test_mod_removal();
+    test_package_update();
+    test_folder_package_switch();
+    test_package_removal();
+    test_rollback_after_on_off();
+    test_package_refusals();
     test_refusals();
 #ifndef _WIN32
     test_link_on_the_way();
@@ -1402,6 +1741,8 @@ int main(int argc, char** argv) {
     test_bad_journals();
     test_misc();
     test_crash_points();
+    test_package_crash_points();
+    test_switch_finishes_first();
     test_replayed_journals();
     test_deep_json();
 #ifndef _WIN32
