@@ -116,8 +116,8 @@ fn redacts_other_players_names_in_kiln_and_shroudlink_lines() {
     assert_eq!(player_names(log), vec!["Brimwyn".to_string(), "Al".to_string()]);
     let mut r2 = r.clone();
     r2.add_players_from(log);
-    assert_eq!(redact("chat-plus: welcome back, Brimwyn! Also Al.", &r2), "chat-plus: welcome back, <player>! Also Al.",
-        "a name of 2 characters only where a line says it is a player");
+    assert_eq!(redact("chat-plus: welcome back, Brimwyn! Also Al.", &r2), "chat-plus: welcome back, <player>! Also <player>.",
+        "short names explicitly identified by a log must not leak in other lines");
     assert_eq!(redact("Brimwynne", &r2), "Brimwynne", "whole words only");
     // the local player keeps the Steam name token
     let mut me = r.clone();
@@ -3092,4 +3092,93 @@ fn the_allocator_fatal_on_a_server_reads_the_servers_log() {
     // the client's pass does not explain the server's log
     applied_pass(&f, "enshrouded", 1_794_308_414, beastmaster());
     assert!(!build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"));
+}
+
+#[test]
+#[cfg(unix)]
+fn review_k1k3_game_logs_refuse_directory_file_and_hard_links() {
+    use std::os::unix::fs::symlink;
+    let f = Fx::healthy("review-game-log-links");
+    let outside = f.root.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("enshrouded_server.log"), "private-outside-marker\n").unwrap();
+    symlink(&outside, f.game.join("logs")).unwrap();
+    let r = build(&f.input());
+    assert!(file(&r, "game/logs/enshrouded_server.log").is_none(), "a linked parent must not be read");
+    assert!(r.errors.iter().any(|e| e.contains("game/logs/enshrouded_server.log") && e.contains("link")));
+    f.rm("enshrouded.log");
+    symlink(outside.join("enshrouded_server.log"), f.game.join("enshrouded.log")).unwrap();
+    assert!(file(&build(&f.input()), "game/enshrouded.log").is_none());
+    f.rm("enshrouded.log");
+    std::fs::hard_link(outside.join("enshrouded_server.log"), f.game.join("enshrouded.log")).unwrap();
+    assert!(file(&build(&f.input()), "game/enshrouded.log").is_none(), "hard links must not read an outside file either");
+}
+
+#[test]
+fn review_k1k3_game_log_drops_a_cut_line_without_a_newline() {
+    let f = Fx::healthy("review-game-log-cut");
+    // The cut removes the field/prefix that identifies private text. No suffix of it is safe to publish.
+    f.w("enshrouded.log", format!("[server] Player '{}PrivateSuffix' logged in", "x".repeat(GAME_LOG_MAX as usize + 100)));
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").unwrap();
+    assert!(!text.contains("PrivateSuffix"), "cut player name escaped: {text}");
+    assert!(text.starts_with("... (older lines left out"));
+}
+
+#[test]
+fn review_k1k3_game_log_special_names_and_non_utf8_are_private() {
+    let f = Fx::healthy("review-game-log-special");
+    let names = ["<MoonFox>", "A.*[B](C)+$^?", "O'Fern", "雪狐さん"];
+    let mut bytes = vec![0xff, 0xfe, b'\r', b'\n'];
+    for name in names {
+        bytes.extend_from_slice(format!("[server] Player '{name}' logged in with Permissions:\r\nother: welcome {name}!\r\n").as_bytes());
+    }
+    bytes.extend_from_slice(b"path /var/home/frostling/x steamid:76561198000000001 ip 203.0.113.7\r\n");
+    f.w("enshrouded.log", bytes);
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").unwrap();
+    for name in names {
+        assert!(!text.contains(name), "{name} escaped: {text}");
+    }
+    for gone in ["frostling", "76561198000000001", "203.0.113.7", "\r"] {
+        assert!(!text.contains(gone));
+    }
+    assert!(text.contains('\u{fffd}') && text.contains("<player>"));
+}
+
+#[test]
+fn review_k1k3_player_name_collection_has_a_count_limit() {
+    let log: String = (0..10_000).map(|i| format!("[server] Player 'SyntheticPlayer{i}' logged in\n")).collect();
+    assert!(player_names(&log).len() <= 256, "a 4 MiB log must not create thousands of redaction passes");
+    let mut r = Redactor::default();
+    for i in 0..1000 {
+        r.add_players_from(&format!("[server] Player 'SyntheticPlayer{i}' logged in\n"));
+    }
+    assert!(r.words.len() <= 256, "the limit must hold across files too");
+    assert_eq!(redact("welcome SyntheticPlayer999!", &r), "Contents withheld: player-name safety limit exceeded.");
+    let f = Fx::healthy("review-game-log-overflow");
+    f.w("enshrouded.log", format!("{log}other: welcome SyntheticPlayer9999!\n"));
+    let report = build(&f.input());
+    assert!(!file(&report, "game/enshrouded.log").unwrap().contains("SyntheticPlayer9999"));
+}
+
+#[test]
+fn review_k1k3_game_log_does_not_leak_short_common_or_overlong_names() {
+    let f = Fx::healthy("review-game-log-name-length");
+    for name in ["Al".to_string(), "Q".to_string(), "root".to_string(), "👻".to_string(), "LongPrivateName".repeat(8)] {
+        f.w("enshrouded.log", format!("[server] Player '{name}' logged in\nother: welcome {name}!\n"));
+        let r = build(&f.input());
+        let text = file(&r, "game/enshrouded.log").unwrap();
+        assert!(!text.contains(&format!("welcome {name}!")), "name escaped outside the player line: {text}");
+    }
+}
+
+#[test]
+fn review_k1k3_common_player_names_preserve_redaction_tokens() {
+    let mut r = Redactor::default();
+    r.add_players_from("[server] Player 'player' logged in\n[server] Player 'home' logged in\n");
+    let tokens = "<home> <host> <player> <steamid>";
+    assert_eq!(redact(tokens, &r), tokens);
+    let once = redact("welcome player!", &r);
+    assert_eq!(redact(&once, &r), once, "redaction stays idempotent for common player names too");
 }

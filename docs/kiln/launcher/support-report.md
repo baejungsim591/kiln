@@ -175,10 +175,14 @@ Every text goes through one function, `report::redact`:
   Name ...`, `kick`/`kicking`/`banned`/`refusing Name`, `... sent to Name`, Kiln.Saves `Name has no character id`,
   ShroudLink's `client <id> is Name` and `is player 2 (Name)`, and since 0.2.0-dev.32.25 the game's own `[server] Player
   'Name' logged in`, `[server] Remove Entity for Player 'Name'` and `[server] Remove Player 'Name'`) become `<player>` in
-  those lines (`report::player_names`), and a name of 3 characters or more, read from kiln.log, shroudlink.log and the
-  game's own log (its last 4 MiB) before anything is written, also as a whole
-  word in every other line and file (`Redactor::add_players_from`: a mod's own `welcome back, Name`). The player whose
-  Steam name is in `loginusers.vdf` stays `<steam-name>`;
+  those lines (`report::player_names`), and names read from kiln.log, shroudlink.log and the game's own log (its last
+  4 MiB) before anything is written are also replaced as whole words in every other line and file, including short
+  names, punctuation and common words (`Redactor::add_players_from`: a mod's own `welcome back, Name`). At most 256
+  names of at most 64 characters are kept across the report; exceeding either limit withholds text instead of
+  publishing names outside that dictionary. The game's logs are read once, through pinned directories and a no-follow
+  file handle (hard links are refused too), so a growing or replaced log cannot introduce names after collection.
+  Partial lines at either edge of the bounded window are omitted. The player whose Steam name is in `loginusers.vdf`
+  stays `<steam-name>`;
 - SteamID64s, `userdata/<n>` and `[U:1:<n>]` become `<steamid>`; IPv4 addresses other than `127.x` and `0.x`
   (a version such as `Kiln.Host 0.2.0.0`) become `<ip>`; IPv6 addresses other than `::1` and `::` become
   `<ip>`, MAC addresses `<mac>`, mail addresses `<email>`;
