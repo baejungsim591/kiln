@@ -84,6 +84,35 @@
  *     the owner gives the game's steps back at the next frame that draws the map.
  * Availability: sigdb features map.fog (fog, fog_read), map.fog.reveal (fog_reveal, fog_range) and map.zoom
  * (zoom_steps), each with its measured-build qualification; fog()'s flags and reason say what is missing.
+ *
+ * v4 (kiln#184, mod API 0.2.48; check header.size >= KILN_MAP_V4_SIZE before calling layer_*): map layers. A mod adds a
+ * layer to the game's world map (the M map and the in-game menu's map tab); Kiln draws it inside the game's own map,
+ * over the terrain and under every marker icon, under the explored-map fog (KILN_MAP_LAYER_BELOW_FOG, the default) or
+ * over it (KILN_MAP_LAYER_ABOVE_FOG). Evidence: docs/re/map.md "Map layers" (clients 26430625, 27054636, 27063612,
+ * 27093864; static only).
+ *   - Where: kiln.map's link on the map's own draw (MapCanvasDraw), when the game's draw returns into MapCanvas, still in
+ *     the map's "mapScaled" scope; in every call of the UI pass that records draws. BelowFog layers draw in the game's
+ *     sub-layer between the terrain and the fog (before the markers the game keeps under its fog), AboveFog layers in the
+ *     fog's sub-layer after the fog; both under every icon. The sub-layer numbers are read from the game's code per build
+ *     (sigdb), never compiled in. Inside one placement layers draw by sort_order (lower first, under higher), equal sort
+ *     orders the older layer first.
+ *   - Each frame the map shows, the layer's draw callback gets the view (KilnMapLayerFrame) and calls layer_draw_tile
+ *     for each tile it wants: Kiln projects the tile's world rectangle onto the map with the view's numbers
+ *     (ux = map_x + x * map_width / world_width, uy = map_y + (world_depth - z) * map_height / world_depth), cuts it at
+ *     the visible map (the clip rectangle and the world's), crops the picture to match and draws the game's own UI image.
+ *   - Pixels come from layer_supply (any thread): 8-bit RGBA, straight alpha, row 0 the tile's north edge (max_z),
+ *     column 0 its west edge (min_x). Kiln copies them, uploads them at a pace the game's upload memory takes and owns
+ *     the GPU images (Kiln's native images, kiln-ui): an image is never reused while the GPU may still read it, evicted
+ *     only when the game cannot make another one, dropped at a world change and freed when the layer goes. A key's
+ *     pixels never change (supplying a held key again does nothing); new pixels take a new key.
+ *   - Tile generations: each layer counts its generations from 1; a world change, layer_clear and a renderer reset
+ *     start the next. The draw frame carries the current one and layer_supply takes it back: pixels painted for an
+ *     older generation are refused before Kiln reads them (STALE).
+ *   - No cap of Kiln's on layers, tiles or GPU bytes: those limits are the game's (GPU memory, its image table, its
+ *     upload memory). Only pixels still waiting for upload have a budget: over it, layer_supply answers DEFERRED (BUSY).
+ *   - Teardown: layer_destroy never blocks; the optional release(user) runs once after the layer's last draw callback.
+ * Availability: sigdb feature map.layers (needs map.view, map.view.clip and Kiln's native images, ui.native_images);
+ * layer_info(0, ...) says whether layers draw here and why not.
  */
 #ifndef KILN_MAP_H
 #define KILN_MAP_H
@@ -93,7 +122,7 @@ extern "C" {
 #endif
 
 #define KILN_MAP_SERVICE "kiln.map"
-#define KILN_MAP_VERSION 3u
+#define KILN_MAP_VERSION 4u
 
 /* KilnMapView.flags */
 enum {
@@ -286,6 +315,75 @@ typedef struct KilnMapFogExtent {
     float world_width, world_depth;
 } KilnMapFogExtent;
 
+/* ---- v4: world-map layers (kiln#184) ----
+ * Every struct: the caller sets `size` first; Kiln reads only the bytes it knows and writes no byte past `size`. */
+#define KILN_MAP_V4_SIZE 160u            /* sizeof(KilnMapApi) with the layer slots */
+#define KILN_MAP_LAYER_NAME 128u         /* bytes of a display name Kiln keeps, with its NUL */
+
+/* KilnMapLayerDesc.fog */
+enum { KILN_MAP_LAYER_BELOW_FOG = 0u, KILN_MAP_LAYER_ABOVE_FOG = 1u };
+/* KilnMapLayerDesc.flags */
+enum { KILN_MAP_LAYER_HIDDEN = 1u };     /* off: not drawn, callback not called */
+/* layer_draw_tile's *tile */
+enum { KILN_MAP_TILE_DRAWN = 1u, KILN_MAP_TILE_PENDING = 2u, KILN_MAP_TILE_MISSING = 3u };
+/* layer_supply's *status and *why (the same numbers as C#'s MapSupplyStatus / MapSupplyReason) */
+enum { KILN_MAP_SUPPLY_ACCEPTED = 1u, KILN_MAP_SUPPLY_DEFERRED = 2u, KILN_MAP_SUPPLY_REFUSED = 3u };
+enum {
+    KILN_MAP_SUPPLY_WHY_NONE = 0u, KILN_MAP_SUPPLY_WHY_BAD_SIZE = 1u, KILN_MAP_SUPPLY_WHY_BAD_STRIDE = 2u,
+    KILN_MAP_SUPPLY_WHY_TOO_LARGE = 3u, KILN_MAP_SUPPLY_WHY_NOT_READY = 4u, KILN_MAP_SUPPLY_WHY_OUT_OF_MEMORY = 5u,
+    KILN_MAP_SUPPLY_WHY_LAYER_REMOVED = 6u, KILN_MAP_SUPPLY_WHY_BAD_KEY = 7u, KILN_MAP_SUPPLY_WHY_STALE = 8u,
+    KILN_MAP_SUPPLY_WHY_SHORT_BUFFER = 9u, KILN_MAP_SUPPLY_WHY_BUSY = 10u
+};
+
+typedef struct KilnMapLayerDesc {       /* all zero (with size and display_name set) = a visible, opaque, below-fog layer */
+    uint32_t size;                      /*  0  sizeof(KilnMapLayerDesc) */
+    uint32_t fog;                       /*  4  KILN_MAP_LAYER_BELOW_FOG (default) or KILN_MAP_LAYER_ABOVE_FOG */
+    KilnStr display_name;               /*  8  UTF-8, not empty; copied (up to KILN_MAP_LAYER_NAME - 1 bytes kept) */
+    int32_t sort_order;                 /* 24  lower draws under higher, within one fog placement */
+    float transparency;                 /* 28  0 = opaque (default) .. 1 = invisible; C#'s Opacity is 1 - this */
+    uint32_t flags;                     /* 32  KILN_MAP_LAYER_HIDDEN */
+    uint32_t reserved;                  /* 36  0 */
+} KilnMapLayerDesc;                     /* 40 bytes */
+
+typedef struct KilnMapWorldBounds {
+    double min_x, min_z;                /*  0  metres: the west and south edges */
+    double max_x, max_z;                /* 16  the east and north edges (finite, max > min) */
+} KilnMapWorldBounds;                   /* 32 bytes */
+
+typedef struct KilnMapLayerFrame {      /* what the draw callback gets; valid only during the call */
+    uint32_t size;                      /*  0  sizeof(KilnMapLayerFrame) Kiln filled (80 now; check before reading later fields) */
+    uint32_t screen;                    /*  4  KILN_MAP_SCREEN_STANDALONE (the M map) or KILN_MAP_SCREEN_MENU_TAB */
+    KilnHandle layer;                   /*  8  the layer being drawn */
+    const KilnMapView* view;            /* 16  this frame's view (KILN_MAP_VIEW_OPEN | _CLIP set; _PIXELS when known) */
+    uint64_t frame;                     /* 24  the game UI frame (view->frame) */
+    KilnMapWorldBounds visible;         /* 32  the world the visible map shows now, metres */
+    double pixels_per_metre;            /* 64  screen pixels per world metre now (0 when not known) */
+    uint64_t generation;                /* 72  the layer's tile generation now (from 1): pass it to layer_supply */
+} KilnMapLayerFrame;                    /* 80 bytes */
+
+/* The layer's draw callback: on the game's main thread, in its UI frame, while the map shows it. */
+typedef void(KILN_CALL* KilnMapLayerDrawFn)(const KilnMapLayerFrame* frame, void* user);
+/* The layer's optional release callback: exactly once per layer, after its last draw callback returned (the layer was
+ * destroyed or its owner retired); `user` is free to go from then on. On the thread that ended the layer, or on the
+ * game's main thread right after a draw callback that was running then. */
+typedef void(KILN_CALL* KilnMapLayerReleaseFn)(void* user);
+
+typedef struct KilnMapLayerInfo {
+    uint32_t size;                      /*   0  sizeof(KilnMapLayerInfo) */
+    uint32_t available;                 /*   4  1: layers draw on this client now; 0: reason says why */
+    uint32_t fog;                       /*   8  as set (layer 0: 0) */
+    uint32_t flags;                     /*  12  as set (layer 0: 0) */
+    int32_t sort_order;                 /*  16 */
+    float transparency;                 /*  20 */
+    uint32_t tiles;                     /*  24  tiles held (ready or pending); layer 0: all layers */
+    uint32_t pending;                   /*  28  tiles waiting for upload */
+    uint64_t gpu_bytes;                 /*  32  GPU bytes the tiles hold */
+    uint64_t uploaded;                  /*  40  tiles uploaded so far */
+    uint64_t evicted;                   /*  48  tiles evicted so far */
+    char display_name[KILN_MAP_LAYER_NAME]; /* 56  never empty (layer 0: "Map layers"); UTF-8, NUL-terminated */
+    char reason[KILN_MAP_REASON];       /* 184  why available is 0 ("" when it is 1); UTF-8, NUL-terminated */
+} KilnMapLayerInfo;                     /* 344 bytes */
+
 typedef struct KilnMapApi {
     KilnServiceHeader header; /* { sizeof(KilnMapApi), KILN_MAP_VERSION } */
     /* The view of the last completed UI frame (out->size set first). KILN_OK also when the map is closed (flags 0).
@@ -362,6 +460,55 @@ typedef struct KilnMapApi {
      * measured-build gate. Any thread. INVALID_ARGUMENT: null/short output. UNAVAILABLE: server/map.fog off.
      * NOT_FOUND: no current-session extent yet. Failure leaves output untouched; larger structs retain their tail. */
     KilnResult(KILN_CALL* fog_extent)(KilnMapFogExtent* out);
+
+    /* ---- v4 (kiln#184): world-map layers; check header.size >= KILN_MAP_V4_SIZE ----
+     * Every call answers KILN_ERR_UNAVAILABLE on a dedicated server, or where map.layers is off for the whole process;
+     * not layer_info (it reports availability), layer_create (it also works while layers wait to start) and
+     * layer_destroy (a layer can always be ended, and its release runs). */
+    /* A layer owned by `owner`, drawn by `draw(frame, user)` while the map shows it (desc above; the name is copied);
+     * `release(user)` (optional, NULL for none) runs once after its last draw callback. The layer exists while the map
+     * is closed or no world is loaded. OK: *out. INVALID_ARGUMENT: owner 0, desc, draw or out NULL, desc->size below 40,
+     * an empty name, an unknown fog value, a transparency outside 0..1 or not finite. REVOKED: the owner is retiring.
+     * Any thread. */
+    KilnResult(KILN_CALL* layer_create)(KilnOwner owner, const KilnMapLayerDesc* desc, KilnMapLayerDrawFn draw,
+                                        KilnMapLayerReleaseFn release, void* user, KilnHandle* out);
+    /* Changes everything in desc, from the next frame on. NOT_FOUND: the layer is unknown or destroyed; otherwise it
+     * fails as layer_create does. Any thread. */
+    KilnResult(KILN_CALL* layer_update)(KilnHandle layer, const KilnMapLayerDesc* desc);
+    /* Never blocks. OK: the handle is gone at once and no draw callback starts after it returns; a callback running on
+     * the main thread then (also the layer's own, destroying itself) finishes first: its tiles are dropped and its
+     * release runs once it returned. Tiles are freed once the GPU is done with them. NOT_FOUND: unknown (already
+     * destroyed counts). Any thread. */
+    KilnResult(KILN_CALL* layer_destroy)(KilnHandle layer);
+    /* Inside the draw callback only, on the game's main thread: draws the tile `key` over `bounds` this frame (projected,
+     * cut at the visible map, the picture cropped to match). OK: *tile DRAWN (also when it lies outside the visible map:
+     * nothing shows), PENDING (supplied, still uploading: it shows by itself once ready) or MISSING (nothing held for
+     * `key`: never supplied, released, evicted, an upload that failed, dropped at a world change; supply it and keep
+     * drawing). WRONG_THREAD: another thread. INVALID_ARGUMENT: frame, bounds or tile NULL, frame not the frame being
+     * drawn now (outside its callback), key 0, bounds not finite or empty. */
+    KilnResult(KILN_CALL* layer_draw_tile)(const KilnMapLayerFrame* frame, uint64_t key,
+                                           const KilnMapWorldBounds* bounds, uint32_t* tile);
+    /* Copies the pixels of `key` for the layer's tile generation `generation` (a draw frame's) and queues them for
+     * upload. rgba8 holds `bytes` bytes; Kiln reads (height - 1) * stride + width * 4 of them before it returns (stride
+     * 0: rows packed, width * 4) and keeps no pointer. Checked before any byte is read: a generation that is not the
+     * layer's now (REFUSED, STALE: a world change, layer_clear or a renderer reset came since), key 0 (BAD_KEY), width
+     * or height 0 or a row past 4 GiB (BAD_SIZE), a stride below width * 4 (BAD_STRIDE), fewer bytes than that
+     * (SHORT_BUFFER). Keys are immutable: supplying a key the layer holds (pending or ready) again is ACCEPTED and
+     * copies nothing; new pixels take a new key (or release the old one first). OK: *status and *why
+     * (KILN_MAP_SUPPLY_*; DEFERRED: not ready, out of memory, or BUSY: Kiln's pixels waiting for upload are over its
+     * budget; supply again later). INVALID_ARGUMENT: rgba8, status or why NULL. NOT_FOUND: the layer is unknown.
+     * REVOKED: its owner is retiring. Any thread. */
+    KilnResult(KILN_CALL* layer_supply)(KilnHandle layer, uint64_t generation, uint64_t key, uint32_t width,
+                                        uint32_t height, const uint8_t* rgba8, uint64_t bytes, uint32_t stride,
+                                        uint32_t* status, uint32_t* why);
+    /* Forgets one key (MISSING from now on; the GPU image is recycled once the GPU is done with it) / every key of the
+     * layer; layer_clear also starts the layer's next tile generation (supplies made for an older one are refused:
+     * STALE). OK, also for a key that is not held. NOT_FOUND: the layer is unknown. Any thread. */
+    KilnResult(KILN_CALL* layer_release_tile)(KilnHandle layer, uint64_t key);
+    KilnResult(KILN_CALL* layer_clear)(KilnHandle layer);
+    /* The layer as set and its tiles; layer 0: the service as a whole (available, reason, totals over every layer).
+     * INVALID_ARGUMENT: out NULL or out->size below 344. NOT_FOUND: an unknown layer. Any thread. */
+    KilnResult(KILN_CALL* layer_info)(KilnHandle layer, KilnMapLayerInfo* out);
 } KilnMapApi;
 
 #ifdef __cplusplus
@@ -374,11 +521,21 @@ static_assert(offsetof(KilnMapView, map_x) == 40 && offsetof(KilnMapView, world_
               "KilnMapView v1 layout");
 static_assert(offsetof(KilnMapApi, view) == 8, "KilnMapApi v1 layout");
 static_assert(offsetof(KilnMapApi, state) == 16 && offsetof(KilnMapApi, request) == 24, "KilnMapApi v2 layout");
-static_assert(sizeof(KilnMapApi) == 96 && offsetof(KilnMapApi, cursor) == 80 && offsetof(KilnMapApi, fog_extent) == 88 && offsetof(KilnMapApi, invalidate_markers) == 72 &&
+static_assert(offsetof(KilnMapApi, cursor) == 80 && offsetof(KilnMapApi, fog_extent) == 88 && offsetof(KilnMapApi, invalidate_markers) == 72 &&
                   offsetof(KilnMapApi, fog) == 32 && offsetof(KilnMapApi, fog_read) == 40 &&
                   offsetof(KilnMapApi, fog_reveal) == 48 && offsetof(KilnMapApi, fog_range) == 56 &&
                   offsetof(KilnMapApi, zoom_steps) == 64,
-              "KilnMapApi v3 layout");
+              "KilnMapApi v3 layout (the v3 table with its optional tail was 96 bytes)");
+static_assert(sizeof(KilnMapLayerDesc) == 40 && offsetof(KilnMapLayerDesc, display_name) == 8 &&
+              offsetof(KilnMapLayerDesc, sort_order) == 24 && offsetof(KilnMapLayerDesc, flags) == 32, "desc");
+static_assert(sizeof(KilnMapWorldBounds) == 32, "bounds");
+static_assert(sizeof(KilnMapLayerFrame) == 80 && offsetof(KilnMapLayerFrame, view) == 16 &&
+              offsetof(KilnMapLayerFrame, visible) == 32 && offsetof(KilnMapLayerFrame, pixels_per_metre) == 64 &&
+              offsetof(KilnMapLayerFrame, generation) == 72, "frame");
+static_assert(sizeof(KilnMapLayerInfo) == 344 && offsetof(KilnMapLayerInfo, gpu_bytes) == 32 &&
+              offsetof(KilnMapLayerInfo, display_name) == 56 && offsetof(KilnMapLayerInfo, reason) == 184, "info");
+static_assert(sizeof(KilnMapApi) == KILN_MAP_V4_SIZE && offsetof(KilnMapApi, fog_extent) == 88 &&
+              offsetof(KilnMapApi, layer_create) == 96 && offsetof(KilnMapApi, layer_info) == 152, "KilnMapApi v4");
 static_assert(sizeof(KilnMapFog) == 208 && offsetof(KilnMapFog, texel_metres) == 16 && offsetof(KilnMapFog, width) == 24 &&
                   offsetof(KilnMapFog, range_scale) == 36 && offsetof(KilnMapFog, reason) == 48,
               "KilnMapFog v3 layout");

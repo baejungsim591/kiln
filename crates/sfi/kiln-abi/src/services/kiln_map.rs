@@ -3,6 +3,8 @@
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, unused_imports)]
 use crate::*;
 pub type KilnMapDoneFn = Option<unsafe extern "C" fn(*const KilnMapResult, *mut core::ffi::c_void)>;
+pub type KilnMapLayerDrawFn = Option<unsafe extern "C" fn(*const KilnMapLayerFrame, *mut core::ffi::c_void)>;
+pub type KilnMapLayerReleaseFn = Option<unsafe extern "C" fn(*mut core::ffi::c_void)>;
 pub const KILN_MAP_DONE: i32 = 1;
 pub const KILN_MAP_FOG_PRESENT: i32 = 4;
 pub const KILN_MAP_FOG_RANGE_MAX: f32 = 64.0;
@@ -12,6 +14,10 @@ pub const KILN_MAP_FOG_REVEAL: i32 = 2;
 pub const KILN_MAP_FOG_ZOOM_STEPS: i32 = 8;
 pub const KILN_MAP_FRAMES: u32 = 120;
 pub const KILN_MAP_INPUT_WAIT_MS: u32 = 5000;
+pub const KILN_MAP_LAYER_ABOVE_FOG: i32 = 1;
+pub const KILN_MAP_LAYER_BELOW_FOG: i32 = 0;
+pub const KILN_MAP_LAYER_HIDDEN: i32 = 1;
+pub const KILN_MAP_LAYER_NAME: u32 = 128;
 pub const KILN_MAP_OP_CENTER: i32 = 4;
 pub const KILN_MAP_OP_CLOSE: i32 = 1;
 pub const KILN_MAP_OP_OPEN: i32 = 2;
@@ -34,6 +40,20 @@ pub const KILN_MAP_STATE_KILN_CLOSING: i32 = 8;
 pub const KILN_MAP_STATE_MENU: i32 = 2;
 pub const KILN_MAP_STATE_OPEN: i32 = 1;
 pub const KILN_MAP_STATE_ZOOM: i32 = 32;
+pub const KILN_MAP_SUPPLY_ACCEPTED: i32 = 1;
+pub const KILN_MAP_SUPPLY_DEFERRED: i32 = 2;
+pub const KILN_MAP_SUPPLY_REFUSED: i32 = 3;
+pub const KILN_MAP_SUPPLY_WHY_BAD_KEY: i32 = 7;
+pub const KILN_MAP_SUPPLY_WHY_BAD_SIZE: i32 = 1;
+pub const KILN_MAP_SUPPLY_WHY_BAD_STRIDE: i32 = 2;
+pub const KILN_MAP_SUPPLY_WHY_BUSY: i32 = 10;
+pub const KILN_MAP_SUPPLY_WHY_LAYER_REMOVED: i32 = 6;
+pub const KILN_MAP_SUPPLY_WHY_NONE: i32 = 0;
+pub const KILN_MAP_SUPPLY_WHY_NOT_READY: i32 = 4;
+pub const KILN_MAP_SUPPLY_WHY_OUT_OF_MEMORY: i32 = 5;
+pub const KILN_MAP_SUPPLY_WHY_SHORT_BUFFER: i32 = 9;
+pub const KILN_MAP_SUPPLY_WHY_STALE: i32 = 8;
+pub const KILN_MAP_SUPPLY_WHY_TOO_LARGE: i32 = 3;
 pub const KILN_MAP_TAB_CHARACTER: i32 = 5;
 pub const KILN_MAP_TAB_CRAFTING: i32 = 3;
 pub const KILN_MAP_TAB_INVENTORY: i32 = 4;
@@ -43,7 +63,11 @@ pub const KILN_MAP_TAB_NONE: i32 = 0;
 pub const KILN_MAP_TAB_OTHER: i32 = 8;
 pub const KILN_MAP_TAB_SKILLS: i32 = 6;
 pub const KILN_MAP_TAB_SOCIAL: i32 = 7;
-pub const KILN_MAP_VERSION: u32 = 3;
+pub const KILN_MAP_TILE_DRAWN: i32 = 1;
+pub const KILN_MAP_TILE_MISSING: i32 = 3;
+pub const KILN_MAP_TILE_PENDING: i32 = 2;
+pub const KILN_MAP_V4_SIZE: u32 = 160;
+pub const KILN_MAP_VERSION: u32 = 4;
 pub const KILN_MAP_VIEW_CLIP: i32 = 2;
 pub const KILN_MAP_VIEW_CURSOR: i32 = 8;
 pub const KILN_MAP_VIEW_HOVER: i32 = 16;
@@ -188,6 +212,58 @@ pub struct KilnMapFogExtent {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct KilnMapLayerDesc {
+    pub size: u32,
+    pub fog: u32,
+    pub display_name: KilnStr,
+    pub sort_order: i32,
+    pub transparency: f32,
+    pub flags: u32,
+    pub reserved: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KilnMapWorldBounds {
+    pub min_x: f64,
+    pub min_z: f64,
+    pub max_x: f64,
+    pub max_z: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KilnMapLayerFrame {
+    pub size: u32,
+    pub screen: u32,
+    pub layer: KilnHandle,
+    pub view: *const KilnMapView,
+    pub frame: u64,
+    pub visible: KilnMapWorldBounds,
+    pub pixels_per_metre: f64,
+    pub generation: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KilnMapLayerInfo {
+    pub size: u32,
+    pub available: u32,
+    pub fog: u32,
+    pub flags: u32,
+    pub sort_order: i32,
+    pub transparency: f32,
+    pub tiles: u32,
+    pub pending: u32,
+    pub gpu_bytes: u64,
+    pub uploaded: u64,
+    pub evicted: u64,
+    pub display_name: [core::ffi::c_char; 128],
+    pub reason: [core::ffi::c_char; 160],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct KilnMapApi {
     pub header: KilnServiceHeader,
     pub view: Option<unsafe extern "C" fn(*mut KilnMapView) -> KilnResult>,
@@ -201,4 +277,12 @@ pub struct KilnMapApi {
     pub invalidate_markers: Option<unsafe extern "C" fn(u32) -> KilnResult>,
     pub cursor: Option<unsafe extern "C" fn(*mut f64, *mut f64) -> KilnResult>,
     pub fog_extent: Option<unsafe extern "C" fn(*mut KilnMapFogExtent) -> KilnResult>,
+    pub layer_create: Option<unsafe extern "C" fn(KilnOwner, *const KilnMapLayerDesc, KilnMapLayerDrawFn, KilnMapLayerReleaseFn, *mut core::ffi::c_void, *mut KilnHandle) -> KilnResult>,
+    pub layer_update: Option<unsafe extern "C" fn(KilnHandle, *const KilnMapLayerDesc) -> KilnResult>,
+    pub layer_destroy: Option<unsafe extern "C" fn(KilnHandle) -> KilnResult>,
+    pub layer_draw_tile: Option<unsafe extern "C" fn(*const KilnMapLayerFrame, u64, *const KilnMapWorldBounds, *mut u32) -> KilnResult>,
+    pub layer_supply: Option<unsafe extern "C" fn(KilnHandle, u64, u64, u32, u32, *const u8, u64, u32, *mut u32, *mut u32) -> KilnResult>,
+    pub layer_release_tile: Option<unsafe extern "C" fn(KilnHandle, u64) -> KilnResult>,
+    pub layer_clear: Option<unsafe extern "C" fn(KilnHandle) -> KilnResult>,
+    pub layer_info: Option<unsafe extern "C" fn(KilnHandle, *mut KilnMapLayerInfo) -> KilnResult>,
 }

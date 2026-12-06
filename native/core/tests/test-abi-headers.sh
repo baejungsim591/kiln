@@ -34,6 +34,16 @@ if [[ $("$cc" --version) == *clang* ]]; then
   "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -x c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
       "$here/abi_headers/items_storage.c"; n=$((n + 1))
 fi
+# kiln.map v4 (kiln#184): the layer slots and structs, and the internal seam kiln.ui.native_image v1, as C11 and C++20 and
+# for Windows x64 (clang)
+"$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" "$here/abi_headers/map_layers.c"; n=$((n + 1))
+"$cxx" -std=c++20 -x c++ -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" "$here/abi_headers/map_layers.c"; n=$((n + 1))
+if [[ $("$cc" --version) == *clang* ]]; then
+  "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
+      "$here/abi_headers/map_layers.c"; n=$((n + 1))
+  "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -x c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
+      "$here/abi_headers/map_layers.c"; n=$((n + 1))
+fi
 # kiln.launch v1 (Kiln-internal, not in the SDK's headers): its layout asserts as C11 and C++20
 "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_launch.h -x c /dev/null; n=$((n + 1))
 "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_launch.h -x c++ /dev/null; n=$((n + 1))
