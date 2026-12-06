@@ -932,9 +932,12 @@ void mark_snapshot(std::unordered_map<KilnEntity, uint32_t>* out) {
     for (auto& [e, m] : g_marks) (*out)[e] = m.comps;
 }
 
-void mark_done(const std::vector<KilnEntity>& done) {
+void mark_done(const std::vector<KilnEntity>& done, uint32_t bits) {
     std::lock_guard lock(g_mark_mu);
-    for (KilnEntity e : done) g_marks.erase(e);
+    for (KilnEntity e : done) {
+        auto it = g_marks.find(e);
+        if (it != g_marks.end() && !(it->second.comps &= ~bits)) g_marks.erase(it);
+    }
     g_marks_pending.store(!g_marks.empty(), std::memory_order_release);
 }
 

@@ -533,8 +533,11 @@ Kiln writes creature components on the tick thread. The engine replicates and sa
 (`MarkWritten` inside a program), so a raw write of a rarely changing component (Faction, ScaleComponent) would reach
 clients only by luck. Kiln's raw-mode program `kiln_creatures_marks` (write access to Faction, ScaleComponent,
 CurrentTransform, Level, ExperienceSource, RandomLoot, RandomLootSlotCount, DamageSusceptibility, DamageMod, Movement,
-DynamicEnemy01BehaviorState) marks exactly the components Kiln changed, in the step after the change, and returns at
-once (without iterating) in steps with nothing to mark. Lab: `marks: 1 entity(ies) to mark, 2 iterated, 0 not found, 11
+DynamicEnemy01BehaviorState, SelectedTargets) marks exactly the components Kiln changed, in the step after the change,
+and returns at once (without iterating) in steps with nothing to mark. DynamicAggro (Creature.Calm) has a raw program of
+its own, `kiln_creatures_marks_aggro`: its engine type index (#7 on client 27093864, #8 on the server) is below the
+others', and kiln.world refuses a raw program whose write slots are out of name order, so in 0.2.0-dev.32.23 it got the
+whole `kiln_creatures_marks` program refused (no Kiln creature write was marked). Lab: `marks: 1 entity(ies) to mark, 2 iterated, 0 not found, 11
 component(s) marked`. That the client then shows the change is on the client checklist.
 
 ## C table (kiln_creatures.h)
