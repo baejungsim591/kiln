@@ -827,7 +827,7 @@ mod tests {
         std::fs::write(g.join("kiln/plugins/kiln-shroudforge.dll"), b"adapter").unwrap();
         std::fs::write(g.join("kiln/plugins/shroudforge/shroudforge-runtime.dll"), b"runtime").unwrap();
         assert!(row().own_loader.is_none(), "Kiln's adapter is not an own loader");
-        std::fs::write(g.join("dbghelp.dll"), dll(b"EML_LOG_FILE_PATH shroudforge")).unwrap();
+        std::fs::write(g.join("dbghelp.dll"), dll(b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json")).unwrap();
         assert_eq!(row().own_loader.unwrap().loader.file, "dbghelp.dll", "before first standalone start, also with Kiln's files");
         std::fs::write(g.join("kiln/state/shroudforge.json"), r#"{"mode":"self-hosted","loaderFile":"dbghelp.dll"}"#).unwrap();
         let r = row();
@@ -874,7 +874,7 @@ mod tests {
     #[test]
     fn shroudforge_carries_eml_and_hosting_counts_with_a_profile() {
         let g = tmp("sf");
-        std::fs::write(g.join("dbghelp.dll"), dll(b"EML_LOG_FILE_PATH shroudforge")).unwrap();
+        std::fs::write(g.join("dbghelp.dll"), dll(b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json")).unwrap();
         let l = find(&g, None);
         let eml = of_kind(&l, ModKind::Eml).unwrap();
         assert_eq!((eml.engine, eml.folder.as_str()), (Engine::ShroudForge, "mods"));

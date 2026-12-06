@@ -723,7 +723,7 @@ mod tests {
 
         /// ShroudForge installed with its own loader next to the game.
         fn own_loader(&self, version: &str) {
-            std::fs::write(self.0.join("dbghelp.dll"), crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge")).unwrap();
+            std::fs::write(self.0.join("dbghelp.dll"), crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json")).unwrap();
             self.w("shroudforge/shroudforge-runtime.dll", "x");
             self.w("shroudforge/version.json", &format!(r#"{{"version":"{version}"}}"#));
         }

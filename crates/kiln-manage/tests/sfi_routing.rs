@@ -28,7 +28,7 @@ fn route(game: &Path) -> Route {
 #[test]
 fn route_of_reads_the_selection_as_the_core_reads_it() {
     let t = tmp("table");
-    let sf_dll = kiln_manage::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge");
+    let sf_dll = kiln_manage::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json");
     let eml_dll = kiln_manage::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH");
     let ready = Route::Interpreter(Runner::Ready);
     // kiln with no "preview": held only while this build's gate list holds the interpreter, else a normal choice

@@ -14,7 +14,7 @@ this order; the first match wins. Texts match as ASCII or UTF-16LE, case ignored
 |---|---|
 | `kiln` | export `KilnProxyInfo`, text `KilnProxy/<abi>`, UTF-16 `\kiln\kiln-core.dll` |
 | `emf` | exports `emf_loader_identity` / `emf_loader_play_once`, text `EMF-LOADER-7d3c9f` (before ShroudForge: EMF 0.4+ also exports `ShroudforgeSetDinput8Provider`) |
-| `shroudforge` | `shroudforge/shroudforge-runtime.dll`, `shroudforge/config/modloader-config.json`, export `ShroudforgeSetDinput8Provider`, text `shroudforge` |
+| `shroudforge` | `shroudforge/shroudforge-runtime.dll`, `shroudforge/config/modloader-config.json`, exports `ShroudforgeSetDinput8Provider`, `ShroudforgeStop`, `shroudforge_create`, `KfcRuntimeInitialize` (the word `shroudforge` alone is no marker: DLL mods name it too) |
 | `eml` | `EML_LOG_FILE_PATH` |
 | `set` | `shrouded_engine_tweaks` |
 | `enshwick` | `enshwick` |

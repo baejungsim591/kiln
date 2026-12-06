@@ -213,7 +213,7 @@ fn shroudforge_loader_hosted_or_own_takes_eml_mods_into_its_folder() {
     let mut p = profile::create(&dirs, "sf", None).unwrap();
     p.mods.eml = vec![pm(&a, true)];
     // ShroudForge's own dbghelp.dll, its mods folder configured elsewhere
-    put(&game, "dbghelp.dll", &build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge"));
+    put(&game, "dbghelp.dll", &build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json"));
     put(&game, "shroudforge/config/modloader-config.json", br#"{"paths":{"mods":"sfmods"}}"#);
     std::fs::create_dir_all(game.join("sfmods")).unwrap();
     let rep = engine_mods::place(&dirs, &p, &game).unwrap();

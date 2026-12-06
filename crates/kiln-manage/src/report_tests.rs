@@ -2047,7 +2047,7 @@ fn saves_of_one_report_file_at_once_all_succeed() {
 /// made-up startup mod is switched on.
 fn sf_own_loader(name: &str) -> Fx {
     let f = Fx::healthy(name);
-    f.w("dbghelp.dll", crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge"));
+    f.w("dbghelp.dll", crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json"));
     f.w("shroudforge/shroudforge-runtime.dll", b"runtime");
     f.w("shroudforge/version.json", br#"{"version":"1.7.9"}"#);
     // Kiln's own ShroudForge, which would run the mods if ShroudForge's own loader did not start itself

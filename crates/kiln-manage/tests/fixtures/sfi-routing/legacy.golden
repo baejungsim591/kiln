@@ -5715,7 +5715,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -5890,7 +5890,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -6061,7 +6061,7 @@ unplace: {
   "retained": []
 }
 SFMODS/ 
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 enshrouded.exe 9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d
@@ -6233,7 +6233,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -6408,7 +6408,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -6579,7 +6579,7 @@ unplace: {
   "retained": []
 }
 SFMODS/ 
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 enshrouded.exe 9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d
@@ -6751,7 +6751,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -6926,7 +6926,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -7097,7 +7097,7 @@ unplace: {
   "retained": []
 }
 SFMODS/ 
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 enshrouded.exe 9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d
@@ -7269,7 +7269,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -7444,7 +7444,7 @@ SFMODS/wardrobe/extended.mod.json e4a1f2d494d6d4eac3cc363df730366e5848e22ffffe1e
 SFMODS/wardrobe/mod.json ccd2f87052eb72e1bf44693fecc894a166b9ff7740ddc1a5e09ef1920f1d20f2
 SFMODS/wardrobe/src/ 
 SFMODS/wardrobe/src/mod.lua 7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 emf/mods/beastmaster/ 
@@ -7615,7 +7615,7 @@ unplace: {
   "retained": []
 }
 SFMODS/ 
-dbghelp.dll 704bca5db01820b3c6564a58589b5798129f026807090e028b84cd785a0b9b65
+dbghelp.dll 99722700200b029c21e2a70e236e930395f4fd1ee2eb453a22673fb558ad60ae
 emf/ 
 emf/mods/ 
 enshrouded.exe 9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d

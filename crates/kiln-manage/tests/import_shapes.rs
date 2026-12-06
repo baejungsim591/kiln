@@ -127,6 +127,14 @@ pub mod shapes {
                 put(root, "dinput8.dll", &plain_dinput8());
                 put(root, "ToggleSprint.ini", b"[Sprint]\nkey=shift\n");
             }
+            "399-loot-rarity-leveler-standalone" => {
+                // a DLL mod whose texts name ShroudForge (its other package, its settings), no ShroudForge file path
+                put(root, "dinput8.dll", &build_test_dll(
+                    &["DirectInput8Create", "DllCanUnloadNow", "DllGetClassObject", "DllRegisterServer", "DllUnregisterServer", "GetdfDIJoystick"],
+                    b"; With ShroudForge, use the ShroudForge package instead\0ShroudForge settings\0LootRarityLeveler.ini\0\
+                      Loot Rarity Leveler 4.0.0 loaded (ShroudForge)\0Loot Rarity Leveler 4.0.0 loaded (dinput8 proxy)\0"));
+                put(root, "LootRarityLeveler.default.ini", b"; With ShroudForge, use the ShroudForge package instead\r\n");
+            }
             "149-no-intro" => {
                 put(root, "ReadMe.txt", b"readme");
                 put(root, "winmm.dll", &plain_winmm());
@@ -498,6 +506,27 @@ fn proxy_dll_shapes_each_become_one_native_mod_named_after_their_package() {
     assert_eq!(found(&r), ["native/winmm"]);
     assert!(!ids.contains(&"winmm".to_string()));
     assert_eq!(library::list(&dirs, Some(ModKind::Native)).unwrap().len(), 5);
+}
+
+/// Loot Rarity Leveler's standalone zip (Nexus 399, a player's report 2026-12-06): its dinput8.dll only mentions
+/// ShroudForge, so it is a DLL mod Kiln chain-loads, as ToggleSprint is, never "ShroudForge's own loader".
+#[test]
+fn a_dinput8_mod_that_mentions_shroudforge_is_a_dll_mod() {
+    let t = tmp("lrl");
+    let d = t.0.join("LootRarityLeveler - Standalone");
+    layout(&d, "399-loot-rarity-leveler-standalone");
+    let z = t.0.join("LootRarityLeveler - Standalone.zip");
+    zip_of(&d, &z);
+    for (how, path) in [("zip", z), ("folder", d)] {
+        let (_k, dirs, r) = import(&[path]);
+        assert!(r.skipped.is_empty() && !r.notes.iter().any(|n| n.text.contains("ShroudForge")), "{how}: {r:?}");
+        assert_eq!(r.imported.len(), 1, "{how}: {r:?}");
+        assert_eq!(library::record(&dirs, &r.imported[0]).unwrap().kind, ModKind::Native, "{how}");
+        let folder = library::path_of(&dirs, &r.imported[0]).unwrap();
+        assert!(folder.join("LootRarityLeveler.default.ini").is_file(), "{how}: the ini is lost");
+        let nj: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("native.json")).unwrap()).unwrap();
+        assert_eq!((nj["phase"].as_str(), nj["dlls"][0].as_str()), (Some("dllmain"), Some("dinput8.dll")), "{how}: {nj}");
+    }
 }
 
 #[test]
