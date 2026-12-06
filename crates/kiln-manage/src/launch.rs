@@ -242,17 +242,20 @@ fn last_launch_path(dirs: &DataDirs, install: &GameInstall) -> std::path::PathBu
 }
 
 /// The Kiln mods of a game's profile file that are on, each with the folder the game loads it from (a Library entry the
-/// game reads through Z:, an absolute path, or Kiln's copy under `<game>/kiln`). A path that cannot be mapped to this
-/// machine is left out.
+/// game reads through Z:, an absolute path, or Kiln's copy under `<game>/kiln`; a `.kiln` package's file). A path that
+/// cannot be mapped to this machine is left out.
 pub fn kiln_folders<'a>(install: &GameInstall, file: &'a crate::profile::ProfileFile) -> Vec<(&'a crate::profile::FolderMod, std::path::PathBuf)> {
-    file.mods.kiln.iter().filter(|m| m.enabled).filter_map(|m| {
-        let folder = if crate::winpath::is_absolute_game_path(&m.path) || m.path.starts_with('/') {
-            crate::winpath::to_host(&m.path, install).ok()?
-        } else {
-            install.path.join(crate::paths::game::KILN).join(m.path.replace('\\', "/"))
-        };
-        Some((m, folder))
-    }).collect()
+    file.mods.kiln.iter().filter(|m| m.enabled).filter_map(|m| Some((m, game_path(install, &m.path)?))).collect()
+}
+
+/// A path of a game's profile file on this machine, as the game resolves it (native/core/src/profile.cpp `resolve`):
+/// an absolute game path mapped to this machine (None when it cannot be), a relative one below `<game>/kiln`.
+pub fn game_path(install: &GameInstall, path: &str) -> Option<std::path::PathBuf> {
+    if crate::winpath::is_absolute_game_path(path) || path.starts_with('/') {
+        crate::winpath::to_host(path, install).ok()
+    } else {
+        Some(install.path.join(crate::paths::game::KILN).join(path.replace('\\', "/")))
+    }
 }
 
 /// Whether this game was started through Kiln less than `within` ago (the time its [`LastLaunch`] was written): Steam may

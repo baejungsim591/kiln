@@ -275,7 +275,9 @@ fn boot_mods_of(install: &GameInstall, folders: Vec<(String, std::path::PathBuf)
                 dropins: bool) -> Vec<String> {
     let server = install.exe.eq_ignore_ascii_case("enshrouded_server.exe");
     let boot_id = |dir: &Path| {
-        crate::manifest::read_kiln(dir).ok().filter(|m| m.boot && !(server && m.side == Side::Client)).map(|m| m.id)
+        // a `.kiln` package's manifest is in it (the profile names the file)
+        let m = if dir.is_file() && crate::mod_package::is_package(dir) { crate::mod_package::manifest(dir) } else { crate::manifest::read_kiln(dir) };
+        m.ok().filter(|m| m.boot && !(server && m.side == Side::Client)).map(|m| m.id)
     };
     let mut out: Vec<String> = Vec::new();
     for (id, folder) in folders {

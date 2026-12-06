@@ -1245,8 +1245,12 @@ pub struct CookJob {
     pub id: String,
     /// The mod's name (its manifest's, else its id).
     pub name: String,
-    /// The folder the game loads the mod from: where the cook writes `assets/cooked`.
+    /// The folder the game loads the mod from: where the cook writes `assets/cooked`. A `.kiln` package's is the folder
+    /// Kiln.Host unpacks it into ([`crate::mod_package::CONTENT`]).
     pub folder: PathBuf,
+    /// A `.kiln` package: the file the game's profile names (read only; unpacked into `folder` for the cook).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<PathBuf>,
     pub identity: String,
     /// None: cooked for this build, nothing to do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1256,22 +1260,71 @@ pub struct CookJob {
     pub last: Option<CookedMod>,
 }
 
+/// The folder the mods of a game's profile keep their data in: the profile's own (`dataDir`), else `<game>/kiln/data`
+/// (native/core/src/profile.cpp; Kiln.Host unpacks `.kiln` packages there).
+fn data_dir(install: &GameInstall, file: Option<&crate::profile::ProfileFile>) -> Option<PathBuf> {
+    match file.and_then(|f| f.data_dir.as_deref()).filter(|d| !d.is_empty()) {
+        Some(d) => crate::launch::game_path(install, d),
+        None => Some(install.path.join(crate::paths::game::DATA)),
+    }
+}
+
+/// A `.kiln` package of `install` ([`crate::mod_package::is_package`]) with something to cook: what is in it, and the
+/// folder Kiln.Host of that game unpacks it into (the cook's folder). None for a package with nothing to cook, or one
+/// that ships `assets/cooked` itself (the host keeps those files exactly: it is left as it is).
+fn cookable_package(install: &GameInstall, file: &crate::profile::ProfileFile, package: &Path) -> Option<(crate::mod_package::Content, PathBuf)> {
+    let c = crate::mod_package::content(package).ok().filter(|c| c.cookable() && !c.ships_cooked())?;
+    let folder = c.folder(&data_dir(install, Some(file))?);
+    Some((c, folder))
+}
+
+/// The folder a `.kiln` package of `install` is cooked in (`kiln cook <package> --game <folder>`, a dedicated server's
+/// `kiln/mods/<id>.kiln`): the one Kiln.Host of that game unpacks it into, unpacked now when it is not there as the
+/// package holds it (the files a cook made there are kept). The package itself is only read.
+pub fn package_folder(install: &GameInstall, package: &Path) -> Result<PathBuf> {
+    let file = crate::profile::read_game_profile(&install.path).ok().flatten();
+    let c = crate::mod_package::content(package)?;
+    let folder = c.folder(&data_dir(install, file.as_ref()).ok_or_else(|| Error::not_found("the game's data folder is not on this machine"))?);
+    c.unpack(package, &folder)?;
+    Ok(folder)
+}
+
+/// After a cook of a package's folder: the cook changed the package's own files there (a manifest or material blocks
+/// its author did not ship as a cook writes them). Kiln.Host would unpack the package again at the start, and the
+/// cook's files with it: the folder is unpacked again now, and the sentence that says so comes back.
+pub fn package_changed(package: &Path, folder: &Path) -> Option<String> {
+    let c = crate::mod_package::content(package).ok()?;
+    if c.complete(folder) {
+        return None;
+    }
+    let again = c.unpack(package, folder).err().map(|e| format!(" (unpacking it again failed: {})", e.message)).unwrap_or_default();
+    Some(format!("kiln: the cook changed files of the package {} itself (its assets/assets.json, assets/cook.json or \
+        blocks/*.materials.json, which its author ships as a cook writes them): a .kiln is read-only, so its folder was unpacked again{again}", package.display()))
+}
+
 /// The enabled Kiln mods of the profile the game uses that have something to cook, each with whether it needs a cook
 /// now ([`needs_cook`]) and its last cook. The folders are the ones the game's `kiln/profile.json` names (the Library
-/// entry, or its copy in the game where the game cannot read the Library), so the game finds what the cook makes, and
-/// each folder's cooked files are checked against their receipts. A mod whose folder is not there (not activated yet)
-/// is left out. Nothing is written.
+/// entry, or its copy in the game where the game cannot read the Library; for a `.kiln` package the folder its host
+/// unpacks it into), so the game finds what the cook makes, and each folder's cooked files are checked against their
+/// receipts. A mod whose folder is not there (not activated yet) is left out. Nothing is written.
 pub fn plan(install: &GameInstall) -> Result<Vec<CookJob>> {
     let Some(file) = crate::profile::read_game_profile(&install.path)? else { return Ok(Vec::new()) };
     let state = read_state(&install.path);
     let build = game_build(install);
     let mut jobs = Vec::new();
     for (m, folder) in crate::launch::kiln_folders(install, &file) {
-        if !folder.join(crate::hash::MOD_MANIFEST).is_file() || !has_recipe(&folder) {
-            continue;
-        }
-        let Ok(identity) = crate::hash::mod_identity(&folder) else { continue };
-        let name = crate::manifest::read_kiln(&folder).map(|k| k.name).ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.id.clone());
+        let (folder, identity, name, package) = if folder.is_file() && crate::mod_package::is_package(&folder) {
+            let Some((c, content)) = cookable_package(install, &file, &folder) else { continue };
+            (content, c.identity.clone(), Some(c.name.clone()), Some((folder, c)))
+        } else {
+            if !folder.join(crate::hash::MOD_MANIFEST).is_file() || !has_recipe(&folder) {
+                continue;
+            }
+            let Ok(identity) = crate::hash::mod_identity(&folder) else { continue };
+            let name = crate::manifest::read_kiln(&folder).map(|k| k.name).ok();
+            (folder, identity, name, None)
+        };
+        let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.id.clone());
         let last = state.mods.get(&m.id).cloned();
         // only read when the rule gets that far (the files of a mod that is due anyway are not hashed): a last cook that
         // made files is intact while its receipts list files and every one of them is there as it was made
@@ -1280,12 +1333,14 @@ pub fn plan(install: &GameInstall) -> Result<Vec<CookJob>> {
                 // what the receipts list must be there as made, whatever the record says; with no receipt, the record
                 // must say the cook made nothing, and no cooked file may be there (none would load where the rule is on)
                 let (listed, as_made) = check_receipts(&install.path, &folder);
-                if listed > 0 { as_made } else { !l.files && !has_cooked_files(&folder) }
+                // a package's folder that is not as its host unpacks it is unpacked again at the start, its cooked files gone
+                (if listed > 0 { as_made } else { !l.files && !has_cooked_files(&folder) })
+                    && package.as_ref().is_none_or(|(_, c)| c.complete(&folder))
             }
             _ => true,
         };
         let reason = needs_cook(last.as_ref(), &identity, &build, intact);
-        jobs.push(CookJob { id: m.id.clone(), name, folder, identity, reason, last });
+        jobs.push(CookJob { id: m.id.clone(), name, folder, package: package.map(|(p, _)| p), identity, reason, last });
     }
     Ok(jobs)
 }
@@ -1351,10 +1406,20 @@ pub fn cook_mods(install: &GameInstall, jobs: &[CookJob], tools: std::result::Re
         on_event(i, due.len(), job, None);
         let (ok, error) = match &tools {
             Err(why) => (false, Some(why.clone())),
-            Ok(()) => {
-                let (ok, text) = cook(job, &mut |line| on_event(i, due.len(), job, Some(line)));
-                (ok, (!ok).then(|| error_text(&text, "the cook failed without a word")))
-            }
+            // a package is cooked in the folder its host unpacks it into: unpacked first when it is not there as the
+            // package holds it (what a cook made there stays), and checked after the cook (package_changed)
+            Ok(()) => match job.package.as_deref().map(|p| crate::mod_package::content(p).and_then(|c| c.unpack(p, &job.folder))) {
+                Some(Err(e)) => (false, Some(format!("kiln: {} could not be unpacked for its cook: {}", job.folder.display(), e.message))),
+                _ => {
+                    let (mut ok, mut text) = cook(job, &mut |line| on_event(i, due.len(), job, Some(line)));
+                    if let Some(why) = job.package.as_deref().and_then(|p| package_changed(p, &job.folder)) {
+                        on_event(i, due.len(), job, Some(&why));
+                        text.push_str(&format!("{why}\n"));
+                        ok = false;
+                    }
+                    (ok, (!ok).then(|| error_text(&text, "the cook failed without a word")))
+                }
+            },
         };
         // The identity after the cook is the one before it: a cook writes only into assets/cooked. It is read again all
         // the same. A cook that did change the mod's own files (the steps of its blocks, written into assets/cook.json
@@ -1470,7 +1535,10 @@ fn used_elsewhere(dirs: &crate::paths::DataDirs, install: &GameInstall, folder: 
         let once = crate::launch::last_launch(dirs, &other).ok().flatten().is_some_and(|l| l.mode == crate::launch::LaunchMode::Once);
         let loads = [Some(crate::paths::game::PROFILE), once.then_some(crate::paths::game::PROFILE_ONCE)].into_iter().flatten()
             .filter_map(|rel| crate::util::read_json::<crate::profile::ProfileFile>(&other.path.join(rel)).ok().flatten())
-            .any(|file| file.format <= 1 && crate::launch::kiln_folders(&other, &file).iter().any(|(_, f)| same_folder(f, folder)));
+            .any(|file| file.format <= 1 && crate::launch::kiln_folders(&other, &file).iter().any(|(m, f)| same_folder(f, folder)
+                // a package of that id unpacked in the same data folder (a profile's own, shared by both games)
+                || (crate::mod_package::is_package(f) && folder.parent().zip(data_dir(&other, Some(&file)))
+                    .is_some_and(|(cache, d)| same_folder(&d.join(&m.id).join(crate::mod_package::CONTENT), cache)))));
         if !loads {
             continue;
         }
