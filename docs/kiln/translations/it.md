@@ -68,6 +68,8 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 | chest | cassa | (game): "Cassa di legno", "Cassa d'argento" |
 | XP | PE (punti esperienza) | (game): "PE combattimento" |
 | durability | solidità | (game) |
+| item durability (world setting) | Solidità dell'equipaggiamento | (game), loca id `3740849514` |
+| perk recycling refund (world setting) | Resa riciclo potenziamento equipaggiamento | (game), loca id `2185928` |
 | body heat | temperatura corporea | (game) |
 | grappling hook | rampino | (game) |
 | Elixir Well | Pozzo di Elisir | (game) |
@@ -91,7 +93,7 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 ## Please check (native speaker)
 - **Skill-tree class labels**: the game's texts have two words for some classes (Wizard: "Stregone" / "Stregoneria", Healer: "Guaritore" / "Guarigione", Barbarian: "Barbaro" / "Barbarie"). The editor uses the person form like the other classes; if the game's skill tree shows the other form, use that.
 - **Mod gender**: I used feminine (la mod / le mod, "accesa", "rimossa"). If you prefer masculine, many adjectives and participles need changing.
-- **Server settings names** (`admin.gameSettings.*`): now the game's own labels where the game has one ("Tempo prima dell'inedia", "Effetti spavento durante l'addomesticamento", "Attacchi nemici simultanei", "Calmare i nemici", "Costo potenziamento arma"). No game label was found for "Bonus minaccia" (threat bonus) and "Forza della maledizione" (curse strength): check them in the game's world settings.
+- **Server settings names** (`admin.gameSettings.*`): the reviewed labels use the game's wording ("Tempo prima dell'inedia", "Effetti spavento durante l'addomesticamento", "Attacchi nemici simultanei", "Calmare i nemici", "Costo potenziamento arma", "Solidità dell'equipaggiamento", "Resa riciclo potenziamento equipaggiamento"). No game label was found for "Bonus minaccia" (threat bonus) and "Forza della maledizione" (curse strength): check them in the game's world settings.
 - **"Cook" = compilare**: Kiln "cooks" mod models, animations and sounds for the game. "Compilare" is technical; "preparare" or keeping "cook" are options.
 - **"Lit / Out" flame wording** (servers Mods page, mod lists): rendered as Accesa / Spenta, so the flame image is weaker than in English.
 - `servers.list.namePlaceholder` "Ember Isles" became "Isole di Brace" (a sample server name).
