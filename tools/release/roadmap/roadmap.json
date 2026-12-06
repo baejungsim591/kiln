@@ -1,6 +1,37 @@
 {
   "released": [
     {
+      "version": "0.2.0-dev.32.23",
+      "date": "2026-12-06",
+      "title": "EMF mods on Kiln",
+      "summary": "Kiln runs EMF mods itself, with most of EMF's functions now working, and no longer chains EMF's own loader, which could stop Kiln features from working. Adds .kiln single-file mod packages. Mod API 0.2.47.",
+      "patch": true,
+      "features": [
+        {
+          "title": "EMF mods without EMF's loader",
+          "text": "Kiln skips EMF's own loader and runs EMF mods itself, so Kiln features keep working. Install and Repair keep your EMF mods, settings and loader files (kiln#187).",
+          "area": "compat",
+          "kind": "fix"
+        },
+        {
+          "title": "More EMF functions",
+          "text": "Villager moves, creature paths with jumps, doors and swimming, map clicks, map actions, fog, markers with pictures and bars, door control, changing hits before they land, fall/shroud/cold/drowning hit events, character names and more now work for EMF mods on Kiln.",
+          "area": "compat",
+          "kind": "improved"
+        },
+        {
+          "title": "New native services",
+          "text": "Typed creature paths and NPC movement, map actions and cursor, marker appearance, door state and locks, inline hit callbacks and environment-damage observations for native mods.",
+          "area": "api"
+        },
+        {
+          "title": ".kiln mod packages",
+          "text": "A mod can ship as one read-only .kiln file next to today's folder mods; settings and data live outside it, so updates never wipe them.",
+          "area": "api"
+        }
+      ]
+    },
+    {
       "version": "0.2.0-dev.32.22",
       "date": "2026-12-05",
       "title": "Worlds that load again",
@@ -5533,39 +5564,8 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.32.23",
-      "status": "next",
-      "title": "EMF mods on Kiln",
-      "summary": "Kiln runs EMF mods itself, with most of EMF's functions now working, and no longer chains EMF's own loader, which could stop Kiln features from working. Adds .kiln single-file mod packages. Mod API 0.2.47.",
-      "patch": true,
-      "features": [
-        {
-          "title": "EMF mods without EMF's loader",
-          "text": "Kiln skips EMF's own loader and runs EMF mods itself, so Kiln features keep working. Install and Repair keep your EMF mods, settings and loader files (kiln#187).",
-          "area": "compat",
-          "kind": "fix"
-        },
-        {
-          "title": "More EMF functions",
-          "text": "Villager moves, creature paths with jumps, doors and swimming, map clicks, map actions, fog, markers with pictures and bars, door control, changing hits before they land, fall/shroud/cold/drowning hit events, character names and more now work for EMF mods on Kiln.",
-          "area": "compat",
-          "kind": "improved"
-        },
-        {
-          "title": "New native services",
-          "text": "Typed creature paths and NPC movement, map actions and cursor, marker appearance, door state and locks, inline hit callbacks and environment-damage observations for native mods.",
-          "area": "api"
-        },
-        {
-          "title": ".kiln mod packages",
-          "text": "A mod can ship as one read-only .kiln file next to today's folder mods; settings and data live outside it, so updates never wipe them.",
-          "area": "api"
-        }
-      ]
-    },
-    {
       "version": "0.2.0-dev.33",
-      "status": "planned",
+      "status": "next",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
