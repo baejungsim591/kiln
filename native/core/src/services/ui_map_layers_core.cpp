@@ -545,7 +545,12 @@ void Layers::draw(const DrawPass& p) {
                 cur_pass_ = nullptr;
                 if (!ok) {
                     l.faulted.store(true);
-                    std::string why = "map layer '" + l.name + "' faulted in its draw callback; it is off for this session";
+                    std::string name;
+                    {
+                        std::lock_guard g(mu_);
+                        name = l.name;
+                    }
+                    std::string why = "map layer '" + name + "' faulted in its draw callback; it is off for this session";
                     e_.log(KILN_LOG_ERROR, why.c_str());
                 }
             }

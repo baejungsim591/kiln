@@ -1191,6 +1191,27 @@ void threads() {
     CHECK(created > 0, "create, supply, update, info, release, destroy and retire from 4 threads while drawing");
 }
 
+// A fault report must read the layer's name under the same lock as updates.
+void review_fault_name() {
+    reset();
+    Want w;
+    KilnHandle h = 0;
+    auto d = desc("Fault name");
+    g_layers->create(1, &d, &draw_cb, nullptr, &w, &h);
+    eng.fault_layers.insert(h);
+    std::atomic<bool> start{false};
+    std::thread updater([&] {
+        const std::string name(120, 'R');
+        auto changed = desc(name.c_str());
+        while (!start.load()) std::this_thread::yield();
+        for (int i = 0; i < 2000; ++i) g_layers->update(h, &changed);
+    });
+    start = true;
+    g_layers->draw(pass());
+    updater.join();
+    CHECK(eng.logs.size() == 1, "a fault concurrent with name updates is logged once without a data race");
+}
+
 // The owner can finish retiring after the initial liveness read, before insertion.
 void review_owner_creation() {
     reset();
@@ -1211,6 +1232,7 @@ int main(int argc, char**) {
     Layers layers(eng);
     g_layers = &layers;
     review_owner_creation();
+    review_fault_name();
     if (argc > 1) {
         std::printf("map layers review: %d passed, %d failed\n", g_pass, g_fail);
         return g_fail ? 1 : 0;
