@@ -94,7 +94,7 @@ public static unsafe partial class Markers
     /// <param name="id">The marker's key.</param>
     /// <returns><c>Ok</c> (or a partial delivery as with <see cref="Send"/>), <c>NotFound</c> (no such marker in that layer,
     /// or the player is not connected), <c>NotReady</c>, <c>Full</c> (the step's change queue, or removing a player's
-    /// suppression would show that player more than 128 of the mod's markers or 512 in total).</returns>
+    /// suppression would show that player more than 128 of the mod's markers, 512 in total or 64 followed).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="id"/> is not a key (1 to 64 of <c>A-Z a-z 0-9 _ . : -</c>).</exception>
     /// <exception cref="KilnUnavailableException"><c>markers.send</c> is off.</exception>
