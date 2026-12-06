@@ -4,6 +4,7 @@
 #pragma once
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -13,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "chat_sensitive.h"
 #include "nlohmann/json.hpp"
 
 namespace kui::chat_store {
@@ -52,7 +54,9 @@ inline std::vector<std::string> parse(std::string_view text) {
 class Saver {
 public:
     using Write = std::function<void(const std::string& text)>;
-    explicit Saver(Write write) : write_(std::move(write)) {}
+    using WriteLines = std::function<void(const std::vector<std::string>& lines)>;  // serializes itself (Gate::write)
+    explicit Saver(Write write) : write_([w = std::move(write)](const std::vector<std::string>& lines) { w(serialize(lines)); }) {}
+    explicit Saver(WriteLines write) : write_(std::move(write)) {}
     Saver(const Saver&) = delete;
     Saver& operator=(const Saver&) = delete;
 
@@ -88,19 +92,60 @@ private:
             const std::vector<std::string> lines = std::move(*pending_);
             pending_.reset();
             lock.unlock();
-            write_(serialize(lines));
+            write_(lines);
             lock.lock();
             ++writes_;
         }
     }
 
-    Write write_;
+    WriteLines write_;
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::optional<std::vector<std::string>> pending_;
     bool stopped_ = false;
     size_t writes_ = 0;
     std::thread thread_;
+};
+
+// The sensitive commands' names the file is written under (GitHub #44 leftovers, review 12-06). op 9 publishes them; the
+// writer filters its lines by the names current when it commits (replaces the file), under the same lock, so no write
+// that commits after publish() returned holds a line of them (the file from before is rewritten by the UI thread's own
+// save). A text filtered under names op 9 replaced meanwhile is written again, the second time under the lock throughout.
+class Gate {
+public:
+    void publish(chat_sensitive::Names names) {
+        std::lock_guard lock(mu_);
+        names_ = std::move(names);
+        ++version_;
+    }
+    chat_sensitive::Names names() const {
+        std::lock_guard lock(mu_);
+        return names_;
+    }
+    // temp(text) writes the temp file (false: nothing to commit); commit() puts it in the file's place. False: not committed.
+    template <class Temp, class Commit>
+    bool write(const std::vector<std::string>& lines, Temp&& temp, Commit&& commit) {
+        std::unique_lock lock(mu_);
+        const chat_sensitive::Names names = names_;
+        const uint64_t version = version_;
+        lock.unlock();
+        if (!temp(serialize(kept(lines, names)))) return false;
+        lock.lock();
+        if (version == version_) return commit();
+        return temp(serialize(kept(lines, names_))) && commit();  // op 9 came meanwhile: again, under its names
+    }
+
+private:
+    static std::vector<std::string> kept(const std::vector<std::string>& lines, const chat_sensitive::Names& names) {
+        std::vector<std::string> out;
+        for (const auto& line : lines)
+            if (!names.line(line)) out.push_back(line);
+        return out;
+    }
+
+    mutable std::mutex mu_;
+    chat_sensitive::Names names_;
+    uint64_t version_ = 0;
 };
 
 } // namespace kui::chat_store

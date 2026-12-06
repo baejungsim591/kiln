@@ -435,20 +435,24 @@ void load_history() {
         // History is optional; file problems must never interfere with chat.
     }
 }
-// The writer thread's write (chat_store::Saver): a temp file, then one rename over the old file.
-void write_history_file(const std::string& text) {
+// The server's sensitive commands as op 9 published them (chat_history_io): the history file is committed under them.
+chat_store::Gate g_history_gate;
+// The writer thread's write (chat_store::Saver): a temp file, then one rename over the old file. The lines are filtered by
+// the sensitive commands op 9 published last, and the rename is done under the lock op 9 publishes under (Gate::write):
+// a write in flight when op 9 names a command never commits a line of it (review 12-06).
+void write_history_file(const std::vector<std::string>& lines) {
     static std::atomic<bool> said{false};
     try {
         std::error_code ec;
         std::filesystem::create_directories(g_history_file.parent_path(), ec);
         const std::filesystem::path temp = g_history_file.wstring() + L".tmp";
-        bool ok = false;
-        {
+        const bool committed = g_history_gate.write(lines, [&](const std::string& text) {
             std::ofstream file(temp, std::ios::binary | std::ios::trunc);
-            ok = file && file.write(text.data(), static_cast<std::streamsize>(text.size())) && file.flush();
-        }
-        if (ok && MoveFileExW(temp.c_str(), g_history_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return;
+            return file && file.write(text.data(), static_cast<std::streamsize>(text.size())) && file.flush();
+        }, [&] {
+            return MoveFileExW(temp.c_str(), g_history_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        });
+        if (committed) return;
         DeleteFileW(temp.c_str());
     } catch (...) {
     }
@@ -470,9 +474,7 @@ void save_history() {
 // GitHub #44 leftovers (0.2.0-dev.32.25), Kiln.Ui's chat_lines ops 9-11 (chat_history_io, any thread) hand these to the UI
 // thread, which owns g_history: the server's sensitive commands (chat_sensitive.h; each op 9 moves the count) and the
 // player's "clear history". g_history_count is what op 10 reports.
-std::mutex g_sensitive_mu;
-chat_sensitive::Names g_sensitive_next;           // under g_sensitive_mu
-std::atomic<uint32_t> g_sensitive_set{0};
+std::atomic<uint32_t> g_sensitive_set{0};         // moves after each g_history_gate.publish
 uint32_t g_sensitive_applied = 0;                 // UI thread
 std::atomic<bool> g_history_clear{false};
 std::atomic<uint32_t> g_history_count{0};
@@ -483,13 +485,8 @@ void history_requests() {
     bool save = false;
     const uint32_t set = g_sensitive_set.load(std::memory_order_acquire);
     if (set != g_sensitive_applied) {
-        chat_sensitive::Names names;
-        {
-            std::lock_guard lock(g_sensitive_mu);
-            names = g_sensitive_next;
-        }
         g_sensitive_applied = set;
-        save |= g_history.sensitive_names(std::move(names));
+        save |= g_history.sensitive_names(g_history_gate.names());
     }
     if (g_history_clear.exchange(false, std::memory_order_acq_rel)) {
         g_history.clear();
@@ -1145,10 +1142,7 @@ KilnResult chat_history_io(KilnUiChatLines* io) {
         chat_sensitive::Names names;
         if (!names.replace(io->data, io->data_len)) return KILN_ERR_INVALID_ARGUMENT;
         try {
-            {
-                std::lock_guard lock(g_sensitive_mu);
-                g_sensitive_next = names;
-            }
+            g_history_gate.publish(names);  // from now on no history write commits a line of them
             g_sensitive_set.fetch_add(1, std::memory_order_acq_rel);
             chat_log_sensitive(names);
         } catch (...) {
