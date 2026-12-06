@@ -183,6 +183,7 @@ void Core::fault_locked(const char* what) {
     if (off_) return;
     off_ = true;
     fault_new_ = true;
+    ++epoch_;
     std::snprintf(why_, sizeof why_, "native images are off for this session: a game call faulted (%s)", what);
     // abandoned: no game call touches these again (a leak is better than a second fault)
     forget_images_locked();
@@ -358,7 +359,7 @@ KilnResult Core::resolve(KilnHandle pool, uint64_t key, const void* widget, Kiln
         std::lock_guard lk(mu_);
         auto pit = pools_.find(pool);
         if (pit == pools_.end()) return KILN_ERR_NOT_FOUND;
-        out->state = KILN_NIMG_MISSING, out->ui_id = 0, out->width = 0, out->height = 0, out->reserved = 0;
+        out->state = KILN_NIMG_MISSING, out->ui_id = 0, out->width = 0, out->height = 0, out->epoch = epoch_;
         ui_thread_ = std::this_thread::get_id();
         ui_thread_known_ = true;
         if (!avail_ || off_ || key == 0) return KILN_OK;
@@ -380,6 +381,7 @@ KilnResult Core::resolve(KilnHandle pool, uint64_t key, const void* widget, Kiln
         if (rc == Call::faulted) {
             fault_locked("reading the widget's UI image registry");
             out->state = KILN_NIMG_MISSING;
+            out->epoch = epoch_;
             return KILN_OK;
         }
         if (rc != Call::ok || !registry) return KILN_OK;  // not a drawing UI context: nothing can draw here
@@ -399,6 +401,7 @@ KilnResult Core::resolve(KilnHandle pool, uint64_t key, const void* widget, Kiln
     if (reg == Call::ok && id) bind = e_.bind(registry, id, ref);
 
     std::lock_guard lk(mu_);
+    out->epoch = epoch_;  // it may have moved while the game calls ran (a renderer change, a fault)
     auto iit = images_.find(image);
     if (iit != images_.end()) {
         // the render thread may have moved the clock on between the stamp and the bind (the game calls ran outside the
@@ -412,6 +415,7 @@ KilnResult Core::resolve(KilnHandle pool, uint64_t key, const void* widget, Kiln
         fault_locked(reg == Call::faulted ? "registering an image in the UI image registry (ui/UiImageRegister)"
                                           : "binding an image's UI id (ui/BindImage)");
         out->state = KILN_NIMG_MISSING;
+        out->epoch = epoch_;  // moved by the fault
         return KILN_OK;
     }
     if (reg != Call::ok || !id) {
@@ -453,6 +457,7 @@ void Core::world(uint64_t session) {
     std::lock_guard lk(mu_);
     if (session == world_) return;
     world_ = session;
+    ++epoch_;
     for (auto& [h, p] : pools_) {
         std::vector<uint64_t> keys;
         for (const auto& [key, k] : p.keys) keys.push_back(key);
@@ -464,6 +469,7 @@ void Core::world(uint64_t session) {
 
 void Core::registry_destroyed(uintptr_t registry) {
     std::lock_guard lk(mu_);
+    ++epoch_;
     for (auto& [id, img] : images_) {
         auto& v = img.ids;
         v.erase(std::remove_if(v.begin(), v.end(), [&](const auto& p) { return p.first == registry; }), v.end());
@@ -696,6 +702,7 @@ void Core::pump(const Frame& f) {
         if (owner_ && f.owner != owner_) {
             // the images belong to a render-graph owner that is gone: nothing may be called on them
             forget_images_locked();
+            ++epoch_;
             say(KILN_LOG_INFO, &renderer_said_,
                 "kiln.ui.native_image: the game's render-graph owner changed (the renderer was rebuilt): every native "
                 "image is dropped and supplied again by its layer");

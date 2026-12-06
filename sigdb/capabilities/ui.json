@@ -735,7 +735,7 @@
         ]
       },
       "evidence": [
-        "native/core/abi/services/kiln_native_image.h:35"
+        "native/core/abi/services/kiln_native_image.h:39"
       ],
       "confidence": "guess",
       "note": "Kiln-internal native images for kiln.map's layers (no mod API: not in the SDK's headers or the docs' API pages)"

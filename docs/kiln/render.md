@@ -495,7 +495,9 @@ capability row:
   (hidden layers first, never one a frame in flight draws).
 - **Ends**: a world change, the game's render-graph owner changing (no game call is made on the old images), a layer
   removed or its mod unloaded. A fault in any game call turns native images off for the session (one log line,
-  capability `ui.native_images` unavailable with the reason; the layers then answer Missing).
+  capability `ui.native_images` unavailable with the reason; the layers then answer Missing). Each draw answer carries
+  an epoch that moves at a world change, a render-graph owner change, the game ending a UI image registry and that
+  fault; the map layers see it move and supply their tiles again.
 - Sources: `native/services/ui/native_images.cpp` (game side), `native_images_core.h/.cpp` (pure logic); sigdb
   `client.d/native-images.json` (feature `ui.native_images`, qualified on all four client builds); the game's code:
   [re/map.md](../re/map.md#13-kiln-owned-native-images-kiln184-clients-26430625-27054636-27063612-27093864-static-only).

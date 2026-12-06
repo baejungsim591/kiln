@@ -207,6 +207,8 @@ private:
     uint64_t next_image_ = 0, next_gen_ = 0, next_order_ = 0;
     uint64_t world_ = 0;
     uintptr_t owner_ = 0;  // the render-graph owner the images belong to
+    // KilnNativeImageUse.epoch: moves at a world change, a render-graph owner change, a registry's end and a fault
+    uint32_t epoch_ = 1;
     std::atomic<uint64_t> heap_max_{0};
     uint64_t queued_bytes_ = 0;  // the copies' bytes: queued and in the pump's jobs (pending_budget)
     uint64_t oom_since_ = 0;     // next when oom_ was set

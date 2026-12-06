@@ -833,6 +833,46 @@ void test_clock_moves_during_bind() {
     CHECK(r.f.violations == 0);
 }
 
+// 21. the epoch (KilnNativeImageUse.epoch): a renderer change moves it and every key answers MISSING; a world change, a
+// registry's end and the service going off move it too; nothing else does
+void test_epoch() {
+    Rig r;
+    const KilnHandle p = r.pool();
+    r.supply(p, 1, 8, 8);
+    r.supply(p, 2, 8, 8);
+    r.step(2);
+    const auto a = r.use(p, 1);
+    CHECK(a.state == KILN_NIMG_READY && r.use(p, 2).epoch == a.epoch);
+    r.step(3);
+    r.c.release(p, 2);
+    r.step();
+    CHECK(r.use(p, 1).epoch == a.epoch && r.use(p, 9).epoch == a.epoch);  // uploads, releases, unknown keys: no move
+    // the render-graph owner changes: the epoch moves, every key is MISSING
+    r.frame.owner = 0x9000;
+    r.f.owner = 0x9000;
+    r.step();
+    const auto b = r.use(p, 1);
+    CHECK(b.state == KILN_NIMG_MISSING && b.epoch != a.epoch);
+    CHECK(r.use(p, 2).state == KILN_NIMG_MISSING && r.use(p, 2).epoch == b.epoch);
+    // a world change, a registry's end, a fault: each moves it once
+    r.supply(p, 1, 8, 8);
+    r.step(2);
+    CHECK(r.use(p, 1).state == KILN_NIMG_READY && r.use(p, 1).epoch == b.epoch);
+    r.c.world(78);
+    const uint32_t c = r.use(p, 1).epoch;
+    CHECK(c != b.epoch && r.use(p, 1).state == KILN_NIMG_MISSING);
+    r.c.world(78);
+    CHECK(r.use(p, 1).epoch == c);  // the same world: no move
+    r.c.registry_destroyed(0x5000);
+    const uint32_t d = r.use(p, 1).epoch;
+    CHECK(d != c);
+    r.supply(p, 1, 8, 8);
+    r.f.fault_upload = true;
+    r.step();
+    CHECK(r.c.off() && r.use(p, 1).state == KILN_NIMG_MISSING && r.use(p, 1).epoch != d);
+    CHECK(r.f.violations == 0);
+}
+
 // 19. backpressure: the copies waiting may hold up to pending_budget (the largest upload heap limit seen) of Kiln's
 // memory; over it supply answers Deferred/OutOfMemory before any copy; one copy is always taken when nothing waits
 void test_backpressure() {
@@ -940,6 +980,7 @@ int main() {
     test_storm();
     test_backpressure();
     test_clock_moves_during_bind();
+    test_epoch();
     std::printf("native images: %d checks, %d failures\n", checks.load(), failures.load());
     return failures ? 1 : 0;
 }

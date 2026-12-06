@@ -15,7 +15,7 @@
     "managed/services/Kiln.Ui/UiCapabilities.cs:262": "ServiceCaps.LowerOff(Kiln.Render.FaceDepthCapability",
     "managed/services/Kiln.Ui/UiCharacterPreview.cs:136": "public const string CharacterPreviewCapability",
     "managed/services/Kiln.Ui/UiWorldOutline.cs:337": "public const string ThroughWallsCapability",
-    "native/core/abi/services/kiln_native_image.h:35": "#define KILN_NATIVE_IMAGE_SERVICE",
+    "native/core/abi/services/kiln_native_image.h:39": "#define KILN_NATIVE_IMAGE_SERVICE",
     "native/core/abi/services/kiln_ui.h:55": "#define KILN_UI_SERVICE",
     "native/core/abi/services/kiln_ui.h:1609": "#define KILN_UI_TICK_SERVICE",
     "native/core/abi/services/kiln_ui.h:1640": "#define KILN_CRAFTMENU_SERVICE",

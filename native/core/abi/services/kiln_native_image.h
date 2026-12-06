@@ -21,6 +21,10 @@
  *    at eviction (only when the game cannot make another image or UI id), when their copy cannot land (the game's
  *    Upload gave no memory, or the game makes no image and none of Kiln's can go) and with their pool (pool_destroy,
  *    or its owner retiring). The caller supplies a dropped key again; that is how a failed upload is reported back.
+ *  - Epoch: every resolve answer carries the service's epoch (KilnNativeImageUse.epoch, one number for all pools). It
+ *    moves at a client world change, a render-graph owner change, the game destroying a UI image registry and the
+ *    service going off after a fault; compare it for inequality (it wraps). A caller that sees it move treats every
+ *    image it drew as gone (kiln.map bumps the layer's generation and supplies its tiles again).
  *  - supply's *status and *why are kiln.map's public KILN_MAP_SUPPLY_* numbers (kiln_map.h v4): 1 accepted,
  *    2 deferred, 3 refused; why 0 none, 1 bad size, 2 bad stride, 3 too large, 4 not ready, 5 out of memory,
  *    6 layer removed, 7 bad key.
@@ -41,7 +45,7 @@ typedef struct KilnNativeImageUse {     /* resolve's answer for this UI frame */
     uint32_t state;                     /*  4 KILN_NIMG_* */
     uint32_t ui_id;                     /*  8 READY: the game's UI image id in this widget's registry, for this frame only */
     uint32_t width, height;             /* 12 the image's pixels */
-    uint32_t reserved;                  /* 20 */
+    uint32_t epoch;                     /* 20 moves when images were dropped or forgotten: see "Epoch" above */
 } KilnNativeImageUse;                   /* 24 bytes */
 
 typedef struct KilnNativeImageStatus {
@@ -77,8 +81,8 @@ typedef struct KilnNativeImageApi {
  *    waiting for upload hold the largest upload heap limit seen of Kiln's memory (one copy is always taken when none
  *    waits).
  *  release, clear: KILN_OK, also for a key not held; NOT_FOUND for an unknown pool.
- *  resolve: KILN_OK with *out filled (out->size >= 24, set by the caller); INVALID_ARGUMENT for out NULL, a short out or
- *    widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
+ *  resolve: KILN_OK with *out filled, epoch included (out->size >= 24, set by the caller); INVALID_ARGUMENT for out
+ *    NULL, a short out or widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
  *  set_idle: KILN_OK; NOT_FOUND for an unknown pool.
  *  status: KILN_OK with *out filled (out->size >= 208); pool 0 is the service as a whole; INVALID_ARGUMENT for out NULL
  *    or a short out; NOT_FOUND for an unknown pool. */
@@ -86,7 +90,7 @@ typedef struct KilnNativeImageApi {
 #ifdef __cplusplus
 }
 static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
-                  offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, reserved) == 20,
+                  offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, epoch) == 20,
               "KilnNativeImageUse is 24 bytes");
 static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
                   offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
@@ -98,7 +102,7 @@ static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNat
               "KilnNativeImageApi v1 is 72 bytes");
 #else
 _Static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
-                   offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, reserved) == 20,
+                   offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, epoch) == 20,
                "KilnNativeImageUse is 24 bytes");
 _Static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
                    offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
