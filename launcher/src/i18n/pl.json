@@ -977,7 +977,7 @@
       "artNeedsClient": "Grafiki mapy wymagają klienta Enshrouded",
       "artPreparing": "Przygotowywanie grafik mapy…",
       "toggleSide": "Pokaż lub ukryj panel boczny",
-      "start": "start",
+      "start": "początek",
       "point": "punkt",
       "player": "gracz",
       "routeStartGone": "Początku trasy ({start}) nie ma w świecie",
@@ -7764,7 +7764,7 @@
         "loot": "Łup",
         "drops": "Dropy",
         "added": "Nowe przedmioty",
-        "raw": "Raw JSON"
+        "raw": "Surowy JSON"
       },
       "lint": {
         "line": "Sprawdzanie danych: {errors}, {warnings}",

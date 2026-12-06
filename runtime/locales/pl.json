@@ -375,7 +375,7 @@
       "restart": "Wymaga restartu",
       "not_loaded": "Niewczytany",
       "do_not_save": "Nie zapisuj",
-      "off_this_start": "Wyłączony w tym uruchomieniu"
+      "off_this_start": "Wył. w tym starcie"
     },
     "list": {
       "range": "{first}–{last} z {count}",
@@ -421,7 +421,7 @@
     },
     "safety": {
       "do_not_save": "Nie zapisuj",
-      "off_this_start": "Wyłączony w tym uruchomieniu",
+      "off_this_start": "Wył. w tym starcie",
       "hide": "Ukryj baner",
       "hidden": "Baner jest ukryty. Pojawi się znowu po wejściu do świata, przy nowym ostrzeżeniu i przy każdym zapisie."
     }
