@@ -52,7 +52,7 @@ public sealed class MapControlTests : MapTestBase
     [Fact]
     public unsafe void TheV2MirrorsMatchTheHeader()
     {
-        Assert.Equal(96, sizeof(MapNative.Table));  // with v3's optional marker-cache invalidation tail
+        Assert.Equal(160, sizeof(MapNative.Table));  // with v3's optional tail and v4's layer slots (MapLayersTests)
         Assert.Equal(32, MapNative.V2Size);
         Assert.Equal(16, (int)Marshal.OffsetOf<MapNative.Table>(nameof(MapNative.Table.ReadState)));
         Assert.Equal(24, (int)Marshal.OffsetOf<MapNative.Table>(nameof(MapNative.Table.Ask)));
