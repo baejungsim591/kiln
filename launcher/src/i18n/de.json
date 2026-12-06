@@ -5038,7 +5038,7 @@
     },
     "files": "Spielstanddateien",
     "steamUser": "Steam-Nutzer {id}",
-    "openFolder": "Ordner öffnen",
+    "openFolder": "Spielstandordner öffnen",
     "unavailable": "Spielstände nicht verfügbar",
     "none": "Keine Spielstände gefunden"
   },

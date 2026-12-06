@@ -5416,7 +5416,7 @@
     },
     "files": "存档文件",
     "steamUser": "Steam 用户 {id}",
-    "openFolder": "打开文件夹",
+    "openFolder": "打开存档文件夹",
     "unavailable": "存档不可用",
     "none": "未找到存档"
   },

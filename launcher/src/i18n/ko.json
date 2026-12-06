@@ -4936,7 +4936,7 @@
     },
     "files": "세이브 파일",
     "steamUser": "Steam 사용자 {id}",
-    "openFolder": "폴더 열기",
+    "openFolder": "세이브 폴더 열기",
     "unavailable": "세이브를 쓸 수 없음",
     "none": "세이브를 찾지 못했습니다"
   },
