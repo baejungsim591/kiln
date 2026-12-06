@@ -2,6 +2,8 @@
 // Pure host test: native chat history consumes arrows only with its own edit focused.
 #include "../chat_keys.h"
 #include <cassert>
+#include <barrier>
+#include <thread>
 
 int main() {
     kui::chat_keys::Router q;
@@ -545,5 +547,62 @@ int main() {
         assert(p.pad(kVkFirst + 14, kui::pad::kModLB, true));  // the binding again: closes
         assert(!p.log_open() && p.take_log(a) && a == A::LogClose);
         assert(!p.take(a));
+    }
+
+    // Rebinding on the render thread must publish a whole chord. Neither Ctrl+L nor Shift+M permits Shift+L.
+    {
+        kui::chat_keys::Router r;
+        r.focus(true);
+        r.log_key('L', 1);
+        std::atomic<bool> done{false};
+        std::thread render([&] {
+            for (int i = 0; i < 100000; ++i) {
+                r.log_key('M', 2);
+                r.log_key('L', 1);
+            }
+            done.store(true);
+        });
+        while (!done.load()) {
+            assert(!r.key('L', 2, true));
+            r.key('L', 2, false);
+        }
+        render.join();
+    }
+
+    // A render-thread close racing the input-thread binding must leave one coherent state: an open panel still has
+    // its Open event. A close may not clear that event after the input thread has set log_open back to true.
+    {
+        using A = kui::chat_keys::Action;
+        kui::chat_keys::Router r;
+        r.focus(true);
+        r.log_key('L', 1);
+        constexpr int rounds = 20000;
+        std::barrier rendezvous(3);
+        std::thread input([&] {
+            for (int i = 0; i < rounds; ++i) {
+                rendezvous.arrive_and_wait();
+                r.key('L', 1, true);
+                rendezvous.arrive_and_wait();
+            }
+        });
+        std::thread render([&] {
+            for (int i = 0; i < rounds; ++i) {
+                rendezvous.arrive_and_wait();
+                r.log_close();
+                rendezvous.arrive_and_wait();
+            }
+        });
+        for (int i = 0; i < rounds; ++i) {
+            r.log_close();
+            r.key('L', 1, false);
+            rendezvous.arrive_and_wait();
+            rendezvous.arrive_and_wait();
+            A a{};
+            const bool queued = r.take_log(a);
+            assert(!r.log_open() || (queued && a == A::LogOpen));
+            assert(!queued || r.log_open());
+        }
+        input.join();
+        render.join();
     }
 }

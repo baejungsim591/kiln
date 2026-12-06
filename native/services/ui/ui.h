@@ -134,6 +134,7 @@ extern std::atomic<uint32_t> g_hover_panels; // Kiln panels that take the mouse 
 // ---- chat_input_probe.cpp (GitHub issue 44: Up/Down history in the game's chat field) ----
 bool chat_input_probe_install();  // game_install: hooks the chat field when chat history (or a diagnostic) is on
 void chat_input_frame_end(uintptr_t sys10);  // game's UI thread, focus and native rectangle conversion
+void chat_input_log_reset();      // a server/world change retires the panel, its keys and pending field edits
 void chat_input_exit();           // on_unload: writes the history file still pending, stops its writer thread
 KilnResult chat_completion_io(KilnUiChatCompletion* io);  // internal managed snapshot/selection/replacement, NOT game call
 KilnResult chat_search_io(KilnUiChatSearch* io); // internal Ctrl+R search snapshot/mouse selection, NOT a game call

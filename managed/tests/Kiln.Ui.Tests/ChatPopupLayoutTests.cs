@@ -279,6 +279,34 @@ public sealed unsafe class ChatPopupLayoutTests : IDisposable
         Assert.Equal(child ? 2 : 1, _ended.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChatLogClippedBeginCallsStillEndAndBalance(bool child)
+    {
+        ChatLogPanel.ResetForTests();
+        try
+        {
+            ChatLogPanel.ReadAll = () => new ChatLogPage(1, 1, 1, 2000, []);
+            ChatLogPanel.LogAvailable = () => true;
+            ChatLogPanel.SendKey = (_, _) => true;
+            ChatLogPanel.BoundKey = () => null;
+            ChatLogPanel.ReadKeys = () =>
+            {
+                var field = _completion;
+                field.ListOpen = 1;
+                return field;
+            };
+            ChatLogPanel.Open();
+            if (child) _childVisible = false;
+            else _windowVisible = false;
+            ChatLogPanel.Draw(_ui);
+            AssertBalanced();
+            Assert.Equal(child ? 2 : 1, _ended.Count);
+        }
+        finally { ChatLogPanel.ResetForTests(); }
+    }
+
     private void AssertBalanced()
     {
         Assert.True(_errors.Count == 0, "error " + string.Join("; ", _errors));

@@ -474,6 +474,7 @@ internal static class ChatLogPanel
 
     internal static readonly ChatLogView View = new();
     private static bool _open;
+    private static uint _linkGeneration;
     private static (uint Code, uint Mods)? _sentKey;
     private static long _keyTriedAt = Never, _availableAt = Never, _refreshedAt, _copiedAt = Never;
     private static bool _available;
@@ -506,6 +507,7 @@ internal static class ChatLogPanel
     /// field's snapshot (Focused 0: no field has typing focus), or null without kiln.ui's chat keys.</summary>
     internal static UiNative.ChatCompletion? Frame()
     {
+        if (IsOpen && _linkGeneration != ChatLineActions.Generation) Close(tellNative: true);
         SyncKey();
         UiNative.ChatCompletion? last = null;
         for (var i = 0; i < 64; i++)
@@ -576,6 +578,7 @@ internal static class ChatLogPanel
 
     internal static void Open()
     {
+        _linkGeneration = ChatLineActions.Generation;
         if (ReadAll() is not { } page)
         {
             CloseKeys();  // no chat log (off, or lost): the field keeps its keys
@@ -702,8 +705,10 @@ internal static class ChatLogPanel
             using var c3 = ui.PushColor(UiColorSlot.HeaderActive, ChatChoiceLook.Clear);
             ui.NextWindowPos(x, y, 1);
             ui.NextWindowSize(width, height, 1);
-            if (ui.BeginWindowNoClose("###kiln.chat.log", flags))
+            var visible = ui.BeginWindowNoClose("###kiln.chat.log", flags);
+            try
             {
+                if (!visible) return;
                 ui.DrawRect(UiLayer.Window, x, y, x + width, y + height, Ink(UiToken.PanelDark, 0x161a24ffu).WithAlpha(238));
                 ui.DrawRect(UiLayer.Window, x, y, x + width, y + height, Ink(UiToken.FieldEdge, 0x636575ffu), 0, hair);
                 var inner = width - 2 * Pad * s;
@@ -781,14 +786,12 @@ internal static class ChatLogPanel
                 if (rowsH > 20f * s)
                 {
                     ui.SetCursor(Pad * s, top - y);
-                    if (ui.BeginChild("##kiln.chat.log.rows", inner, rowsH, UiChildFlags.None))
-                    {
-                        try { Rows(ui, inner, rowsH, s); }
-                        finally { ui.EndChild(); }
-                    }
+                    var rowsVisible = ui.BeginChild("##kiln.chat.log.rows", inner, rowsH, UiChildFlags.None);
+                    try { if (rowsVisible) Rows(ui, inner, rowsH, s); }
+                    finally { ui.EndChild(); }
                 }
             }
-            ui.EndWindow();
+            finally { ui.EndWindow(); }
         }
         finally
         {
@@ -979,7 +982,7 @@ internal static class ChatLogPanel
     // action there), and the line of the current session (an earlier server's ids mean nothing here).
     private static HashSet<int>? LiveActions(ChatLogEntry e)
     {
-        if (e.Actions.Length == 0 || e.Session != View.CurrentSession) return null;
+        if (e.Actions.Length == 0 || e.Session != View.CurrentSession || _linkGeneration != ChatLineActions.Generation) return null;
         if (ChatLineActions.For(e.Record.Tag2) is not { } kept) return null;
         var live = new HashSet<int>();
         foreach (var a in kept)
@@ -993,7 +996,7 @@ internal static class ChatLogPanel
     {
         if (LiveActions(e) is not { } live || !live.Contains(action)) return;
         // a "suggest" put its text in the field: the panel steps aside so the player can edit and send it
-        if (ChatLineActions.Activate(e.Record.Tag2, action) && e.Actions[action].WireKind == ChatLineActions.Suggest)
+        if (ChatLineActions.Activate(e.Record.Tag2, action, _linkGeneration, e.Actions[action]) && e.Actions[action].WireKind == ChatLineActions.Suggest)
             Close(tellNative: true);
     }
 

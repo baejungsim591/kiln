@@ -47,6 +47,7 @@ constexpr bool edits_text(uint32_t vk, uint32_t mods) {
 }
 
 class Router {
+    struct LogBinding { uint32_t code, mods; };
 public:
     void focus(bool yes) {
         if (!yes) {
@@ -110,13 +111,13 @@ public:
     }
     // IME owns the keyboard once a composition starts; native search fails closed.
     void ime_started() {
+        std::lock_guard lock(mu_);
+        log_char_guard_.store(false, std::memory_order_release);  // committed IME text is no longer the binding's character
         if (log_open_.exchange(false, std::memory_order_acq_rel)) {  // the IME types into the field: the panel closes
-            std::lock_guard lock(mu_);
             log_pending_.clear();
             log_pending_.push_back({Action::LogClose, 0});
         }
         if (!searching_.exchange(false, std::memory_order_acq_rel)) return;
-        std::lock_guard lock(mu_);
         pending_.clear();
         pending_.push_back({Action::SearchCancel, 0});
     }
@@ -160,6 +161,7 @@ public:
     bool key(uint32_t vk, uint32_t mods, bool down, uint32_t scan = 0) {
         constexpr uint32_t kUp = 0x26, kDown = 0x28, kTab = 0x09, kEscape = 0x1b;
         constexpr uint32_t kReturn = 0x0d, kBack = 0x08, kCtrl = 1, kShift = 2, kAlt = 4;
+        const auto binding = log_binding_.load(std::memory_order_acquire);
         if (!down) {
             if (vk == kTab) tab_down_.store(false, std::memory_order_release);
             if (vk < search_keys_down_.size()) search_keys_down_[vk].store(false, std::memory_order_release);
@@ -173,12 +175,12 @@ public:
                 // one-character guard until it arrives or another press starts.
             }
             if (vk == kEscape) choice_escape_held_.store(false, std::memory_order_release);
-            if (log_matches(vk, scan)) log_chord_down_.store(false, std::memory_order_release);
+            if (log_matches(vk, scan, binding)) log_chord_down_.store(false, std::memory_order_release);
             return false; // NEVER intercept releases, including search's
         }
         if (!focused()) return false;
         // The character guard of the log panel's binding lasts until the next press of another key.
-        if (!log_matches(vk, scan)) log_char_guard_.store(false, std::memory_order_release);
+        if (!log_matches(vk, scan, binding)) log_char_guard_.store(false, std::memory_order_release);
         // The rest of a held Enter or Esc whose press a chat line's choices list took (the key's auto-repeat, with its
         // WM_CHAR) is the list's until the release, also once the pick or the close shut the list: it never sends the
         // line (with the text a "suggest" choice just put in the field) or closes the chat.
@@ -296,8 +298,8 @@ public:
             }
         }
 
-        if (log_enabled() && (log_open() || (log_matches(vk, scan) && mods == log_mods_.load(std::memory_order_acquire))))
-            return log_press(vk, mods, scan);
+        if (binding.code != 0 && (log_open() || (log_matches(vk, scan, binding) && mods == binding.mods)))
+            return log_press(vk, mods, scan, binding);
 
         constexpr uint8_t kEnabled = 1, kSuggestions = 2, kList = 4;
         const uint8_t comp = completion_.load(std::memory_order_acquire);
@@ -357,11 +359,11 @@ public:
                 return true;
             }
         }
-        if (log_enabled()) {
+        const auto binding = log_binding_.load(std::memory_order_acquire);
+        if (binding.code != 0) {
             // the chat log panel: its binding ("Pad:" and a button) opens it; open, the D-pad moves, LB/RB page, A puts the
             // line in the field, B steps back, X the next filter, the binding again closes it; Y still asks for the keyboard
-            const bool chord = pad::is_pad(vk) && vk == log_vk_.load(std::memory_order_acquire) &&
-                               mods == log_mods_.load(std::memory_order_acquire);
+            const bool chord = pad::is_pad(vk) && vk == binding.code && mods == binding.mods;
             Action action{};
             if (log_open() && mods == 0) {
                 if (vk == kPadUp) action = Action::LogOlder;
@@ -425,18 +427,16 @@ public:
     // code (key_names.h: a punctuation key's place, else the virtual key) or a pad code (pad_keys.h), with its modifiers
     // (1 Ctrl, 2 Shift, 4 Alt; pad: kMod*). 0: no binding (None, or no chat log): the panel never opens.
     void log_key(uint32_t code, uint32_t mods) {
-        log_mods_.store(mods, std::memory_order_release);
-        log_vk_.store(code, std::memory_order_release);
-        log_enabled_.store(code != 0, std::memory_order_release);
+        log_binding_.store({code, mods}, std::memory_order_release);
         if (code == 0) log_close();
     }
-    bool log_enabled() const { return log_enabled_.load(std::memory_order_acquire); }
+    bool log_enabled() const { return log_binding_.load(std::memory_order_acquire).code != 0; }
     bool log_open() const { return log_open_.load(std::memory_order_acquire); }
     // Kiln.Ui closed the panel (Enter took a line, Esc with an empty search, the Close button): the field's keys are the
     // game's again. A held Enter's or Esc's auto-repeat stays the panel's until its release (choice_*_held_).
     void log_close() {
-        log_open_.store(false, std::memory_order_release);
         std::lock_guard lock(mu_);
+        log_open_.store(false, std::memory_order_release);
         log_pending_.clear();
     }
     // Window-thread WM_CHAR: the character of the press of the panel's binding that opened or closed it.
@@ -447,9 +447,9 @@ public:
     // Window-thread WM_CHAR while the panel is open: typed text goes to its search, never to the field behind it. Control
     // characters (Ctrl+C's, Backspace's) are dropped; Enter, Esc and Tab come as keys.
     bool log_character(uint32_t ch) {
+        std::lock_guard lock(mu_);
         if (!focused() || !log_open()) return false;
         if (ch < 0x20 || ch == 0x7f) return true;
-        std::lock_guard lock(mu_);
         if (log_pending_.size() < kLogQueue) log_pending_.push_back({Action::LogCharacter, ch});
         return true;
     }
@@ -483,15 +483,15 @@ public:
 private:
     static constexpr size_t kLogQueue = 32;
 
-    bool log_matches(uint32_t vk, uint32_t scan) const {
-        const uint32_t bound = log_vk_.load(std::memory_order_acquire);
+    static bool log_matches(uint32_t vk, uint32_t scan, LogBinding binding) {
+        const uint32_t bound = binding.code;
         return bound != 0 && !pad::is_pad(bound) && vk < 0x100 && keys::matches(bound, vk, scan);
     }
 
     // Queues a panel action (opening and closing switch the panel at once, so the very next key is routed right).
     void log_push(Action action, uint32_t character) {
         std::lock_guard lock(mu_);
-        if (!active_.load(std::memory_order_acquire)) return;
+        if (!active_.load(std::memory_order_acquire) || !log_enabled()) return;
         if (action == Action::LogOpen) log_open_.store(true, std::memory_order_release);
         if (action == Action::LogClose) {
             log_open_.store(false, std::memory_order_release);
@@ -502,11 +502,11 @@ private:
 
     // A key press while the panel is open, or the press of its binding: always taken (but Alt's system shortcuts), each
     // once per press (raw and legacy keydowns, auto-repeat), Enter's and Esc's WM_CHAR with it.
-    bool log_press(uint32_t vk, uint32_t mods, uint32_t scan) {
+    bool log_press(uint32_t vk, uint32_t mods, uint32_t scan, LogBinding binding) {
         constexpr uint32_t kUp = 0x26, kDown = 0x28, kTab = 0x09, kEscape = 0x1b, kReturn = 0x0d, kBack = 0x08,
                            kPageUp = 0x21, kPageDown = 0x22, kCtrl = 1, kShift = 2, kAlt = 4;
         const bool open = log_open();
-        const bool chord = log_matches(vk, scan) && mods == log_mods_.load(std::memory_order_acquire);
+        const bool chord = log_matches(vk, scan, binding) && mods == binding.mods;
         Action action{};
         if (open && mods == 0) {
             if (vk == kUp) action = Action::LogOlder;
@@ -563,8 +563,7 @@ private:
     struct Event { Action action; uint32_t character; };
     std::deque<Event> pending_;
     // the chat log panel
-    std::atomic<bool> log_enabled_{false};
-    std::atomic<uint32_t> log_vk_{0}, log_mods_{0};
+    std::atomic<LogBinding> log_binding_{{0, 0}};  // one snapshot: never mix two rebindings' codes and modifiers
     std::atomic<bool> log_open_{false};
     std::atomic<bool> log_chord_down_{false};  // the binding is held (its auto-repeat does not toggle again)
     std::atomic<bool> log_char_guard_{false};  // the next WM_CHAR is the binding's own character

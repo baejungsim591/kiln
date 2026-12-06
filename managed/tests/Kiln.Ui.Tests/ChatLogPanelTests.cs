@@ -428,6 +428,39 @@ public sealed class ChatLogPanelTests : IDisposable
         Assert.Equal(["copied text"], copied);
     }
 
+    [Fact]
+    public void A_server_change_closes_the_panel_even_if_the_field_keeps_focus()
+    {
+        _log = Sample();
+        Key(ChatLogPanel.LogOpen);
+        ChatLineActions.Retire(2);
+        _keys.Enqueue(Field(0, open: false));
+        ChatLogPanel.Frame();
+        Assert.False(ChatLogPanel.IsOpen);
+        Assert.Equal(1, _closes); // reset the native keys as well, not only the rendered panel
+    }
+
+    [Fact]
+    public void A_stale_log_entry_cannot_activate_a_reused_action_before_the_log_refreshes()
+    {
+        const uint id = 0x80000011;
+        var body = Rich(id, ChatText.Of("copy").OnClick(ClickAction.Copy("same value")));
+        _log = [Line(1, "copy", type: 4, rich: body, tag2: id)];
+        ChatLineActions.Remember(null, 1, body);
+        Key(ChatLogPanel.LogOpen);
+        var old = ChatLogPanel.View.SelectedEntry!;
+        var copied = new List<string>();
+        ChatLineActions.CopyText = t => { copied.Add(t); return true; };
+        var activate = typeof(ChatLogPanel).GetMethod("Activate", BindingFlags.NonPublic | BindingFlags.Static)!;
+        activate.Invoke(null, [old, 0]);
+        Assert.Equal(["same value"], copied); // exercise the panel's real guard, not ChatLineActions directly
+        copied.Clear();
+        ChatLineActions.Retire(2);
+        ChatLineActions.Remember(new object(), 2, body); // another server, same id and action; 250 ms refresh not due
+        activate.Invoke(null, [old, 0]);
+        Assert.Empty(copied);
+    }
+
     // ---- rich lines ----
 
     [Fact]
