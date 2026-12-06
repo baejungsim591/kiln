@@ -72,10 +72,6 @@
     "gameNoGame": "Nessun gioco selezionato."
   },
   "admin": {
-    "spawners": {
-      "sub": "Generatori: {n} · creature vive: {alive}",
-      "footHint": "Generatori e incursioni creano insieme al massimo 16 creature al secondo. Queste creature non vengono salvate e scompaiono quando Kiln.Admin viene scaricato."
-    },
     "players": {
       "title": "Giocatori",
       "sub": "In diretta dal server, ogni secondo. Le azioni valgono subito.",
@@ -704,10 +700,10 @@
       "route": "Percorso",
       "clearRoute": "Cancella percorso",
       "routeEmpty": "Clicca un indicatore o la mappa e scegli “Percorso …” per misurare la distanza da un giocatore o da un punto.",
+      "dragHandle": "Oppure trascina la maniglia sulla mappa.",
       "altarOfBase": "{base} · altare {n} di {of}",
       "showBase": "Mostra base",
-      "altarsOther": "Altri Altari della Fiamma",
-      "dragHandle": "Oppure trascina la maniglia sulla mappa."
+      "altarsOther": "Altri Altari della Fiamma"
     },
     "pick": {
       "rawToggle": "Avanzato: incolla un id grezzo",
@@ -1103,6 +1099,10 @@
       "faction": "Fazione",
       "boss": "boss"
     },
+    "spawners": {
+      "sub": "Generatori: {n} · creature vive: {alive}",
+      "footHint": "Generatori e incursioni creano insieme al massimo 16 creature al secondo. Queste creature non vengono salvate e scompaiono quando Kiln.Admin viene scaricato."
+    },
     "configs": {
       "empty": "(vuoto)",
       "on": "attivo",
@@ -1321,7 +1321,124 @@
       "checkMore": "Verifica…",
       "noNodes": "Nessun nodo registrato"
     },
+    "teams": {
+      "title": "Squadre e PvP",
+      "sub": "{n} squadre su {max}. Le squadre possiedono basi e lucchetti, e decidono chi può colpire chi quando il PvP è attivo.",
+      "nameRule": "Nome della squadra: da 1 a {max} caratteri, senza caratteri di controllo.",
+      "colorRule": "Il colore è nel formato #rrggbb.",
+      "membersMax": "Al massimo {max} membri.",
+      "leadersRule": "Ogni capo deve essere un membro.",
+      "mode": {
+        "label": "PvP",
+        "off": "Spento",
+        "everywhere": "Ovunque",
+        "arenas": "Solo zone PvP"
+      },
+      "modeHint": {
+        "off": "I giocatori non si feriscono mai a vicenda (la regola del gioco).",
+        "everywhere": "I giocatori di squadre diverse, e quelli senza squadra, possono ferirsi a vicenda ovunque tranne che nelle zone sicure.",
+        "arenas": "I giocatori possono ferirsi a vicenda solo dentro le zone PvP, mai nelle zone sicure."
+      },
+      "listTitle": "Squadre",
+      "listSub": "Membri per account Steam; ★ indica un capo.",
+      "add": "Nuova squadra",
+      "removed": "Squadra rimossa",
+      "noneTitle": "Ancora nessuna squadra",
+      "noneHint": "Creane una qui, o lascia che i giocatori creino le loro con /team create.",
+      "name": "Nome",
+      "byPlayer": "creata da {name}",
+      "members": "Membri",
+      "nobody": "Nessuno",
+      "online": "Online",
+      "friendlyFire": "Fuoco amico",
+      "on": "Attivo",
+      "off": "Spento",
+      "edit": "Modifica",
+      "removeTitle": "Rimuovere la squadra {name}?",
+      "removeBody": "Le sue basi e i suoi lucchetti perdono il proprietario e restano protetti solo per gli admin. I giocatori tengono tutto ciò che hanno.",
+      "saved": "{name} salvata",
+      "inOther": "{name} è nella squadra {team}: toglilo prima da lì.",
+      "editTitle": "Squadra {name}",
+      "newTitle": "Nuova squadra",
+      "formSub": "Un giocatore può stare al massimo in una squadra.",
+      "color": "Colore",
+      "membersHint": "I capi possono invitare e rimuovere membri e nominare altri capi con i comandi /team.",
+      "leader": "Capo",
+      "addById": "Aggiungi per SteamID64",
+      "pvpSaved": "PvP: {mode}",
+      "pvpTitle": "PvP",
+      "pvpSub": "Chi può ferire gli altri giocatori. Le zone sicure vincono sempre; impostale nella pagina Zone.",
+      "pvpUnavailable": "Il PvP non può essere attivato qui",
+      "pvpProblem": "Il PvP ha un problema",
+      "pvpOnTitle": "Attivare il PvP ({mode})?",
+      "pvpOnBody": "I colpi di armi, frecce e incantesimi dei giocatori feriranno gli altri giocatori. Gli incantesimi ad area e le evocazioni non colpiscono ancora i giocatori.",
+      "turnOn": "Attiva",
+      "playersMayCreate": "I giocatori possono creare squadre (/team create)",
+      "pvpHint": "Controllato a intervalli di pochi passi da dove si trovano i giocatori. Il fuoco amico si imposta per squadra.",
+      "pvpStatus": "Coppie ostili ora: {pairs}; colpi lasciati passare dall'avvio del server: {hits}.",
+      "nowTitle": "Giocatori ora",
+      "nowSub": "Dove si trova ogni giocatore per il PvP in questo momento.",
+      "nowNone": "Nessuno è online.",
+      "player": "Giocatore",
+      "team": "Squadra",
+      "solo": "Nessuna squadra",
+      "where": "Dove",
+      "whereSafe": "Zona sicura",
+      "whereArena": "Zona PvP",
+      "whereOpen": "Aperto",
+      "canHit": "Colpibile",
+      "yes": "Sì",
+      "no": "No",
+      "cmdTitle": "Comandi della chat",
+      "cmdSub": "Ogni giocatore può usarli; le risposte sono private. Gli inviti durano {minutes} minuti.",
+      "cmd": {
+        "show": "la tua squadra, i suoi membri e i tuoi inviti",
+        "create": "crea una squadra di cui sei il capo (quando i giocatori possono creare squadre)",
+        "invite": "invita un giocatore online (capi)",
+        "join": "accetta un invito",
+        "decline": "rifiuta un invito",
+        "leave": "lascia la tua squadra",
+        "remove": "togli un membro (capi)",
+        "lead": "rendi capo anche un membro (capi)",
+        "list": "tutte le squadre del server"
+      }
+    },
     "bases": {
+      "title": "Basi",
+      "sub": "Basi nel mondo: {n}, protette: {on}.",
+      "kind": {
+        "container": "Casse",
+        "door": "Porte",
+        "station": "Postazioni",
+        "altar": "Altari della Fiamma",
+        "bed": "Letti",
+        "switch": "Interruttori",
+        "portal": "Portali",
+        "npc": "PNG",
+        "creature": "Animali",
+        "misc": "Altre cose"
+      },
+      "deny": {
+        "interact": "Aprire e usare",
+        "loot": "Saccheggiare",
+        "transfer": "Spostare oggetti",
+        "break": "Raccogliere / smontare",
+        "altar": "Azioni dell'Altare della Fiamma",
+        "craft": "Creare"
+      },
+      "pickDeny": "Scegli almeno una cosa che il lucchetto rifiuta.",
+      "teamOrPlayers": "Assegnala a una squadra o a dei giocatori, non a entrambi.",
+      "slotsRule": "Slot: numeri da 0, come 0, 2-5.",
+      "labelRule": "Etichetta: fino a {max} caratteri.",
+      "teamOwner": "squadra {name}",
+      "noOwner": "nessun proprietario",
+      "footHint": "Il gioco non registra un proprietario per le basi: questi proprietari sono registri del server, legati all'id di ogni Altare della Fiamma.",
+      "listTitle": "Basi",
+      "listSub": "Ogni base che il gioco conosce ora, con i suoi Altari della Fiamma.",
+      "noneTitle": "Nessuna base",
+      "noneHint": "Una base appare quando un giocatore piazza un Altare della Fiamma.",
+      "name": "Base",
+      "unnamed": "(senza nome)",
       "altarsCount": {
         "one": "{count} altare",
         "other": "{count} altari"
@@ -1330,7 +1447,89 @@
       "altarN": "Altare della Fiamma {n}/{of}",
       "altarLevel": "Livello {level}",
       "altarsNoList": "Posizioni e livelli arrivano con l'elenco degli Altari della Fiamma: servono Kiln {version} o successivo sul server e un ruolo che possa leggerlo.",
-      "sortByName": "Ordina per nome"
+      "sortByName": "Ordina per nome",
+      "gone": "scomparsa",
+      "where": "Dove",
+      "owner": "Proprietario",
+      "founder": "Fondatore",
+      "unknown": "sconosciuto",
+      "protection": "Protezione",
+      "protected": "Protetta",
+      "open": "Aperta",
+      "edit": "Modifica",
+      "saved": "{name} salvata",
+      "noOwnerTitle": "Proteggere una base senza proprietario?",
+      "noOwnerAdmins": "Solo gli admin potranno usare ciò che rendi privato.",
+      "noOwnerBody": "Nessuno potrà usare ciò che rendi privato.",
+      "protectAnyway": "Proteggi comunque",
+      "editTitle": "Base {name}",
+      "formSub": "La protezione resta spenta finché non la attivi qui.",
+      "ownerTeam": "Squadra proprietaria",
+      "noTeam": "Nessuna squadra",
+      "ownerPlayers": "Giocatori proprietari",
+      "addPlayer": "Aggiungi un giocatore",
+      "founderHint": "Registrato quando un giocatore piazza l'altare mentre il server è in esecuzione; puoi impostarlo tu.",
+      "protectOn": "Protetta",
+      "buildMembers": "Solo i proprietari possono costruire, smontare e scavare all'interno",
+      "private": "Privati per i proprietari",
+      "privateHint": "Gli estranei non possono aprire né usare queste cose dentro la base.",
+      "transfer": "Gli estranei non possono spostare oggetti dentro o fuori dalle casse private",
+      "altarActions": "Gli estranei non possono usare le azioni dell'Altare della Fiamma",
+      "adminsToo": "Anche gli admin possono farlo",
+      "stockHint": "La creazione preleva dal deposito della base senza aprire una cassa: con casse o postazioni private, gli estranei non possono creare all'interno. Una cassa chiusa a chiave in una base con postazioni aperte rifornisce comunque le loro creazioni.",
+      "buildFreeHint": "Gli admin che vogliono costruire senza materiali possono usare l'effetto costi di costruzione di Creativa.",
+      "offHint": "Non protetta: chiunque può costruire e usare le cose qui, come nel gioco.",
+      "locksTitle": "Oggetti chiusi a chiave",
+      "locksSub": "{n} su {max}. Ritrovati dopo un riavvio in base a cosa sono e a dove si trovano.",
+      "lockNew": "Chiudi a chiave un oggetto",
+      "noLocks": "Niente chiuso a chiave",
+      "noLocksHint": "Chiudi a chiave una cassa, una porta o qualsiasi oggetto tramite il suo id entità.",
+      "object": "Oggetto",
+      "refuses": "Rifiuta agli estranei",
+      "slotsShort": "slot {list}",
+      "state": "Stato",
+      "locked": "Chiuso a chiave",
+      "missing": "Non trovato",
+      "unlocked": "Aperto",
+      "unlockTitle": "Aprire {name}?",
+      "unlockBody": "Chiunque potrà usarlo di nuovo.",
+      "unlock": "Apri",
+      "lockSaved": "Chiuso a chiave",
+      "needEntity": "Indica l'id entità.",
+      "needTemplate": "Indica il GUID del template e la posizione (x, y, z).",
+      "lockEditTitle": "Lucchetto: {name}",
+      "lockNewTitle": "Chiudi a chiave un oggetto",
+      "lockSub": "Agli estranei viene rifiutato ciò che spunti, prima di qualsiasi zona.",
+      "byEntity": "Per id entità",
+      "entity": "Entità",
+      "entityHint": "Scegli qui sotto una delle casse del mondo. Per qualsiasi altra cosa (una cassa costruita da un giocatore, una porta, un oggetto) scrivi il suo id: il server non elenca questi oggetti per posizione, ma la mappa e le casse del mondo mostrano l'id.",
+      "template": "GUID del template",
+      "position": "Posizione",
+      "slots": "Solo questi slot",
+      "slotsHint": "Per gli spostamenti di oggetti: questi slot sono dei proprietari; vuoto vuol dire tutti gli slot.",
+      "allSlots": "tutti gli slot",
+      "label": "Etichetta",
+      "labelHint": "Mostrata a un giocatore rifiutato.",
+      "lock": "Chiudi a chiave",
+      "labelled": "Rinominata {label}",
+      "labelCleared": "Nome cancellato",
+      "chestLabelTitle": "Dai un nome a una cassa",
+      "chestLabelSub": "La rinomina del gioco: i giocatori la vedono nel gioco.",
+      "labelClears": "vuoto cancella il nome",
+      "rename": "Rinomina",
+      "unavailable": "Le basi non possono essere lette qui",
+      "entityWhy": "Questo server non può elencare gli oggetti vicino a un punto (il suo Kiln.Admin non ha world_chests, o il tuo ruolo non può usarlo), quindi l'id va scritto a mano. La mappa e le casse del mondo lo mostrano.",
+      "nearTitle": "Casse del mondo vicino a",
+      "nearPlayer": "Casse del mondo vicino a {name}",
+      "nearHint": "Scegli un giocatore o un punto: vengono elencate le casse del mondo entro 64 m.",
+      "nearNobody": "Nessuno è nel mondo vicino a cui cercare.",
+      "nearLooking": "Ricerca…",
+      "nearNone": "Nessuna cassa entro 64 m da lì.",
+      "nearChest": "Cassa",
+      "nearNotLoaded": "non caricata",
+      "nearNotLoadedTip": "Nessuno è lì vicino, quindi ora non ha un'entità: mettiti accanto e cerca di nuovo.",
+      "nearOpened": "aperta",
+      "nearLooted": "saccheggiata"
     }
   },
   "deck": {
@@ -2564,6 +2763,17 @@
       "noDescription": "Nessuna descrizione.",
       "needs": "Richiede {node} {permission}"
     },
+    "still": {
+      "title": "Da questa cartella è ancora in esecuzione un server",
+      "noRecord": "Questo launcher non l'ha avviato: è stato avviato da Steam, a mano o da un launcher precedente. Fermalo, oppure lascialo in esecuzione come questo server.",
+      "otherProcess": "Il server avviato da questo launcher è terminato, e ora da questa cartella è in esecuzione un altro processo server. Fermalo, oppure lascialo in esecuzione come questo server.",
+      "rights": "È in esecuzione con permessi che questo launcher non ha (è stato avviato quando il launcher era in esecuzione come amministratore), quindi Windows non lascia che il launcher lo chiuda. Ferma chiede a Kiln sul server di salvare e fermarlo.",
+      "hidden": "È in esecuzione con permessi che questo launcher non ha, quindi Windows non lascia che il launcher lo esamini. Fermalo, oppure lascialo in esecuzione come questo server.",
+      "process": "Processo {pid}.",
+      "processStarted": "Processo {pid}, avviato {time}.",
+      "keep": "Lascia in esecuzione",
+      "keepFailed": "Impossibile lasciarlo in esecuzione"
+    },
     "addMods": {
       "add": "Aggiungi mod",
       "addHint": "Scegli archivi di mod, DLL o un modpack Kiln per questo server",
@@ -2770,17 +2980,6 @@
         "none": "Ancora nessuno: ogni modifica ne conserva uno.",
         "putBack": "Rimetti"
       }
-    },
-    "still": {
-      "title": "Da questa cartella è ancora in esecuzione un server",
-      "noRecord": "Questo launcher non l'ha avviato: è stato avviato da Steam, a mano o da un launcher precedente. Fermalo, oppure lascialo in esecuzione come questo server.",
-      "otherProcess": "Il server avviato da questo launcher è terminato, e ora da questa cartella è in esecuzione un altro processo server. Fermalo, oppure lascialo in esecuzione come questo server.",
-      "rights": "È in esecuzione con permessi che questo launcher non ha (è stato avviato quando il launcher era in esecuzione come amministratore), quindi Windows non lascia che il launcher lo chiuda. Ferma chiede a Kiln sul server di salvare e fermarlo.",
-      "hidden": "È in esecuzione con permessi che questo launcher non ha, quindi Windows non lascia che il launcher lo esamini. Fermalo, oppure lascialo in esecuzione come questo server.",
-      "process": "Processo {pid}.",
-      "processStarted": "Processo {pid}, avviato {time}.",
-      "keep": "Lascia in esecuzione",
-      "keepFailed": "Impossibile lasciarlo in esecuzione"
     }
   },
   "play": {
@@ -3508,6 +3707,9 @@
     },
     "typeToConfirm": "Scrivi il nome di una mod per rimuoverla",
     "typeToConfirmHint": "Spento: rimuovere una mod è un clic su Rimuovi. Disinstallazione, profili, server e backup chiedono sempre conferma.",
+    "groups": {
+      "tray": "Area di notifica e notifiche"
+    },
     "rows": {
       "removeReplaced": "Quando un aggiornamento sostituisce una mod, rimuovi la versione vecchia dalla Libreria.",
       "removeReplacedMore": "Solo se nessun profilo usa quella versione e non è conservata per il ripristino. Questo aggiornamento rimuove anche le copie precedenti che porta oltre il numero da conservare. Disattivato: le vecchie versioni restano fino a Pulisci.",
@@ -3517,9 +3719,6 @@
       "trayKeepMore": "Kiln continua a cercare aggiornamenti e a sorvegliare i tuoi server. Riaprendo Kiln torna la finestra.",
       "trayNotify": "Solo mentre Kiln è nascosto, ridotto a icona o dietro il gioco.",
       "trayNotifyMore": "Per un aggiornamento di Kiln, aggiornamenti delle mod, mod che non si sono avviate e una versione del gioco che Kiln non ha verificato. Ognuna una volta sola. Fai clic su una per aprire Kiln in quel punto."
-    },
-    "groups": {
-      "tray": "Area di notifica e notifiche"
     },
     "tray": {
       "keep": "Resta nell'area di notifica alla chiusura",
@@ -6624,8 +6823,8 @@
         "materials": "Materiali",
         "tools": "Attrezzi",
         "building": "Costruzione",
-        "dyes": "Tinture",
-        "cosmetics": "Estetica e collezionabili"
+        "cosmetics": "Estetica e collezionabili",
+        "dyes": "Tinture"
       }
     },
     "knowledge": {
