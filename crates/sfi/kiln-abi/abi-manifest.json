@@ -6412,7 +6412,7 @@
           "size": 48
         }
       },
-      "sha256": "6e8f92ef0d6b64ad743f465fbf06e43faf6ded4cf9c7886fd1b3278610c132cc"
+      "sha256": "61b545f3a106702fb3dff5f78c3dadb3e7695c666e7a044e41007960b62379e4"
     },
     "native/core/abi/services/kiln_markers_lab.h": {
       "function_macros": [],

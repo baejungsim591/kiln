@@ -43,12 +43,12 @@
 
 namespace kmk {
 
-// Limits (chapter 04 §4.5). No limit on the stored definitions in all since 0.2.0-dev.32.25 (1024 before; kiln#142, the
+// Limits (chapter 04 §4.5). No limit on the stored definitions in all since 0.2.0-dev.32.24 (1024 before; kiln#142, the
 // owner's rule: no Kiln-side limits). What one receiver can be sent stays what kiln:markers v1 carries: a snapshot holds
 // at most 512 records (wire.h kSnapshotRecords, checked by every deployed receiver), so a link's view and the broadcast
 // stay at 512; every deployed receiver also refuses a view with more than 128 records of one namespace (store.h
 // kReceivedPerNamespace), so each view holds at most 128 of one publisher (its broadcast with that player's layer over
-// it; also the broadcast alone, for players who join later). Since 0.2.0-dev.32.25 that is per player, not across all
+// it; also the broadcast alone, for players who join later). Since 0.2.0-dev.32.24 that is per player, not across all
 // players (emf-142, owner option B). Raising those is a protocol question.
 constexpr uint32_t kBroadcastRecords = 512;     // = wire::kSnapshotRecords: every link sees the whole broadcast
 constexpr uint32_t kPerPublisherSent = 128;     // per publisher per view (receivers' 128 per namespace); also its broadcast

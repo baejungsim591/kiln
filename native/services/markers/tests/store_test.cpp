@@ -170,7 +170,7 @@ void m02_limits_and_ownership() {
     H h;
     const std::string ns[5] = {"ns.a", "ns.b", "ns.c", "ns.d", "ns.e"};
     for (int i = 0; i < 5; ++i) CHECK_EQ(h.bind(10 + i, ns[i]), KILN_OK);
-    // no Kiln limit on local markers per namespace (128 until 0.2.0-dev.32.25): 300 in one (a dispatch every 50: at
+    // no Kiln limit on local markers per namespace (128 until 0.2.0-dev.32.24): 300 in one (a dispatch every 50: at
     // most 64 changes of one publisher wait for one)
     for (int k = 0; k < 300; ++k) {
         Spec s("k" + std::to_string(k), "same label");
@@ -183,7 +183,7 @@ void m02_limits_and_ownership() {
     Spec upd("k5", "other label");
     CHECK_EQ(h.set(10, upd).status, KILN_MARKER_ACCEPTED);
     h.post();
-    // nor in all (512 until 0.2.0-dev.32.25, 1024 with received ones): 300 + 4 x 200 = 1100
+    // nor in all (512 until 0.2.0-dev.32.24, 1024 with received ones): 300 + 4 x 200 = 1100
     for (int i = 1; i < 5; ++i)
         for (int k = 0; k < 200; ++k) {
             Spec s("k" + std::to_string(k), "same label");

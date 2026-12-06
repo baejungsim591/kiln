@@ -29,11 +29,11 @@
 //   the icon catalog (a dedicated server gets it from the first verified Kiln player) and is added once it is ready.
 // - Ids: EMF 0.6.22's ids may hold ','; Kiln's keys may not. key_of() is the identity for every id without a comma
 //   (and not ending in its suffix), else commas become '.' and "::" + the 48-bit comma mask in hex is appended.
-// - Limits are kiln.markers': none on a game's own markers (since 0.2.0-dev.32.25; 128 per mod and 512 in all before;
+// - Limits are kiln.markers': none on a game's own markers (since 0.2.0-dev.32.24; 128 per mod and 512 in all before;
 //   EMF 256 and 1024), what kiln:markers v1 carries on sent ones (128 per mod per player, 512 a player in total, ...); a
 //   call over one answers EMF's failure (false, or that marker left out of marker_send's count), logged once per kind.
 // - marker_send / marker_unsend off the server's tick thread are kept in order and carried out at the next server
-//   step (they answer 0 then; no limit on how many wait since 0.2.0-dev.32.25, 1024 before); a joined client's game
+//   step (they answer 0 then; no limit on how many wait since 0.2.0-dev.32.24, 1024 before); a joined client's game
 //   has no server world: 0 at once.
 // - Ownership: world stop clears that world's markers of every mod (kiln.markers clears its records itself); the
 //   plugin's unload releases every mod's owner (release_owner is mandatory before a native publisher goes).

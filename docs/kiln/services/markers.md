@@ -63,7 +63,7 @@ The same marker as JSON (`MarkerSpec.FromJson`, `ToJson`), with the same default
   - **Bounded.** Nothing more is sent over the network: the map shows what the client already holds (its local and
     received markers, Limits below). Kiln writes its rows once per client step into memory the game already has, and
     a step whose map did not change copies no hit list (`kiln.markers.map` keeps the rows and moves only the step).
-  - A mod's local markers have no Kiln limit (since 0.2.0-dev.32.25; 128 before), so one mod can fill the whole room
+  - A mod's local markers have no Kiln limit (since 0.2.0-dev.32.24; 128 before), so one mod can fill the whole room
     the game leaves.
 - The map icons are the game's 43 marker types that have an icon; 37 of them can be used on the map. The six fast-travel
   types are listed (`Markers.Icons.All`) but refused on the map, so a mod cannot make a fake travel point. Map icons are
@@ -248,7 +248,7 @@ if (!Markers.MapDeleteAvailable) Log.Info(Markers.MapDeleteUnavailableReason);  
   `Send` of that key does not bring it back for them; `Send(player, ...)`, `Unsend(player, key)` (back to the broadcast
   value) or `ClearSent(player)` does, as does the player leaving and joining again. The player is the one the server's
   marker link belongs to, never a name in the message; a delete of a marker the player no longer has is ignored. A
-  delete only makes that player's view smaller, so no count limit refuses it (since 0.2.0-dev.32.25; before, 128 sent
+  delete only makes that player's view smaller, so no count limit refuses it (since 0.2.0-dev.32.24; before, 128 sent
   markers per mod across all players and 1024 in all did); when the mod's change queue for the step is full the server
   refuses it: the marker is shown again and kiln.log says why.
 - **When it works.** `markers.map_delete` is on: on a game client whose `markers.map` is on, on a game build whose map
@@ -317,14 +317,14 @@ the connection lingers) says HELLO once a second five times, then after 5, 10, 2
 connection, client world or lapsed lease starts over at once a second.
 
 ## Limits
-**No limit on a game's own markers** (since 0.2.0-dev.32.25, kiln#142: before, 128 local markers per mod, 512 in all and
-1024 with received ones). **No limit on how many a server holds** (since 0.2.0-dev.32.25; 1024 definitions before).
+**No limit on a game's own markers** (since 0.2.0-dev.32.24, kiln#142: before, 128 local markers per mod, 512 in all and
+1024 with received ones). **No limit on how many a server holds** (since 0.2.0-dev.32.24; 1024 definitions before).
 
 What one player's game can be sent stays what the marker link (`kiln:markers` v1) carries and what Kiln's receivers
 check a server against: **128 per mod per player, 512 per player in total (limits of the marker link)**. A snapshot holds
 512 records and a receiver refuses more than 128 records of one mod, so each player's view (the broadcast with that
 player's own markers over it) holds at most 128 of one mod and 512 in all; a client keeps 512 received markers. Since
-0.2.0-dev.32.25 the 128 is per player: a mod may send 128 to each player (before, 128 across all players and the
+0.2.0-dev.32.24 the 128 is per player: a mod may send 128 to each player (before, 128 across all players and the
 broadcast). The broadcast counts for every player, also those who join later, so it holds at most 128 per mod and 512 in
 all; a new broadcast marker that would take any connected player over a limit is refused. A per-player `Send` over a
 limit is refused for that player only; other players are not affected. An override of a broadcast marker takes no

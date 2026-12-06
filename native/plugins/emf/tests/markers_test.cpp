@@ -239,7 +239,7 @@ static KilnResult KILN_CALL f_set_local(KilnOwner owner, const KilnMarkerSpec* s
     calls.push_back("set " + k.second);
     auto it = local.find(k);
     if (it != local.end() && it->second == rec) return status(r, KILN_MARKER_ACCEPTED);
-    // kiln.markers keeps no count limit on local markers (since 0.2.0-dev.32.25; 128 per namespace and 512 in all before)
+    // kiln.markers keeps no count limit on local markers (since 0.2.0-dev.32.24; 128 per namespace and 512 in all before)
     local[k] = rec;
     status(r, KILN_MARKER_ACCEPTED);
     r->affected = 1;
@@ -628,7 +628,7 @@ static void test_ownership(const EmfApi& t) {
     CHECK(t.marker_clear() == 0);
     g_caller = &mod_a;
     CHECK(t.marker_remove("same") && !t.marker_remove("same"));
-    // no Kiln limit on a mod's markers (128 until 0.2.0-dev.32.25; EMF 256) nor on all of them (512 until then; EMF
+    // no Kiln limit on a mod's markers (128 until 0.2.0-dev.32.24; EMF 256) nor on all of them (512 until then; EMF
     // 1024): 300 for each of two mods, every one kept, nothing refused
     char id[16];
     refusal_log.clear();
@@ -825,7 +825,7 @@ static void test_send(const EmfApi& t) {
     tick_thread = true;
     markers_after_step(reinterpret_cast<EmfWorld*>(worlds[0]), EMF_WORLD_SERVER);
     CHECK(sent_of(lua, 5, "later") && !sent_of(lua, 5, "ok1"));
-    // no Kiln limit on the calls waiting for the server's step (1024 until 0.2.0-dev.32.25): 1500 kept, in order
+    // no Kiln limit on the calls waiting for the server's step (1024 until 0.2.0-dev.32.24): 1500 kept, in order
     refusal_log.clear();
     tick_thread = false;
     for (int i = 0; i < 1500; ++i) CHECK(t.marker_unsend(5, "later") == 0);

@@ -1014,7 +1014,7 @@ void player_deletes_over_the_link() {
 
 // A delete the server cannot keep (its publisher's change queue is full: 64 changes wait for the next server step) is
 // refused cleanly: no event for the publisher, the marker goes to that player again under a new wire id, the link stays
-// up. (A delete is never refused for a count: it hides a record, the view gets smaller. Until 0.2.0-dev.32.25 a publisher
+// up. (A delete is never refused for a count: it hides a record, the view gets smaller. Until 0.2.0-dev.32.24 a publisher
 // at 128 sent markers in all refused it.) A MAP_DELETE on a link whose WELCOME did not accept MapDelete is a bad message
 // (three suspend that link).
 void player_delete_refused_at_the_limits() {
@@ -1229,7 +1229,7 @@ void limits() {
     kmk_test::end("link.limits_and_release_owner");
 }
 
-// No Kiln limit on the server's sent markers in all (1024 until 0.2.0-dev.32.25): nine publishers send 128 each, to
+// No Kiln limit on the server's sent markers in all (1024 until 0.2.0-dev.32.24): nine publishers send 128 each, to
 // three players (384 a player, under what kiln:markers v1 carries to one): 1152 definitions, every one accepted and seen.
 void server_holds_more_than_1024() {
     kmk_test::begin();
@@ -1256,7 +1256,7 @@ void server_holds_more_than_1024() {
     kmk_test::end("link.server_holds_more_than_1024: no limit on sent markers in all");
 }
 
-// Owner option B (emf-142, 0.2.0-dev.32.25): 128 sent markers per mod PER PLAYER (each player's view of the mod: its
+// Owner option B (emf-142, 0.2.0-dev.32.24): 128 sent markers per mod PER PLAYER (each player's view of the mod: its
 // broadcast with that player's own layer over it), not across all players; 512 a player in total. A broadcast counts
 // for every player (also later joiners); a per-player send over the limit is refused for that player only.
 void per_player_limits() {

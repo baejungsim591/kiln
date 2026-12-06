@@ -10,7 +10,7 @@ namespace Kiln;
 /// a client's markers clear when its world ends, and a mod's own when it unloads.</summary>
 /// <remarks>
 /// <para>Each mod has its own keys (its mod id is its namespace): two mods never overwrite each other's markers.</para>
-/// <para>No limit on how many local markers a mod or the game holds (since 0.2.0-dev.32.25; 128 per mod and 512 in all
+/// <para>No limit on how many local markers a mod or the game holds (since 0.2.0-dev.32.24; 128 per mod and 512 in all
 /// before). Markers a server sends (<see cref="Send"/>): 128 per mod per player, 512 per player in total (limits of the
 /// marker link). Kiln's other limits: at most 64
 /// accepted changes of one mod (256 of all) wait for the next client step, the next is refused with <c>Full</c>.

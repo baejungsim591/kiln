@@ -216,7 +216,7 @@ service, without replacing managed combat events. Directional door state, queued
 Door sidecar startup/matching differences keep the three slots partial. Environment **before-hit rules** are still refused; environment observations are carried. See the
 [worker contract and enemy-order damage integration](emf-parity.md#hits-on-kiln-v31). Host tests only.
 
-Not yet: `canvas_set` and `canvas_draw` (`ground_at` is carried since 0.2.0-dev.32.25, partial: the shroud there is
+Not yet: `canvas_set` and `canvas_draw` (`ground_at` is carried since 0.2.0-dev.32.24, partial: the shroud there is
 answered unknown). A mod that calls one of those gets
 EMF's documented "not available" answer, as on a game build EMF does not know: the rest of the mod runs. `kiln.log`
 says once per mod and function `emf: <mod> called <fn>, not supported (not available on Kiln yet)`, and
@@ -250,7 +250,7 @@ What that means for EMF's own mods of 0.6.8, read from their source (not seen wi
     ...". Orders with `damage` now carry a per-hit bonus (0 adds no rule); see the remaining order/move differences in
     [emf-parity.md](emf-parity.md#v28-to-v40-emf-063-to-068).
 - **teleports**: 0.2.0-dev.32.23 carries its map-action registration and Shift-left hold through `kiln.map.actions`
-  and Kiln.Map (the player also needs this Kiln bridge, not EMF alone). Since 0.2.0-dev.32.25 `ground_at` finds the
+  and Kiln.Map (the player also needs this Kiln bridge, not EMF alone). Since 0.2.0-dev.32.24 `ground_at` finds the
   ground (and a lake's surface) under the spot, so "Teleport here" and `/tp.mark` land instead of stopping at "the
   ground cannot be read here". The shroud there is answered unknown: by its source, Teleports' own check after the landing (the
   player's EnvironmentSensor) sends a player who lands in deadly shroud back. Host tests only, no joined-client check.

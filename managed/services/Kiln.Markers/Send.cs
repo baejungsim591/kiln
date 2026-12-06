@@ -30,8 +30,8 @@ public static unsafe partial class Markers
     /// <c>NotReady</c> or <c>Full</c>. Not stored (<see cref="MarkerResult.Committed"/> false): <c>NotFound</c> (the player is
     /// not connected), <c>NotReady</c> (no server world), <c>Full</c> (128 per mod per player, 512 per player in total:
     /// limits of the marker link; the broadcast counts for every player, also later joins; a send to one player over a
-    /// limit is refused for that player only; per player since 0.2.0-dev.32.25, 128 per mod across all players before; no
-    /// limit in all since 0.2.0-dev.32.25, 1024 before; 64 followed per player, 128 followed entities), <c>CatalogNotReady</c>,
+    /// limit is refused for that player only; per player since 0.2.0-dev.32.24, 128 per mod across all players before; no
+    /// limit in all since 0.2.0-dev.32.24, 1024 before; 64 followed per player, 128 followed entities), <c>CatalogNotReady</c>,
     /// <c>InvalidAnchor</c>. Delivery counts are the transport's, not proof that a player saw it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="marker"/>, its id or its text is null.</exception>
     /// <exception cref="ArgumentException">A value outside the rules of <see cref="MarkerSpec"/>, an icon that is not in
