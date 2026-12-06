@@ -3,7 +3,7 @@
   "area": "chat",
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/chat.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
-    "managed/services/Kiln.Chat/Commands.cs:619-627": "private const string",
+    "managed/services/Kiln.Chat/Commands.cs:637-645": "private const string",
     "managed/services/Kiln.Chat/Console.cs:205-206": "var line = raw.Trim();",
     "native/services/chat/chat.cpp:68": "static_assert(sizeof",
     "native/services/chat/chat.cpp:188-216": {"text": "bool read_record(uint8_t", "offset": 1},

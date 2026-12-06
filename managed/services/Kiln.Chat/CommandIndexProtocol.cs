@@ -62,7 +62,7 @@ internal sealed record CommandIndexSensitive(uint Id, string[] Names, bool Overf
 {
     internal const ushort MessageId = 3;
     internal const int MaxNames = 512, MaxName = 48;
-    private const ushort OverflowBit = 0x8000;
+    private const ushort OverflowBit = 0x8000;  // kiln-game-value: not a game value: kiln:commands message 3's overflow flag (Kiln's own wire format)
 
     internal static bool Valid(string name) =>
         name.Length > 0 && !name.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) && Encoding.UTF8.GetByteCount(name) <= MaxName;

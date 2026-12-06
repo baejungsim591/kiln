@@ -142,7 +142,7 @@ private:
             const uint8_t c = data[at + i];
             if (c <= 0x20 || c == 0x7f) return false;
         }
-        out->assign(reinterpret_cast<const char*>(data + at), n);
+        out->assign(data + at, data + at + n);
         at += n;
         return true;
     }
