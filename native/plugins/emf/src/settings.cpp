@@ -18,6 +18,7 @@
 #include <map>
 
 #include "emf_internal.h"
+#include "ini_lock.h"
 #include "nlohmann/json.hpp"
 
 namespace kemf {
@@ -49,7 +50,9 @@ struct Store {
     std::vector<SettingDef> defs;
     std::map<std::string, std::string> values;  // every key of the section (declared or not), stored form
     std::filesystem::path ini, mirror;
-    bool enabled_set = false;  // this process set `enabled` (setting_set, emf.set): only then is it written over the file's
+    // One explicit switch operation, shared by queued snapshots. Acknowledged only after the ini save succeeds, so a
+    // busy/failed save retries on the next save, but unrelated saves never undo a later menu switch after success.
+    std::shared_ptr<std::atomic<bool>> switch_write;
 };
 
 std::mutex g_mutex;
@@ -170,7 +173,12 @@ void set_in(Section& sec, const std::string& k, const std::string& v) {
 // Writes the store's section into `file`, keeping other sections and the section's other keys. keep_switch: an `enabled`
 // the file has stays (the Kiln menu's Mods page and the launcher write it there while the game runs; the store's copy is
 // the one read at the start).
-void write_section(const Store& st, const std::filesystem::path& file, const char* header, bool keep_switch) {
+bool write_section(const Store& st, const std::filesystem::path& file, const char* header, bool keep_switch) {
+    kemf::ini_io::Lock lock(file);
+    if (!lock) {
+        logf(KILN_LOG_WARN, "settings: %s is busy or cannot be locked (will retry on the next save)", path_utf8(file).c_str());
+        return false;
+    }
     std::string text;
     IniDoc d = read_file(file, &text) ? parse_ini(text) : IniDoc{};
     if (d.sections.empty()) d.sections.push_back({"", {}});
@@ -204,8 +212,10 @@ void write_section(const Store& st, const std::filesystem::path& file, const cha
     std::string out = render_ini(d);
     if (header && text.empty()) out = std::string(header) + out;
     std::string old;
-    if (read_file(file, &old) && old == out) return;
-    if (!write_file_atomic(file, out)) logf(KILN_LOG_WARN, "settings: cannot write %s", path_utf8(file).c_str());
+    if (read_file(file, &old) && old == out) return true;
+    if (write_file_atomic(file, out)) return true;
+    logf(KILN_LOG_WARN, "settings: cannot write %s (will retry on the next save)", path_utf8(file).c_str());
+    return false;
 }
 
 const char* kHeader =
@@ -214,10 +224,12 @@ const char* kHeader =
 
 // On kiln-emf's disk thread (0.2.0-dev.29.17): a mod's setting_set or the `set` command runs on the tick. The store is
 // copied; the writes of one file keep their order (one thread), so the last value set is the one on disk.
-void persist(const Store& st) {
+void persist(Store& st, bool switch_write = false) {
+    if (switch_write) st.switch_write = std::make_shared<std::atomic<bool>>(true);
     io_post("writing EMF mod settings", [copy = st] {
-        write_section(copy, copy.ini, kHeader, !copy.enabled_set);
-        write_section(copy, copy.mirror, nullptr, false);
+        const bool explicit_switch = copy.switch_write && copy.switch_write->load();
+        if (write_section(copy, copy.ini, kHeader, !explicit_switch) && explicit_switch) copy.switch_write->store(false);
+        write_section(copy, copy.mirror, nullptr, !explicit_switch);
     });
 }
 
@@ -433,21 +445,33 @@ Store& make_store(const std::string& id, bool profile_entry = false) {
         if (!text.empty()) {
             IniDoc d = parse_ini(text);
             if (Section* s = d.find(id))
-                for (const auto& [k, v] : *s) st.values[iequals(k, "enabled") ? "enabled" : k] = v;
+                for (const auto& [k, v] : *s) {
+                    if (!have && iequals(k, "kiln_imported_switch")) continue;  // never take another profile's marker
+                    st.values[iequals(k, "enabled") ? "enabled" : iequals(k, "kiln_imported_switch") ? "kiln_imported_switch" : k] = v;
+                }
         }
         // The game-wide mirror may hold another profile's switch, not this profile's choice.
         if (!have && profile_entry) st.values.erase("enabled");
-        // A drop-in switched in EMF's own Mods tab since Kiln's last start: EMF's switch is taken once (persist then
-        // rewrites the mirror as Kiln's, and Kiln's file wins again). Profile entries keep their own switch.
-        if (have && have_emf && !profile_entry && written_by_emf(emf) && file_newer(st.mirror, st.ini)) {
+        // Take a drop-in's EMF switch at most once. The marker and switch are saved atomically in Kiln's ini; changing
+        // EMF's mirror again later cannot override the player's subsequent Kiln choices. Equal/older times do nothing.
+        if (have_emf && !profile_entry && !st.values.count("kiln_imported_switch") &&
+            (!have || (written_by_emf(emf) && file_newer(st.mirror, st.ini)))) {
             IniDoc d = parse_ini(emf);
+            const std::string* value = nullptr;
             if (Section* s = d.find(id))
                 for (const auto& [k, v] : *s)
-                    if (iequals(k, "enabled")) {
-                        st.values["enabled"] = v;
-                        logf(KILN_LOG_INFO, "settings: %s: enabled=%s from EMF's %s (EMF's loader ran after Kiln)", id.c_str(),
-                             v.c_str(), path_utf8(st.mirror).c_str());
-                    }
+                    if (iequals(k, "enabled")) value = &v;  // validate only the final value, as settings_enabled does
+            bool on;
+            if (value && parse_bool(*value, &on)) {
+                st.values["enabled"] = on ? "1" : "0";
+                st.values["kiln_imported_switch"] = "1";
+                st.switch_write = std::make_shared<std::atomic<bool>>(true);
+                logf(KILN_LOG_INFO, "settings: %s: enabled=%s from EMF's %s (one-time import)", id.c_str(),
+                     st.values["enabled"].c_str(), path_utf8(st.mirror).c_str());
+            } else if (value) {
+                if (!have) st.values.erase("enabled");
+                logf(KILN_LOG_WARN, "settings: %s: ignoring EMF's invalid enabled value (keeping Kiln's switch)", id.c_str());
+            }
         }
     }
     return st;
@@ -564,11 +588,9 @@ bool set_locked(const char* mod, const char* key, const char* value, std::string
         bool b;
         if (!parse_bool(value, &b)) return *why = "enabled takes 1/0", false;
         norm = b ? "1" : "0";
-        // (the file's switch may differ from the store's until this process sets it: write_section's keep_switch)
-        if (st->enabled_set && st->values["enabled"] == norm) return true;
+        // Always queue an explicit switch, even if memory agrees: the menu may since have changed the file.
         st->values["enabled"] = norm;
-        st->enabled_set = true;
-        persist(*st);
+        persist(*st, true);
         queue_change(st->mod, "enabled");
         return true;
     }
