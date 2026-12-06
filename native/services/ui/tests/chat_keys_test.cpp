@@ -549,6 +549,26 @@ int main() {
         assert(!p.take(a));
     }
 
+    // Rebinding on the render thread must publish a whole chord. Neither Ctrl+L nor Shift+M permits Shift+L.
+    {
+        kui::chat_keys::Router r;
+        r.focus(true);
+        r.log_key('L', 1);
+        std::atomic<bool> done{false};
+        std::thread render([&] {
+            for (int i = 0; i < 100000; ++i) {
+                r.log_key('M', 2);
+                r.log_key('L', 1);
+            }
+            done.store(true);
+        });
+        while (!done.load()) {
+            assert(!r.key('L', 2, true));
+            r.key('L', 2, false);
+        }
+        render.join();
+    }
+
     // A render-thread close racing the input-thread binding must leave one coherent state: an open panel still has
     // its Open event. A close may not clear that event after the input thread has set log_open back to true.
     {
