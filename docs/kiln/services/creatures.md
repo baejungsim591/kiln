@@ -531,11 +531,23 @@ drops it on one creature; when `/creature` goes away, all of it is reverted.
 
 Kiln writes creature components on the tick thread. The engine replicates and saves changes it was told about
 (`MarkWritten` inside a program), so a raw write of a rarely changing component (Faction, ScaleComponent) would reach
-clients only by luck. Kiln's raw-mode program `kiln_creatures_marks` (write access to Faction, ScaleComponent,
-CurrentTransform, Level, ExperienceSource, RandomLoot, RandomLootSlotCount, DamageSusceptibility, DamageMod, Movement,
-DynamicEnemy01BehaviorState) marks exactly the components Kiln changed, in the step after the change, and returns at
-once (without iterating) in steps with nothing to mark. Lab: `marks: 1 entity(ies) to mark, 2 iterated, 0 not found, 11
-component(s) marked`. That the client then shows the change is on the client checklist.
+clients only by luck. Kiln uses 13 raw-mode programs, one required write component apiece: Faction
+(`kiln_creatures_marks`), ScaleComponent (`_scale`), CurrentTransform (`_transform`), Level (`_level`), ExperienceSource
+(`_xp`), RandomLoot (`_loot`), RandomLootSlotCount (`_loot_slots`), DamageSusceptibility (`_resist`), DamageMod (`_damage`),
+Movement (`_movement`), DynamicEnemy01BehaviorState (`_ai`), DynamicAggro (`_aggro`) and SelectedTargets (`_targets`).
+Suffixes extend `kiln_creatures_marks`. Each marks only pending changes of its own component, in the next simulation
+step, and returns without iterating when there are none. Its entity query requires only that component, not Faction.
+
+kiln.world assigns raw write slots by name before any world exists, then checks them against that world's registry
+(type-index order). Those indices are engine data, not fixed by sigdb; isolating each component keeps the layout valid
+regardless of their relative order on another build. In 0.2.0-dev.32.23, adding DynamicAggro (#7 on client 27093864,
+#8 on the server) to a multi-write program caused this guard to refuse all creature marks. The isolated programs use
+13 of kiln.world's 64 shared program slots. A refusal disables only that program's marks; the remaining programs keep
+working, but `status.marks` is true only when all 13 are active. Unprocessed requests expire once they are more than
+100 simulation steps old. A server-world start or stop clears pending requests so entity IDs cannot carry into a new
+world; without lifecycle subscription support Kiln logs a warning and only expiry is available. Logs identify each
+program, for example `marks: kiln_creatures_marks: ... component(s) marked`. Client-visible replication and persistence
+still need in-game verification; registration and marking tests alone do not prove either.
 
 ## C table (kiln_creatures.h)
 
