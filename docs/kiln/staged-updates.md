@@ -179,6 +179,9 @@ A unit whose name ends in `.kiln` (any letter case) is a package: `mod.<id>.kiln
   A start first finishes or puts back every open change, and only then handles probations, rollbacks and staged
   updates. A plan that would replace an entry whose unit has its own change open, staged or requested is refused.
 - **Removal.** `update_remove {folder: "<file>.kiln"}` removes the package wherever it sits, and a rollback puts it back there.
+- **Switched on or off since.** A rollback puts every kept copy back where it was before the change. A package of the
+  change that was switched on or off since (moved between `kiln/mods` and `kiln/disabled/kiln`) goes into the kept version
+  from where it is now, so the mod is never both on and off; rolling back again brings it back there.
 - The probation is a folder's: Kiln.Host watches `kiln/mods/<id>.kiln` as it watches a folder, and a package that fails
   to load right after its update is rolled back once at the next start.
 - A Kiln older than 0.2.0-dev.32.26 refuses a package's staged.json at the start ("no kiln.mod.json") and drops it.
@@ -206,7 +209,7 @@ Leave `tx/mod.<name>/` alone while it holds `journal.json`: that change is still
   `update_stage` and `update_rollback` are refused. Kiln.Admin finds `kiln/` next to the server's exe, as the start
   does, wherever a profile keeps the mods' data.
 
-Tests: `native/core/tests/test-staged.sh` (host, ASan+UBSan: every crash point of nine scenarios in forked children,
+Tests: `native/core/tests/test-staged.sh` (host, ASan+UBSan: every crash point of ten scenarios in forked children,
 a second crash while putting back, refusals, rollbacks, `kiln/data` byte for byte), `test-staged-wine.sh` (the same
 on the Win32 code path under Wine; the same binary runs natively on Windows, where 8.3 short names are checked
 against a real NTFS volume), `native/proxy/tests/test-staged-gate.sh` (the real `dinput8.dll` under Wine, or

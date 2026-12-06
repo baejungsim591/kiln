@@ -7,7 +7,7 @@
 //   - a requested rollback; the automatic rollback of a mod that failed to load (or whose start ended while it loaded)
 //     and of a Kiln update whose next start did not confirm it, once and never in a loop;
 //   - every crash point: a child process runs the start and ends itself at the k-th change (each rename and journal
-//     write), for every k, in nine scenarios (0.2.0-dev.32.26: the folder/package switches); the next start must see the old version before it tries again (or the
+//     write), for every k, in ten scenarios (0.2.0-dev.32.26: the folder/package switches); the next start must see the old version before it tries again (or the
 //     new one when the crash came after the commit) and end with the new version; a crash while putting back too;
 //   - a change interrupted three times is dropped; a rename that fails puts everything back; a damaged or foreign
 //     journal is left alone;
@@ -759,6 +759,59 @@ static void test_switch_finishes_first() {
     fs::remove_all(g);
 }
 
+// A package switched on or off after its change (the launcher or the panel moved it between kiln/mods and
+// kiln/disabled/kiln): a rollback still leaves exactly one copy. The copy that moved goes into the kept version with the
+// rest, and rolling back again brings it back where it was.
+static void test_rollback_after_on_off() {
+    // an update of a package that was on; switched off since
+    const fs::path g = fresh("pkg-rollback-moved");
+    put(g / "kiln/mods/p.kiln", pkg("p", "1.0.0"));
+    stage_package(g, "p.kiln", "p", "2.0.0", "1.0.0", json::array({package_copy(g, "kiln/mods/p.kiln", "p")}));
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && installed(g) == (Tree{{"mods/p.kiln", pkg("p", "2.0.0")}}), log.all());
+    fs::create_directories(g / "kiln/disabled/kiln");
+    fs::rename(g / "kiln/mods/p.kiln", g / "kiln/disabled/kiln/p.kiln");
+    request_rollback(g, "mod.p.kiln");
+    Log l2;
+    s = boot(Kind::Mods, g, &l2);
+    CHECK_MSG(s.rolled_back == 1 && s.failed == 0 && installed(g) == (Tree{{"mods/p.kiln", pkg("p", "1.0.0")}}), l2.all());
+    request_rollback(g, "mod.p.kiln");
+    Log l3;
+    s = boot(Kind::Mods, g, &l3);
+    CHECK_MSG(s.rolled_back == 1 && installed(g) == (Tree{{"disabled/kiln/p.kiln", pkg("p", "2.0.0")}}), l3.all());
+    fs::remove_all(g);
+
+    // a folder replaced by a package, the package switched off since: the rollback brings the folder back, the package goes
+    const fs::path w = fresh("switch-rollback-moved");
+    write_tree(w / "kiln/mods/foo", mod_files("foo", "1.0.0"));
+    stage_package(w, "foo.kiln", "foo", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/foo", "foo")}));
+    Log l4;
+    s = boot(Kind::Mods, w, &l4);
+    CHECK_MSG(s.applied == 1 && installed(w) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), l4.all());
+    fs::create_directories(w / "kiln/disabled/kiln");
+    fs::rename(w / "kiln/mods/foo.kiln", w / "kiln/disabled/kiln/foo.kiln");
+    request_rollback(w, "mod.foo.kiln");
+    Log l5;
+    s = boot(Kind::Mods, w, &l5);
+    CHECK_MSG(s.rolled_back == 1 && s.failed == 0 && installed(w) == at("mods/foo", mod_files("foo", "1.0.0")), l5.all());
+    fs::remove_all(w);
+
+    // a package's removal, then the same package installed again switched the other way: the rollback leaves one copy
+    const fs::path r = fresh("pkg-removal-moved");
+    put(r / "kiln/mods/x.kiln", pkg("x", "1.0.0"));
+    stage_removal(r, "x.kiln", "x", "1.0.0", [](json& d) { d["package"] = true; });
+    Log l6;
+    s = boot(Kind::Mods, r, &l6);
+    CHECK_MSG(s.applied == 1 && installed(r).empty(), l6.all());
+    put(r / "kiln/disabled/kiln/x.kiln", pkg("x", "1.1.0"));
+    request_rollback(r, "mod.x.kiln");
+    Log l7;
+    s = boot(Kind::Mods, r, &l7);
+    CHECK_MSG(s.rolled_back == 1 && installed(r) == (Tree{{"mods/x.kiln", pkg("x", "1.0.0")}}), l7.all());
+    fs::remove_all(r);
+}
+
 // A package's removal (update_remove {folder: "x.kiln"}) wherever it sits, and its rollback to that place.
 static void test_package_removal() {
     const fs::path g = fresh("pkg-removal");
@@ -1486,6 +1539,20 @@ static void test_package_crash_points() {
                   &installed, Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}, at("mods/foo", mod_files("foo", "1.0.0")),
                   [](const fs::path& g) { CHECK(read(staged(g) / "previous/mods/foo.kiln/entries/kiln/mods/foo.kiln") == pkg("foo", "2.0.0")); }};
     crash_everywhere(back);
+    // the same rollback after the package was switched off: its switched-off copy goes into the kept version
+    Scenario back_moved{"switch-rollback-moved", Kind::Mods,
+                        [](const fs::path& g) {
+                            setup_switch(g);
+                            boot(Kind::Mods, g, nullptr);
+                            fs::create_directories(g / "kiln/disabled/kiln");
+                            fs::rename(g / "kiln/mods/foo.kiln", g / "kiln/disabled/kiln/foo.kiln");
+                            request_rollback(g, "mod.foo.kiln");
+                        },
+                        &installed, Tree{{"disabled/kiln/foo.kiln", pkg("foo", "2.0.0")}}, at("mods/foo", mod_files("foo", "1.0.0")),
+                        [](const fs::path& g) {
+                            CHECK(read(staged(g) / "previous/mods/foo.kiln/entries/kiln/disabled/kiln/foo.kiln") == pkg("foo", "2.0.0"));
+                        }};
+    crash_everywhere(back_moved);
 }
 
 // ---- review of 30.9 (round 5) ----
@@ -1656,6 +1723,7 @@ int main(int argc, char** argv) {
     test_package_update();
     test_folder_package_switch();
     test_package_removal();
+    test_rollback_after_on_off();
     test_package_refusals();
     test_refusals();
 #ifndef _WIN32

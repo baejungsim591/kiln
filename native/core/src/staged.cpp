@@ -862,6 +862,19 @@ bool plan_rollback(Ctx& c, const Unit& u, const std::string& op, Tx& tx, std::st
         if (!st.had && st.source.empty()) continue;  // absent before and absent now
         steps.push_back(std::move(st));
     }
+    // A package switched on or off since its change (the launcher or the panel moved it between kiln/mods and
+    // kiln/disabled/kiln): its other place goes into the kept version too, so the rollback leaves the package only where
+    // the kept version has it, never on and off at once (one copy of the mod, as the change left it).
+    for (const auto& [path, was] : k.entries) {
+        const std::string n = last_segment(path);
+        if (u.kiln || !package_name(n)) continue;
+        const std::string twin = (starts_with(path, kOff) ? std::string(kMods) : std::string(kOff)) + n;
+        if (!present(c.abs(twin)) ||
+            std::any_of(k.entries.begin(), k.entries.end(), [&](const auto& e) { return lower(e.first) == lower(twin); }))
+            continue;
+        if (!target_ok(c, u, twin, why) || other_busy(c, u, twin, why)) return false;
+        steps.push_back(Step{twin, "", u.kept_path(base, twin), true});
+    }
     std::stable_sort(steps.begin(), steps.end(), [](const Step& a, const Step& b) { return kiln_rank(a.target) < kiln_rank(b.target); });
     tx.steps = std::move(steps);
     return true;
