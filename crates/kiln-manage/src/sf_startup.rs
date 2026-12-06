@@ -497,6 +497,64 @@ pub fn skipped(game_dir: &Path) -> Option<SfStartupSkipped> {
     })
 }
 
+/// The startup mods ShroudForge's last pass wrote into the game data (bugs-1206 K3: the support report's
+/// `allocator-fatal-startup-mods`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SfAppliedPass {
+    /// "id version" of each mod in the record's `mods` (EML packs and ShroudForge mods that need the pass), at most
+    /// [`MAX_SKIPPED`]; never empty.
+    pub mods: Vec<String>,
+    /// The record's `completedAt`, RFC 3339 (UTC).
+    pub at: Option<String>,
+    /// The dedicated server's pass (`target` `enshrouded_server`).
+    pub server: bool,
+    /// Validated completion time, used to rule out a game log from before this pass.
+    pub completed_at: std::time::SystemTime,
+}
+
+/// The game data as ShroudForge's last startup pass left it, when that pass wrote startup mods into it: the record says
+/// `applied` with a non-empty `mods`. Not tied to Kiln's last start: a later start without ShroudForge ("Play once:
+/// without mods") still runs on that data. None when the game's data files (`<target>.kfc`, `.kfc_resources`) were
+/// written after the pass ([`BOOT_SLACK`] allowed): a Steam update, file check or reinstall put other data there. Reads only.
+pub fn applied(game_dir: &Path) -> Option<SfAppliedPass> {
+    let assets = record(game_dir)?;
+    if assets.get("status")?.as_str()? != "applied" {
+        return None;
+    }
+    let mods: Vec<String> = assets.get("mods")?.as_array()?.iter().filter_map(|m| {
+        let id = m.get("id")?.as_str()?.trim();
+        let version = m.get("version").and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty());
+        (!id.is_empty()).then(|| version.map_or_else(|| id.to_string(), |v| format!("{id} {v}")))
+    }).take(MAX_SKIPPED).collect();
+    if mods.is_empty() {
+        return None;
+    }
+    let server = match assets.get("target").and_then(|v| v.as_str()) {
+        Some("enshrouded_server") => true,
+        Some("enshrouded") => false,
+        _ => return None,
+    };
+    // An absent, malformed or implausibly future timestamp cannot establish the data's provenance. Allow the same
+    // two-minute clock slack, but compare SystemTimes: rounding an mtime down admits writes past the 120 s boundary.
+    let completed = assets.get("completedAt")?.as_u64()?;
+    let completed_at = std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(completed))?;
+    let latest = completed_at.checked_add(std::time::Duration::from_secs(BOOT_SLACK))?;
+    if completed_at > std::time::SystemTime::now().checked_add(std::time::Duration::from_secs(BOOT_SLACK))? {
+        return None;
+    }
+    let stem = if server { "enshrouded_server" } else { "enshrouded" };
+    for ext in ["kfc", "kfc_resources"] {
+        match std::fs::metadata(game_dir.join(format!("{stem}.{ext}"))) {
+            Ok(m) if m.modified().ok()? > latest => return None,
+            Ok(_) => {}
+            // A missing file is not evidence of a rewrite; unreadable metadata cannot establish the guard.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(SfAppliedPass { mods, at: Some(crate::util::rfc3339(i64::try_from(completed).ok()?)), server, completed_at })
+}
+
 /// "ShroudForge 1.7.9's own loader", "ShroudForge, hosted by Kiln,".
 fn who(own_loader: bool, version: Option<&str>) -> String {
     match (own_loader, version) {

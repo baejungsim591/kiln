@@ -116,8 +116,8 @@ fn redacts_other_players_names_in_kiln_and_shroudlink_lines() {
     assert_eq!(player_names(log), vec!["Brimwyn".to_string(), "Al".to_string()]);
     let mut r2 = r.clone();
     r2.add_players_from(log);
-    assert_eq!(redact("chat-plus: welcome back, Brimwyn! Also Al.", &r2), "chat-plus: welcome back, <player>! Also Al.",
-        "a name of 2 characters only where a line says it is a player");
+    assert_eq!(redact("chat-plus: welcome back, Brimwyn! Also Al.", &r2), "chat-plus: welcome back, <player>! Also <player>.",
+        "short names explicitly identified by a log must not leak in other lines");
     assert_eq!(redact("Brimwynne", &r2), "Brimwynne", "whole words only");
     // the local player keeps the Steam name token
     let mut me = r.clone();
@@ -3075,4 +3075,295 @@ fn mods_made_before_the_game_update_are_named() {
     // an exe without a date: nothing is named
     f.w("enshrouded.exe", b"MZ not really the game");
     assert!(!build(&f.input()).findings.iter().any(|x| x.id == crate::mod_age::FINDING));
+}
+
+// ---------------------------------------------------------------- the game's own log (bugs-1206 K1, K3)
+
+/// Report somamint-1206 (part 2): the game's own enshrouded.log held the fatal that decided the case, but the report only
+/// scanned it. Its tail is in the zip now: the last 400 lines within 64 KiB, redacted as Kiln's logs (the home folder,
+/// Steam ids, addresses, and the players the game's own log lines name).
+#[test]
+fn the_game_logs_tail_is_bounded_and_redacted() {
+    let f = Fx::healthy("game-log-tail");
+    // short lines: the line bound decides
+    let mut log = String::new();
+    log.push_str("[I 00:00:00,001] [server] Player 'Brambleheart' logged in with Permissions:\n");
+    for n in 0..1000 {
+        log.push_str(&format!("[I 00:00:{:02},{:03}] [graphics] step {n}\n", n / 1000, n % 1000));
+    }
+    log.push_str("[I 00:00:09,264] [app] CommandLineParameters: /var/home/frostling/Games/Enshrouded/enshrouded.exe\n");
+    log.push_str("[I 00:00:09,265] [online] Added peer 0(1) (steamid:76561198000000001) from 203.0.113.7:15636\n");
+    log.push_str("[I 00:00:09,266] [server] Remove Entity for Player 'Brambleheart'\n");
+    log.push_str("[X 00:00:09,625] No allocator set in BaseDynamicArray\n");
+    f.w("enshrouded.log", &log);
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").expect("the game's log is in the zip");
+    let mut lines = text.lines();
+    assert!(lines.next().unwrap().starts_with("... (older lines left out"), "{text}");
+    assert_eq!(lines.count(), GAME_LOG_LINES, "{text}");
+    assert!(text.ends_with("No allocator set in BaseDynamicArray\n"), "the end of the log stays");
+    assert!(!text.contains("step 0\n") && text.contains("step 999\n"), "the oldest lines go");
+    for gone in ["frostling", "76561198000000001", "203.0.113.7", "Brambleheart"] {
+        assert!(!text.contains(gone), "{gone}: {text}");
+    }
+    assert!(text.contains("<home>/Games") && text.contains("<steamid>") && text.contains("<ip>") && text.contains("Player '<player>'"), "{text}");
+    // Kiln's group (support needs it, as the game-start log): not one the player leaves out
+    assert_eq!(file_kind("game/enshrouded.log"), (FileGroup::Kiln, "game-log"));
+    assert!(!excludable("game/enshrouded.log"));
+    let c = contents(&r);
+    let g = c.files.iter().find(|x| x.path == "game/enshrouded.log").unwrap();
+    assert_eq!((g.group, g.about.as_str(), g.excludable), (FileGroup::Kiln, "game-log", false));
+    // long lines: the byte bound decides
+    let long: String = (0..2000).map(|n| format!("[I 00:00:00,000] [vulkan] {n:05} {}\n", "x".repeat(200))).collect();
+    f.w("enshrouded.log", &long);
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").unwrap();
+    assert!(text.len() as u64 <= GAME_LOG_MAX + 200, "{}", text.len());
+    assert!(text.lines().count() < GAME_LOG_LINES, "{}", text.lines().count());
+    assert!(text.ends_with(&format!("01999 {}\n", "x".repeat(200))));
+    // a short log goes whole, without a note
+    f.w("enshrouded.log", "[I 00:00:00,001] [app] hello\n");
+    assert_eq!(file(&build(&f.input()), "game/enshrouded.log"), Some("[I 00:00:00,001] [app] hello\n"));
+}
+
+/// A dedicated server's log is `logs/enshrouded_server.log`; its player lines are the game's own.
+#[test]
+fn a_servers_game_log_comes_from_its_logs_folder() {
+    let f = Fx::healthy("game-log-server");
+    f.rm("enshrouded.log");
+    f.w("logs/enshrouded_server.log", "[I 00:01:25,021] [server] Player 'Thornwick' logged in with Permissions:\n\
+        [I 00:02:00,000] [server] Remove Player 'Thornwick'\n[I 00:02:01,000] [online] Server connected from 198.51.100.4\n");
+    let r = build(&f.input());
+    assert!(file(&r, "game/enshrouded.log").is_none());
+    let text = file(&r, "game/logs/enshrouded_server.log").expect("the server's log is in the zip");
+    assert!(!text.contains("Thornwick") && !text.contains("198.51.100.4"), "{text}");
+    assert!(text.contains("Player '<player>' logged in") && text.contains("Remove Player '<player>'"), "{text}");
+    assert_eq!(file_kind("game/logs/enshrouded_server.log"), (FileGroup::Kiln, "game-log"));
+}
+
+/// ShroudForge's record of a pass that wrote three EML packs into the game data (report somamint-1206).
+fn applied_pass(f: &Fx, target: &str, completed: u64, mods: serde_json::Value) {
+    f.w("shroudforge/state.json", serde_json::json!({"schemaVersion": 1, "assets": {
+        "schemaVersion": 1, "status": "applied", "phase": "startup", "target": target, "completedAt": completed,
+        "fingerprint": "f", "mods": mods}}).to_string());
+}
+
+fn beastmaster() -> serde_json::Value {
+    serde_json::json!([{"id": "emf_beastmaster_bear", "version": "3.0.0"}, {"id": "emf_beastmaster_beasts", "version": "2.3.0"},
+        {"id": "emf_beastmaster_wilds", "version": "1.1.0"}])
+}
+
+const ALLOCATOR_LOG: &str = "[E 00:00:09,618] [ecss] Could not find component 6b1adfa8 when loading template Benchmark\n\
+    [X 00:00:09,625] No allocator set in BaseDynamicArray\n";
+
+/// K3: the game's "No allocator set in BaseDynamicArray" while ShroudForge's last startup pass had written startup mods
+/// into the game data is a warning that names them and the test to run; never a finding without such a pass or without
+/// the fatal.
+#[test]
+fn the_allocator_fatal_names_the_startup_mods_of_the_last_pass() {
+    let f = Fx::healthy("allocator-fatal");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    applied_pass(&f, "enshrouded", 1_794_308_414, beastmaster());
+    let r = build(&f.input());
+    let x = finding(&r, "allocator-fatal-startup-mods");
+    assert_eq!(x.level, Level::Warning);
+    for want in ["No allocator set in BaseDynamicArray", "emf_beastmaster_bear 3.0.0", "emf_beastmaster_beasts 2.3.0",
+        "emf_beastmaster_wilds 1.1.0", "2026-11-10T11:00:14Z", "switch them off", "one at a time"] {
+        assert!(x.text.contains(want), "{want}: {}", x.text);
+    }
+    // a pass that wrote no startup mod (all switched off: the clean data went back): a neutral line, no finding
+    applied_pass(&f, "enshrouded", 1_794_308_414, serde_json::json!([]));
+    let r = build(&f.input());
+    assert!(!r.findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "{:#?}", r.findings);
+    assert!(r.summary.contains("No allocator set in BaseDynamicArray"), "{}", r.summary);
+    // no record at all
+    f.rm("shroudforge/state.json");
+    let r = build(&f.input());
+    assert!(!r.findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "{:#?}", r.findings);
+    assert!(r.summary.contains("No allocator set in BaseDynamicArray"), "{}", r.summary);
+    // the packs, but the game did not stop with that fatal: nothing
+    applied_pass(&f, "enshrouded", 1_794_308_414, beastmaster());
+    f.w("enshrouded.log", "[I 00:00:09,700] [ecss] Initialized 4127 template infos\n");
+    let r = build(&f.input());
+    assert!(!r.findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "{:#?}", r.findings);
+    assert!(!r.summary.contains("No allocator set"), "{}", r.summary);
+}
+
+/// The game's data files written after the pass (a Steam update or file check, a reinstall): the record no longer says
+/// what the game data holds, so the packs are not named.
+#[test]
+fn the_allocator_fatal_does_not_name_packs_the_game_data_no_longer_holds() {
+    let f = Fx::healthy("allocator-fatal-newer-data");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    f.w("enshrouded.kfc", b"kfc written now");
+    applied_pass(&f, "enshrouded", 1_000_000_000, beastmaster());
+    let r = build(&f.input());
+    assert!(!r.findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "{:#?}", r.findings);
+    // the same data file, written before the pass ended: the packs are named
+    applied_pass(&f, "enshrouded", crate::util::now_unix() as u64 + 60, beastmaster());
+    assert!(build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"));
+}
+
+/// A dedicated server: its own log, the record of the server's pass.
+#[test]
+fn the_allocator_fatal_on_a_server_reads_the_servers_log() {
+    let f = Fx::healthy("allocator-fatal-server");
+    f.rm("enshrouded.log");
+    f.w("logs/enshrouded_server.log", ALLOCATOR_LOG);
+    applied_pass(&f, "enshrouded_server", 1_794_308_414, beastmaster());
+    let x = build(&f.input()).findings.into_iter().find(|x| x.id == "allocator-fatal-startup-mods").expect("finding");
+    assert!(x.text.contains("emf_beastmaster_wilds 1.1.0") && x.text.contains("enshrouded_server.log"), "{}", x.text);
+    // the client's pass does not explain the server's log
+    applied_pass(&f, "enshrouded", 1_794_308_414, beastmaster());
+    assert!(!build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"));
+}
+
+#[test]
+#[cfg(unix)]
+fn review_k1k3_game_logs_refuse_directory_file_and_hard_links() {
+    use std::os::unix::fs::symlink;
+    let f = Fx::healthy("review-game-log-links");
+    let outside = f.root.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("enshrouded_server.log"), "private-outside-marker\n").unwrap();
+    symlink(&outside, f.game.join("logs")).unwrap();
+    let r = build(&f.input());
+    assert!(file(&r, "game/logs/enshrouded_server.log").is_none(), "a linked parent must not be read");
+    assert!(r.errors.iter().any(|e| e.contains("game/logs/enshrouded_server.log") && e.contains("link")));
+    f.rm("enshrouded.log");
+    symlink(outside.join("enshrouded_server.log"), f.game.join("enshrouded.log")).unwrap();
+    assert!(file(&build(&f.input()), "game/enshrouded.log").is_none());
+    f.rm("enshrouded.log");
+    std::fs::hard_link(outside.join("enshrouded_server.log"), f.game.join("enshrouded.log")).unwrap();
+    assert!(file(&build(&f.input()), "game/enshrouded.log").is_none(), "hard links must not read an outside file either");
+}
+
+#[test]
+fn review_k1k3_game_log_drops_a_cut_line_without_a_newline() {
+    let f = Fx::healthy("review-game-log-cut");
+    // The cut removes the field/prefix that identifies private text. No suffix of it is safe to publish.
+    f.w("enshrouded.log", format!("[server] Player '{}PrivateSuffix' logged in", "x".repeat(GAME_LOG_MAX as usize + 100)));
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").unwrap();
+    assert!(!text.contains("PrivateSuffix"), "cut player name escaped: {text}");
+    assert!(text.starts_with("... (older lines left out"));
+}
+
+#[test]
+fn review_k1k3_game_log_special_names_and_non_utf8_are_private() {
+    let f = Fx::healthy("review-game-log-special");
+    let names = ["<MoonFox>", "A.*[B](C)+$^?", "O'Fern", "雪狐さん"];
+    let mut bytes = vec![0xff, 0xfe, b'\r', b'\n'];
+    for name in names {
+        bytes.extend_from_slice(format!("[server] Player '{name}' logged in with Permissions:\r\nother: welcome {name}!\r\n").as_bytes());
+    }
+    bytes.extend_from_slice(b"path /var/home/frostling/x steamid:76561198000000001 ip 203.0.113.7\r\n");
+    f.w("enshrouded.log", bytes);
+    let r = build(&f.input());
+    let text = file(&r, "game/enshrouded.log").unwrap();
+    for name in names {
+        assert!(!text.contains(name), "{name} escaped: {text}");
+    }
+    for gone in ["frostling", "76561198000000001", "203.0.113.7", "\r"] {
+        assert!(!text.contains(gone));
+    }
+    assert!(text.contains('\u{fffd}') && text.contains("<player>"));
+}
+
+#[test]
+fn review_k1k3_player_name_collection_has_a_count_limit() {
+    let log: String = (0..10_000).map(|i| format!("[server] Player 'SyntheticPlayer{i}' logged in\n")).collect();
+    assert!(player_names(&log).len() <= 256, "a 4 MiB log must not create thousands of redaction passes");
+    let mut r = Redactor::default();
+    for i in 0..1000 {
+        r.add_players_from(&format!("[server] Player 'SyntheticPlayer{i}' logged in\n"));
+    }
+    assert!(r.words.len() <= 256, "the limit must hold across files too");
+    assert_eq!(redact("welcome SyntheticPlayer999!", &r), "Contents withheld: player-name safety limit exceeded.");
+    let f = Fx::healthy("review-game-log-overflow");
+    f.w("enshrouded.log", format!("{log}other: welcome SyntheticPlayer9999!\n"));
+    let report = build(&f.input());
+    assert!(!file(&report, "game/enshrouded.log").unwrap().contains("SyntheticPlayer9999"));
+}
+
+#[test]
+fn review_k1k3_allocator_requires_a_known_side_and_valid_pass_time() {
+    let f = Fx::healthy("review-allocator-record");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    for target in ["unknown", ""] {
+        applied_pass(&f, target, crate::util::now_unix() as u64, beastmaster());
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "unknown target must not guess the client's side");
+    }
+    for at in [u64::MAX, crate::util::now_unix() as u64 + 121] {
+        applied_pass(&f, "enshrouded", at, beastmaster());
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "invalid/future time must not bypass the data guard: {at}");
+    }
+    f.w("shroudforge/state.json", serde_json::json!({"assets": {"status": "applied", "target": "enshrouded", "mods": beastmaster()}}).to_string());
+    assert!(crate::sf_startup::applied(&f.game).is_none(), "without completedAt the guard cannot run");
+}
+
+#[test]
+fn review_k1k3_allocator_guard_checks_subseconds_and_both_data_files() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let f = Fx::healthy("review-allocator-time");
+    let completed = crate::util::now_unix() as u64 - 1000;
+    for ext in ["kfc", "kfc_resources"] {
+        let name = format!("enshrouded.{ext}");
+        f.w(&name, "game data");
+        let data = std::fs::File::options().write(true).open(f.game.join(&name)).unwrap();
+        applied_pass(&f, "enshrouded", completed, beastmaster());
+        data.set_modified(UNIX_EPOCH + Duration::from_secs(completed + 120)).unwrap();
+        assert!(crate::sf_startup::applied(&f.game).is_some(), "exactly 120 seconds is allowed");
+        data.set_modified(UNIX_EPOCH + Duration::from_secs(completed + 120) + Duration::from_millis(500)).unwrap();
+        assert!(crate::sf_startup::applied(&f.game).is_none(), "more than 120 seconds, including subseconds, invalidates the pass");
+        drop(data);
+        f.rm(&name);
+    }
+}
+
+#[test]
+fn review_k1k3_allocator_does_not_name_a_later_pass_for_an_old_log() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let f = Fx::healthy("review-allocator-old-log");
+    f.w("enshrouded.log", ALLOCATOR_LOG);
+    let completed = crate::util::now_unix() as u64 - 1000;
+    applied_pass(&f, "enshrouded", completed, beastmaster());
+    let log = std::fs::File::options().write(true).open(f.game.join("enshrouded.log")).unwrap();
+    log.set_modified(UNIX_EPOCH + Duration::from_secs(completed - 121)).unwrap();
+    assert!(!build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"),
+        "a fatal logged before these packs were applied must not name them");
+    log.set_modified(UNIX_EPOCH + Duration::from_secs(completed - 120)).unwrap();
+    assert!(build(&f.input()).findings.iter().any(|x| x.id == "allocator-fatal-startup-mods"), "allow bounded clock skew");
+}
+
+#[test]
+fn review_k1k3_game_log_respects_the_last_bytes_of_report_budget() {
+    let f = Fx::healthy("review-game-log-budget");
+    let red = red(&f.root);
+    let mut cx = Ctx { game: Some(&f.game), red: &red, exclude: &[], files: Vec::new(), left_out: Vec::new(),
+        total: TOTAL_MAX - 8, errors: Vec::new(), findings: Vec::new() };
+    let log = GameLog { name: GAME_LOGS[0], content: read_game_log(&f.game, GAME_LOGS[0]) };
+    cx.add_game_log(&log);
+    assert!(cx.total <= TOTAL_MAX, "the truncation note must fit too: {} > {TOTAL_MAX}", cx.total);
+}
+
+#[test]
+fn review_k1k3_game_log_does_not_leak_short_common_or_overlong_names() {
+    let f = Fx::healthy("review-game-log-name-length");
+    for name in ["Al".to_string(), "Q".to_string(), "root".to_string(), "👻".to_string(), "LongPrivateName".repeat(8)] {
+        f.w("enshrouded.log", format!("[server] Player '{name}' logged in\nother: welcome {name}!\n"));
+        let r = build(&f.input());
+        let text = file(&r, "game/enshrouded.log").unwrap();
+        assert!(!text.contains(&format!("welcome {name}!")), "name escaped outside the player line: {text}");
+    }
+}
+
+#[test]
+fn review_k1k3_common_player_names_preserve_redaction_tokens() {
+    let mut r = Redactor::default();
+    r.add_players_from("[server] Player 'player' logged in\n[server] Player 'home' logged in\n");
+    let tokens = "<home> <host> <player> <steamid>";
+    assert_eq!(redact(tokens, &r), tokens);
+    let once = redact("welcome player!", &r);
+    assert_eq!(redact(&once, &r), once, "redaction stays idempotent for common player names too");
 }

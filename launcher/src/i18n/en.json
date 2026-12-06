@@ -5100,6 +5100,7 @@
       "crash": "The newest crash report Kiln wrote",
       "launcher-log": "The launcher's own log",
       "game-start": "What the game printed when the launcher started it",
+      "game-log": "The end of the game's own log from the last start",
       "kiln-other": "One of Kiln's logs",
       "state": "What Kiln saw at the last start",
       "profile": "Your profile: which mods are on",
@@ -5148,7 +5149,7 @@
     "copiedDetail": "Paste it into your post. The zip has the details.",
     "copyFailed": "Could not copy the summary",
     "title": "Support report",
-    "hint": "Mods don't load? Save one zip with Kiln's logs, its state files, the profile and a list of the game folder. Your name, paths and server addresses are replaced; saves and mod settings stay out.",
+    "hint": "Mods don't load? Save one zip with Kiln's logs and state files, the end of the game's own log, the profile and a list of the game folder. Your name, paths and server addresses are replaced; saves and mod settings stay out.",
     "save": "Save report...",
     "copy": "Copy summary"
   },
@@ -6644,7 +6645,7 @@
           "info": "Note"
         },
         "zip": "The report zip",
-        "zipHint": "{size}, {count} files: Kiln's logs and state files, the profile, the launcher's log and lists of the game folder.",
+        "zipHint": "{size}, {count} files: Kiln's logs and state files, the end of the game's own log, the profile, the launcher's log and lists of the game folder.",
         "showFiles": "Show the files",
         "hideFiles": "Hide the files",
         "who": "Who sees the report zip?",

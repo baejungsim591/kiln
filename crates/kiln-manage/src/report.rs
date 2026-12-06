@@ -12,7 +12,8 @@
 //! - [`write_zip`] (feature `zip`) writes the zip.
 //!
 //! Layout of the zip: `summary.txt` (for a forum post), `report.json` (findings and failed sections), `game/<path>`
-//! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, XHL-Core's XHL-Native-Plugin-Host.log,
+//! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, the game's own enshrouded.log or
+//! logs/enshrouded_server.log ([`GAME_LOGS`]), XHL-Core's XHL-Native-Plugin-Host.log,
 //! other mods' logs in the game folder (BuildingTools.log, shroudlink.log, auto-loot-plus.log: OTHER_MOD_LOGS; Advanced Terrain
 //! Edit's AdvancedTerrainEdit/*.log: FOLDER_MOD_LOGS), the newest crash
 //! report; `kiln/state/*.json`, `kiln/state/overlay-start.guard`, `kiln/profile.json`,
@@ -43,6 +44,12 @@ pub const SMALL_LOG_MAX: u64 = 192 * 1024;
 pub const TICK_STATS_MAX: u64 = 1024 * 1024;
 /// The newest crash report.
 pub const CRASH_MAX: u64 = 64 * 1024;
+/// (0.2.0-dev.32.25) Tail of the game's own log ([`GAME_LOGS`]) in the zip: at most this many bytes, and of those the
+/// last [`GAME_LOG_LINES`] lines. Its end is where the game says why it stopped (report somamint-1206).
+pub const GAME_LOG_MAX: u64 = 64 * 1024;
+pub const GAME_LOG_LINES: usize = 400;
+/// The game's own log: the client's `enshrouded.log` in the game folder, a dedicated server's `logs/enshrouded_server.log`.
+pub const GAME_LOGS: [&str; 2] = ["enshrouded.log", "logs/enshrouded_server.log"];
 /// One Greeneye log or status file (Greeneye Loader's loader.log, a Greeneye mod's own log in its folder).
 pub const GREENEYE_LOG_MAX: u64 = 64 * 1024;
 /// Greeneye mod folders whose own log and status files are read, and files read in each.
@@ -76,6 +83,7 @@ const SHORT_MAX: usize = 3500;
 pub struct Redactor {
     paths: Vec<PathNeedle>,
     words: Vec<Word>,
+    players_overflow: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -238,9 +246,23 @@ impl Redactor {
     /// Adds the players a log names ([`player_names`]) as whole words (`<player>`): the lines that name a player without
     /// saying so (`peer Name: dropped frame`, a mod's own line) lose the name too.
     pub fn add_players_from(&mut self, log: &str) {
-        for n in player_names(log) {
-            self.add_whole_word(&n, "<player>");
+        if self.players_overflow {
+            return;
         }
+        let (names, overflow) = bounded_player_names(log);
+        for n in names {
+            if self.words.iter().any(|w| w.text.iter().copied().eq(n.chars().map(lower))) {
+                continue;
+            }
+            if self.words.iter().filter(|w| w.token == "<player>").count() >= PLAYER_NAMES_MAX {
+                self.players_overflow = true;
+                break;
+            }
+            // A log explicitly identifies this as a name, even if it is short, punctuation or a common system word.
+            self.push_word(&n, "<player>", true);
+        }
+        // Fail closed rather than publish names beyond the bounded dictionary in unrelated lines or files.
+        self.players_overflow |= overflow;
     }
 
     fn push_word(&mut self, w: &str, token: &'static str, whole: bool) {
@@ -268,6 +290,9 @@ pub fn host_name() -> Option<String> {
 /// machine name `<host>`, the user name `<user>` (also inside other words), Steam ids `<steamid>`, IPv4 addresses other
 /// than loopback `<ip>`.
 pub fn redact(text: &str, r: &Redactor) -> String {
+    if r.players_overflow {
+        return "Contents withheld: player-name safety limit exceeded.".into();
+    }
     let mut chars: Vec<char> = text.chars().collect();
     if !r.paths.is_empty() {
         chars = redact_paths(&chars, &r.paths);
@@ -295,7 +320,7 @@ fn player_spans(line: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut push = |s: usize, e: usize| {
         let name = line[s..e].trim();
-        if !name.is_empty() && !(name.starts_with('<') && name.ends_with('>')) {
+        if !name.is_empty() && !["<player>", "<steam-name>", "<user>", "<host>", "<redacted>"].contains(&name) {
             let lead = line[s..e].len() - line[s..e].trim_start().len();
             out.push((s + lead, s + lead + name.len()));
         }
@@ -343,6 +368,17 @@ fn player_spans(line: &str) -> Vec<(usize, usize)> {
     {
         push(p + "Kiln.Saves: ".len(), p + e);
     }
+    // the game's own log (a server's logs/enshrouded_server.log, a co-op host's enshrouded.log; the shapes
+    // native/services/players/log_tracker.h follows): `[server] Player 'Name' logged in with Permissions:`,
+    // `[server] Remove Entity for Player 'Name'`, `[server] Remove Player 'Name'`
+    for lead in ["[server] Player '", "[server] Remove Entity for Player '", "[server] Remove Player '"] {
+        let Some(p) = line.find(lead) else { continue };
+        let s = p + lead.len();
+        let rest = &line[s..];
+        if let Some(e) = if lead == "[server] Player '" { rest.rfind("' logged in") } else { rest.rfind('\'') } {
+            push(s, s + e);
+        }
+    }
     // ShroudLink's host (native/plugins/shroudlink: mods.rs, world.rs)
     for lead in ["shroudlink: client ", "world: client "] {
         let Some(p) = line.find(lead) else { continue };
@@ -384,7 +420,9 @@ fn hex_paren(s: &str) -> Option<usize> {
 
 /// Every name [`player_spans`] finds becomes `<player>` in its line.
 fn redact_player_lines(text: &str) -> String {
-    if !text.contains("players: ") && !text.contains("net: ") && !text.contains("Kiln.Saves: ") && !text.contains(" client ") {
+    if !text.contains("players: ") && !text.contains("net: ") && !text.contains("Kiln.Saves: ") && !text.contains(" client ")
+        && !text.contains("Player '")
+    {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len());
@@ -410,18 +448,33 @@ fn redact_player_lines(text: &str) -> String {
     out
 }
 
-/// The names of the players a log shows ([`player_spans`]), each once.
+/// A report-wide bound on the dictionary and on the number of redaction passes per file.
+const PLAYER_NAMES_MAX: usize = 256;
+
+/// The names of the players a log shows ([`player_spans`]), each once, at most [`PLAYER_NAMES_MAX`].
 pub fn player_names(text: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
+    bounded_player_names(text).0
+}
+
+fn bounded_player_names(text: &str) -> (Vec<String>, bool) {
+    let mut names = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for line in text.lines() {
         for (s, e) in player_spans(line) {
-            let n = line[s..e].to_string();
-            if n.chars().count() <= 64 && !names.contains(&n) {
-                names.push(n);
+            let n = &line[s..e];
+            if n.chars().take(65).count() > 64 {
+                return (names, true);
+            }
+            if !seen.contains(n) {
+                if names.len() == PLAYER_NAMES_MAX {
+                    return (names, true);
+                }
+                seen.insert(n.to_string());
+                names.push(n.to_string());
             }
         }
     }
-    names
+    (names, false)
 }
 
 // ---------------------------------------------------------------- addresses, mail, secrets in plain text
@@ -641,13 +694,16 @@ fn match_path(low: &[char], i: usize, n: &PathNeedle) -> Option<usize> {
 
 fn redact_word(text: &[char], w: &Word) -> Vec<char> {
     let n = w.text.len();
+    let token_word = ["home", "user", "host", "steam-name", "steamid", "player", "ip", "mac", "email", "redacted"]
+        .iter().any(|t| w.text.iter().copied().eq(t.chars()));
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
         let fits = i + n <= text.len()
             && text[i..i + n].iter().zip(&w.text).all(|(&a, &b)| lower(a) == b)
             && (!w.whole || ((i == 0 || !text[i - 1].is_alphanumeric()) && (i + n == text.len() || !text[i + n].is_alphanumeric())));
-        if fits {
+        // Explicit player names may be common words, but must not rewrite an existing redaction token.
+        if fits && !(token_word && i > 0 && text[i - 1] == '<' && text.get(i + n) == Some(&'>')) {
             out.extend(w.token.chars());
             i += n;
         } else {
@@ -1035,6 +1091,8 @@ pub fn file_kind(path: &str) -> (FileGroup, &'static str) {
         "game/kiln/logs/eml.log" => return (Kiln, "eml-log"),
         "game/kiln/logs/tick-stats.jsonl" => return (Kiln, "tick-stats"),
         "game/kiln/logs/greeneye-loader.log" => return (Kiln, "greeneye-bridge"),
+        // (0.2.0-dev.32.25) the game's own log: support needs it, as the launcher's game-start.log
+        "game/enshrouded.log" | "game/logs/enshrouded_server.log" => return (Kiln, "game-log"),
         "game/kiln/profile.json" => return (Settings, "profile"),
         "game/kiln/chain.ini" | "game/dinput8-chain.ini" => return (Settings, "chain"),
         "game/kiln/kiln.json" => return (Settings, "kiln-json"),
@@ -1289,6 +1347,113 @@ fn tail(path: &Path, max: u64) -> std::result::Result<Option<(String, bool)>, St
     crate::logs::read_path(path, None, Some(max)).map(|c| Some((c.text, c.truncated))).map_err(|e| e.message)
 }
 
+struct GameLog {
+    name: &'static str,
+    content: std::result::Result<Option<GameLogContent>, String>,
+}
+
+struct GameLogContent {
+    text: String,
+    report_tail: String,
+    truncated: bool,
+    modified: Option<SystemTime>,
+}
+
+/// Open only the two known game logs, pinning the parent while opening the leaf. Checking the leaf's metadata alone
+/// follows a linked `logs/` directory and races a replaced file. Hard links are refused too: their other name may be
+/// outside the game. The selected game folder itself may have been reached through a Steam library link.
+fn open_game_log(game: &Path, name: &str) -> std::io::Result<std::fs::File> {
+    if !GAME_LOGS.contains(&name) {
+        return Err(std::io::Error::other("not a game log"));
+    }
+    #[cfg(unix)]
+    {
+        use std::ffi::CStr;
+        use std::os::{fd::{AsRawFd, FromRawFd}, unix::fs::OpenOptionsExt};
+        fn child(dir: &std::fs::File, name: &CStr, directory: bool) -> std::io::Result<std::fs::File> {
+            let flags = libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK
+                | if directory { libc::O_DIRECTORY } else { 0 };
+            // SAFETY: a live directory handle, a NUL-terminated fixed name and no create flag. A successful fd is owned.
+            let fd = unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), flags) };
+            if fd < 0 {
+                let e = std::io::Error::last_os_error();
+                return Err(if matches!(e.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) {
+                    std::io::Error::other("a link or non-directory, not followed")
+                } else { e });
+            }
+            // SAFETY: openat returned a new owned fd.
+            Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+        }
+        let root = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC).open(game)?;
+        if name == GAME_LOGS[0] {
+            child(&root, c"enshrouded.log", false)
+        } else {
+            let logs = child(&root, c"logs", true)?;
+            child(&logs, c"enshrouded_server.log", false)
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE};
+        fn pin(path: &Path) -> std::io::Result<std::fs::File> {
+            // No FILE_SHARE_DELETE: keep this directory in place until the child handle is open.
+            let f = std::fs::OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(path)?;
+            let m = f.metadata()?;
+            if crate::quick::import_is_link(&m) || !m.is_dir() {
+                return Err(std::io::Error::other("a link or non-directory, not followed"));
+            }
+            Ok(f)
+        }
+        let root = game.canonicalize()?;
+        let _root = pin(&root)?;
+        let _logs = if name == GAME_LOGS[1] { Some(pin(&root.join("logs"))?) } else { None };
+        std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(root.join(name))
+    }
+    #[cfg(not(any(unix, windows)))]
+    Err(std::io::Error::other("safe game log reads are not supported on this platform"))
+}
+
+/// Discard the first partial line even when no newline fits in the window. Keeping that suffix would lose the path,
+/// player or secret prefix that tells the redactor what it is. Only complete lines are published while a log grows.
+fn game_log_text(bytes: &[u8], cut: bool) -> String {
+    let from = if cut { bytes.iter().position(|&b| b == b'\n').map_or(bytes.len(), |i| i + 1) } else { 0 };
+    let to = bytes.iter().rposition(|&b| b == b'\n').map_or(from, |i| (i + 1).max(from));
+    String::from_utf8_lossy(&bytes[from..to]).replace('\r', "")
+}
+
+/// One bounded snapshot, reused for name collection, both findings and the attachment. Read no bytes appended after
+/// the handle's length was sampled. A shrink is harmless: read_to_end returns the available bytes, still within the cap.
+fn read_game_log(game: &Path, name: &str) -> std::result::Result<Option<GameLogContent>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = match open_game_log(game, name) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let m = f.metadata().map_err(|e| e.to_string())?;
+    if crate::quick::import_is_link(&m) || link_count(&f, &m) != Some(1) {
+        return Err("a link or hard link, not followed".into());
+    }
+    if !m.is_file() {
+        return Err("not a file".into());
+    }
+    let start = m.len().saturating_sub(GAME_LOG_SCAN_MAX);
+    f.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    f.take(m.len() - start).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let report_start = bytes.len().saturating_sub(GAME_LOG_MAX as usize);
+    Ok(Some(GameLogContent {
+        text: game_log_text(&bytes, start > 0),
+        report_tail: game_log_text(&bytes[report_start..], start > 0 || report_start > 0),
+        truncated: start > 0 || report_start > 0,
+        modified: m.modified().ok(),
+    }))
+}
+
 /// The first `max` bytes of a file; (bytes, cut).
 fn head(path: &Path, max: u64) -> std::result::Result<Option<(Vec<u8>, bool)>, String> {
     use std::io::Read;
@@ -1310,6 +1475,14 @@ fn head(path: &Path, max: u64) -> std::result::Result<Option<(Vec<u8>, bool)>, S
     let cut = buf.len() as u64 > max;
     buf.truncate(max as usize);
     Ok(Some((buf, cut)))
+}
+
+/// The last `n` lines of `text` (n > 0), and whether older lines were left out.
+fn last_lines(text: &str, n: usize) -> (&str, bool) {
+    match text.strip_suffix('\n').unwrap_or(text).rmatch_indices('\n').nth(n.saturating_sub(1)) {
+        Some((at, _)) => (&text[at + 1..], true),
+        None => (text, false),
+    }
 }
 
 /// `<kind> <size> <modified> <path>` lines, `depth` levels below `root` (symlinks are listed, never followed).
@@ -1572,12 +1745,15 @@ impl Ctx<'_> {
         }
         let left = TOTAL_MAX.saturating_sub(self.total);
         if t.len() > left {
-            let mut cut = left.saturating_sub(64);
+            const NOTE: &str = "\n... (the report's size limit cut this file)\n";
+            let mut cut = left.saturating_sub(NOTE.len());
             while cut > 0 && !t.is_char_boundary(cut) {
                 cut -= 1;
             }
             t.truncate(cut);
-            t.push_str("\n... (the report's size limit cut this file)\n");
+            if left >= NOTE.len() {
+                t.push_str(NOTE);
+            }
             self.errors.push(format!("{name}: cut, the report reached its size limit"));
         }
         self.total += t.len();
@@ -1610,6 +1786,21 @@ impl Ctx<'_> {
             }
             Ok(None) => {}
             Err(e) => self.err(name, format!("could not read: {e}")),
+        }
+    }
+
+    /// (0.2.0-dev.32.25) The game's own log ([`GAME_LOGS`]): its last [`GAME_LOG_LINES`] lines within [`GAME_LOG_MAX`],
+    /// redacted as every file.
+    fn add_game_log(&mut self, log: &GameLog) {
+        match &log.content {
+            Ok(Some(t)) => {
+                let (text, fewer) = last_lines(&t.report_tail, GAME_LOG_LINES);
+                let note = (t.truncated || fewer).then(|| format!("... (older lines left out: the last {GAME_LOG_LINES} lines within {} only)",
+                    crate::util::human_size(GAME_LOG_MAX)));
+                self.add_text(&format!("game/{}", log.name), text, note.as_deref());
+            }
+            Ok(None) => {}
+            Err(e) => self.err(&format!("game/{}", log.name), format!("could not read: {e}")),
         }
     }
 
@@ -1655,12 +1846,19 @@ pub fn build(input: &ReportInput) -> Report {
         crate::game::inspect_with(d, &roots, &data_root).ok()
     });
     let game_dir: Option<PathBuf> = install.as_ref().map(|i| i.path.clone()).or_else(|| input.game_dir.clone());
+    // Read once: names, attachments and findings must describe the same bytes even while the game appends or rotates.
+    let game_logs = game_dir.as_deref().map(|g| GAME_LOGS.map(|name| GameLog { name, content: read_game_log(g, name) }));
     // other people's names: the players the logs in the report name (a co-op host's friends, a server's players)
     if let Some(g) = game_dir.as_deref() {
         for (r, max) in [("kiln/logs/kiln.log", KILN_LOG_MAX), ("shroudlink.log", SMALL_LOG_MAX)] {
             if let Ok(Some((t, _))) = tail(&rel(g, r), max) {
                 red.add_players_from(&t);
             }
+        }
+    }
+    for log in game_logs.iter().flatten() {
+        if let Ok(Some(t)) = &log.content {
+            red.add_players_from(&t.text);
         }
     }
     // (0.2.0-dev.32.3) the enabled mods' own logs in their data folders: read now, so that the players they name are
@@ -2289,7 +2487,8 @@ pub fn build(input: &ReportInput) -> Report {
     } else {
         let _ = writeln!(ls, "kiln.log:      none");
     }
-    check_ioring_content(&mut cx, game, receipt.as_ref().map(|r| r.runtime.version.as_str()));
+    check_ioring_content(&mut cx, game, game_logs.as_ref().and_then(|logs| logs[0].content.as_ref().ok()?.as_ref()),
+        receipt.as_ref().map(|r| r.runtime.version.as_str()));
     check_server_rights(&mut cx, game);
     let proxy_log = cx.add_tail(crate::paths::game::PROXY_LOG, SMALL_LOG_MAX);
     cx.add_tail("kiln/logs/eml.log", SMALL_LOG_MAX);
@@ -2316,6 +2515,9 @@ pub fn build(input: &ReportInput) -> Report {
             }
         }
         Err(e) => cx.err("kiln/crash-reports", e.message),
+    }
+    if let Some(logs) = &game_logs {
+        check_game_logs(&mut cx, &mut ls, game, logs);
     }
     // after Kiln's own logs and the crash report, so they never take TOTAL_MAX's room from those
     for name in OTHER_MOD_LOGS {
@@ -3068,8 +3270,60 @@ fn sf_report_versions(cx: &mut Ctx, game: &Path, root: &str) -> Vec<(crate::shro
     mods
 }
 
-/// The game's own log is read for the lines below only: nothing of it goes into the report.
+/// The game's own log is read this far for the findings below (and the players it names); the zip has only its tail
+/// ([`GAME_LOG_MAX`], [`Ctx::add_game_log`]).
 const GAME_LOG_SCAN_MAX: u64 = 4 << 20;
+
+/// The game's fatal while it sets up its game data (its template infos, after the data files loaded and before a save
+/// is read). Report somamint-1206: every start whose game data held three EML packs' changes stopped there.
+const ALLOCATOR_FATAL: &str = "No allocator set in BaseDynamicArray";
+
+/// (0.2.0-dev.32.25, bugs-1206) The game's own logs: their tails go into the zip, and a log that stopped with
+/// [`ALLOCATOR_FATAL`] while ShroudForge's last startup pass had written startup mods into that side's game data
+/// ([`crate::sf_startup::applied`]) is the warning `allocator-fatal-startup-mods`; with no such pass, a line in "The last
+/// start". In Kiln's interpreter mode ShroudForge's record is not read (as for `sf-startup-failed`).
+fn check_game_logs(cx: &mut Ctx, ls: &mut String, game: &Path, logs: &[GameLog; 2]) {
+    for log in logs {
+        cx.add_game_log(log);
+    }
+    let pass = (!crate::sfi_routing::route_of(game).interpreter()).then(|| crate::sf_startup::applied(game)).flatten();
+    for log in logs {
+        let Ok(Some(t)) = &log.content else { continue };
+        let server = log.name != GAME_LOGS[0];
+        // An old fatal cannot describe a pass applied later. Permit the same bounded clock slack as the data guard.
+        let pass = pass.as_ref().filter(|p| p.server == server
+            && t.modified.and_then(|t| t.checked_add(std::time::Duration::from_secs(120))).is_some_and(|t| t >= p.completed_at));
+        match allocator_fatal(&t.text, log.name, pass) {
+            Some(Ok(text)) => cx.find("allocator-fatal-startup-mods", Level::Warning, text),
+            Some(Err(line)) => {
+                let _ = writeln!(ls, "{line}");
+            }
+            None => {}
+        }
+    }
+}
+
+/// None: `log` (the game log `name`) has no [`ALLOCATOR_FATAL`]. Ok: the finding's sentence, naming the mods of `pass`.
+/// Err: the neutral line for "The last start" (no pass wrote startup mods into this side's game data).
+fn allocator_fatal(log: &str, name: &str, pass: Option<&crate::sf_startup::SfAppliedPass>) -> Option<std::result::Result<String, String>> {
+    if !log.lines().any(|l| l.contains(ALLOCATOR_FATAL)) {
+        return None;
+    }
+    let file = name.rsplit('/').next().unwrap_or(name);
+    let Some(p) = pass else {
+        return Some(Err(format!("Game log:      {file} has the game's fatal \"{ALLOCATOR_FATAL}\"; no ShroudForge startup pass on record wrote startup mods into this game data")));
+    };
+    let when = p.at.as_deref().map(|t| format!(" ({t})")).unwrap_or_default();
+    let (which, test) = if p.mods.len() == 1 {
+        ("this startup mod", "To test whether it causes this, switch it off, start the game once, then turn it back on.")
+    } else {
+        ("these startup mods", "To test whether one of them causes this, switch them off, start the game once, then turn them back on \
+            one at a time, starting the game after each.")
+    };
+    Some(Ok(format!(
+        "The game stopped with \"{ALLOCATOR_FATAL}\" ({file}) while it was setting up its game data. ShroudForge's last startup \
+         pass{when} wrote changes from {which} into that game data: {}. {test}", p.mods.join(", "))))
+}
 
 /// KR-KZRX (0.2.0-dev.31.28 and older): on Windows 11 the game reads its files through the I/O ring, which those Kilns do not
 /// answer for their own container, so a mod's served blobs (models, materials, VFX) read as an empty file and the game stops
@@ -3104,13 +3358,14 @@ fn server_rights_finding(config: &str) -> Option<String> {
         does not read: in {} of {} groups; {}.", l.rights.join(", "), l.affected, l.groups, parts.join("; ")))
 }
 
-fn check_ioring_content(cx: &mut Ctx, game: &Path, installed_version: Option<&str>) {
-    let Ok(Some((game_log, _))) = tail(&rel(game, "enshrouded.log"), GAME_LOG_SCAN_MAX) else { return };
+fn check_ioring_content(cx: &mut Ctx, game: &Path, log: Option<&GameLogContent>, installed_version: Option<&str>) {
+    let Some(log) = log else { return };
+    let game_log = &log.text;
     let (kiln_log, kiln_log_incomplete) = match tail(&rel(game, "kiln/logs/kiln.log"), KILN_LOG_MAX) {
         Ok(log) => log.unwrap_or_default(),
         Err(_) => (String::new(), true),
     };
-    if let Some(text) = ioring_content_finding(&game_log, &kiln_log, installed_version, kiln_log_incomplete) {
+    if let Some(text) = ioring_content_finding(game_log, &kiln_log, installed_version, kiln_log_incomplete) {
         cx.find("ioring-kiln-content", Level::Problem, text);
     }
 }
@@ -3524,7 +3779,7 @@ pub const LEFT_OUT: &str = "Never collected:
 - the contents of your mods (only folder and file names, sizes and times are listed, plus ShroudForge manifest ids and versions in findings);
 - Steam's own files, besides the compat tool and launch options shown above.
 Replaced in every file: your home folder (<home>), user name (<user>), computer name (<host>), Steam names and ids
-(<steam-name>, <steamid>), the names of other players in Kiln's and ShroudLink's logs (<player>), IP and MAC addresses
+(<steam-name>, <steamid>), the names of other players in Kiln's, ShroudLink's and the game's logs (<player>), IP and MAC addresses
 (<ip>, <mac>), mail addresses (<email>), and the values of fields named like passwords, tokens, keys, addresses, hosts,
 URLs or account names (<redacted>; the server you joined last keeps its name, not its address).";
 
