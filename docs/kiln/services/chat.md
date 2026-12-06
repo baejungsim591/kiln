@@ -226,8 +226,9 @@ The client side of `Click` and `Log` in Caps (lane chat-click-native; code `nati
   revision and draft checks as op 3). While open the router takes Up/Down, PageUp/PageDown, Enter, Esc, Backspace,
   Tab/Shift+Tab, Ctrl+C and printable characters (AltGr too); other keys are swallowed except Alt chords; the binding
   closes it unless it is one of those keys. A pad binding is a `Pad:` chord; with the panel open the D-pad chooses,
-  LB/RB page, A puts the line in the field, X cycles filters, B steps back. Ctrl+R search, the match list and an open
-  action list come first; losing focus and an IME composition close the panel.
+  LB/RB page, A puts the line in the field, X cycles filters, B steps back. An open Ctrl+R search and a line's choices
+  list take their own keys first; completion stands aside while the panel is open. Losing focus, an IME composition,
+  or changing server or world closes the panel and retires its queued actions and pending field replacement.
   The panel reads the log through `ChatLogNative` (ops 6 and 7 of the `chat_lines` slot), every 250 ms while open, and
   draws a rich line's pieces from its RichLine (`ChatLinesCodec`) with their colours, bold, italic (drawn upright),
   underline, strike, hover text and click action; a click runs through `ChatLineActions.Activate` only while the line is

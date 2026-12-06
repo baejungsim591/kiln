@@ -59,8 +59,8 @@ for this session, and slash commands retained from earlier games are available t
   contents and matches are never logged.
 
 ## Chat log panel
-Since 0.2.0-dev.32.25 (issue #44). With the chat open (HUD chat or the Social tab), press **PageUp** to open the chat
-log: the chat lines of this game session, newest at the bottom, in a panel above the chat field. It works on every
+Since 0.2.0-dev.32.25 (issue #44). With the chat field ready for typing (HUD chat or the Social tab), press **PageUp**
+to open the chat log: the chat lines of this game session, newest at the bottom, in a panel above the chat field. It works on every
 server (vanilla, EMF and Kiln) and in offline worlds, and changes nothing for the server or other players.
 
 - **Up** / **Down** choose a line; **PageUp** / **PageDown** move a page; the mouse wheel scrolls.
@@ -78,12 +78,13 @@ server (vanilla, EMF and Kiln) and in offline worlds, and changes nothing for th
   still on that server.
 - A line saying "Another server or world" marks where you changed server or world.
 - While the panel is open, Tab completion's matches are hidden (Tab switches the filter instead). While a Ctrl+R search
-  is open, PageUp stays the search's. A word with several choices opens its choices list over the panel, and that list
-  takes Up, Down, Tab, Enter and Esc until it closes.
+  is open, PageUp stays the search's. An open line's choices list keeps its navigation and pick keys.
+- Closing the chat, switching server or world, losing window focus, or starting an IME composition closes the panel.
 
-**Another key.** The panel's key is **Chat log (in the chat field)** in the Kiln menu's **Keys** page (group Kiln). Any
-key or key combination works, and so does a controller button combination (for example LB + X). The mouse can't be
-used: the chat field doesn't get mouse buttons. Outside the chat, the key stays the game's.
+**Another key.** The panel's key is **Chat log (in the chat field)** in the Kiln menu's **Keys** page (group Kiln).
+You can choose a keyboard key or key combination, or a controller button combination (for example LB + X). An open
+Ctrl+R search and a line's choices list keep their keys first. The mouse can't be used: the chat field doesn't get
+mouse buttons. Outside the chat, the key stays the game's.
 
 **With a controller.** Once you bind a controller button to it: the D-pad chooses, LB / RB (L1 / R1) move a page,
 A (Cross) puts the line in the chat, X (Square) switches the filter, B (Circle) goes back. Searching needs a keyboard.
