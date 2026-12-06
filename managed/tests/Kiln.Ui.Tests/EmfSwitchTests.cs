@@ -128,6 +128,40 @@ public sealed class EmfSwitchTests : IDisposable
         Assert.True(EmfSwitchUi.SwitchOn(lua));  // what kiln-emf started with: the write did not happen
     }
 
+    [Fact]
+    public void The_writer_waits_for_the_shared_sidecar_then_reads_the_latest_settings()
+    {
+        File.WriteAllText(Ini("lua"), "[lua]\nenabled=1\nvalue=7\n");
+        Task<bool> write;
+        using (var held = new FileStream(Ini("lua") + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            write = Task.Run(() => EmfIni.Write(Config, "lua", false));
+            Assert.False(write.Wait(150));
+            // The other writer changes a setting before releasing its read/edit/rename lock.
+            File.WriteAllText(Ini("lua"), "[lua]\nenabled=1\nvalue=8\n");
+        }
+        Assert.True(write.Wait(4000));
+        Assert.True(write.Result);
+        Assert.Equal("[lua]\nenabled=0\nvalue=8\n", File.ReadAllText(Ini("lua")));
+        Assert.False(EmfIni.Write(Config, "lua", false));  // sidecar was released
+    }
+
+    [Fact]
+    public void A_busy_sidecar_reports_not_saved_and_does_not_change_the_ini()
+    {
+        const string before = "[lua]\nenabled=1\nvalue=7\n";
+        File.WriteAllText(Ini("lua"), before);
+        var m = new CatalogMod { Engine = "emf", Id = "lua", Name = "Lua", Emf = new EmfFacts(Config, true, false, []) };
+        using var held = new FileStream(Ini("lua") + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        EmfSwitchUi.Set(m, false);
+        EmfSwitchUi.Flush();
+        var result = EmfSwitchUi.Result(m)!.Value;
+        Assert.False(result.Ok);
+        Assert.Contains("busy", result.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(before, File.ReadAllText(Ini("lua")));
+        Assert.True(EmfSwitchUi.SwitchOn(m));
+    }
+
     private static readonly string[] Keys =
     [
         "emf.switch.next", "emf.switch.profile_off", "emf.switch.dependants", "emf.switch.saved_on", "emf.switch.saved_off",
