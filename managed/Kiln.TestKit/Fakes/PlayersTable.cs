@@ -93,6 +93,10 @@ internal static unsafe class PlayersAbi
 internal static unsafe class PlayersTable
 {
     private static PlayersAbi.Table* _table;
+    private static long _listCalls;
+
+    /// <summary>How many times the list function was called (kit tests: how often the service converts the roster).</summary>
+    internal static long ListCalls => Interlocked.Read(ref _listCalls);
 
     public static nint Create()
     {
@@ -140,6 +144,7 @@ internal static unsafe class PlayersTable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int List(uint flags, PlayersAbi.Player* out_, uint capacity, uint* count)
     {
+        Interlocked.Increment(ref _listCalls);
         try
         {
             if (count == null || (out_ == null && capacity > 0)) return FakeTables.InvalidArgument;
