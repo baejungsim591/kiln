@@ -5589,6 +5589,12 @@
           "kind": "fix"
         },
         {
+          "title": "OptiScaler with ShroudForge",
+          "text": "Kiln no longer loads files from the game folder while it starts ShroudForge, so OptiScaler can stay there.",
+          "area": "compat",
+          "kind": "fix"
+        },
+        {
           "title": "Rented servers that hide the server program",
           "text": "Hosts like G-Portal that hide enshrouded_server.exe from FTP can be read once Kiln has started the server there.",
           "area": "servers",
