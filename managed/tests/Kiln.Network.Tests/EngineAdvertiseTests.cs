@@ -204,4 +204,36 @@ public sealed class EngineAdvertiseTests
         }
         finally { Directory.Delete(game, true); }
     }
+
+    /// somamint's report (2026-12-06): Climb Anywhere off in the profile, the player's own folder (ShroudForge's own switch
+    /// on, which Kiln never writes) skipped by the runtime this start (shroudforge.json profileOff, skipped: true), and the
+    /// host still advertised it as a mod players need. A row the runtime did not skip still runs, and a state file of
+    /// another process says nothing about this start.
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    public void A_shroudforge_folder_skipped_this_start_is_not_advertised(bool skipped, bool thisProcess, bool advertised)
+    {
+        var game = Path.Combine(Path.GetTempPath(), "kiln-sf-off-" + Guid.NewGuid());
+        foreach (var (folder, id) in new[] { ("climb-anywhere", "climb-anywhere"), ("ammo-slots", "ammo-slots") })
+        {
+            var dir = Path.Combine(game, "mods", folder);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "mod.json"), $"{{\"id\":\"{id}\",\"version\":\"0.3.2\"}}");
+            File.WriteAllText(Path.Combine(dir, "extended.mod.json"), "{\"schemaVersion\":1,\"launcher\":\"SF\",\"enabled\":true,\"targets\":[\"client\"]}");
+        }
+        Directory.CreateDirectory(Path.Combine(game, "kiln", "state"));
+        try
+        {
+            var pid = thisProcess ? Environment.ProcessId : Environment.ProcessId + 1;
+            File.WriteAllText(Path.Combine(game, "kiln", "state", "shroudforge.json"),
+                $"{{\"pid\":{pid},\"profileOff\":[{{\"id\":\"climb-anywhere\",\"package\":\"climb-anywhere\"," +
+                $"\"path\":\"\\\\\\\\?\\\\S:\\\\steamapps\\\\common\\\\Enshrouded\\\\mods\\\\climb-anywhere\",\"own\":true,\"skipped\":{(skipped ? "true" : "false")}}}]}}");
+            var ids = NetAdvertise.EngineMods(game, null).Select(c => c.Id).ToList();
+            Assert.Contains("ammo-slots", ids);
+            Assert.Equal(advertised, ids.Contains("climb-anywhere"));
+        }
+        finally { Directory.Delete(game, true); }
+    }
 }
