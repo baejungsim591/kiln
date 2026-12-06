@@ -882,3 +882,71 @@ client world: [game-ui.md](game-ui.md) **[rt]**; Kiln lets the game's code run e
 that the menu's Remove on a Kiln row reaches the site with the row as the context target (the click picks the first
 entry at that exact position: a player's pin exactly under a Kiln marker would be the target instead); that slot 0's
 pin was really removed by the old path in a running game (static reading of the command and `pins/Remove`).
+
+## 13. Kiln-owned native images (kiln#184; clients 26430625, 27054636, 27063612, 27093864, static only)
+
+C `5d9ef2f1…` / `9dc2f50d…` / `20f1d447…` / `12360f80…`, RVAs in that order. From the map-layer design's research
+(research-184 and its RE notes); nothing of it was run. Kiln's use: `kiln.ui.native_image` (Kiln-internal,
+`native/services/ui/native_images.cpp`, [render.md](../kiln/render.md#kiln-owned-native-images-internal-kiln184)),
+`sigdb/symbols/client.d/native-images.json`, feature `ui.native_images`. Proofs:
+`native/services/ui/tests/native_images_sigdb_test.py`.
+
+### The game's images **[dis]**
+| | ImageAllocate | ImageRelease | Upload | allocateDynamicUploadMemory | upload heap |
+|---|---|---|---|---|---|
+| 26430625 | 0x102cc50 | 0x102ed30 | 0x1032130 | 0xfc6c60 | device+0x5d0 |
+| 27054636 | 0x10530b0 | 0x1055190 | 0x1058590 | 0xfe9610 | device+0x5d8 |
+| 27063612 | 0x1053b90 | 0x1055c70 | 0x1059070 | 0xfea0f0 | device+0x5d8 |
+| 27093864 | 0x1054420 | 0x1056500 | 0x1059900 | 0xfea980 | device+0x5d8 |
+
+- **ImageAllocate(scratch, owner, desc[0x30]) → ImageRef\*.** The ImageRef is `{u64 owner, u64 index}` (a 16-bit
+  texture index shared with the whole game, the owner's `+0x178` table). The owner is the render-graph owner,
+  `[[application + preview/app.target_renderer] + render/renderer.graph_owner]`, as the character preview's. The
+  description: width +4, height +8, depth +0xc (1), flags +0x10 (0x1010001), byte +0x14 (1), format +0x15, usage byte
+  +0x16. Tiles use format 0x25 (`VK_FORMAT_R8G8B8A8_UNORM`) and usage 0x46.
+- **The usage byte**, as VulkanCreateTexture (27093864 0x1009a30+0x28c..+0x2f0) translates it: 0x01 transfer src,
+  0x02 transfer dst, 0x04 sampled, 0x08 colour attachment, 0x10 or 0x20 depth-stencil, 0x40 storage. The character
+  preview's 0x4c has no transfer dst, so an image made like a preview target cannot take an upload; 0x46 (transfer dst,
+  sampled, storage) can.
+- **Upload(result, owner, &ref, 7, &access 0x400) → {u8\* mapped, u64 bytes, u64 pitch}.** The caller copies rows at
+  `pitch`. The copy is queued for the frame being built, after all earlier GPU work, and replaces the whole image. At
+  +0xaf it calls allocateDynamicUploadMemory, which takes the staging memory from the device's upload heap
+  `[device + render/device.upload_heap]`; the heap's allocator compares a request with `[heap + render/heap.limit]`
+  (+0x10) and logs `[graphics] cannot allocate` past it (whether that field is free room or a size limit is open: Kiln
+  treats it as a limit and stays at a quarter of it a frame). On failure Upload still queues a copy with a null buffer.
+- **ImageRelease(owner, &ref)** frees the 16-bit index at once; the engine destroys the GPU image after the frame
+  slot's fence. Any later draw or upload of that reference or of its UI id is a bug, so Kiln unregisters the UI id and
+  releases the image only after the GPU frame clock (render.gpu_frames) says the last frame that drew it finished.
+- These run where the character preview already calls ImageAllocate and ImageRelease (its RecordFrame link, the render
+  thread); Upload queues its copy on the device's pending-copy list under the device's lock.
+
+### The UI image registry **[dis]**
+| | UiImageRegister | UiImageUnregister | UiRegistryDestroy | BindImage | bind count / base |
+|---|---|---|---|---|---|
+| 26430625 | 0x11a2ab0 | 0x11a6180 | 0x11a5e30 | 0x10345a0 | +0x35304 / +0x35300 |
+| 27054636 | 0x11d1450 | 0x11d4b20 | 0x11d47d0 | 0x105aa00 | +0x35304 / +0x35300 |
+| 27063612 | 0x11d1f30 | 0x11d5600 | 0x11d52b0 | 0x105b4e0 | +0x35304 / +0x35300 |
+| 27093864 | 0x11d14b0 | 0x11d4b80 | 0x11d4830 | 0x105bd70 | +0x35304 / +0x35300 |
+
+- **From a widget.** MapCanvasDraw's `scope` (`ui/scope.node` = 8): the UI context is
+  `[[[scope + 8] + 0x50] + 0x18]` (`ui/node.ui`, `ui/ui.ctx`, read off DrawImageSubUv's head); it draws when its dword
+  `+8` is 4 (`ui/ctx.kind`, `ui/ctx.kind_draw`, GetUiDrawList); its draw list is `[ctx + 0x6ce0]` (`ui/ctx.draw_list`)
+  and the registry is the draw list's first qword.
+- **UiImageRegister(registry, &ref, u64 origin, u64 size, u8 bind) → u32 id**, 0 when the pool (`+0x35360`, 0x38-byte
+  entries) is full. The id is `(generation << 20) | index`. The entry keeps the reference, a UV rect (origin and size
+  over the image's size) and the size. **origin and size pack x / width in the low dword and y / height in the high
+  one** (as the game's image size reads `{u32 width, u32 height}`); the design notes had `w << 32 | h`, which square
+  tiles cannot tell apart **[dis; the lab check confirms it with a non-square tile]**.
+- With `bind` set and `[registry + 0x35304] > 0` it calls `BindImage([registry + 0x10], [registry + 0x35300] +
+  (id & 0xfffff), &ref)`, which writes the texture into the bindless table and takes no reference. Kiln registers with
+  `bind` 0 and binds the same way itself on every frame it draws the image (as Worst Map does).
+- **UiImageUnregister(registry, id)** frees the id and clears its slot. **UiRegistryDestroy** has one caller chain
+  (27093864: 0x11d49f0+0xd9 ← 0xa4cc50 ← the vtable method at 0x1da4ac8 that logs `[app] start destruction step %s`):
+  the registry lives until the app shuts down; a resolution change does not replace it. Kiln observes it (entry link)
+  and forgets that registry's ids.
+
+### Not proven without a game client
+That the UI may run a frame ahead of the render thread (Kiln stamps `next + 1` and waits for `completed`); that a
+display or graphics change replaces the render-graph owner (Kiln forgets its images without a game call then; their UI
+ids stay registered); the registry's size packing (above); the upload heap limit's meaning; that Upload's null-buffer
+path is never reached at Kiln's pace.
