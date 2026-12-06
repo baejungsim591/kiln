@@ -1346,7 +1346,12 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
   no default (including desktop-specific, legacy and system mimeapps.list choices; never through linked registration
   folders or mimeapps.list). Added defaults have `# X-Kiln-Package-Default=` markers: switching the menu entry off removes
-  only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. Cache tools resolve
+  only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. A start of the deb or
+  the rpm removes that XML from `$XDG_DATA_HOME/mime/packages` when it is byte for byte one Kiln wrote (0.2.0-dev.32.23's,
+  32.24's or the current one) and the package's own copy is in an `$XDG_DATA_DIRS` folder, then rebuilds the user's MIME
+  database: that database comes first, so an AppImage's 32.24 XML kept Adwaita's icon after the package was updated. A
+  changed file stays, and without a package's copy (a portable or development build) nothing goes. A player who starts
+  both sees the AppImage write the file and the package remove it in turn; the types are the same either way. Cache tools resolve
   through the host's cleaned PATH; missing or failing tools are non-fatal. Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
   `kiln-pack.ico` beside the launcher, points the ProgIDs' `DefaultIcon` at them and tells Explorer
   (SHChangeNotify). The hooks override Tauri's association macros: existing default programs are kept, updates do not
