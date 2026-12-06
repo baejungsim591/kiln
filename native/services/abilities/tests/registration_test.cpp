@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "natives_core.h"
+#include "../../owner_retire.h"  // bugs-1206: add_kiln_native's revoked check (registration_under_test.h)
 using namespace kab;
 #include "slot_under_test.h"
 std::mutex g_mu;
@@ -65,7 +66,6 @@ std::vector<Attachment> g_attachments;
 void publish_set(uint32_t) {}
 void start_watchdog() {}
 void retry_waiting() {}
-#include "../../owner_retire.h"
 #include "retire_under_test.h"
 void owner_retire_test() {
     static KilnApi api{};

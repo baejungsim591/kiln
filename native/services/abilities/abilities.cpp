@@ -2423,6 +2423,8 @@ KilnResult KILN_CALL t_native_declare_typed(uint32_t hash, uint32_t argc, const 
 
 // A Kiln native in a slot (built-ins, managed, sync). Refusals set *refusal (KILN_NATIVE_REFUSED_*) and why. A new key
 // goes into the live registry now (on the tick thread); before the first world it goes in at the world's setup.
+// kRevokedOwner (natives_core.h): the owner was revoked (bugs-1206: checked under g_mu, the lock the owner-retiring
+// observer closes its gate under, so a registration racing the revoke is refused here or closed there).
 int add_kiln_native(KilnOwner owner, std::string_view name, uint32_t argc, uint32_t kind, uint32_t* out_hash,
                     std::string& why, uint32_t* refusal = nullptr, KilnNativeWrapFn fn = nullptr, void* user = nullptr) {
     const uint32_t hash = fnv1a(name.data(), name.size());
@@ -2436,6 +2438,10 @@ int add_kiln_native(KilnOwner owner, std::string_view name, uint32_t argc, uint3
     bool fresh = false;
     {
         std::lock_guard lock(g_mu);
+        if (kiln::retire::gone(owner)) {
+            why = "its owner was revoked";
+            return kRevokedOwner;
+        }
         if (g_vanilla_argc.count(hash)) return refuse(KILN_NATIVE_REFUSED_VANILLA, "collides with a vanilla native");
         for (const auto& c : g_captured)
             if (c.hash == hash) return refuse(KILN_NATIVE_REFUSED_VANILLA, "collides with a vanilla native");
@@ -2486,9 +2492,9 @@ KilnResult KILN_CALL t_native_register(KilnOwner owner, KilnStr name, uint32_t a
     const std::string_view n(name.ptr ? name.ptr : "", name.len);
     if (argc > 31 || !valid_native_name(n) || n.rfind("kiln.", 0) == 0) return KILN_ERR_INVALID_ARGUMENT;
     std::string why;
-    if (add_kiln_native(owner, n, argc, SLOT_MANAGED, out_hash, why) < 0) {
+    if (const int added = add_kiln_native(owner, n, argc, SLOT_MANAGED, out_hash, why); added < 0) {
         logw("kiln.abilities: native %.*s refused: %s", static_cast<int>(n.size()), n.data(), why.c_str());
-        return KILN_ERR_INVALID_ARGUMENT;
+        return added == kRevokedOwner ? KILN_ERR_REVOKED : KILN_ERR_INVALID_ARGUMENT;
     }
     logi("kiln.abilities: managed native %.*s (0x%08x, argc %u) registered", static_cast<int>(n.size()), n.data(),
          out_hash ? *out_hash : 0, argc);
@@ -2502,13 +2508,12 @@ KilnResult KILN_CALL t_native_register_sync(KilnOwner owner, KilnStr name, uint3
     if (out_refusal) *out_refusal = KILN_NATIVE_REFUSED_NONE;
     if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;
     if (!g_have_natives) return KILN_ERR_UNAVAILABLE;
-    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     const std::string_view n(name.ptr ? name.ptr : "", name.ptr ? name.len : 0);
     if (!fn || argc > 31 || !valid_native_name(n) || n.rfind("kiln.", 0) == 0) return KILN_ERR_INVALID_ARGUMENT;
     std::string why;
-    if (add_kiln_native(owner, n, argc, SLOT_MANAGED_SYNC, out_hash, why, out_refusal, fn, user) < 0) {
+    if (const int added = add_kiln_native(owner, n, argc, SLOT_MANAGED_SYNC, out_hash, why, out_refusal, fn, user); added < 0) {
         logw("kiln.abilities: sync native %.*s refused: %s", static_cast<int>(n.size()), n.data(), why.c_str());
-        return KILN_ERR_INVALID_ARGUMENT;
+        return added == kRevokedOwner ? KILN_ERR_REVOKED : KILN_ERR_INVALID_ARGUMENT;  // bugs-1206 (owner_retiring)
     }
     start_watchdog();
     logi("kiln.abilities: sync native %.*s (0x%08x, argc %u) registered", static_cast<int>(n.size()), n.data(),
@@ -2629,10 +2634,11 @@ KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
     return release_owner(owner, kRetireWaitNs);
 }
 
-// bugs-1206 (services/owner_retire.h): the core revoked `owner`: its gate closes at once (no new call enters its natives
-// or attachments, whatever thread this is), then release_owner's own path runs on the tick thread outside a native call
-// (at once there, else from a posted task) without waiting: a call still inside defers the rest to a quiet Pre.
-// Its later register_sync and attach answer KILN_ERR_REVOKED.
+// bugs-1206 (services/owner_retire.h): the core revoked `owner`: its gate closes at once under g_mu (no new call enters
+// its natives or attachments, whatever thread this is), then release_owner's own path runs on the tick thread outside a
+// native call (at once there, else from a posted task) without waiting: a call still inside defers the rest to a quiet
+// Pre. Its later register, register_sync and attach answer KILN_ERR_REVOKED (checked under g_mu: a registration racing
+// this is refused, or made before the mark, so its gate is the one closed here).
 void owner_retired(KilnOwner owner) {
     if (on_tick() && t_slot < 0) release_owner(owner, 0);
 }
@@ -2653,7 +2659,6 @@ KilnResult KILN_CALL t_native_attach(KilnOwner owner, uint32_t hash, const KilnN
     if (out) *out = 0;
     if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;
     if (!g_have_natives) return KILN_ERR_UNAVAILABLE;
-    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (!fn || !out || stage < KILN_NATIVE_BEFORE || stage > KILN_NATIVE_AFTER ||
         (filter && (filter->size < sizeof(KilnNativeFilter) || filter->reserved != 0)))
         return KILN_ERR_INVALID_ARGUMENT;
@@ -2673,6 +2678,9 @@ KilnResult KILN_CALL t_native_attach(KilnOwner owner, uint32_t hash, const KilnN
     uint64_t id = 0;
     {
         std::lock_guard lock(g_mu);
+        // bugs-1206: under g_mu, as the owner-retiring observer closes the gate: a revoked owner is refused here, one
+        // revoked after this attaches with a gate the observer closes (no call enters it) and the posted release removes
+        if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;
         if (stage == KILN_NATIVE_INSTEAD && instead_taken(g_attachments, hash, program, site))
             return refuse(KILN_NATIVE_REFUSED_SECOND_INSTEAD);
         if (!g_captured.empty()) {  // the world registered its natives: the hash must be one, with a slot
@@ -3552,7 +3560,10 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     info->id = KilnStr{KILN_ABILITIES_SERVICE, sizeof(KILN_ABILITIES_SERVICE) - 1};
     info->version = KilnStr{"1", 1};
     info->on_ready = &on_ready;
-    info->on_unload = &stop_watchdog;
+    info->on_unload = [](void* user) {
+        kiln::retire::shut_down();  // bugs-1206: no owner-retiring task runs after the exit
+        stop_watchdog(user);
+    };
 
     E.get_component = reinterpret_cast<Engine::GetComponentFn>(sym("GetComponent"));
     E.name_cap = cst("abilities/natives.name_cap", 0x20);
