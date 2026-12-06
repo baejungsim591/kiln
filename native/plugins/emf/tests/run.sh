@@ -18,6 +18,10 @@ g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/compat_ticks_test.cpp" -o "
 "$out/compat_ticks_test"
 "$out/abi_test"
 g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/bundled_lua_test.cpp" -o "$out/bundled_lua_test"
+# a profile entry's switch over mod.json's "enabled": false (src/mod_switch.h; Beastmaster, Nexus 412)
+g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/mod_switch_test.cpp" -o "$out/mod_switch_test"
+"$out/mod_switch_test"
+python3 -I "$here/mod_switch_settings_test.py" "$here/../src" "$out"
 # world_setting_set's value check (Kiln 0.2.0-dev.32: no range for mods, only what kiln.settings can take)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/../src" -I"$here/../../../core/abi" "$here/ws_value_test.cpp" -o "$out/ws_value_test"
 "$out/ws_value_test"

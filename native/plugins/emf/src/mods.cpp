@@ -13,6 +13,7 @@
 #include "bundled_lua.h"
 #include "compat_ticks.h"
 #include "emf_internal.h"
+#include "mod_switch.h"
 #include "../../compat/compat.h"
 #include "../../compat/gate_owner.h"
 #include "package_owner.h"
@@ -417,8 +418,9 @@ void scan_folder_mod(const std::filesystem::path& folder, const char* origin, in
     m->source = to_utf8(folder.filename().wstring()) + "\\";
     const bool ok = read_manifest(folder, m.get());
     if (!ok) m->status = EMF_MOD_REJECTED;
-    if (profile_enabled == 0) {
-        m->enabled_default = false;
+    const auto sw = mod_switch::at_scan(profile_enabled, m->enabled_default);
+    m->enabled_default = sw.enabled_default;
+    if (sw.off_in_profile) {
         m->enabled = false;
         if (ok) m->status = EMF_MOD_DISABLED;
         m->reason = m->reason.empty() ? "switched off in the profile" : m->reason;
