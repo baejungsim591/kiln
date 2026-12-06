@@ -1912,7 +1912,7 @@
         "native/core/src/api.cpp:375"
       ],
       "confidence": "checked",
-      "note": "since 0.2.0-dev.32.17: Kiln.Host names its slowest handler of a step for that world's worst step in tick-stats.jsonl (worst.hostSlow); managed host's view only, a copy into the step's thread-local note: Kiln bookkeeping, no game access of its own"
+      "note": "since 0.2.0-dev.32.17: Kiln.Host names its slowest handler of a step for that world's worst step in tick-stats.jsonl (worst.hostSlow), and since 0.2.0-dev.32.25 kiln.content a slow part of its Pre; the managed host's and the services' views, never the plugins', a copy into the step's thread-local note: Kiln bookkeeping, no game access of its own"
     },
     "kiln.internal.worldstate": {
       "kind": "service",
