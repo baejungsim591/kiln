@@ -7,7 +7,7 @@
 //   - a requested rollback; the automatic rollback of a mod that failed to load (or whose start ended while it loaded)
 //     and of a Kiln update whose next start did not confirm it, once and never in a loop;
 //   - every crash point: a child process runs the start and ends itself at the k-th change (each rename and journal
-//     write), for every k, in ten scenarios (0.2.0-dev.32.26: the folder/package switches); the next start must see the old version before it tries again (or the
+//     write), for every k, in ten scenarios (0.2.0-dev.32.25: the folder/package switches); the next start must see the old version before it tries again (or the
 //     new one when the crash came after the commit) and end with the new version; a crash while putting back too;
 //   - a change interrupted three times is dropped; a rename that fails puts everything back; a damaged or foreign
 //     journal is left alone;
@@ -165,7 +165,7 @@ static void stage_removal(const fs::path& game, const std::string& folder, const
     put(staged(game) / "mods" / folder / "staged.json", doc.dump(2));
 }
 
-// ---- a package (0.2.0-dev.32.26): one file the start never opens, so any bytes stand for one ----
+// ---- a package (0.2.0-dev.32.25): one file the start never opens, so any bytes stand for one ----
 static std::string pkg(const std::string& id, const std::string& version) { return "PK kiln " + id + " " + version; }
 // What Kiln.Admin's update_stage writes for a .kiln: files/<name>, then staged.json with the copies it replaces.
 static void stage_package(const fs::path& game, const std::string& name, const std::string& id, const std::string& version,
@@ -628,7 +628,7 @@ static void test_mod_removal() {
     }
 }
 
-// ---- packages (0.2.0-dev.32.26) ----
+// ---- packages (0.2.0-dev.32.25) ----
 static void put_json(const fs::path& p, const json& j) { put(p, j.dump()); }
 static void request_rollback(const fs::path& g, const std::string& unit) { put_json(staged(g) / "rollback" / (unit + ".json"), {{"format", 1}, {"unit", unit}}); }
 
@@ -1511,7 +1511,7 @@ static void test_crash_points() {
     crash_everywhere(kiln_auto);
 }
 
-// The switches (0.2.0-dev.32.26): a folder replaced by a package, a package by a folder, and a switch rolled back.
+// The switches (0.2.0-dev.32.25): a folder replaced by a package, a package by a folder, and a switch rolled back.
 static void test_package_crash_points() {
     Scenario to_package{"switch-to-package", Kind::Mods, &setup_switch, &installed, at("mods/foo", mod_files("foo", "1.0.0")),
                         Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}},

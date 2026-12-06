@@ -42,8 +42,8 @@ applied, and kiln.log says why at every start; Kiln.Admin refuses to stage or to
 in place) would be longer than 259 characters: the start runs in the game's process, whose file calls take no longer
 paths.
 
-Units are `kiln` and `mod.<folder>`. Since 0.2.0-dev.32.26 `<folder>` is the mod's entry in `kiln/mods`: a folder, or a
-`.kiln` package file (see [Packages](#packages-kiln-since-020-dev3226)). A folder name is a single path segment of at most 64 bytes that does not start
+Units are `kiln` and `mod.<folder>`. Since 0.2.0-dev.32.25 `<folder>` is the mod's entry in `kiln/mods`: a folder, or a
+`.kiln` package file (see [Packages](#packages-kiln-since-020-dev3225)). A folder name is a single path segment of at most 64 bytes that does not start
 with `.`. Nothing in this process reads or writes `kiln/data`: no source comes from there, no change, kept version or
 rollback touches it, and no plan, kept version or journal that names a path under it is followed.
 
@@ -155,7 +155,7 @@ record that was there before or the whole new one, never an empty file.
   content build: exit codes 19201 to 19203), even when a mod caused them.
 - The version an automatic rollback goes back to has no probation, so it never loops.
 
-## Packages (`.kiln`, since 0.2.0-dev.32.26)
+## Packages (`.kiln`, since 0.2.0-dev.32.25)
 A unit whose name ends in `.kiln` (any letter case) is a package: `mod.<id>.kiln` is the file `kiln/mods/<id>.kiln`, or
 `kiln/disabled/kiln/<id>.kiln` while it is switched off. Both at once is refused. A folder unit may not have such a name.
 - **Staging.** `update_stage` with a `.kiln` file as its source copies and hashes the file, then checks the copy with the
@@ -185,7 +185,7 @@ A unit whose name ends in `.kiln` (any letter case) is a package: `mod.<id>.kiln
   from where it is now, so the mod is never both on and off; rolling back again brings it back there.
 - The probation is a folder's: Kiln.Host watches `kiln/mods/<id>.kiln` as it watches a folder, and a package that fails
   to load right after its update is rolled back once at the next start.
-- A Kiln older than 0.2.0-dev.32.26 refuses a package's staged.json at the start ("no kiln.mod.json") and drops it.
+- A Kiln older than 0.2.0-dev.32.25 refuses a package's staged.json at the start ("no kiln.mod.json") and drops it.
 
 **Removing a mod from outside (the launcher, with the server stopped).** For the mod's unit `mod.<name>` (its folder,
 or its file name), remove `kiln/staged/mods/<name>/` with `staged.json` first (a staged change), then

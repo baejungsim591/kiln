@@ -413,7 +413,7 @@ internal static class ModsBackend
     public static IModsBackend? Current { get; set; }
 }
 
-/// <summary>Kiln.Host's <c>.kiln</c> reader, for Kiln.Admin's staged updates (0.2.0-dev.32.26): a package's id and version,
+/// <summary>Kiln.Host's <c>.kiln</c> reader, for Kiln.Admin's staged updates (0.2.0-dev.32.25): a package's id and version,
 /// read and checked as the loader reads it (ModPackage), never extracted. Throws <see cref="InvalidDataException"/> (or an
 /// <see cref="IOException"/>) with the reason for a file that is not a valid Kiln mod package. Null outside Kiln.Host.</summary>
 internal static class ModPackageReader

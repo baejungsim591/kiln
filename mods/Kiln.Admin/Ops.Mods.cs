@@ -112,7 +112,7 @@ internal static partial class Ops
             ["error"] = m.Error, ["loadIndex"] = m.LoadIndex, ["advanced"] = m.Info?.Advanced,
             // for the dashboard: mod_load takes the folder name; description/authors from the manifest
             ["folder"] = string.IsNullOrEmpty(m.Directory) ? null : Path.GetFileName(Path.TrimEndingDirectorySeparator(m.Directory)),
-            // 0.2.0-dev.32.26: a .kiln, and the update unit managing it (null outside this server's kiln/mods: a profile, the Library)
+            // 0.2.0-dev.32.25: a .kiln, and the update unit managing it (null outside this server's kiln/mods: a profile, the Library)
             ["package"] = package, ["unit"] = unit,
             ["description"] = m.Info?.Description, ["authors"] = new JsonArray([.. (m.Info?.Authors ?? []).Select(a => (JsonNode)a)]),
             ["dependencies"] = new JsonArray([.. m.Dependencies.Select(d => (JsonNode)$"{d.Id} {d.VersionRange}{(d.Optional ? " (optional)" : "")}")]),

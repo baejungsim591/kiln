@@ -338,7 +338,7 @@ bool mod_folder_ok(const std::string& folder) {
 
 namespace {
 
-// ---- packages (0.2.0-dev.32.26) ----
+// ---- packages (0.2.0-dev.32.25) ----
 // A .kiln (any letter case, as Kiln.Host's ModPackage.IsPackage): a mod unit with such a name is a package, one file.
 bool package_name(std::string_view name) { return name.size() > 5 && lower(name.substr(name.size() - 5)) == ".kiln"; }
 constexpr std::string_view kMods = "kiln/mods/", kOff = "kiln/disabled/kiln/";  // a package switched off sits in kOff
@@ -564,8 +564,8 @@ struct Staged {
     std::string id, version, from;
     std::vector<FileEntry> files, removes;
     bool remove = false;   // a mod: its folder goes (update_remove, 0.2.0-dev.31.31); no files, version ""
-    bool package = false;  // a mod: a .kiln (0.2.0-dev.32.26): files lists the one file, named as the unit
-    std::vector<Replaced> replaces;  // a mod: the other copies of its id this change replaces (0.2.0-dev.32.26)
+    bool package = false;  // a mod: a .kiln (0.2.0-dev.32.25): files lists the one file, named as the unit
+    std::vector<Replaced> replaces;  // a mod: the other copies of its id this change replaces (0.2.0-dev.32.25)
 };
 
 // kiln/staged/<unit>/staged.json and its files, checked now: the format, every path, the receipt it was planned on (a
@@ -687,7 +687,7 @@ bool other_busy(const Ctx& c, const Unit& u, const std::string& entry, std::stri
     return true;
 }
 
-// A mod's change (0.2.0-dev.32.26): every copy of its id there now (its own entry, the ones staged.json replaces) goes
+// A mod's change (0.2.0-dev.32.25): every copy of its id there now (its own entry, the ones staged.json replaces) goes
 // into the kept version, and the new version goes on or off as the folder-wins rule has the mod now: a folder copy
 // decides (on without .disabled: Kiln.Host lets any folder of the id shadow a package), else a package in kiln/mods
 // means on, only switched-off packages mean off, nothing means on. A folder unit without other copies is the one step
@@ -913,7 +913,7 @@ bool read_journal(Ctx& c, const Unit& u, const fs::path& file, Tx& tx, std::stri
     const std::string backup_root = u.tx_dir() + "/prev/files";
     const std::string source_root = tx.op == "update" ? u.staged_dir() + "/files" : u.previous_dir() + "/files";
     auto under = [](const std::string& p, const std::string& root) { return p == root || starts_with(p, root + "/"); };
-    // A mod's step is where its plan puts it, by its target (a mod entry; 0.2.0-dev.32.26: several): the kept copy at
+    // A mod's step is where its plan puts it, by its target (a mod entry; 0.2.0-dev.32.25: several): the kept copy at
     // kept_path, the new version from the staged files into its own entry, a rollback from the kept version.
     auto mod_fits = [&](const Step& st) {
         if (!mod_entry_ok(st.target) || st.backup != u.kept_path(u.tx_dir() + "/prev", st.target)) return false;
@@ -1446,7 +1446,7 @@ Summary boot_mods(const Env& env) {
         if (mod_folder_ok(f)) units.push_back(Unit{false, f});
         else c.log(Level::Warn, "ignored " + dump(json(f)) + ": not a mod folder name a staged update may use");
     }
-    // Every open change first (0.2.0-dev.32.26): a switch that committed before a crash finishes, and ends the replaced
+    // Every open change first (0.2.0-dev.32.25): a switch that committed before a crash finishes, and ends the replaced
     // unit's state, before that unit's probation or rollback request could put its old copy back next to the new one.
     std::set<std::string> left;  // a journal that cannot be used: the unit is left alone this start
     for (const auto& u : units)

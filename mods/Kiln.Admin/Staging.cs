@@ -17,7 +17,7 @@ internal sealed class StagingError(string message) : Exception(message);
 /// downloads and checks the signature first); it is copied, never moved or changed, and every file is hashed as it is
 /// copied. A staged unit appears at once or not at all: it is built in kiln/staged/.stage-&lt;random&gt; with its
 /// staged.json written last, then renamed into place. Nothing here reads or writes kiln/data. Plain System.* code (and
-/// Kiln.Api's internal ModPackageReader for a .kiln, 0.2.0-dev.32.26), so a test project links this file as it is.
+/// Kiln.Api's internal ModPackageReader for a .kiln, 0.2.0-dev.32.25), so a test project links this file as it is.
 /// A mod unit names its entry in kiln/mods: a folder, or a package file (&lt;name&gt;.kiln; switched off, it sits in
 /// kiln/disabled/kiln). A staged mod replaces every copy of its id, so the next start leaves exactly one.</summary>
 internal static class Staging
@@ -525,7 +525,7 @@ internal static class Staging
             if (KilnOwns(p, $"kiln/mods/{folder}/"))
                 throw new StagingError($"kiln/mods/{folder} is part of Kiln (its install receipt lists it); it is updated with Kiln");
             RefuseBusy(p, unit, $"mod folder {folder}");
-            // the mod's packages go when its folder comes (0.2.0-dev.32.26): one copy of the mod after the start
+            // the mod's packages go when its folder comes (0.2.0-dev.32.25): one copy of the mod after the start
             var replaced = CopiesOf(p, mid).Where(c => c.Package).ToList();
             Replaceable(p, unit, mid, replaced);
             var sources = Walk(src);
@@ -556,7 +556,7 @@ internal static class Staging
         }
     }
 
-    // ---- a .kiln package (0.2.0-dev.32.26) ----
+    // ---- a .kiln package (0.2.0-dev.32.25) ----
     internal static bool IsPackageName(string name) => name.EndsWith(".kiln", StringComparison.OrdinalIgnoreCase);
 
     // a .kiln-named source that is not a folder is a package (Kilnwarden may still stage a package's files as a folder)
@@ -669,7 +669,7 @@ internal static class Staging
             throw new StagingError($"the start would use {longest} ({longest.Length} characters), longer than Windows' {max}: move the server to a shorter folder");
     }
 
-    /// <summary>Stages a .kiln (update_stage with a .kiln source, 0.2.0-dev.32.26) as kiln/mods/&lt;id&gt;.kiln for the next
+    /// <summary>Stages a .kiln (update_stage with a .kiln source, 0.2.0-dev.32.25) as kiln/mods/&lt;id&gt;.kiln for the next
     /// start. The file is copied and hashed, then the copy is checked with Kiln.Host's reader (never extracted): the bytes
     /// checked are the bytes the start puts in place. Every copy of that id (folders, packages on or off) is listed in
     /// staged.json <c>replaces</c>: the start moves them all into the kept version, so one rollback brings them back, and
@@ -733,7 +733,7 @@ internal static class Staging
         }
     }
 
-    /// <summary>The mods op (0.2.0-dev.32.26): whether a mod's source is a .kiln, and the unit (mod.&lt;name&gt;) that
+    /// <summary>The mods op (0.2.0-dev.32.25): whether a mod's source is a .kiln, and the unit (mod.&lt;name&gt;) that
     /// manages it when it sits in this server's kiln/mods (null: a profile's or the launcher's Library copy).</summary>
     public static (bool Package, string? Unit) EntryOf(string kiln, string? directory)
     {
@@ -786,7 +786,7 @@ internal static class Staging
         }
     }
 
-    /// <summary>A package's removal (update_remove {folder: "x.kiln"}, 0.2.0-dev.32.26), wherever it sits (on or off).</summary>
+    /// <summary>A package's removal (update_remove {folder: "x.kiln"}, 0.2.0-dev.32.25), wherever it sits (on or off).</summary>
     private static JsonObject PackageRemoval(Layout p, string unit, string name, string? id, string by, string? label)
     {
         var on = Path.Combine(p.Mods, name);
@@ -1142,7 +1142,7 @@ internal static class Staging
             ["remove"] = (doc["remove"] as JsonArray)?.Count,
             // a mod folder's removal (update_remove): the folder goes at the next start
             ["removal"] = doc["remove"] is JsonValue r && r.TryGetValue<bool>(out var removal) && removal,
-            // a .kiln, and the other copies of the mod it replaces (0.2.0-dev.32.26)
+            // a .kiln, and the other copies of the mod it replaces (0.2.0-dev.32.25)
             ["package"] = doc["package"] is JsonValue pv && pv.TryGetValue<bool>(out var package) && package,
             ["replaces"] = doc["replaces"] is JsonArray ra ? new JsonArray([.. ra.Select(x => (JsonNode?)Text(x, "path"))]) : null,
         };
@@ -1168,7 +1168,7 @@ internal static class Staging
                 if (n == "kiln" || (n.StartsWith("mod.", StringComparison.Ordinal) && ModFolderOk(n[4..]))) units.Add(n);
             }
         }
-        foreach (var dir in new[] { p.Mods, p.Disabled })  // every installed package is a unit (0.2.0-dev.32.26)
+        foreach (var dir in new[] { p.Mods, p.Disabled })  // every installed package is a unit (0.2.0-dev.32.25)
             if (Directory.Exists(dir))
                 foreach (var f in Directory.EnumerateFiles(dir).Select(Path.GetFileName).OfType<string>())
                     if (IsPackageName(f) && ModFolderOk(f)) units.Add("mod." + f);

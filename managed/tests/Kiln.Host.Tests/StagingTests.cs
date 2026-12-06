@@ -309,7 +309,7 @@ public sealed class StagingTests : IDisposable
         DataSame(data);
     }
 
-    // ---- .kiln packages (0.2.0-dev.32.26) ----
+    // ---- .kiln packages (0.2.0-dev.32.25) ----
     private static string Pack(string file, string id, string version)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
