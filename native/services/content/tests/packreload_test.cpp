@@ -661,6 +661,22 @@ void run() {
         step();
         check(fake::read32(kWood) == 92 && generation() == g2,
               "a scan posted before an application is dropped: no second re-application (Wood 92)");
+        // the scan only reads: a mod's Gate generation, which an application reads file by file, is recorded by the
+        // application on the world's thread, never by the scan's thread in the middle of one (review-content-hitch)
+        write(mod_dir("skilltest") / "kiln.mod.json", R"({"id": "skilltest", "name": "skilltest", "version": "1.0.1", "gate": 1})");
+        g_now_ms += 2500;
+        step();  // the scan, on its thread, reads the manifest built for the Gate
+        check(packs_generation("skilltest") == 0 && generation() == g2,
+              "the 2-s scan's thread records no Gate generation (still 0 until an application reads the manifest)");
+        step();  // the Pre compares: the signature changed, the application reads the manifest
+        check(packs_generation("skilltest") == 1 && generation() == g2 + 1, "...the application that follows does (generation 1)");
+        manifest("skilltest", "skilltest", "1.0.1");  // built before the Gate again
+        g_now_ms += 2500;
+        step();
+        check(packs_generation("skilltest") == 1, "...and the scan of the manifest without it changes nothing either");
+        step();
+        check(packs_generation("skilltest") == 0 && generation() == g2 + 2 && fake::read32(kWood) == 92,
+              "...until the next application (generation 0, Wood 92)");
     }
 
     // ---- kiln.mod.json changing without a reload (a hot edit): the scan re-applies

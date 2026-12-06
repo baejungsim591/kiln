@@ -476,9 +476,11 @@ bool pack_scan_due() {
 // seconds, and this scan was its one file-system work there; on a slow or busy drive one file call can take that long).
 // The Pre only compares the signature the thread published with the one the last application read (g_pack_sig) and
 // re-applies when they differ. A scan posted before an application is dropped (its epoch is older): it may have read
-// older files than that application did. Its discover_packs also records the mods' Gate generations (g_gen_mu), as the
-// Pre's own scan did; a change of one is in the signature, so the Pre re-applies. The thread is never destroyed, like
-// the registry's report writer (registry/report_writer.h): a DLL detach at process exit never waits for a thread.
+// older files than that application did. The scan only reads: the mods' Gate generations, which an application reads
+// file by file, are recorded by the application's own discover_packs on the world's thread, never by this thread in the
+// middle of one (review-content-hitch); a change of one is in the signature, so the Pre re-applies. The thread is never
+// destroyed, like the registry's report writer (registry/report_writer.h): a DLL detach at process exit never waits for
+// a thread.
 struct PackScan {
     std::mutex mu;
     std::string sig;     // the last finished scan's signature
@@ -494,7 +496,7 @@ void post_pack_scan() {
     const uint64_t epoch = g_apply_epoch.load();
     pack_scanner().post([epoch] {  // a scan still waiting to run is replaced by this one (ReportWriter::post)
         std::string sig;
-        discover_packs(&sig);
+        discover_packs(&sig, false);  // records no Gate generation (above)
         std::lock_guard lock(g_scan.mu);
         g_scan.sig = std::move(sig), g_scan.epoch = epoch, g_scan.fresh = true;
     });

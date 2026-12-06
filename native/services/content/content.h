@@ -575,7 +575,9 @@ struct PackFile {
     std::string side;                  // kiln.mod.json's "side" (default "server"): the registry stage skips another side's mods
     uint64_t size = 0, mtime = 0;
 };
-std::vector<PackFile> discover_packs(std::string* signature);  // kiln.profile's mods when there is one (A6), else kiln/mods
+// kiln.profile's mods when there is one (A6), else kiln/mods. record: each mod's Gate generation goes to packs_generation
+// (an application's scan); the 2-s change scan's thread records nothing (content.cpp post_pack_scan).
+std::vector<PackFile> discover_packs(std::string* signature, bool record = true);
 // The discover_packs scans made on the calling thread (each is file-system work: the host's mod-files index or kiln.profile,
 // every mod folder's stat, each kiln.mod.json read). Host tests: the world's tick makes none for the 2 s change scan.
 uint64_t pack_scans_here();

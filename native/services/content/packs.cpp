@@ -878,7 +878,7 @@ uint64_t pack_scans_here() { return t_pack_scans; }
 
 const std::string& current_pack_dir() { return t_pack_dir; }
 
-std::vector<PackFile> discover_packs(std::string* signature) {
+std::vector<PackFile> discover_packs(std::string* signature, bool record) {
     ++t_pack_scans;
     std::vector<PackFile> out;
     signature->clear();
@@ -906,7 +906,7 @@ std::vector<PackFile> discover_packs(std::string* signature) {
             continue;  // the same mod id twice (profile + drop-in): the first wins, as in Kiln.Host
         // the Gate: the mod's generation (its packs are its registry edits when it is built for the Gate)
         const int generation = ok ? registry::gate::manifest_generation(mt) : 0;
-        packs_set_generation(id, generation);
+        if (record) packs_set_generation(id, generation);  // not from the 2-s scan's thread: an application reads them
         // what the packs take from kiln.mod.json: an edit of it is a change of the mod's packs (seen by the ~2 s scan)
         *signature += "M:" + folder + "|" + id + "|" + version + "|" + side + (generation ? "|gate1" : "") + ";";
         std::vector<fs::path> files;
