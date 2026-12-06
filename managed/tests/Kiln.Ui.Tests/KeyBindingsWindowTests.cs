@@ -47,13 +47,21 @@ public sealed class WindowKeyRuleTests
     private static KeyAction Action(string id, KeyChord key, string? window) => new(id, id, "M", key, key, false, true, window);
 
     [Fact]
-    public void TwoModsWindowKeysOnOneKeyDoNotClash()
+    public void TwoModsWindowKeysOnOneKeyClashBecauseTheirWindowsCanCoexist()
     {
         var ledger = Action("ledger.refresh", R, "ledger");
         var shop = Action("shop.restock", R, "shop");
         var clashes = KeysModel.Clashes([Group("Ledger", ledger), Group("Shop", shop)]);
-        Assert.Empty(clashes);
-        Assert.Empty(KeysModel.SharedWith(ledger, clashes));
+        Assert.Equal([shop], KeysModel.SharedWith(ledger, clashes));
+    }
+
+    [Fact]
+    public void SimultaneouslyOpenWindowsMustReportTheirSharedKey()
+    {
+        Assert.True(UiEngine.WindowKeyFires(A, [], [A, B]));
+        Assert.True(UiEngine.WindowKeyFires(B, [], [A, B]));
+        var clashes = KeysModel.Clashes([Group("A", Action("a.refresh", R, "a")), Group("B", Action("b.refresh", R, "b"))]);
+        Assert.True(clashes.ContainsKey(R));
     }
 
     [Fact]
@@ -65,13 +73,13 @@ public sealed class WindowKeyRuleTests
         var run = Action("hands.run", R, null);
         var clashes = KeysModel.Clashes([Group("Ledger", refresh, reload), Group("Shop", shop), Group("Hands", run)]);
         Assert.Equal(["hands.run", "ledger.refresh", "ledger.reload", "shop.restock"], clashes[R].Select(a => a.Id).Order());
-        // each lists only what it shares a window with: the other mod's window key is not among them
-        Assert.Equal(["hands.run", "ledger.reload"], KeysModel.SharedWith(refresh, clashes).Select(a => a.Id).Order());
-        Assert.Equal(["hands.run"], KeysModel.SharedWith(shop, clashes).Select(a => a.Id));
+        // All open windows can receive owner-scoped keys simultaneously.
+        Assert.Equal(["hands.run", "ledger.reload", "shop.restock"], KeysModel.SharedWith(refresh, clashes).Select(a => a.Id).Order());
+        Assert.Equal(["hands.run", "ledger.refresh", "ledger.reload"], KeysModel.SharedWith(shop, clashes).Select(a => a.Id).Order());
         Assert.Equal(3, KeysModel.SharedWith(run, clashes).Count);
-        // the window key alone with another mod's: no clash at all; a plain clash is untouched
+        // Cross-mod window clashes are reported alongside ordinary clashes.
         var f6 = KeysModel.Clashes([Group("x", Action("x.a", F6, null), Action("x.b", F6, null)), Group("y", shop, Action("ledger.r", R, "ledger"))]);
-        Assert.Equal([F6], f6.Keys);
+        Assert.Equal([F6, R], f6.Keys);
     }
 }
 
@@ -137,6 +145,58 @@ public sealed class WindowKeyTests : IDisposable
         Assert.False(new UiDraw().KeyPressed(b));
     }
 
+    [Theory]
+    [InlineData("Pad:Y")]
+    [InlineData("Mouse4")]
+    [InlineData("WheelUp")]
+    public void AWindowKeyCannotBeReboundToAnInputItsDispatchPathDiscards(string key)
+    {
+        var b = KeyBindings.RegisterWindowKey("test.window." + Guid.NewGuid().ToString("N"), "R");
+        _bindings.Add(b);
+        Assert.False(KeyBindings.Rebind(b.Id, key));
+        Assert.Equal(KeyChord.Parse("R"), b.Key);
+        var action = KeysModel.Build([b], KeyChord.Parse("Insert"), "Kiln", "Menu").SelectMany(g => g.Actions).Single(a => a.Id == b.Id);
+        Assert.False(action.Accepts(KeyDevice.Controller));
+    }
+
+    [Fact]
+    public void AWindowKeyCaptureStillCancelsOnBAndKeepsWaitingOnTheWheel()
+    {
+        var b = KeyBindings.RegisterWindowKey("test.window." + Guid.NewGuid().ToString("N"), "R");
+        _bindings.Add(b);
+        var action = KeysModel.Build([b], KeyChord.Parse("Insert"), "Kiln", "Menu").SelectMany(g => g.Actions).Single(a => a.Id == b.Id);
+        var page = new PageKeys();
+        FakeUiTable.MenuOpen = true;
+        try
+        {
+            page.StartCapture(action, KeyDevice.Keyboard);
+            UiEngine.Key(Key(MouseKeys.WheelUp, 0, captured: true));
+            Assert.True(page.Capture.Armed);
+            Assert.Equal(KeyChord.Parse("R"), b.Key);
+            UiEngine.Key(Key(PadKeys.B, 0, captured: true));
+            Assert.False(page.Capture.Armed);
+            Assert.Equal(KeyChord.Parse("R"), b.Key);
+        }
+        finally { UiEngine.ResetCaptureForTests(); FakeUiTable.MenuOpen = false; }
+    }
+
+    [Theory]
+    [InlineData("Pad:Y")]
+    [InlineData("Mouse4")]
+    [InlineData("WheelUp")]
+    public void AWindowKeyRefusesUnsupportedDefaultsAndRepairsOldSavedBindings(string key)
+    {
+        var id = "test.window." + Guid.NewGuid().ToString("N");
+        Assert.Throws<ArgumentException>(() => KeyBindings.RegisterWindowKey(id, key));
+        var old = KeyBindings.Register(id, key, null);
+        _bindings.Add(old);
+        Assert.True(KeyBindings.Rebind(id, key));
+        old.Dispose();
+        var b = KeyBindings.RegisterWindowKey(id, "R");
+        _bindings.Add(b);
+        Assert.Equal(KeyChord.Parse("R"), b.Key);
+    }
+
     [Fact]
     public void TheHintShowsTheKeyThePlayerChose()
     {
@@ -145,8 +205,8 @@ public sealed class WindowKeyTests : IDisposable
         Assert.Equal(KeyChord.Parse("Ctrl+S").ToString(), KeyBindings.HintKey(b));
         KeyBindings.Rebind(b.Id, KeyChord.Parse("P"));
         Assert.Equal("P", KeyBindings.HintKey(b));
-        KeyBindings.Rebind(b.Id, KeyChord.Parse("Pad:Y"));
-        Assert.Null(KeyBindings.HintKey(b));
+        Assert.False(KeyBindings.Rebind(b.Id, KeyChord.Parse("Pad:Y")));
+        Assert.Equal("P", KeyBindings.HintKey(b));
         KeyBindings.Rebind(b.Id, KeyChord.None);
         Assert.Null(KeyBindings.HintKey(b));
         Assert.Throws<ArgumentNullException>(() => KeyBindings.HintKey(null!));

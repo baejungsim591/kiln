@@ -1050,6 +1050,7 @@ internal static unsafe partial class UiEngine
         }
         if (_remapping is { } id && down && k.Repeat == 0)
         {
+            if (KeyBindings.Find(id) is { WindowOnly: true } && !KeyBindings.WindowKeySupports(new KeyChord(k.Vk, mods))) return true;
             if (k.Vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5) return true;  // wait for a non-modifier
             if (pad && PadKeys.ModOf(k.Vk) != KeyMods.None)
             {

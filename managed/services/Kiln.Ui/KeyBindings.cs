@@ -474,6 +474,7 @@ public static partial class KeyBindings
         if (id == ChatLogKey.Id && ChatLogKey.Refused(key)) return false;  // the chat log's key: a key or a controller button
         Load();
         var b = Find(id);
+        if (b is { WindowOnly: true } && !WindowKeySupports(key)) return false;
         lock (Lock) _saved[id] = key.ToString();
         if (b != null) b.Key = key;
         if (id == MenuId) UiEngine.ApplyMenuKey(key);

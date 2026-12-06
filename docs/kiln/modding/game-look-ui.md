@@ -832,12 +832,13 @@ the action's name there (without one, the id in words).
 **Window keys (since 0.2.0-dev.32.23).** A shortcut that belongs inside your windows ("R: refresh", "P: pause the
 queue") is `KeyBindings.RegisterWindowKey(id, "R", "Refresh the ledger")`. It is on the Keys page with your other keys,
 so the player can move it, reset it or unbind it, and it fires only while one of your screens is on top, or, with no
-Kiln screen open, while one of your interactive windows is open: never in play, on the game's screens, in another mod's
-window, in Kiln's menu or while a text field has the keyboard. Two mods' window keys on one key are not a clash on the
-Keys page (they never fire together); a window key on a key another binding uses everywhere is. Read it in your draw
+Kiln screen open, while one of your interactive windows is open: never in play, on the game's screens, in Kiln's menu
+or while a text field has the keyboard. Multiple mods' windows can be open together and receive their keys at once,
+so window keys sharing a key are clashes on the Keys page too. Read it in your draw
 callback with `ui.KeyPressed(binding)` (or give it an `OnPress`), and show it in your hint bar with
-`KeyBindings.HintKey(binding)`, which follows the player's choice (null when it is unbound or moved to a controller).
-A controller button bound to it does not fire: a controller moves through your window.
+`KeyBindings.HintKey(binding)`, which follows the player's choice (null when it is unbound).
+Window shortcuts accept keyboard keys only. Mouse and controller inputs navigate the window, so the Keys page and
+`KeyBindings.Rebind` do not bind them to a window shortcut. An old saved mouse/controller binding falls back to its default.
 
 ```csharp
 _refresh = KeyBindings.RegisterWindowKey("ledger.refresh", "R", "Refresh the ledger");

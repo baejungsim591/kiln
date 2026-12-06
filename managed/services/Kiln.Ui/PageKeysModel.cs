@@ -29,8 +29,8 @@ internal enum KeyDevice
 /// <param name="Default">The key it was registered with.</param>
 /// <param name="Menu">The Kiln menu's own key: keyboard only, never unbound.</param>
 /// <param name="Enabled">The binding fires (a mod may switch it off).</param>
-/// <param name="Window">A window key's mod (<see cref="KeyBinding.WindowOnly"/>): it works only in that mod's windows, so it
-/// shares its key with another mod's window key without a clash; null for every other binding.</param>
+/// <param name="Window">A window key's mod (<see cref="KeyBinding.WindowOnly"/>); null for every other binding. Window
+/// keys accept only keyboard keys, since mouse and controller inputs navigate their windows.</param>
 internal sealed record KeyAction(string Id, string Name, string Group, KeyChord Key, KeyChord Default, bool Menu, bool Enabled,
     string? Window = null)
 {
@@ -41,7 +41,7 @@ internal sealed record KeyAction(string Id, string Name, string Group, KeyChord 
     public KeyChord On(KeyDevice d) => d == KeyDevice.Controller == Key.IsPad ? Key : KeyChord.None;
 
     /// <summary>The column may be captured into (the menu's key is never a controller button).</summary>
-    public bool Accepts(KeyDevice d) => !(Menu && d == KeyDevice.Controller);
+    public bool Accepts(KeyDevice d) => !((Menu || Window is not null) && d == KeyDevice.Controller);
 }
 
 /// <summary>A group of the Keys page: one owner's actions.</summary>
@@ -124,12 +124,12 @@ internal static partial class KeysModel
             if (!by.TryGetValue(a.Key, out var list)) by[a.Key] = list = [];
             list.Add(a);
         }
-        return WindowClashes(by);
+        return by.Where(pair => pair.Value.Count > 1).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<KeyAction>)pair.Value);
     }
 
     /// <summary>The other actions on the same key as <paramref name="a"/> (empty: no clash).</summary>
     public static IReadOnlyList<KeyAction> SharedWith(KeyAction a, IReadOnlyDictionary<KeyChord, IReadOnlyList<KeyAction>> clashes) =>
-        !a.Key.IsNone && a.Enabled && clashes.TryGetValue(a.Key, out var list) ? list.Where(x => x.Id != a.Id && Shares(a, x)).ToArray() : [];
+        !a.Key.IsNone && a.Enabled && clashes.TryGetValue(a.Key, out var list) ? list.Where(x => x.Id != a.Id).ToArray() : [];
 
     /// <summary>The controller button a pad chord shows as a glyph ("Pad:Y" -> Y), or null for a chord drawn as words (a
     /// combination, a stick, the d-pad).</summary>
