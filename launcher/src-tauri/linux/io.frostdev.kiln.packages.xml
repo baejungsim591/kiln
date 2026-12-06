@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.kiln.mod+zip">
+    <comment>Kiln mod</comment>
     <sub-class-of type="application/zip"/>
+    <generic-icon name="package-x-generic"/>
     <glob pattern="*.kiln"/>
   </mime-type>
   <mime-type type="application/vnd.kiln.pack+zip">
+    <comment>Crucible modpack</comment>
     <sub-class-of type="application/zip"/>
+    <generic-icon name="package-x-generic"/>
     <glob pattern="*.kilnpack"/>
   </mime-type>
 </mime-info>

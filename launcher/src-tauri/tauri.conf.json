@@ -35,8 +35,8 @@
   "bundle": {
     "active": true,
     "fileAssociations": [
-      { "ext": ["kiln"], "name": "Kiln Mod", "mimeType": "application/vnd.kiln.mod+zip", "role": "Viewer", "exportedType": { "identifier": "io.frostdev.kiln.mod", "conformsTo": ["public.zip-archive"] } },
-      { "ext": ["kilnpack"], "name": "Crucible Modpack", "mimeType": "application/vnd.kiln.pack+zip", "role": "Viewer", "exportedType": { "identifier": "io.frostdev.kiln.pack", "conformsTo": ["public.zip-archive"] } }
+      { "ext": ["kiln"], "name": "Kiln Mod", "description": "Kiln mod", "mimeType": "application/vnd.kiln.mod+zip", "role": "Viewer", "exportedType": { "identifier": "io.frostdev.kiln.mod", "conformsTo": ["public.zip-archive"] } },
+      { "ext": ["kilnpack"], "name": "Crucible Modpack", "description": "Crucible modpack", "mimeType": "application/vnd.kiln.pack+zip", "role": "Viewer", "exportedType": { "identifier": "io.frostdev.kiln.pack", "conformsTo": ["public.zip-archive"] } }
     ],
     "targets": [
       "appimage",
@@ -63,14 +63,48 @@
       "deb": {
         "files": {
           "/usr/share/mime/packages/io.frostdev.kiln.packages.xml": "linux/io.frostdev.kiln.packages.xml",
-          "/usr/share/icons/hicolor/scalable/apps/kiln-launcher.svg": "icons/icon.svg"
-        }
+          "/usr/share/icons/hicolor/scalable/apps/kiln-launcher.svg": "icons/icon.svg",
+          "/usr/share/icons/hicolor/16x16/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-16.png",
+          "/usr/share/icons/hicolor/24x24/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-24.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-32.png",
+          "/usr/share/icons/hicolor/48x48/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-48.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-256.png",
+          "/usr/share/icons/hicolor/scalable/mimetypes/application-vnd.kiln.mod+zip.svg": "icons/filetypes/kiln-mod.svg",
+          "/usr/share/icons/hicolor/16x16/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-16.png",
+          "/usr/share/icons/hicolor/24x24/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-24.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-32.png",
+          "/usr/share/icons/hicolor/48x48/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-48.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-256.png",
+          "/usr/share/icons/hicolor/scalable/mimetypes/application-vnd.kiln.pack+zip.svg": "icons/filetypes/kiln-pack.svg"
+        },
+        "desktopTemplate": "linux/kiln-launcher.desktop.hbs"
       },
       "rpm": {
         "files": {
           "/usr/share/mime/packages/io.frostdev.kiln.packages.xml": "linux/io.frostdev.kiln.packages.xml",
-          "/usr/share/icons/hicolor/scalable/apps/kiln-launcher.svg": "icons/icon.svg"
-        }
+          "/usr/share/icons/hicolor/scalable/apps/kiln-launcher.svg": "icons/icon.svg",
+          "/usr/share/icons/hicolor/16x16/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-16.png",
+          "/usr/share/icons/hicolor/24x24/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-24.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-32.png",
+          "/usr/share/icons/hicolor/48x48/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-48.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-vnd.kiln.mod+zip.png": "icons/filetypes/kiln-mod-256.png",
+          "/usr/share/icons/hicolor/scalable/mimetypes/application-vnd.kiln.mod+zip.svg": "icons/filetypes/kiln-mod.svg",
+          "/usr/share/icons/hicolor/16x16/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-16.png",
+          "/usr/share/icons/hicolor/24x24/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-24.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-32.png",
+          "/usr/share/icons/hicolor/48x48/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-48.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-vnd.kiln.pack+zip.png": "icons/filetypes/kiln-pack-256.png",
+          "/usr/share/icons/hicolor/scalable/mimetypes/application-vnd.kiln.pack+zip.svg": "icons/filetypes/kiln-pack.svg"
+        },
+        "desktopTemplate": "linux/kiln-launcher.desktop.hbs"
       }
     },
     "windows": {
