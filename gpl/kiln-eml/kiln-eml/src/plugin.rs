@@ -672,8 +672,23 @@ fn eml_json(game: &Utf8Path) -> (bool, Option<std::path::PathBuf>) {
     (export, dir)
 }
 
+/// kiln-core's private handoff (native/core/src/emf_loader.h kRunningVar, set before the early plugins): the file of
+/// EMF's own loader when it runs in this process next to Kiln, unset otherwise.
+const EMF_LOADER_VAR: &str = "KILN_INTERNAL_EMF_LOADER_RUNNING";
+
+/// eml.json's text: the outcome, with `emfLoader` when kiln-core found EMF's own loader running (`emf_loader`).
+fn state_text(out: &Outcome, emf_loader: Option<String>) -> String {
+    let emf_loader = emf_loader.filter(|p| !p.is_empty());
+    if emf_loader.is_none() {
+        return serde_json::to_string_pretty(out).unwrap_or_default();
+    }
+    let mut out = out.clone();
+    out.emf_loader = emf_loader;
+    serde_json::to_string_pretty(&out).unwrap_or_default()
+}
+
 fn publish(out: &Outcome, state_dir: Option<&Utf8Path>) {
-    let json = serde_json::to_string_pretty(out).unwrap_or_default();
+    let json = state_text(out, std::env::var(EMF_LOADER_VAR).ok());
     if let Some(dir) = state_dir {
         let _ = std::fs::create_dir_all(dir);
         let tmp = dir.join("eml.json.tmp");
@@ -1182,6 +1197,20 @@ mod tests {
         assert_eq!(v["loaders"].as_array().map(Vec::len), Some(2));
         assert!(v["reason"].as_str().unwrap().contains("Keep one"));
         assert!(serde_json::to_value(Outcome::new(Phase::Aside, Vec::new())).unwrap().get("loaders").is_none());
+    }
+    /// fix-emf-beside (0.2.0-dev.32.25): kiln-core found EMF's own loader running next to Kiln (its private handoff,
+    /// native/core/src/emf_loader.h kRunningVar). kiln-eml keeps running, and eml.json names the loader's file.
+    #[test]
+    fn eml_json_names_emf_loader_running_next_to_kiln() {
+        let out = Outcome::new(Phase::Done, Vec::new());
+        let v: serde_json::Value = serde_json::from_str(&state_text(&out, Some(r"C:\Game\dinput8.dll".into()))).unwrap();
+        assert_eq!(v["emfLoader"], r"C:\Game\dinput8.dll");
+        assert_eq!(v["phase"], "done", "the run's own result is unchanged");
+        let v: serde_json::Value = serde_json::from_str(&state_text(&out, None)).unwrap();
+        assert!(v.get("emfLoader").is_none());
+        assert!(serde_json::from_str::<serde_json::Value>(&state_text(&out, Some(String::new()))).unwrap().get("emfLoader").is_none());
+        let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../native/core/src/emf_loader.h")).unwrap();
+        assert!(core.contains(&format!("L\"{EMF_LOADER_VAR}\"")), "kiln-core hands it over under another name");
     }
     #[test]
     fn pe_identity_reads_the_header_fields() {

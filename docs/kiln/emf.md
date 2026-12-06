@@ -267,6 +267,11 @@ shows one note: **"EMF's own loader is not needed: Kiln runs EMF mods itself"**.
   restores Kiln's loader and preserves EMF's file in a backup.
 - kiln-emf no longer steps aside when it detects EMF. Do not arrange for another tool to inject EMF's core alongside
   Kiln: that is outside Kiln's hosting path and can still install competing hooks or load mods twice.
+- Since **0.2.0-dev.32.25**, if EMF's own loader runs in the game anyway (EMF's `dinput8.dll` put back with Kiln's
+  loader in its own chain, or an older Kiln loader left behind), Kiln finds it by its exports under any file name.
+  `kiln.log` gets one warning and the game shows one note: **"EMF's own loader is running next to Kiln. Press Repair
+  in the Kiln launcher to fix this."** `kiln/state/eml.json` names the loader's file as `emfLoader`. Kiln's EML layer
+  and kiln-emf keep running.
 
 This fixes kiln#187's tick loss caused by EMF's foreign trampoline. It does not fill missing API functions: see
 [the parity report](emf-parity.md). A foreign hook's entry jump alone cannot prove that its trampoline reaches

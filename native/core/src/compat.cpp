@@ -10,6 +10,7 @@
 #include "api.h"
 #include "chain_status.h"
 #include "common.h"
+#include "emf_loader.h"
 #include "log.h"
 #include "native_mods.h"
 #include "profile.h"
@@ -42,12 +43,16 @@ std::string file_name_of(const std::string& path) {
     return at == std::string::npos ? path : path.substr(at + 1);
 }
 
-// EMF's own loader, loaded by the proxy: it exports one of the names the proxy recognises it by (dinput8.cpp classify).
+// EMF's own loader, under any file name: it exports one of EMF's loader names (emf_loader.h; the proxy's classify in
+// dinput8.cpp knows them too).
+bool exports_name(HMODULE m, const char* name) { return GetProcAddress(m, name) != nullptr; }
+bool is_emf_loader(HMODULE m) { return m && emf_loader::is_loader([m](const char* name) { return exports_name(m, name); }); }
+
+// EMF's own loader, loaded by the proxy.
 bool is_emf_loader(const KilnChainEntry& e) {
     if (e.source != KILN_CHAIN_SOURCE_CHAIN || !e.module || (e.status != KILN_CHAIN_LOADED && e.status != KILN_CHAIN_DUPLICATE))
         return false;
-    const HMODULE m = static_cast<HMODULE>(e.module);
-    return GetProcAddress(m, "emf_loader_identity") || GetProcAddress(m, "emf_loader_play_once");
+    return is_emf_loader(static_cast<HMODULE>(e.module));
 }
 
 // The engine word of a loaded chain DLL that its exports name, for `before` rules (dev.29): Ultimate ASI Loader, by the
@@ -91,17 +96,26 @@ std::vector<ChainRow> chain_rows() {
     return rows;
 }
 
-std::vector<std::string> loaded_module_names() {
-    std::vector<std::string> out;
+// The modules of this process, in load order.
+std::vector<HMODULE> loaded_modules() {
     HMODULE mods[2048];
     DWORD needed = 0;
-    if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &needed)) return out;
-    const size_t n = std::min<size_t>(needed / sizeof(HMODULE), 2048);
-    for (size_t i = 0; i < n; ++i) {
-        wchar_t path[2048];
-        const DWORD len = GetModuleFileNameW(mods[i], path, 2048);
-        if (len == 0 || len >= 2048) continue;
-        out.push_back(file_name_of(to_utf8(std::wstring(path, len))));
+    if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &needed)) return {};
+    return std::vector<HMODULE>(mods, mods + std::min<size_t>(needed / sizeof(HMODULE), 2048));
+}
+
+// A module's file (UTF-8), empty when Windows does not say.
+std::string module_path(HMODULE m) {
+    wchar_t path[2048];
+    const DWORD len = GetModuleFileNameW(m, path, 2048);
+    return len == 0 || len >= 2048 ? std::string() : to_utf8(std::wstring(path, len));
+}
+
+std::vector<std::string> loaded_module_names() {
+    std::vector<std::string> out;
+    for (HMODULE m : loaded_modules()) {
+        const std::string path = module_path(m);
+        if (!path.empty()) out.push_back(file_name_of(path));
     }
     return out;
 }
@@ -372,6 +386,16 @@ void init() {
     for (const std::string& id : replaced) KLOG_I("compat: the player's rule '%s' replaces the shipped one", id.c_str());
     if (!g_rules.empty()) KLOG_I("compat: %zu compatibility rule(s)", g_rules.size());
     hooks::add_map_extension(&map_extension);  // before hooks::boot_complete() writes the first hooks.json
+}
+
+std::string note_emf_loader() {
+    const std::vector<HMODULE> mods = loaded_modules();
+    const int at = emf_loader::find(mods, &exports_name);
+    std::string path = at < 0 ? std::string() : module_path(mods[at]);
+    if (at >= 0 && path.empty()) path = "a module without a file name";
+    if (at >= 0) KLOG_W("%s (EMF's loader: %s)", emf_loader::kRunningText, path.c_str());
+    SetEnvironmentVariableW(emf_loader::kRunningVar, at < 0 ? nullptr : to_wide(path).c_str());
+    return path;
 }
 
 void apply_early() {

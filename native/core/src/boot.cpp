@@ -161,6 +161,7 @@ void log_proxy() {
     }
     const bool skipped_emf = skipped_emf_chain(b);
     SetEnvironmentVariableW(kEmfChainNotice, skipped_emf ? L"1" : nullptr);
+    compat::note_emf_loader();  // EMF's own loader running anyway: kiln.log, then kiln-emf's notice and kiln-eml's eml.json
 }
 
 // Steam's per-launch args or the direct command carry this nonce, never Steam's persisted launch options.
