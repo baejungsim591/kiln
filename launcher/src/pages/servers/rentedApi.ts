@@ -4,7 +4,7 @@
 // backend as serverApi.ts's console ones do (Tauri invoke, else the mock layer).
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import * as api from "../../api/commands";
-import type { LibraryRef, ServerAddPlan, ServerId, ServerInstance, ServerMod, TaskId } from "../../api/commands";
+import type { LibraryRef, ServerAddPlan, ServerId, ServerInstance, ServerMod, ServerModTarget, ServerRemoveOptions, TaskId } from "../../api/commands";
 
 export type Protocol = "sftp" | "ftps-explicit" | "ftps-implicit" | "ftp";
 export type Auth = { kind: "password" } | { kind: "key"; path: string };
@@ -68,7 +68,7 @@ export interface RentedPlan {
   id: string;
   server: ServerId;
   created: string;
-  what: "add" | "remove" | "enable" | "disable" | "restore" | "kiln";
+  what: "add" | "remove" | "enable" | "disable" | "restore" | "kiln" | "change";
   title: string;
   changes: Change[];
   uploadBytes: number;
@@ -108,7 +108,10 @@ export type RentedRequest =
   | { kind: "add"; entries: LibraryRef[] }
   | { kind: "remove"; folder: string }
   | { kind: "enable"; folder: string; enabled: boolean }
-  | { kind: "restore"; backup: string };
+  | { kind: "restore"; backup: string }
+  /** (dev.32.26) The Mods page's change of several mods at once (a multi-select removal, Match a profile): removals first,
+   *  then adds; what the player said yes to as server_mods_remove / server_mods_add's options. */
+  | { kind: "change"; add: LibraryRef[]; remove: ServerModTarget[]; replaceByHand?: boolean; removeOptions?: ServerRemoveOptions; changesCharacters?: boolean };
 
 async function callX<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   try {

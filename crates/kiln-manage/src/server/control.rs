@@ -259,6 +259,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
                     kind: Some(kind),
                     folder_conflict: false, steam_messages: false,
                     name, side: Some(side), effects: super::effects::ModEffects { skill_costs: Vec::new(), changes_characters: super::effects::known(&id_of) },
+                    path: Some(rel_of(server, &d)),
                 });
             }
             continue;
@@ -274,6 +275,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
                     let state = states.iter().find(|s| s.id == id).map(|s| s.state);
                     let effects = super::effects::of(kind, &id, &d);
                     out.push(ServerMod { id, folder, folder_conflict: false, kind: Some(kind), version: m.as_ref().map(|m| m.version.clone()), effects,
+                        path: Some(rel_of(server, &d)),
                         clients: m.as_ref().map(|m| m.clients), steam_messages: m.as_ref().is_some_and(|m| m.steam_messages),
                         name: m.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty()), side: m.as_ref().map(|m| m.side),
                         source: package_owner(&copies, &d).cloned(), enabled, state });
@@ -301,7 +303,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
             let state = if kind == ModKind::Kiln { states.iter().find(|s| s.id == id).map(|s| s.state) } else { None };
             let effects = super::effects::of(kind, &id, &d);
             out.push(ServerMod {
-                effects,
+                effects, path: Some(rel_of(server, &d)),
                 id,
                 version,
                 enabled: !d.join(DISABLED).exists(),
@@ -317,6 +319,11 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
         for package in &mut out[package_range] { package.folder_conflict = folder_ids.contains(&package.id); }
     }
     Ok(out)
+}
+
+/// `kiln/mods/night-owl` for a place in the server folder.
+fn rel_of(server: &Path, p: &Path) -> String {
+    p.strip_prefix(server).unwrap_or(p).components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 pub(super) fn admin(instance: &ServerInstance) -> Option<crate::admin::client::AdminClient> {

@@ -162,6 +162,10 @@ pub struct ServerMod {
     /// switching it off (skill costs), adding or switching it on (characters) asks first. Absent when neither.
     #[serde(default, skip_serializing_if = "effects::ModEffects::is_empty")]
     pub effects: effects::ModEffects,
+    /// (since 0.2.0-dev.32.26) Where it is, relative to the server folder (`kiln/mods/night-owl`,
+    /// `kiln/disabled/kiln/night-owl.kiln`): the Mods page's Show in files and Copy path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// Kiln.Network's `kiln/config/network.json` keys the modpack flow adds (existing keys

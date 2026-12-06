@@ -161,6 +161,11 @@ pub const NAMES: &[&str] = &[
     "server_mods_sync",
     "server_mods_plan",
     "server_mods_add",
+    "server_mods_check",
+    "server_mods_remove",
+    "server_mods_undo",
+    "server_mods_backups",
+    "server_mods_match",
     "server_mod_enable",
     // rented servers (rented.rs, 0.2.0-dev.31.33)
     "rented_test",
