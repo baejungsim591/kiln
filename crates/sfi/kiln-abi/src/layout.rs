@@ -8901,7 +8901,7 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetState, flags) == 28);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetState, reserved) == 32);
     assert!(core::mem::size_of::<crate::services::kiln_ui_widgets::KilnUiListState>() == 72);
-    assert!(core::mem::align_of::<crate::services::kiln_ui_widgets::KilnUiListState>() == 4);
+    assert!(core::mem::align_of::<crate::services::kiln_ui_widgets::KilnUiListState>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, size) == 0);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, request) == 4);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, selected) == 8);
@@ -8914,7 +8914,9 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, scroll) == 36);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, scroll_max) == 40);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, row_height) == 44);
-    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, reserved) == 48);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, captions) == 48);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, caption_count) == 56);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiListState, reserved) == 60);
     assert!(core::mem::size_of::<crate::services::kiln_ui_widgets::KilnUiRow>() == 120);
     assert!(core::mem::align_of::<crate::services::kiln_ui_widgets::KilnUiRow>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiRow, size) == 0);
@@ -8959,7 +8961,11 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiSlotLook, reserved0) == 36);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiSlotLook, corner) == 40);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiSlotLook, reserved) == 56);
-    assert!(core::mem::size_of::<crate::services::kiln_ui_widgets::KilnUiWidgetsApi>() == 240);
+    assert!(core::mem::size_of::<crate::services::kiln_ui_widgets::KilnUiSliderKnot>() == 8);
+    assert!(core::mem::align_of::<crate::services::kiln_ui_widgets::KilnUiSliderKnot>() == 4);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiSliderKnot, at) == 0);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiSliderKnot, value) == 4);
+    assert!(core::mem::size_of::<crate::services::kiln_ui_widgets::KilnUiWidgetsApi>() == 256);
     assert!(core::mem::align_of::<crate::services::kiln_ui_widgets::KilnUiWidgetsApi>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, header) == 0);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, place) == 8);
@@ -8991,6 +8997,8 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, hint_bar) == 216);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, item_slot_look) == 224);
     assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, hint_bar_size) == 232);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, slider_map) == 240);
+    assert!(core::mem::offset_of!(crate::services::kiln_ui_widgets::KilnUiWidgetsApi, show_focus) == 248);
     assert!(core::mem::size_of::<crate::services::kiln_vfx::KilnVfxPlay>() == 128);
     assert!(core::mem::align_of::<crate::services::kiln_vfx::KilnVfxPlay>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_vfx::KilnVfxPlay, size) == 0);
