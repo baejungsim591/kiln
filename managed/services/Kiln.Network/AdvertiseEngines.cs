@@ -63,13 +63,16 @@ internal static partial class NetAdvertise
     /// kiln-shroudforge's <c>profileOff</c> rows with <c>skipped: true</c> in <c>kiln/state/shroudforge.json</c>. A player's
     /// own folder keeps ShroudForge's own switch on (Kiln never writes into it), so its extended.mod.json alone still reads
     /// as running; up to 0.2.0-dev.32.23 such a folder was advertised as a mod players need. Only this process's file
-    /// counts (its <c>pid</c>): an earlier start's rows say nothing about this one.</summary>
+    /// counts (its <c>pid</c> and a file written since this process started): PIDs can be reused, and an earlier start's
+    /// rows say nothing about this one.</summary>
     internal static HashSet<string>? SkippedThisStart(string game)
     {
         try
         {
             var file = Path.Combine(game, "kiln", "state", "shroudforge.json");
             if (!File.Exists(file)) return null;
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            if (File.GetLastWriteTimeUtc(file) < process.StartTime.ToUniversalTime()) return null;
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("pid", out var pid) || !pid.TryGetInt64(out var p) ||
@@ -82,7 +85,7 @@ internal static partial class NetAdvertise
                     set.Add(name);
             return set;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
     }
 
     // Match kiln-manage's shroudforge::mods_dir and the runtime's configured mods folder.
