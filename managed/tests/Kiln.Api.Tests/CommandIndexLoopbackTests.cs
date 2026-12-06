@@ -236,6 +236,29 @@ public sealed class CommandIndexLoopbackTests : KilnTest
     }
 
     [Fact]
+    public void Past_512_sensitive_names_the_remote_reply_carries_the_first_512_and_the_overflow_flag()
+    {
+        As(NewMod("auth"), () =>
+        {
+            for (var i = 0; i < 257; i++) Commands.Register($"pin{i:D3}", _ => { }, aliases: [$"p{i:D3}"]).Sensitive();
+        });
+        CommandIndexNetwork.Start();
+        Join(Guest);
+        var id = CommandIndexNetwork.Ask();
+        _loop.Pump();
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Equal(id, reply.Id);
+        Assert.Equal(512, reply.Sensitive.Length);
+        Assert.True(reply.SensitiveOverflow);
+        // the next reply without the flag does not keep it
+        id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.ReceiveSensitive(new CommandIndexSensitive(id, ["login"]), NetEngine.ServerLink);
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), NetEngine.ServerLink);
+        Assert.True(CommandIndexNetwork.TakeReply(out reply));
+        Assert.False(reply.SensitiveOverflow);
+    }
+
+    [Fact]
     public void A_server_with_no_sensitive_command_sends_no_message_3()
     {
         CommandIndexNetwork.Start();

@@ -81,7 +81,10 @@ internal static class CommandIndexNetwork
         {
             if (_waiting == 0 || reply.Id != _waiting || !ReferenceEquals(peer, _expectedPeer)) return;
             // a remote reply's sensitive names came just before it (message 3); a hosted world's reply has them already
-            if (peer is not null) reply = reply with { Sensitive = _sensitive is { } s && s.Id == reply.Id ? s.Names : [] };
+            if (peer is not null)
+                reply = _sensitive is { } s && s.Id == reply.Id
+                    ? reply with { Sensitive = s.Names, SensitiveOverflow = s.Overflow }
+                    : reply with { Sensitive = [], SensitiveOverflow = false };
             _sensitive = null;
             _reply = reply;
         }
@@ -119,7 +122,8 @@ internal static class CommandIndexNetwork
         if (peer is null) Receive(reply, null);
         else
         {
-            if (reply.Sensitive.Length > 0) _channel?.SendTo(peer, new CommandIndexSensitive(reply.Id, reply.Sensitive));
+            if (reply.Sensitive.Length > 0 || reply.SensitiveOverflow)
+                _channel?.SendTo(peer, new CommandIndexSensitive(reply.Id, reply.Sensitive, reply.SensitiveOverflow));
             _channel?.SendTo(peer, reply);
         }
     }
@@ -144,15 +148,20 @@ internal static class CommandIndexNetwork
             if (entries.Count == 512 || size + length > CommandIndexProtocol.MaxBytes) { truncated = true; break; }
             entries.Add(entry); size += length;
         }
-        return new(request.Id, truncated, prefix, entries.ToArray()) { Sensitive = SensitiveNames(source) };
+        var (sensitive, overflow) = SensitiveNames(source);
+        return new(request.Id, truncated, prefix, entries.ToArray()) { Sensitive = sensitive, SensitiveOverflow = overflow };
     }
     /// <summary>The names and aliases of the sensitive commands <paramref name="source"/> may use (all of them, whatever the
-    /// index's own budget left out), at most 512; a name message 3 cannot carry is left out.</summary>
-    internal static string[] SensitiveNames(CommandSource source) =>
-        Commands.List(source).Where(c => c.Sensitive)
+    /// index's own budget left out), sorted, at most 512; a name message 3 cannot carry is left out. Overflow: there were
+    /// more (the client then treats every command line as sensitive).</summary>
+    internal static (string[] Names, bool Overflow) SensitiveNames(CommandSource source)
+    {
+        var all = Commands.List(source).Where(c => c.Sensitive)
             .SelectMany(c => new[] { c.Name }.Concat(c.Aliases))
             .Where(CommandIndexSensitive.Valid).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-            .Take(CommandIndexSensitive.MaxNames).ToArray();
+            .Take(CommandIndexSensitive.MaxNames + 1).ToArray();
+        return all.Length > CommandIndexSensitive.MaxNames ? (all[..CommandIndexSensitive.MaxNames], true) : (all, false);
+    }
     internal static CommandIndexEntry Entry(CommandInfo c, CommandSource source, ref bool truncated)
     {
         // Local helpers carry the truncation bit across all capped metadata, not just whole commands.

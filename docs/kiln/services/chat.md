@@ -395,7 +395,14 @@ public sealed class VaultCommands
 - Older clients drop message 3 unread and read the list as before. An older server (or one without Kiln) sends none,
   so only the client's built-in list applies: `/login`, `/password`, `/register` and `/auth`, matched in any case, on
   every server (`native/services/ui/chat_sensitive.h`).
+- How a line is matched: the way Kiln.Commands itself reads it. After the server's prefix, the first word is read like
+  the command parser reads it, so quotes and backslashes count (`/"login" x` and `/log\in x` are `/login`), any
+  whitespace ends the word, and names and aliases match in any case. The chat history and the chat log use this same
+  rule.
 - Limits: at most 512 names of at most 48 UTF-8 bytes with no spaces or control characters; others are left out.
+- More than 512 names: the server sends the first 512 (sorted) and sets message 3's **overflow flag**. A client that
+  sees it treats **every** line after the server's prefix as sensitive for that server link, so none of them is kept.
+  The built-in list works as before. The flag counts only the names this player may use.
 - The client's own Up/Down history also drops any line with a word that looks like a secret
   ([chat-history.md](../chat-history.md#what-is-kept)); `Sensitive()` covers the chat log too, and commands named
   otherwise (`/pin`, `/setadminpw`).
@@ -526,8 +533,9 @@ length. The message id is the channel message type, outside the body:
 ```text
 1 IndexRequest C->S: u32 id
 2 IndexReply   S->C: u32 id, u8 flags (1 = truncated), prefix (8 B), u16 count (512), Command[count]
-3 Sensitive    S->C: u32 id, u16 count (512), name (48 B)[count]   (since 0.2.0-dev.32.25, sent just before
-               its reply, only when the player may use a sensitive command; names: no spaces or controls)
+3 Sensitive    S->C: u32 id, u16 count (512; bit 15 = overflow), name (48 B)[count]   (since 0.2.0-dev.32.25,
+               sent just before its reply, only when the player may use a sensitive command; names: no spaces
+               or controls; overflow: more than 512, these are the first 512)
 Command: name (48 B), u8 aliases count (8) + aliases (48 B each), description (256 B),
          modId (64 B, grouping only), modName (64 B),
          u8 usage count (12) + usage lines without prefix (256 B each), u8 argument count (16) + arguments
@@ -557,7 +565,9 @@ server tick for the actual local player, with the same permission and rate check
 Message 3 is additive within version 1: a client from before 0.2.0-dev.32.25 has no handler for it and drops it
 unread, and an older server never sends it (no names: the client's built-in list only). The client keeps message 3's
 names only when its id is the request it is waiting for, from the same server link, and only with the reply that
-follows; a stray one is ignored.
+follows; a stray one is ignored. The overflow flag (bit 15 of the count) keeps the layout. A reader that does not know
+the flag sees a count over 512 and rejects the whole message, so it never reads half of it. Only the frame padding of up
+to 3 zero bytes may follow the last name; any other trailing byte also rejects the message.
 
 The client checks `Network.Server.State` and
 `HasChannel("kiln:commands")` (the negotiated name/version table) before sending. Older/vanilla

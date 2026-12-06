@@ -10,8 +10,9 @@
 // CommandLine.Tokenize, then Commands.Find): after leading whitespace, the prefix ("/", or the server's own prefix) and no
 // whitespace right after it; the command is the first word as the tokenizer reads it ("double" or 'single' quotes group,
 // a backslash escapes, any .NET whitespace separates), compared without ASCII case (command names are ASCII; .NET's
-// OrdinalIgnoreCase folds no other character onto them). Pure and header-only: no Windows, no game memory, no logging (host
-// tests: tests/chat_history_test.cpp, tests/chat_log_test.cpp).
+// OrdinalIgnoreCase folds no other character onto them). With the server's overflow flag (more sensitive names than
+// message 3 carries) every command line after the server's prefix is sensitive. Pure and header-only: no Windows, no game
+// memory, no logging (host tests: tests/chat_history_test.cpp, tests/chat_log_test.cpp).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -77,13 +78,15 @@ inline bool command(std::string_view text, std::string_view prefix, std::string*
 
 class Names {
 public:
-    // op 9's data: u8 prefix byte count (0..8), the prefix, u16 count (0..512), then count x (u8 byte count 1..48, the
-    // name); no control bytes, no spaces, nothing after the last name. An empty buffer (len 0): no server names. False
-    // (also no data with a length) refuses the whole buffer and keeps the old set.
+    // op 9's data: u8 prefix byte count (0..8), the prefix, u16 count (0..512; bit 15: the overflow flag, every command
+    // line after the prefix), then count x (u8 byte count 1..48, the name); no control bytes, no spaces, nothing after the
+    // last name. An empty buffer (len 0): no server names. False (also no data with a length) refuses the whole buffer
+    // and keeps the old set.
     bool replace(const uint8_t* data, size_t len) {
         if (len == 0) {
             prefix_.clear();
             names_.clear();
+            all_ = false;
             return true;
         }
         if (!data || len > kMaxBytes) return false;
@@ -91,7 +94,8 @@ public:
         std::string prefix;
         if (!text(data, len, at, kMaxPrefix, true, &prefix)) return false;
         if (len - at < 2) return false;
-        const size_t count = static_cast<size_t>(data[at]) | (static_cast<size_t>(data[at + 1]) << 8);
+        const bool all = (data[at + 1] & 0x80) != 0;
+        const size_t count = static_cast<size_t>(data[at]) | (static_cast<size_t>(data[at + 1] & 0x7f) << 8);
         at += 2;
         if (count > kMaxNames) return false;
         std::vector<std::string> names;
@@ -105,15 +109,17 @@ public:
         if (at != len) return false;
         prefix_ = std::move(prefix);
         names_ = std::move(names);
+        all_ = all;
         return true;
     }
 
     // A line that runs a sensitive command: a built-in name after "/" or the server's prefix, or a server name after the
-    // server's prefix.
+    // server's prefix (with the overflow flag: any command line after it).
     bool line(std::string_view text) const {
         std::string word;
         for (const std::string_view prefix : {std::string_view("/"), std::string_view(prefix_)}) {
             if (!command(text, prefix, &word)) continue;
+            if (all_ && prefix == prefix_) return true;
             for (const auto name : kBuiltIn)
                 if (same(word, name)) return true;
             if (prefix != prefix_) continue;
@@ -124,6 +130,7 @@ public:
     }
 
     size_t size() const { return names_.size(); }
+    bool all() const { return all_; }
     const std::string& prefix() const { return prefix_; }
 
 private:
@@ -142,6 +149,7 @@ private:
 
     std::string prefix_;
     std::vector<std::string> names_;  // ASCII-lowercased, as Kiln.Commands keeps them
+    bool all_ = false;                // the overflow flag
 };
 
 }  // namespace kui::chat_sensitive

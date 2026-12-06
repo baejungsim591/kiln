@@ -10,6 +10,7 @@ using kui::chat_history::History;
 using kui::chat_sensitive::Names;
 
 // op 9's data (chat_sensitive.h): u8 prefix length, prefix, u16 count, (u8 length, name) each.
+// `all`: the overflow flag (bit 15 of the count): every command line after the prefix is sensitive.
 static std::vector<uint8_t> wire(const std::string& prefix, const std::vector<std::string>& names, bool all = false) {
     std::vector<uint8_t> out{static_cast<uint8_t>(prefix.size())};
     out.insert(out.end(), prefix.begin(), prefix.end());
@@ -121,6 +122,30 @@ static void sensitive_matching() {
     for (const char* line : {"~>\"setpin\" 1", "~>set\\pin 1", "~>SP", "  ~>'Sp' 1", "/login x", "~>login x"})
         assert(bang.line(line));
     for (const char* line : {"/setpin 1", "/\"setpin\" 1", "~setpin", ">setpin", "~> setpin"}) assert(!bang.line(line));
+}
+
+// Review 12-06 (chat-extras-fix, owner decision via work-ac): more sensitive names than message 3 carries (512). The
+// server sends the first 512 and the overflow flag (op 9: bit 15 of the count); every line after the server's prefix is
+// then sensitive for that link, the built-ins unchanged.
+static void sensitive_overflow() {
+    const Names all = names_of("!", {"c1"}, true);
+    for (const char* line : {"!home", "!\"x\" 1", "  !anything at all", "!c1", "/login x", "!login"}) assert(all.line(line));
+    for (const char* line : {"/home", "/setpin 1", "hello", "! home", "!"}) assert(!all.line(line));
+    History h(10);
+    assert(!h.sensitive_names(names_of("/", {}, true)));  // no names at all, only the flag: accepted
+    assert(!h.submit("/home") && !h.submit("/time set 7") && h.count() == 0);
+    assert(!h.submit("hello") && h.count() == 1);     // plain chat is no command line
+    // lines kept before the flag arrived go
+    History g(10);
+    assert(g.submit("/home") && g.submit("/tp 1 2 3"));
+    assert(g.sensitive_names(names_of("/", {"setpin"}, true)) && g.count() == 0 && g.persisted().empty());
+    // the flag with more than 512 names is still refused
+    Names n;
+    const auto bad = wire("/", std::vector<std::string>(513, "x"), true);
+    assert(!n.replace(bad.data(), bad.size()) && !n.line("/home"));
+    // without the flag, 512 names are only those names
+    const Names full = names_of("/", std::vector<std::string>(512, "x"));
+    assert(full.line("/x") && !full.line("/home"));
 }
 
 // Review 12-06 (chat-extras-fix): op 9 with no data but a length refuses before it changes anything; no data and no
@@ -342,6 +367,7 @@ int main() {
 
     sensitive_commands();
     sensitive_matching();
+    sensitive_overflow();
     sensitive_refusals();
     clear_history();
 }

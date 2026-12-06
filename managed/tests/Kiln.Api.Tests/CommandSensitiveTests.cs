@@ -126,4 +126,45 @@ public sealed class CommandSensitiveTests : KilnTest
         Assert.False(CommandIndexSensitive.Valid("tab\tname"));
         Assert.True(CommandIndexSensitive.Valid(new string('a', 48)));
     }
+
+    // Review 12-06 (chat-extras-fix; work-ac's decision): message 3 keeps its 512-name bound. Past it the server sends the
+    // first 512 and sets the overflow flag, bit 15 of the count (v1's layout: a reader without the flag sees a count over
+    // 512 and refuses the message whole); the client then treats every line after the server's prefix as sensitive.
+    [Fact]
+    public void Past_512_sensitive_names_the_server_sends_the_first_512_and_the_overflow_flag()
+    {
+        As(NewMod("auth"), () =>
+        {
+            for (var i = 0; i < 256; i++) Commands.Register($"pin{i:D3}", _ => { }, aliases: [$"p{i:D3}"]).Sensitive();
+        });
+        // an admin-only one: counted for the admin, not for a guest (who never learns its name)
+        As(NewMod("staff"), () => Commands.Register("staffpw", _ => { }, CommandPermission.Admin).Sensitive());
+        var exactly = CommandIndexNetwork.Build(Guest.Entity, new(5), 1, 0)!;
+        Assert.Equal(512, exactly.Sensitive.Length);
+        Assert.False(exactly.SensitiveOverflow);  // 512 fit: no flag
+        var admin = CommandIndexNetwork.Build(Admin.Entity, new(6), 2, 0)!;
+        Assert.True(admin.SensitiveOverflow);
+        Assert.Equal(512, admin.Sensitive.Length);
+        As(NewMod("more"), () => Commands.Register("zzpin", _ => { }).Sensitive());
+        var over = CommandIndexNetwork.Build(Guest.Entity, new(7), 3, 0)!;
+        Assert.True(over.SensitiveOverflow);
+        Assert.Equal(exactly.Sensitive, over.Sensitive);  // the first 512 in order; "zzpin" is past them
+    }
+
+    [Fact]
+    public void Message_3s_overflow_flag_is_bit_15_of_the_count()
+    {
+        var bytes = Encode(new CommandIndexSensitive(9, ["login"], Overflow: true));
+        Assert.Equal(new NetWriter().UInt32(9).UInt16(0x8001).String("login").ToArray(), bytes);
+        var back = Decode(bytes);
+        Assert.True(back.Overflow);
+        Assert.Equal(["login"], back.Names);
+        Assert.False(Decode(Encode(new CommandIndexSensitive(9, ["login"]))).Overflow);
+        Assert.True(Decode([.. bytes, 0, 0]).Overflow);  // frame padding, as before
+        // the flag alone (no names) is valid; a count over 512 is still refused with it
+        Assert.True(Decode(new NetWriter().UInt32(1).UInt16(0x8000).ToArray()).Overflow);
+        Assert.Throws<NetFormatException>(() => Decode(new NetWriter().UInt32(1).UInt16(0x8000 | 513).ToArray()));
+        // v1's rule without the flag: bit 15 reads as a count over 512, the message is refused whole (never half-read)
+        Assert.Throws<NetFormatException>(() => CommandIndexProtocol.Count(0x8001, CommandIndexSensitive.MaxNames));
+    }
 }

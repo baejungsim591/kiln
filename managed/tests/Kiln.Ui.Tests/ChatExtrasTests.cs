@@ -18,7 +18,7 @@ public sealed class ChatExtrasTests : IDisposable
     private static CommandIndexReply Index(string prefix = "/", params string[] sensitive) =>
         new(1, false, prefix, [Zone, Help, Bare]) { Sensitive = sensitive };
 
-    private readonly List<(string Prefix, string[] Names)> _sentNames = [];
+    private readonly List<(string Prefix, string[] Names, bool All)> _sentNames = [];
     private bool _historyOn = true, _clearWorks = true;
     private int _clears, _closes;
     private long _now = 1_000_000;
@@ -43,9 +43,9 @@ public sealed class ChatExtrasTests : IDisposable
             _clears++;
             return _clearWorks;
         };
-        ChatSensitiveSync.Send = (prefix, names) =>
+        ChatSensitiveSync.Send = (prefix, names, all) =>
         {
-            _sentNames.Add((prefix, names.ToArray()));
+            _sentNames.Add((prefix, names.ToArray(), all));
             return true;
         };
     }
@@ -206,7 +206,7 @@ public sealed class ChatExtrasTests : IDisposable
     public void An_older_kiln_ui_refusing_the_names_is_not_asked_again_until_they_change()
     {
         var calls = 0;
-        ChatSensitiveSync.Send = (_, _) => { calls++; return false; };
+        ChatSensitiveSync.Send = (_, _, _) => { calls++; return false; };
         ChatSensitiveSync.Update(Index("/", "login"));
         ChatSensitiveSync.Update(Index("/", "login"));
         Assert.Equal(1, calls);
@@ -221,8 +221,22 @@ public sealed class ChatExtrasTests : IDisposable
         Assert.Equal(expected, ChatHistoryNative.Encode("/", ["login", "pin", "two words", "", new string('a', 49), "login"]));
         Assert.Equal(new byte[] { 0, 0, 0 }, ChatHistoryNative.Encode("", []));
         Assert.Equal(new byte[] { 0, 0, 0 }, ChatHistoryNative.Encode("123456789", ["login"]));  // a prefix over 8 bytes: none
+    }
+
+    // Review 12-06 (chat-extras-fix): the server's overflow flag (more sensitive names than message 3 carries) reaches
+    // kiln.ui as bit 15 of op 9's count, with the prefix even without names; so does a list op 9 itself has to cut.
+    [Fact]
+    public void The_overflow_flag_reaches_kiln_ui_as_bit_15_of_op_9s_count()
+    {
+        ChatSensitiveSync.Update(Index("/", "login") with { SensitiveOverflow = true });
+        ChatSensitiveSync.Update(Index("/", "login"));          // the flag gone: a change, sent again
+        ChatSensitiveSync.Update(Index("!") with { SensitiveOverflow = true });  // the flag alone keeps the prefix
+        Assert.Equal(["/\nlogin +all", "/\nlogin", "!\n +all"], Sent());
+        byte[] expected = [1, (byte)'/', 1, 0x80, 5, .. "login"u8.ToArray()];
+        Assert.Equal(expected, ChatHistoryNative.Encode("/", ["login"], all: true));
+        Assert.Equal(new byte[] { 1, (byte)'!', 0, 0x80 }, ChatHistoryNative.Encode("!", [], all: true));
         var many = ChatHistoryNative.Encode("/", Enumerable.Range(0, 600).Select(i => "c" + i).ToArray());
-        Assert.Equal(512, many[2] | many[3] << 8);
+        Assert.Equal(512 | 0x8000, many[2] | many[3] << 8);  // cut to 512 here: every command line is sensitive
     }
 
     // ---- the command list asked once per server ----
@@ -258,5 +272,5 @@ public sealed class ChatExtrasTests : IDisposable
         Assert.Equal(3u, sent);                               // without prefetch: as before, not until the browser opens
     }
 
-    private string[] Sent() => _sentNames.Select(n => n.Prefix + "\n" + string.Join(",", n.Names)).ToArray();
+    private string[] Sent() => _sentNames.Select(n => n.Prefix + "\n" + string.Join(",", n.Names) + (n.All ? " +all" : "")).ToArray();
 }
