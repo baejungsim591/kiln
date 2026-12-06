@@ -24,10 +24,14 @@ left out. Machine translation by an AI agent: please read it as a native speaker
   wording reads better. Names of other people use "odpowiedział(a)" / "przeczytał(a)".
 
 ## Plurals
-- Every plural has one, few, many and other. `other` (fractions in CLDR) uses the `many` wording, so it still reads well
-  if some code path falls back to `other` for any number.
+- Polish CLDR uses `one` for 1; `few` for integers ending in 2–4 except 12–14; `many` for other integers; and `other`
+  for fractions. Counted nouns normally have all four forms. Some count-neutral groups instead use an `other` fallback;
+  for example, `buildFeatures.otherSideCount` has "Liczba funkcji: {count}" outside the singular.
+- `other` is not always the same as `many`: `crucible.preview.downloadSome` uses "{count} moda" for fractions and
+  "{count} modów" for `many`. Most counts in the UI are whole numbers; the existing fraction forms still need a native read.
 - Where English counts without a plural object ("{count} skipped", "{n} found"), Polish uses "Label: {count}" to avoid
-  wrong case endings ("Pominięto ({count}): ...", "Znaleziono: {n}").
+  wrong case endings ("Pominięto ({count}): ...", "Znaleziono: {n}"). The `{sent}` counts in `community.send.err.rateAnon`
+  and `rateAnonDay` also use "Liczba raportów ...: {sent}", since those keys are not plural groups.
 
 ## Glossary (English -> Polish)
 | English | Polish |

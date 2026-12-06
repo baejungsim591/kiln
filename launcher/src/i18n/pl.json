@@ -3228,8 +3228,8 @@
     },
     "filesMissingRepair": {
       "one": "„Napraw” go przywróci.",
-      "few": "Napraw je przywróci.",
-      "many": "Napraw je przywróci.",
+      "few": "„Napraw” je przywróci.",
+      "many": "„Napraw” je przywróci.",
       "other": "„Napraw” je przywróci."
     },
     "filesMissingNoBundle": {
@@ -5618,8 +5618,8 @@
         "discordLimit": "Discord ogranicza, jak często wsparcie Kiln może publikować, i ten limit jest teraz osiągnięty. To nie twoje połączenie. Twój raport jest zachowany: spróbuj ponownie za {wait}.",
         "anonOffTitle": "Raporty bez Discorda nie są jeszcze dostępne",
         "anonOff": "Wsparcie Kiln nie przyjmuje jeszcze raportów bez logowania przez Discorda. Szkic zostaje: zaloguj się przez Discorda, aby go wysłać, albo zapisz raport i opublikuj go sam.",
-        "rateAnon": "W ostatniej godzinie z twojej sieci wysłano bez logowania {sent} raporty. Możesz wysłać ponownie za {wait} albo zalogować się przez Discorda i wysłać teraz.",
-        "rateAnonDay": "W ostatnich 24 godzinach z twojej sieci wysłano bez logowania {sent} raportów. Możesz wysłać ponownie za {wait} albo zalogować się przez Discorda i wysłać teraz.",
+        "rateAnon": "Liczba raportów wysłanych bez logowania z twojej sieci w ostatniej godzinie: {sent}. Możesz wysłać ponownie za {wait} albo zalogować się przez Discorda i wysłać teraz.",
+        "rateAnonDay": "Liczba raportów wysłanych bez logowania z twojej sieci w ostatnich 24 godzinach: {sent}. Możesz wysłać ponownie za {wait} albo zalogować się przez Discorda i wysłać teraz.",
         "rateAnonAll": "Wsparcie Kiln przyjęło już na dziś wszystkie raporty bez logowania, jakie może. Zaloguj się przez Discorda, aby wysłać teraz, albo spróbuj ponownie za {wait}."
       },
       "sent": {
@@ -5963,8 +5963,8 @@
       "otherBuild": "Zrobiona pod wersję gry {build}. Ty masz {current}. Niektóre mody mogą wymagać aktualizacji.",
       "download": "Pobierz {size}",
       "downloadSome.one": "Pobierz {size}. {count} mod jest już w twojej Bibliotece.",
-      "downloadSome.few": "Pobierz {size}. {count} mody są już w Twojej Bibliotece.",
-      "downloadSome.many": "Pobierz {size}. {count} modów jest już w Twojej Bibliotece.",
+      "downloadSome.few": "Pobierz {size}. {count} mody są już w twojej Bibliotece.",
+      "downloadSome.many": "Pobierz {size}. {count} modów jest już w twojej Bibliotece.",
       "downloadSome.other": "Pobierz {size}. {count} moda jest już w twojej Bibliotece.",
       "allInLibrary.one": "Nie ma nic do pobrania: ten mod jest już w Bibliotece.",
       "allInLibrary.few": "Nie ma nic do pobrania: wszystkie {count} mody są już w Bibliotece.",
@@ -6111,10 +6111,10 @@
       "dropMine": "Porzuć moją zmianę (użyj {value})",
       "savesFirst": "Najpierw zapisy gry trafiają do kopii.",
       "download": "Pobierz {size}",
-      "needsYou.one": "Wymaga ciebie ({count})",
-      "needsYou.few": "Wymaga Ciebie ({count})",
-      "needsYou.many": "Wymaga Ciebie ({count})",
-      "needsYou.other": "Wymaga ciebie ({count})",
+      "needsYou.one": "Wymaga decyzji ({count})",
+      "needsYou.few": "Wymaga decyzji ({count})",
+      "needsYou.many": "Wymaga decyzji ({count})",
+      "needsYou.other": "Wymaga decyzji ({count})",
       "both": "Paczka ma teraz {pack}. U ciebie było {mine}.",
       "takePack": "Weź {value}",
       "keepMine": "Zostaw {value}",
