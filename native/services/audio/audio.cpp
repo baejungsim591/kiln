@@ -27,6 +27,7 @@
 
 #include "../../core/src/gate_schema.g.h"
 #include "../../core/src/services/client_gate.h"
+#include "../owner_retire.h"
 #include "audio.h"
 #include "gate_kind.h"
 #include "services/kiln_assets.h"
@@ -729,6 +730,7 @@ KilnResult KILN_CALL api_status(KilnAudioStatus* out) {
 KilnSound add_entry(Entry&& e) {
     std::lock_guard lk(g_mu);
     if (g_live >= kMaxLive) return 0;
+    if (kiln::retire::gone(e.owner)) return 0;  // bugs-1206: checked under the lock owner_retiring's stop takes
     e.id = g_next++;
     if (g_next == 0) g_next = 1;
     e.queued_ms = now_ms();
@@ -1069,6 +1071,15 @@ uint32_t KILN_CALL t_stop_owner(KilnOwner owner, int64_t fade_ns) {
     if (n) record(owner, gs::kLocalAudioActStop, "kiln.audio stop_owner", n, "stopped");
     return n;
 }
+// bugs-1206 (services/owner_retire.h, owner-retire-p2): the core revoked `owner` (a mod unloading, a plugin whose start
+// failed, a stopped Greeneye generation): its sounds and voice-over lines stop as on stop_owner, with Kiln.Audio's unload
+// fade (50 ms), and its later play, voiceover_play and narrate answer 0, both under g_mu (a play racing the revoke is
+// refused or stopped). Any thread, never waits: the next drain applies the stop, as stop_owner's.
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    if (const uint32_t n = api_stop_owner(owner, 50'000'000))
+        KA_I("audio: owner %llu was revoked: %u sound(s) stopped", static_cast<unsigned long long>(owner), n);
+}
 KilnSound KILN_CALL t_voiceover_play(KilnOwner owner, const uint8_t vo[16], KilnEntity speaker, const KilnVec3* position) {
     const KilnSound h = api_voiceover_play(owner, vo, speaker, position);
     record(owner, gs::kLocalAudioActVoiceover, "kiln.audio voiceover_play", h);
@@ -1147,6 +1158,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     if (api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_PRE, &on_client_pre, nullptr, &h) != KILN_OK)
         KA_W("audio: could not subscribe to client-world steps: PlayOn (follow) is unavailable");
     api->subscribe_world(owner, &on_world, nullptr, &h);
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        KA_I("audio: kiln.hooks has no owner cleanup: a revoked owner's sounds play on until stop_owner");
     info->on_ready = &on_ready;
     const KilnResult rc = api->register_service(owner, KilnStr{KILN_AUDIO_SERVICE, sizeof(KILN_AUDIO_SERVICE) - 1}, &kTable);
     if (rc == KILN_OK)
