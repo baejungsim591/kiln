@@ -12,7 +12,8 @@ Below: the choices the translation made, its glossary, and what a native speaker
 it-IT loca table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
 "(game)" rows below are the game's wording; change them only if the game changes them.
 
-Files: `launcher/src/i18n/it.json` (4,010 texts) and `runtime/locales/it.json` (805 texts).
+Files: `launcher/src/i18n/it.json` (6,121 texts) and `runtime/locales/it.json` (1,002 texts).
+These file totals count each plural form separately.
 `language.name`: "Italiano". Plural forms: `one`, `other`.
 
 ## Address form
@@ -109,9 +110,9 @@ UI resources on 2026-12-06; they quote Steam's wording rather than translating t
 
 ## Not translated yet
 Texts added to English after this translation show in English until someone adds them: on 2026-12-06 that was
-1,200 launcher texts (mostly the newer admin pages: bases, teams, raids, spawners, the servers overview and activity)
-and 467 in game (mostly the settings, tools, server, mods, keys and conflicts pages). `bun scripts/i18n-check.ts`
-lists them.
+1,173 launcher texts (mostly the newer admin pages: bases, teams, raids, spawners, the servers overview and activity)
+and 455 in game (mostly the settings, tools, server, mods, keys and conflicts pages). These missing-text totals count
+a plural group as one text, as the launcher checker does. `bun scripts/i18n-check.ts` reports the launcher's total.
 
 ## Labels longer than English (could not keep short)
 Italian runs longer; most are under ~130%, these are clearly over and worth a look in the UI:
