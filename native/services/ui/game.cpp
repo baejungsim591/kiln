@@ -700,6 +700,7 @@ KilnResult game_subscribe_screen(KilnOwner owner, KilnUiScreenFn fn, void* user,
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     if (!L.screens) return KILN_ERR_UNAVAILABLE;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     g_screen_subs.push_back({h, owner, fn, user});
     if (out) *out = h;
@@ -710,6 +711,7 @@ KilnResult game_subscribe_tick(KilnOwner owner, KilnUiTickFn fn, void* user, Kil
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     if (!L.screens) return KILN_ERR_UNAVAILABLE;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     g_tick_subs.push_back({h, owner, fn, user});
     if (out) *out = h;
@@ -720,6 +722,7 @@ KilnResult game_subscribe_frame_tick(KilnOwner owner, KilnUiFrameTickFn fn, void
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     if (!L.screens) return KILN_ERR_UNAVAILABLE;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     g_ftick_subs.push_back({h, owner, fn, user});
     if (out) *out = h;
@@ -732,6 +735,7 @@ KilnResult game_menu_add_impl(KilnOwner owner, uint32_t menu, int32_t order, Kil
     if (!game_menu_on(menu)) return KILN_ERR_UNAVAILABLE;
     const std::string* t = intern(text);
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     if (g_entries.size() >= 64) return KILN_ERR_UNAVAILABLE;
     const KilnHandle h = next_handle();
     g_entries.push_back(Entry{h, owner, menu, order, ++g_seq, fn, user, t, fnv64(t->data(), t->size()), 0});
@@ -846,6 +850,16 @@ bool game_unsubscribe(KilnHandle h) {
     std::erase_if(g_tick_subs, [&](const TickSub& e) { return e.handle == h; });
     std::erase_if(g_ftick_subs, [&](const FrameTickSub& e) { return e.handle == h; });
     return g_entries.size() + g_screen_subs.size() + g_tick_subs.size() + g_ftick_subs.size() < n;
+}
+
+void game_owner_retired(KilnOwner owner) {
+    if (!owner) return;
+    std::lock_guard lk(g_mu);
+    const auto mine = [&](const auto& e) { return e.owner == owner; };
+    if (std::erase_if(g_entries, mine)) g_entries_version.fetch_add(1);
+    std::erase_if(g_screen_subs, mine);
+    std::erase_if(g_tick_subs, mine);
+    std::erase_if(g_ftick_subs, mine);
 }
 
 void game_texts_changed() {

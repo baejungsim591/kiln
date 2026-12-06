@@ -174,6 +174,7 @@ KilnResult KILN_CALL t_acquire(KilnOwner owner, KilnHandle* out) {
     if (!overlay_drawing_on()) return KILN_ERR_UNAVAILABLE;
     if (!out) return KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     g_holders.push_back({h, owner});
     g_render_demand.store(static_cast<uint32_t>(g_holders.size()), std::memory_order_relaxed);
@@ -463,6 +464,12 @@ KilnResult styled_text(ImDrawList* d, uint32_t id, float x, float y, const char*
 }
 
 const void* render_table() { return &kTable; }
+
+void render_owner_retired(KilnOwner owner) {
+    std::lock_guard lk(g_mu);
+    if (std::erase_if(g_holders, [&](const Holder& x) { return owner && x.owner == owner; }))
+        g_render_demand.store(static_cast<uint32_t>(g_holders.size()), std::memory_order_relaxed);
+}
 bool render_camera(krender::Camera* out) { return out && math_camera(out); }
 
 }  // namespace kui

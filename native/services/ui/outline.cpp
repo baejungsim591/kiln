@@ -706,9 +706,14 @@ KilnResult KILN_CALL outline_add(KilnOwner owner, KilnEntity entity, const KilnR
     if (!g_resolved || g_api->side() != KILN_SIDE_CLIENT) return KILN_ERR_UNAVAILABLE;
     start();
     if (g_phase.load() == kFailed) return KILN_ERR_UNAVAILABLE;
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     const KilnResult rc = g_book.add(owner, entity, *o, GetTickCount64(), h);
     if (rc != KILN_OK) return rc;
+    if (owner_gone(owner)) {  // revoked while it was added: the observer's outline_clear may have run before the add
+        g_book.remove(h);
+        return KILN_ERR_REVOKED;
+    }
     if (g_phase.load() == kFailed) {  // the mechanism failed while this was added: it would wait for nothing
         g_book.end_all(KILN_RENDER_OUTLINE_FAILED);
         return KILN_ERR_UNAVAILABLE;

@@ -2328,6 +2328,7 @@ KilnResult input_feed_subscribe(KilnOwner owner, KilnUiWindowInputFn fn, void* u
     sub->fn = fn;
     sub->user = user;
     std::lock_guard lk(g_feed_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_feed_subs.push_back(std::move(sub));
@@ -2360,6 +2361,16 @@ KilnResult input_feed_unsubscribe(KilnHandle h) {
     return KILN_OK;
 }
 
+void input_owner_retired(KilnOwner owner) {
+    {
+        std::lock_guard lk(g_feed_mu);
+        if (retire_owner_subs(g_feed_subs, owner))
+            g_feed_count.store(static_cast<uint32_t>(g_feed_subs.size()), std::memory_order_release);
+    }
+    std::lock_guard lk(g_ptr_mu);
+    if (retire_owner_subs(g_ptr_subs, owner)) g_ptr_count.store(static_cast<uint32_t>(g_ptr_subs.size()), std::memory_order_release);
+}
+
 KilnResult input_pointer_subscribe(KilnOwner owner, KilnUiPointerFn fn, void* user, KilnHandle* out) {
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     auto sub = std::make_shared<PointerSub>();
@@ -2367,6 +2378,7 @@ KilnResult input_pointer_subscribe(KilnOwner owner, KilnUiPointerFn fn, void* us
     sub->fn = fn;
     sub->user = user;
     std::lock_guard lk(g_ptr_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_ptr_subs.push_back(std::move(sub));
