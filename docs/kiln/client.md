@@ -47,7 +47,7 @@ Measured (kiln.log, tick-stats.jsonl, probe mod):
   nothing else, in a restore-only mode. kiln-eml puts back its own output ([eml.md](eml.md)); then kiln-shroudforge calls
   ShroudForge's restore-only entry, which puts ShroudForge's clean copy back over the output it can prove its last
   startup pass left, and runs nothing else
-  ([shroudforge-compat.md](shroudforge-compat.md#510-play-once-without-mods-puts-the-clean-game-data-back-0200-dev3224)).
+  ([shroudforge-compat.md](shroudforge-compat.md#510-play-once-without-mods-puts-the-clean-game-data-back-020-dev3224)).
   No mod runs, and no mod's switch changes; the next start with mods writes the modded data again, as after any profile
   change. Output either cannot prove is its own stays as it is, and so does data without a trustworthy clean copy (a
   backup of an earlier game build): the start goes on anyway, with one kiln.log warning, and `playOnce` in `kiln/state/eml.json` or
