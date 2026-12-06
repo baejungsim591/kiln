@@ -94,7 +94,7 @@ std::string ini_utf8(const std::string& raw) {
     for (size_t i = 2; i + 1 < raw.size(); i += 2) {
         uint32_t c = unit(i);
         if (c >= 0xD800 && c < 0xDC00 && i + 3 < raw.size() && unit(i + 2) >= 0xDC00 && unit(i + 2) < 0xE000) {
-            c = 0x10000 + ((c - 0xD800) << 10) + (unit(i + 2) - 0xDC00);
+            c = 0x10000 + ((c - 0xD800) << 10) + (unit(i + 2) - 0xDC00);  // kiln-game-value: not a game value: UTF-16 surrogate ranges (Unicode)
             i += 2;
         } else if (c >= 0xD800 && c < 0xE000) {
             c = 0xFFFD;  // an unpaired surrogate
