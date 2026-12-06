@@ -12,7 +12,7 @@ Below: the choices the translation made, its glossary, and what a native speaker
 it-IT loca table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
 "(game)" rows below are the game's wording; change them only if the game changes them.
 
-Files: `launcher/src/i18n/it.json` (6,121 texts) and `runtime/locales/it.json` (1,002 texts).
+Files: `launcher/src/i18n/it.json` (7,321 texts) and `runtime/locales/it.json` (1,469 texts), every English text.
 These file totals count each plural form separately.
 `language.name`: "Italiano". Plural forms: `one`, `other`.
 
@@ -93,6 +93,34 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 | Power (Steam Deck menu) | On/Off | Steam `steamui/localization/steamui_italian-json.js`: `Power` |
 | Add a Non-Steam Game to My Library | Aggiungi un gioco non di Steam alla Libreria... | Steam `public/steamui_italian.txt`: `Steam_menu_AddShortcut` |
 | Add Selected Programs | Aggiungi i programmi scelti | Steam `public/steamui_italian.txt`: `steam_addshortcuts_AddSelectedPrograms` |
+| team (admin, PvP) | squadra; leader = capo | "Squadre e PvP", "/team" commands keep their English names |
+| friendly fire | fuoco amico | |
+| safe zone / PvP zone | zona sicura / zona PvP | |
+| raid (admin) | incursione | |
+| spawner | generatore | (game): "Spawner" = "Generatore"; respawn = rigenerazione |
+| place (a saved, named spot) | luogo | |
+| summon | evocare; "Summon" = Evoca | |
+| lock / locked (base objects) | lucchetto; chiudere a chiave / chiuso a chiave | |
+| stranger (not an owner) | estraneo | |
+| box (zone shape) | parallelepipedo | sphere = sfera |
+| powers (admin): God mode | poteri; Invulnerabile / Invulnerabilità | |
+| level cap | livello massimo | |
+| combat tally | conteggio scontri | |
+| web panel | pannello web | |
+| step (server simulation) | step (m.) | "Step/s", "Step p99"; kept from the reviewed tick pages |
+| uptime | Attivo da | |
+| data pack | data pack (m.) | |
+| key bindings (in game) | Assegnazioni comandi | (game) "Keybindings" |
+| unbound | Non assegnato | (game) "Unassigned" |
+| D-pad / stick | croce (direzionale) / levetta | (game) "stick" = levetta |
+| the Gate (Kiln's registry) | il Gate | |
+| hold (live value) | blocco; "held by" = bloccato da | as in the launcher's registry page |
+| conflict / overlap | conflitto / sovrapposizione | |
+| hosting (your world) | Stai ospitando; host | |
+| mod sync | sincronia mod | short label |
+| toast (notice) | notifica | |
+| (launcher) drawing / renderer | disegno / renderer | "Questo avvio disegna senza GPU" |
+| developer tools | strumenti per sviluppatori | |
 
 The Steam labels above and "Opzioni di avvio" (Launch Options) were checked against the installed client's Italian
 UI resources on 2026-12-06; they quote Steam's wording rather than translating the English labels literally.
@@ -107,12 +135,27 @@ UI resources on 2026-12-06; they quote Steam's wording rather than translating t
 - `checks.verdict` PASS / FAIL as "OK" / "KO" (short, common in Italian test talk).
 - English `servers.head.stoppedKiln` / `stopped` look cut ("Start runs it ."): translated as written, without the stray space.
 - Two texts were reworded only to pass the link check (the checker reads "file:" as a URL scheme): `settings.upscalers.gameRunning`, `community.send.check.zipHint`, and in game `catalog.file.unreadable`, `shroudforge.files_unreadable`. Avoid writing "file:" in future edits.
+- **New on 2026-12-06 (machine drafts, not reviewed yet)**: the admin pages for teams and PvP, bases and locks, raids,
+  spawners and places (`admin.teams.*`, `admin.bases.*`, `admin.raids.*`, `admin.spawners.*`, zone shapes), the
+  servers overview, list, activity and wizard, the settings sections and search, and in game the settings, tools,
+  server, mods, keys and conflicts pages. Look first at: "incursione" for raid, "generatore" / "luogo" for spawner /
+  place, "parallelepipedo" for a box zone (long; "riquadro" is shorter), "Invulnerabile" for the God power,
+  "Conteggio scontri" for the combat tally (`kwDeck.tally.*`, K/D as "U/M"), "Sincronia mod" for mod sync,
+  "Croce su/giù/sinistra/destra" for the D-pad, `keyspage.pad.back` "Visualizza" (the Xbox View button),
+  `settings.render.force*` (long technical texts about WebKit on NVIDIA), and `shell.foreignClash.placeArea`, which
+  quotes the area name in «» so every area word fits one sentence.
 
 ## Not translated yet
-Texts added to English after this translation show in English until someone adds them: on 2026-12-06 that was
-1,173 launcher texts (mostly the newer admin pages: bases, teams, raids, spawners, the servers overview and activity)
-and 455 in game (mostly the settings, tools, server, mods, keys and conflicts pages). These missing-text totals count
-a plural group as one text, as the launcher checker does. `bun scripts/i18n-check.ts` reports the launcher's total.
+None on 2026-12-06: the texts English had gained since this translation (1,173 launcher texts, mostly the newer admin
+pages: bases, teams, raids, spawners, the servers overview and activity; 455 in game, mostly the settings, tools,
+server, mods, keys and conflicts pages; a plural group counted as one) were filled the same day with machine drafts
+that follow this glossary. Texts added to English later show in English until someone adds them;
+`bun scripts/i18n-check.ts` reports the launcher's total.
+
+Kept in English on purpose (the same in Italian, or a name): Kiln, Steam, Steam Deck, Nexus Mods, ShroudForge, Pack
+Studio, Crucible, Discord, Rich Presence, PvP, Mana, Ranger, Tank, Online, Log, Console, Backup, Server, Mod, Modpack,
+Plugin, Loader, Runtime, Release, Beta, Vanilla, Template, Live, Community, Home, Desktop, Overlay, Config, Upscaler,
+units (m, km, ms, s, KB, MB), placeholder-only and number formats, and developer column heads (p50, p99, RTT, GUID).
 
 ## Labels longer than English (could not keep short)
 Italian runs longer; most are under ~130%, these are clearly over and worth a look in the UI:
