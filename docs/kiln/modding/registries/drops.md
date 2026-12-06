@@ -87,17 +87,18 @@ under the mod's id. The game's table never changes; the copy starts with the gam
 any table's (counts, chances, weights, appended stacks), in `configure` or in a later stage.
 
 ```csharp
-registry.Add(stage =>  // the add stage, at GameStart
-{
-    // a copy of the gentian harvest's table (Food_T5_raw_herb_Gentian x2..3)
-    stage.Drops.AddLike(new("nightcrops:lily_harvest"), new("game:scatter_loot_coldheights_yellow_gentian_c_01_harvest"), table =>
+if (Capabilities.Is("registry.drops.add"))  // adding a table has its own row (GameStart only)
+    registry.Add(stage =>
     {
-        table.Entries[0].Chance = 0;                     // the copied gentian stack: never (a stack's item cannot change)
-        var lily = table.Entries.AppendNew();            // the mod's harvest
-        lily.Item = new RegistryId("nightcrops:midnight_lily");
-        lily.Count.Min = 2; lily.Count.Max = 3; lily.Chance = 1;
+        // a copy of the gentian harvest's table (Food_T5_raw_herb_Gentian x2..3)
+        stage.Drops.AddLike(new("nightcrops:lily_harvest"), new("game:scatter_loot_coldheights_yellow_gentian_c_01_harvest"), table =>
+        {
+            table.Entries[0].Chance = 0;                     // the copied gentian stack: never (a stack's item cannot change)
+            var lily = table.Entries.AppendNew();            // the mod's harvest
+            lily.Item = new RegistryId("nightcrops:midnight_lily");
+            lily.Count.Min = 2; lily.Count.Max = 3; lily.Chance = 1;
+        });
     });
-});
 ```
 
 A data pack does the same with an entry add, then appends to it by its id:
