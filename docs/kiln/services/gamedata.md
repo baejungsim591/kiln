@@ -117,7 +117,13 @@ which only sizes the search for candidates; see [creatures.md](creatures.md), "S
   (`ItemRegistryResource.itemTags`) holds, and any other GUID is refused (since 0.2.0-dev.30.7; before, every tag was
   refused). A shape's `voxelObject` and a terrain shape's `terrainVoxelObject` take the GUID of a loaded or served
   `keen::VoxelModelResource` of their own kind, as the game's data pairs them: `voxelObject` a shape's model
-  (`isTerrain` clear), `terrainVoxelObject` a terrain model (`isTerrain` set). Other references stay read-only.
+  (`isTerrain` clear), `terrainVoxelObject` a terrain model (`isTerrain` set). A drop table (`DefaultInventory.defaultInventory`,
+  `TransformToLoot.defaultInventory`; since 0.2.0-dev.32.25, kiln#198) is set on a template **clone** only, such as a crop's
+  growth stage: it takes a [drops](../modding/registries/drops.md#a-table-of-the-mods-own) registry id (`game:<table>`, or
+  `<mod>:<name>` of a table a mod adds with `Drops.AddLike`) or a table's GUID, checked against the tables the game's archive
+  has and the ones Kiln serves (tables load when first used, so a table need not be loaded). A game template keeps its own
+  table: setting one there is refused (`{"reset": true}` back to the game's value stays allowed); edit the table itself through
+  the drops registry instead. Other references stay read-only.
 - **Lists of rows**: `uiValues`, and a buff's `whileApplied` and `onCreate`, take a JSON list in place of the game's: `"whileApplied": [ { "slot": "Chest", "vfx": "<guid>",
   "offset.orientationOffset.w": 1 } ]`. A field a row does not name is zero, so a rotation has to say its `w`.
 

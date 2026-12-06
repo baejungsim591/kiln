@@ -145,6 +145,9 @@
     "docs/kiln/modding/registries/drops.md": { "cover": "all", "fences": {
       "1": { "wrap": "method", "attrs": "[RegistryEntryPoints(RegistryEntryPoint.GameStart | RegistryEntryPoint.WorldLoad)]",
              "method": "public override void OnRegistry(RegistryContext context)",
+             "before": ["if (!Kiln.Registry.Registries.Available) return;", "var registry = Kiln.Registry.Registries.For(context);"] },
+      "2": { "wrap": "method", "attrs": "[RegistryEntryPoints(RegistryEntryPoint.GameStart)]",
+             "method": "public override void OnRegistry(RegistryContext context)",
              "before": ["if (!Kiln.Registry.Registries.Available) return;", "var registry = Kiln.Registry.Registries.For(context);"] }
     } },
     "docs/kiln/modding/registries/impacts.md": { "cover": "all", "fences": {

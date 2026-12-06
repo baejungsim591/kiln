@@ -33,7 +33,7 @@ Groups of fields:
 
 ## Entries
 
-- Add (stage add, id `<your mod id>:<name>`): yes. GameStart only. A drop table of the mod's own: a copy of a game table (its stacks, with their counts and chances) under the mod's id, served to the game as a table of its own, so the game's table never changes. Its stacks are edited like any table's (counts, chances, weights; appended stacks). A crop's growth stage the mod clones through kiln.gamedata names it by its id (docs/kiln/services/gamedata.md, drop tables). A copy of another added table is refused (kiln#198).
+- Add (stage add, id `<your mod id>:<name>`): yes. GameStart only. A drop table of the mod's own: a copy of a game table (its stacks, with their counts and chances) under the mod's id, served to the game as a table of its own, so the game's table never changes. Its stacks are edited like any table's (counts, chances, weights; appended stacks). A crop's growth stage the mod clones through kiln.gamedata names it by its id (docs/kiln/services/gamedata.md, drop tables). A copy of another added table is refused (kiln#198). Since 0.2.0-dev.32.25.
 - Add requires GameStart and an explicit present Kiln `like` id; clone chains end at a game entry. Kiln retains the stable identity and pins the structural base install-wide. Use a new id for an incompatible base.
 - Remove: no. Drop tables are never removed: templates name them by GUID. Set a stack's chance to 0 instead.
 - Raw game paths in edits (the Advanced tier): allowed.
@@ -80,6 +80,42 @@ writers' layers), and an edit of it waits ([README](README.md#explicit-changes-a
 is appended (`Entries.AppendNew()` in C#, as above, or a data pack's `append`) and read-only after: setting `Item` on a stack that
 exists throws `ArgumentException`, since the item is the stack's identity.
 
+### A table of the mod's own
+
+Since 0.2.0-dev.32.25 (mod API 0.2.49, kiln#198) a mod adds a drop table of its own at GameStart: a copy of a game table
+under the mod's id. The game's table never changes; the copy starts with the game table's stacks, and the mod edits them like
+any table's (counts, chances, weights, appended stacks), in `configure` or in a later stage.
+
+```csharp
+registry.Add(stage =>  // the add stage, at GameStart
+{
+    // a copy of the gentian harvest's table (Food_T5_raw_herb_Gentian x2..3)
+    stage.Drops.AddLike(new("nightcrops:lily_harvest"), new("game:scatter_loot_coldheights_yellow_gentian_c_01_harvest"), table =>
+    {
+        table.Entries[0].Chance = 0;                     // the copied gentian stack: never (a stack's item cannot change)
+        var lily = table.Entries.AppendNew();            // the mod's harvest
+        lily.Item = new RegistryId("nightcrops:midnight_lily");
+        lily.Count.Min = 2; lily.Count.Max = 3; lily.Chance = 1;
+    });
+});
+```
+
+A data pack does the same with an entry add, then appends to it by its id:
+
+```json
+{ "registry": "drops", "entry": "add", "id": "nightcrops:lily_harvest", "like": "game:scatter_loot_coldheights_yellow_gentian_c_01_harvest" }
+```
+
+- `like` is a game table's id (registry.json's `drops` list; a table is named after the first template, by name, that uses it,
+  so the gentian harvest's table is `game:scatter_loot_coldheights_yellow_gentian_c_01_harvest`). A copy of another added
+  table is refused, and so is a `like` this game build has no table for: the mod's entry is refused whole, with the reason, as
+  any registry's `AddLike` is.
+- The table keeps a stable GUID made from its id, so a world saved with it finds it again. A table is never removed: a mod that
+  wants it gone sets its chances to 0.
+- Nothing uses a new table until a template names it. Today that is a crop's growth stage the mod clones through
+  [kiln.gamedata](../../services/gamedata.md#clones-add): its `DefaultInventory.defaultInventory` takes the table's id (or any
+  game table's id). A game template keeps its own table: setting one there is refused.
+
 ## Views
 
 `RegistryViews.Find("drops")` is the stable view (420 tables on the current server build). The tables' stacks are
@@ -102,13 +138,60 @@ Elite skeletons drop half as often:
 
 This is the edit `mods/tests/registry-stage-test` runs in a lab. It applies at the next kill.
 
+### A crop with its own harvest (kiln#198)
+
+The game's gentian is a chain of templates: the seedling item places the plant (`T5_Plant_Growth_Yellow_Gentian`), whose
+`Upgrade.levels` grow it through `..._Seedling_0`, `..._Seedling_1` and `..._2_harvest`; each stage holds its own drop table.
+A mod's crop clones the stage that is harvested, points it at the mod's table, and clones the plant to grow into it. The
+registry edits (`content/registry.json`):
+
+```json
+{
+  "format": 1,
+  "registry": {
+    "add": [
+      { "registry": "drops", "entry": "add", "id": "nightcrops:lily_harvest", "like": "game:scatter_loot_coldheights_yellow_gentian_c_01_harvest" }
+    ],
+    "alter": [
+      { "registry": "drops", "select": { "id": "nightcrops:lily_harvest" }, "field": "entries[0].chance", "op": 0 },
+      { "registry": "drops", "select": { "id": "nightcrops:lily_harvest" }, "field": "entries",
+        "list": { "append": [ { "item": "nightcrops:midnight_lily", "count": { "min": 2, "max": 3 }, "chance": 1 } ] } }
+    ]
+  }
+}
+```
+
+and the template clones (`content/crop.json`, kiln.gamedata's `templates` section):
+
+```json
+{
+  "format": 1,
+  "templates": { "add": [
+    { "guid": "<a GUID of your own>", "name": "Nightcrops_Lily_Harvest", "base": "T5_Plant_Growth_Yellow_Gentian_2_harvest",
+      "fields": { "DefaultInventory.defaultInventory": "nightcrops:lily_harvest" } },
+    { "guid": "<another GUID of your own>", "name": "Nightcrops_Lily", "base": "T5_Plant_Growth_Yellow_Gentian",
+      "fields": { "Upgrade.levels[2].upgradeEntity": "Nightcrops_Lily_Harvest" } }
+  ] }
+}
+```
+
+The mod's seedling item (an item clone of `game:t5_seedling_gentian`) places `Nightcrops_Lily` (`equipment.placedEntity`).
+The seedling stages can keep the game's (they drop the seedling back) or be cloned the same way. Gentian itself still drops
+gentian.
+
 ## In multiplayer
 
 Drops are the server's (`serverOnly`); a vanilla client sees no difference and a pack of drop edits is `clients: none`
-([choosing clients](README.md#registry-only-packs-choosing-clients)).
+([choosing clients](README.md#registry-only-packs-choosing-clients)). A table of the mod's own is the server's too (a client never rolls
+one), but the template clones that name it are new templates every player needs: a crop mod declares `"clients": "kiln"`, as
+any mod with clones does ([kiln.gamedata clones](../../services/gamedata.md#clones-add)).
 
 ## Known limits
 
-- A table cannot be added or removed, and an element appended keeps the physical slot order after the existing ones.
+- A table cannot be removed, and a table is added only as a copy of a game table (not of another added one). An element
+  appended keeps the physical slot order after the existing ones.
+- A table of the mod's own is used only where a template the mod clones names it (a crop's growth stage); the 100 mining-node
+  stages (rocks, ore, some wild plants) drop through their own list, not a table, and take no table.
+- Not yet seen in a real game: a mod's own table rolled at a harvest (kiln#198).
 - The registry shows at most 64 entries per list in `registry.json` (the rest are counted in `resultEntriesLeftOut`).
 - Not yet seen in a real game: a drop table edit on a joined server's real kill.
