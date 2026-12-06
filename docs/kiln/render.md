@@ -472,7 +472,7 @@ if (clock.Available && tile.LastUse != 0 ? clock.IsFinished(tile.LastUse) : tile
   GpuFramesTests.cs`. Not yet tried in a real game.
 
 ## Kiln-owned native images (internal, kiln#184)
-Kiln's map layers (`Map.AddLayer`, kiln.map v4) draw their tiles as the game's own UI images. kiln-ui keeps those
+Kiln's map layers (kiln.map v4) draw their tiles as the game's own UI images. kiln-ui keeps those
 images for them through `kiln.ui.native_image`, a Kiln-internal table (`native/core/abi/services/kiln_native_image.h`):
 it is not in the SDK's headers or these API pages, and no mod calls it. What it does, for anyone reading a log or a
 capability row:
