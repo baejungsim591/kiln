@@ -10,6 +10,7 @@
 // A mod built before the Gate (generation 0) never comes here: its writes are the code band exactly as before.
 // Threads: the tick thread, as the APIs it serves (registry_live enforces the world thread); takes the store's lock.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,39 @@
 namespace kc::codefront {
 
 using ojson = nlohmann::ordered_json;
+
+// fix-gate-writes: a mod writing many entries one at a time (ContentEntry.MaxStack = x per item) paid a whole registry turn per write
+// over every edit it had made (O(n^2): 3,000 writes, 4.5 million edits composed). kiln.content's per-entry write defers instead: the
+// owner's writes wait and land together, with its earlier edits, in one turn (flush), before anything can see them: the store's lock
+// taken on that thread by anything but the owner's own next write (StoreMutex::lock calls settle first: every read, every other
+// writer, Content.Apply, a pack, the registry's APIs, the next step's Pre), the end of the step (kiln.content's Post), an unload
+// (forget). What the registry refuses at that turn ends in the code band as a refused write did (the caller's fallback, *why the
+// registry's reason), so a write past the registry's edits-per-call cap, or one it refuses alone, lands as before; the last write of
+// a field wins, and the owner's layer keeps its place (another owner's write lands what waits first).
+
+// The owner's own writes on this thread while it lives (kiln.content's t_set): its deferred writes keep waiting at the lock.
+inline thread_local KilnOwner tl_burst = 0;
+struct Burst {
+    explicit Burst(KilnOwner owner) : prev_(tl_burst) { tl_burst = owner; }
+    ~Burst() { tl_burst = prev_; }
+    Burst(const Burst&) = delete;
+    Burst& operator=(const Burst&) = delete;
+
+private:
+    KilnOwner prev_;
+};
+// What a deferred write ends as when the registry refuses it at the owner's turn: the old code band's write, with the reason (the
+// store's lock held; the caller flushes the store once after).
+using Fallback = std::function<void(const std::string& why)>;
+// As set, deferred to the owner's next turn. false + *why: not a registry edit (no Kiln field is the path one to one); the caller
+// writes the old code band now, as for set.
+bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
+           const ojson& value, Fallback fallback, std::string* why);
+// The owner's deferred writes land now, in one turn (0: every owner's). The world thread; any lock state.
+void flush(KilnOwner owner = 0);
+// The store's lock is about to be taken on a thread whose writes wait (StoreMutex::lock), or the step ends: every owner's but the
+// one writing now (tl_burst) lands.
+void settle();
 
 // The owner's mod is built for the Gate (*mod: its id). false: generation 0, or an owner bound to no mod (Kiln's own).
 bool gate_owner(KilnOwner owner, std::string* mod);
@@ -48,7 +82,8 @@ void apply(KilnOwner owner, const std::string& mod, const ojson& doc, ojson* res
 // registry's base waits for a first use, it is prepared here, without the lock (review4 NS1). Nothing otherwise.
 void ready(KilnOwner owner);
 
-// The owner is gone (revoke_owner, an unload): its bookkeeping goes (the live change goes with the owner).
+// The owner is gone (revoke_owner, an unload): its bookkeeping goes (the live change goes with the owner), and its writes that
+// still wait with it.
 void forget(KilnOwner owner);
 
 }  // namespace kc::codefront

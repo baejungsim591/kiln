@@ -104,6 +104,17 @@ bool set(KilnOwner owner, const std::string& mod, const std::string& registry, c
     return commit(owner, o, edits, why);
 }
 
+bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
+           const ojson& value, Fallback fallback, std::string* why) {
+    std::string field;
+    json kiln;
+    if (!registry_live_content_field(registry, path, json::parse(value.dump()), &field, &kiln, why)) return false;
+    if (!set(owner, mod, registry, entry, path, value, why) && fallback) fallback(*why);
+    return true;
+}
+void flush(KilnOwner) {}
+void settle() {}
+
 bool reset(KilnOwner owner, const std::string& registry, const std::string& entry, const std::string& path) {
     std::string field, why;
     json kiln;
