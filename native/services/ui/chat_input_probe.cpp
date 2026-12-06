@@ -65,6 +65,7 @@ struct PendingEdit {
     uint32_t field = 0, revision = 0;
     std::string expected, replacement;
     bool any = false;  // op 9 (the chat log panel's Enter): any one-line text, not only a command
+    uint32_t cursor = 0;  // op 9 must also still have the cursor from its queued snapshot
 };
 std::mutex g_completion_mu;
 CompletionSnapshot g_completion_snapshot;
@@ -333,7 +334,7 @@ void completion_before(void* widget, bool hud) {
                 chat_completion_text::can_apply_editor_snapshot(
                     snap.field, snap.revision, snap.text, snap.cursor,
                     pending.field, pending.revision, pending.expected,
-                    snap.focused, true, false, false);
+                    snap.focused, true, false, false, pending.any);
         }
     }
     if (queued) {
@@ -345,7 +346,7 @@ void completion_before(void* widget, bool hud) {
         // The log panel's line replaces the whole draft wherever its cursor is (the panel had the keys meanwhile).
         const bool cursor_matches = game_read(
             reinterpret_cast<const uint8_t*>(state) + L.edit + L.cursor, &cursor) &&
-            (pending.any || cursor == codepoints(pending.expected));
+            cursor == (pending.any ? pending.cursor : codepoints(pending.expected));
         const bool valid_replacement = safe_line(pending.replacement) &&
             !pending.replacement.empty() && (pending.any || pending.replacement.front() == '/');
         const bool allowed = same_field && matching_snapshot && no_user_edit &&
@@ -842,13 +843,14 @@ bool on_key(uint32_t vk, uint32_t mods, bool down, bool captured, uint32_t scan)
         !g_diagnose_on.load(std::memory_order_acquire)) return false;
     // While an IME composes, Up/Down pick its candidates and Backspace edits the composition: none of it is ours.
     const bool composing = g_ime_composing.load(std::memory_order_acquire);
-    // Keys that change the text without a character (chat_keys::edits_text) end a browse as typing does.
-    if (down && !captured && !composing && !g_keys.searching() && chat_keys::edits_text(vk, mods) &&
-        g_history_on.load(std::memory_order_relaxed) && g_keys.focused())
-        g_manual_text_edit.store(true, std::memory_order_release);
     const bool kept = !captured && !composing &&
         (g_history_on.load(std::memory_order_acquire) || g_completion_on.load(std::memory_order_acquire)) &&
         g_keys.key(vk, mods, down, scan);
+    // Only edits that reach the field end a browse or invalidate a queued replacement. The log panel's Backspace,
+    // Delete and paste keys belong to its search, not to the unchanged draft behind it.
+    if (down && !kept && !captured && !composing && !g_keys.searching() && chat_keys::edits_text(vk, mods) &&
+        g_history_on.load(std::memory_order_relaxed) && g_keys.focused())
+        g_manual_text_edit.store(true, std::memory_order_release);
     if (down && vk == VK_TAB && g_completion_on.load(std::memory_order_relaxed)) {
         static std::atomic<unsigned> reported{0};
         if (reported.fetch_add(1, std::memory_order_relaxed) < 6)
@@ -957,7 +959,7 @@ void chat_input_frame_end(uintptr_t sys10) {
         const auto& snap = g_completion_snapshot;
         const bool visible = active && snap.focused && snap.has_rect &&
             ((g_completion_on.load(std::memory_order_relaxed) && !snap.text.empty() && snap.text[0] == '/') ||
-             (g_search_on.load(std::memory_order_relaxed) && g_keys.searching()));
+             (g_search_on.load(std::memory_order_relaxed) && g_keys.searching()) || g_keys.log_enabled());
         if (visible) g_chat_completion_cleanup_frames = 3;
         else if (g_chat_completion_cleanup_frames > 0) --g_chat_completion_cleanup_frames;
         g_chat_completion_demand.store(
@@ -1063,7 +1065,7 @@ KilnResult chat_completion_io(KilnUiChatCompletion* io) {
         const auto& snap = g_completion_snapshot;
         if (!snap.focused || io->field != snap.field || io->revision != snap.revision ||
             expected != snap.text) return KILN_ERR_UNAVAILABLE;
-        g_pending_edit = PendingEdit{snap.field, snap.revision, expected, replacement, true};
+        g_pending_edit = PendingEdit{snap.field, snap.revision, expected, replacement, true, snap.cursor};
         g_pending_valid = true;
         completion_edit_log("put-queued", snap.field, snap.revision);
         return KILN_OK;
