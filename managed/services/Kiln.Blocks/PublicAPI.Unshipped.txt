@@ -1,5 +1,1 @@
 #nullable enable
-Kiln.FillOptions.OnlyIfSelected.get -> bool
-Kiln.FillOptions.OnlyIfSelected.init -> void
-Kiln.FillOptions.OnlyIfUseAllOptions.get -> bool
-Kiln.FillOptions.OnlyIfUseAllOptions.init -> void

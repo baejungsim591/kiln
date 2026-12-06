@@ -1728,6 +1728,10 @@ Kiln.FillOptions.Keep.get -> System.Collections.Generic.IReadOnlyDictionary<Kiln
 Kiln.FillOptions.Keep.init -> void
 Kiln.FillOptions.Mode.get -> Kiln.FillMode
 Kiln.FillOptions.Mode.init -> void
+Kiln.FillOptions.OnlyIfSelected.get -> bool
+Kiln.FillOptions.OnlyIfSelected.init -> void
+Kiln.FillOptions.OnlyIfUseAllOptions.get -> bool
+Kiln.FillOptions.OnlyIfUseAllOptions.init -> void
 Kiln.FillOptions.Player.get -> Kiln.EntityId
 Kiln.FillOptions.Player.init -> void
 Kiln.FillOptions.Recipe.get -> uint?

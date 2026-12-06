@@ -1,5 +1,1 @@
 #nullable enable
-Kiln.CommandAttribute.Sensitive.get -> bool
-Kiln.CommandAttribute.Sensitive.init -> void
-Kiln.CommandInfo.Sensitive.get -> bool
-Kiln.CommandRegistration.Sensitive() -> Kiln.CommandRegistration!

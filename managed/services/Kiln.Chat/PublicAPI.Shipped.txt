@@ -163,6 +163,8 @@ Kiln.CommandAttribute.Node.init -> void
 Kiln.CommandAttribute.Path.get -> string!
 Kiln.CommandAttribute.Permission.get -> Kiln.CommandPermission
 Kiln.CommandAttribute.Permission.init -> void
+Kiln.CommandAttribute.Sensitive.get -> bool
+Kiln.CommandAttribute.Sensitive.init -> void
 Kiln.CommandCompletion
 Kiln.CommandCompletion.<Clone>$() -> Kiln.CommandCompletion!
 Kiln.CommandCompletion.CommandCompletion(int Start, System.Collections.Generic.IReadOnlyList<string!>! Suggestions) -> void
@@ -225,6 +227,7 @@ Kiln.CommandInfo.Name.get -> string!
 Kiln.CommandInfo.Owner.get -> string!
 Kiln.CommandInfo.Permission.get -> Kiln.CommandPermission
 Kiln.CommandInfo.PermissionNode.get -> string!
+Kiln.CommandInfo.Sensitive.get -> bool
 Kiln.CommandInfo.Syntax.get -> string!
 Kiln.CommandInfo.ToJson(Kiln.CommandSource? visibleTo = null) -> System.Text.Json.Nodes.JsonObject!
 Kiln.CommandInfo.Tree.get -> Kiln.LiteralNode?
@@ -244,6 +247,7 @@ Kiln.CommandPermission.Everyone = 0 -> Kiln.CommandPermission
 Kiln.CommandRegistration
 Kiln.CommandRegistration.Dispose() -> void
 Kiln.CommandRegistration.Info.get -> Kiln.CommandInfo!
+Kiln.CommandRegistration.Sensitive() -> Kiln.CommandRegistration!
 Kiln.CommandResult
 Kiln.CommandResult.Canceled.get -> bool
 Kiln.CommandResult.Denied.get -> bool

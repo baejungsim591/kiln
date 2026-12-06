@@ -5747,6 +5747,10 @@ managed	Kiln.Blocks	Kiln.FillOptions.Keep.get -> System.Collections.Generic.IRea
 managed	Kiln.Blocks	Kiln.FillOptions.Keep.init -> void	0.2.0-dev.29.14	0.2.6
 managed	Kiln.Blocks	Kiln.FillOptions.Mode.get -> Kiln.FillMode	0.2.0-dev.29.14	0.2.6
 managed	Kiln.Blocks	Kiln.FillOptions.Mode.init -> void	0.2.0-dev.29.14	0.2.6
+managed	Kiln.Blocks	Kiln.FillOptions.OnlyIfSelected.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Blocks	Kiln.FillOptions.OnlyIfSelected.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Blocks	Kiln.FillOptions.OnlyIfUseAllOptions.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Blocks	Kiln.FillOptions.OnlyIfUseAllOptions.init -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Blocks	Kiln.FillOptions.Player.get -> Kiln.EntityId	0.2.0-dev.29.14	0.2.6
 managed	Kiln.Blocks	Kiln.FillOptions.Player.init -> void	0.2.0-dev.29.14	0.2.6
 managed	Kiln.Blocks	Kiln.FillOptions.Recipe.get -> uint?	0.2.0-dev.29.14	0.2.6
@@ -14656,6 +14660,8 @@ managed	Kiln.Chat	Kiln.CommandAttribute.Node.init -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandAttribute.Path.get -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandAttribute.Permission.get -> Kiln.CommandPermission	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandAttribute.Permission.init -> void	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Chat	Kiln.CommandAttribute.Sensitive.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Chat	Kiln.CommandAttribute.Sensitive.init -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Chat	Kiln.CommandCompletion	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandCompletion.<Clone>$() -> Kiln.CommandCompletion!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandCompletion.CommandCompletion(int Start, System.Collections.Generic.IReadOnlyList<string!>! Suggestions) -> void	<=0.2.0-dev.26	<=0.2.1
@@ -14718,6 +14724,7 @@ managed	Kiln.Chat	Kiln.CommandInfo.Name.get -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandInfo.Owner.get -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandInfo.Permission.get -> Kiln.CommandPermission	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandInfo.PermissionNode.get -> string!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Chat	Kiln.CommandInfo.Sensitive.get -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Chat	Kiln.CommandInfo.Syntax.get -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandInfo.ToJson(Kiln.CommandSource? visibleTo = null) -> System.Text.Json.Nodes.JsonObject!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandInfo.Tree.get -> Kiln.LiteralNode?	<=0.2.0-dev.26	<=0.2.1
@@ -14737,6 +14744,7 @@ managed	Kiln.Chat	Kiln.CommandPermission.Everyone = 0 -> Kiln.CommandPermission	
 managed	Kiln.Chat	Kiln.CommandRegistration	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandRegistration.Dispose() -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandRegistration.Info.get -> Kiln.CommandInfo!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Chat	Kiln.CommandRegistration.Sensitive() -> Kiln.CommandRegistration!	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Chat	Kiln.CommandResult	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandResult.Canceled.get -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Chat	Kiln.CommandResult.Denied.get -> bool	<=0.2.0-dev.26	<=0.2.1
@@ -21994,6 +22002,36 @@ managed	Kiln.Items	[KILNX001]static Kiln.Items.LabMoveUnseen(Kiln.EntityId from,
 managed	Kiln.Items	[KILNX001]static Kiln.Items.LabToolWearCounters() -> (uint HookThreads, ulong HitSeen, ulong HitApplied, ulong SpawnSeen, ulong SpawnApplied)	0.2.0-dev.28	0.2.3
 managed	Kiln.Items	[KILNX001]static Kiln.Items.LabTrackerReadsPerStep.get -> int	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Items	[KILNX001]static Kiln.Items.LabTrackerReadsPerStep.set -> void	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Items	[KILNX033]Kiln.GameItemCatalog	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.<Clone>$() -> Kiln.GameItemEntry!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Category.get -> Kiln.ItemCategory?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Category.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.DebugName.get -> string?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.DebugName.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Deconstruct(out Kiln.ItemId Id, out string! DisplayName, out string? EnglishName, out Kiln.ItemCategory? Category, out string? DebugName, out bool Named) -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.DisplayName.get -> string!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.DisplayName.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.EnglishName.get -> string?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.EnglishName.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Equals(Kiln.GameItemEntry? other) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.GameItemEntry(Kiln.ItemId Id, string! DisplayName, string? EnglishName, Kiln.ItemCategory? Category, string? DebugName, bool Named) -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Id.get -> Kiln.ItemId	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Id.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Matches(string? search) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Named.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]Kiln.GameItemEntry.Named.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]override Kiln.GameItemEntry.Equals(object? obj) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]override Kiln.GameItemEntry.GetHashCode() -> int	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]override Kiln.GameItemEntry.ToString() -> string!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.All.get -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.Get(Kiln.ItemId id) -> Kiln.GameItemEntry?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.Named.get -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.Ready.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.Revision.get -> long	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemCatalog.Search(string? search, Kiln.ItemCategory? category = null) -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemEntry.operator !=(Kiln.GameItemEntry? left, Kiln.GameItemEntry? right) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Items	[KILNX033]static Kiln.GameItemEntry.operator ==(Kiln.GameItemEntry? left, Kiln.GameItemEntry? right) -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Items	abstract Kiln.EquipmentChange.<Clone>$() -> Kiln.EquipmentChange!	0.2.0-dev.29	0.2.4
 managed	Kiln.Items	abstract Kiln.EquipmentSetSelection.<Clone>$() -> Kiln.EquipmentSetSelection!	0.2.0-dev.29	0.2.4
 managed	Kiln.Items	const Kiln.ClientItems.MaxQueuedMoves = 256 -> int	0.2.0-dev.32.13	0.2.41
@@ -40758,6 +40796,7 @@ managed	Kiln.Ui	[KILNX033]Kiln.HudLine.Icon.get -> Kiln.UiImage?	0.2.0-dev.32.2	
 managed	Kiln.Ui	[KILNX033]Kiln.HudLine.Icon.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.HudLine.Value.get -> string?	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.HudLine.Value.set -> void	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.KeyBinding.WindowOnly.get -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.ModIcon	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.ModIcon.Emblem.get -> string!	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.ModIcon.IsDefault.get -> bool	0.2.0-dev.32.2	0.2.35
@@ -40820,6 +40859,18 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiArtState.Failed = 3 -> Kiln.UiArtState	0.2.0-de
 managed	Kiln.Ui	[KILNX033]Kiln.UiArtState.Loading = 1 -> Kiln.UiArtState	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiArtState.Missing = 0 -> Kiln.UiArtState	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiArtState.Ready = 2 -> Kiln.UiArtState	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.Deconstruct(out float X0, out float X1, out float Top) -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.Equals(Kiln.UiBody other) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.Top.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.Top.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.UiBody() -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.UiBody(float X0, float X1, float Top) -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.Width.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.X0.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.X0.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.X1.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiBody.X1.init -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiButtonKind	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiButtonKind.Destructive = 2 -> Kiln.UiButtonKind	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiButtonKind.DestructivePlain = 3 -> Kiln.UiButtonKind	0.2.0-dev.32.2	0.2.35
@@ -40849,7 +40900,9 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.InfoLine(string! text, Kiln.UiWidgetOption
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.InfoTip(string! text, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ItemSlotTile(string! id, Kiln.UiImage? icon, Kiln.Color? rarity = null, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.KeyHint(Kiln.UiHintAction action, string! label) -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.LastWidget.get -> Kiln.UiWidgetState	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ListRow(string! id, in Kiln.UiRowContent row, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.MeasureHintBar(System.Collections.Generic.IReadOnlyList<Kiln.UiHint>! hints) -> (float Width, float Height)	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.MeasureStyledText(string! text, Kiln.GameTextStyle style, float size = 0) -> (float Width, float Height)	0.2.0-dev.32.2	0.2.35
@@ -40859,6 +40912,7 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.NineSliceImage(Kiln.UiImage! image, float 
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.PlaceNextWidget(float x0, float y0, float x1, float y1) -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.SearchField(string! id, ref string! text, string! placeholder = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.SectionDivider(string! caption, string? trailing = null) -> void	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ShowFocus() -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.StateBadge(string! text, Kiln.UiTone tone, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.StyledText(float x, float y, string! text, Kiln.GameTextStyle style, float size = 0, Kiln.TextAlign align = Kiln.TextAlign.Left, Kiln.UiLayer layer = Kiln.UiLayer.Window) -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.TabStrip(string! id, System.Collections.Generic.IReadOnlyList<string!>! labels, ref int selected, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.2	0.2.35
@@ -40867,6 +40921,7 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.Toggle(string! label, ref bool value, Kiln
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.TokenLook() -> Kiln.UiTokenScope	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.TokenOverride(Kiln.UiTokenOverride! changes) -> Kiln.UiTokenScope	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ValueRow(string! key, string! value, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, float min, float max, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiEase	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiEase.Close = 1 -> Kiln.UiEase	0.2.0-dev.32.2	0.2.35
@@ -40923,23 +40978,71 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiHintAction.View = 11 -> Kiln.UiHintAction	0.2.0
 managed	Kiln.Ui	[KILNX033]Kiln.UiInputDevice	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiInputDevice.Gamepad = 1 -> Kiln.UiInputDevice	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiInputDevice.KeyboardMouse = 0 -> Kiln.UiInputDevice	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Count.get -> int	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Draw(Kiln.UiDraw! ui, string! id, string? placeholder = null, float rowUnits = 64) -> Kiln.UiItemPickerResult	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Filter.get -> System.Func<Kiln.GameItemEntry!, bool>?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Filter.set -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.GroupByCategory.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.GroupByCategory.set -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Picked.get -> Kiln.ItemId	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Search.get -> string!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Search.set -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Select(Kiln.ItemId item) -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Selection.get -> Kiln.GameItemEntry?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.Shown.get -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPicker.UiItemPicker() -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPickerResult	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPickerResult.Moved = 1 -> Kiln.UiItemPickerResult	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPickerResult.None = 0 -> Kiln.UiItemPickerResult	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiItemPickerResult.Picked = 2 -> Kiln.UiItemPickerResult	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.A = 23 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.B = 24 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.C = 25 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.D = 26 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.E = 27 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.G = 29 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKey.GamepadB = 22 -> Kiln.UiKey	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiKey.GamepadLT = 20 -> Kiln.UiKey	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiKey.GamepadRT = 21 -> Kiln.UiKey	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.H = 30 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.I = 31 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.J = 32 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.K = 33 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.L = 34 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.M = 35 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.N = 36 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.O = 37 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.P = 38 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.Q = 39 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.R = 40 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.S = 41 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.T = 42 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.U = 43 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.V = 44 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.W = 45 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.X = 46 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.Y = 47 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKey.Z = 48 -> Kiln.UiKey	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.At(float x, float y) -> void	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Badge(float right, float cy, string! text, Kiln.UiTone tone, float maxWidth = 0) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.BadgeWidth(string! text) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Begin(Kiln.UiDraw! ui) -> Kiln.UiKit!	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Begin(Kiln.UiDraw! ui, Kiln.UiMenuPageContext! page) -> Kiln.UiKit!	0.2.0-dev.32.9	0.2.37
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.BeginBody(string! id, float x0, float x1, float top, float bottom) -> Kiln.UiBody	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.BookFoot(Kiln.UiRect foot, string? counter) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.BookHead(Kiln.UiRect book, string! title, string? counter = null, Kiln.UiTone? counterTone = null) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.BookLayout(Kiln.UiRect book) -> (Kiln.UiRect Search, Kiln.UiRect List, Kiln.UiRect Foot)	0.2.0-dev.32.9	0.2.37
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ButtonAt(float x, float y, string! label, Kiln.UiButtonKind kind = Kiln.UiButtonKind.Secondary, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions), float maxWidth = 0) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ButtonHeight(bool compact = false) -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ButtonSize(string! label, bool compact = false, float minUnits = 0) -> (float Width, float Height)	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ContentArea.get -> Kiln.UiRect	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Diamond(float cx, float cy, float size, Kiln.Color fill) -> void	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Divider(float x0, float x1, float y, string! caption, string? trailing = null) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Draw.get -> Kiln.UiDraw!	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.EmptyState(Kiln.UiRect area, string! title, string? hint = null, string? action = null, Kiln.UiWidgetOptions actionOptions = default(Kiln.UiWidgetOptions)) -> bool	0.2.0-dev.32.9	0.2.37
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.EndBody(float end) -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.FillShown(in Kiln.UiWidgetState row) -> bool	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Fit(string! text, Kiln.GameTextStyle style, float size, float width) -> string!	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Focus(float x0, float y0, float x1, float y1) -> void	0.2.0-dev.32.9	0.2.37
@@ -40950,6 +41053,8 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiKit.InspectorFootBottom(Kiln.UiRect inspector) 
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.InspectorTop(Kiln.UiRect inspector, Kiln.UiImage? picture, string! caption, string! heading) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.InspectorTop(Kiln.UiRect inspector, string! iconPath, string! caption, string! heading) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ItemSlot(float x0, float y0, float x1, float y1, Kiln.UiImage? icon, bool selected, in Kiln.UiItem item, Kiln.Color? rarity = null, string? corner = null, bool disabled = false) -> bool	0.2.0-dev.32.9	0.2.37
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.LastButton.get -> Kiln.UiRect	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.LineHeight(Kiln.GameTextStyle style, float size = 0) -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.LinesIn(float height, Kiln.GameTextStyle style, float size = 0, float lineGap = 1.3) -> int	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Measure(string? text, Kiln.GameTextStyle style, float size = 0) -> (float Width, float Height)	0.2.0-dev.32.9	0.2.37
@@ -40965,6 +41070,8 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Rule(float x0, float x1, float y, Kiln.UiTo
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Scale.get -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.ScrollRail(float x, float y0, float y1, float scroll, float scrollMax) -> void	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Split(Kiln.UiRect area) -> (Kiln.UiRect Book, Kiln.UiRect Inspector)	0.2.0-dev.32.9	0.2.37
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Text(float x, float y, string? text, Kiln.GameTextStyle style, float size = 0, Kiln.UiToken? ink = null, Kiln.TextAlign align = Kiln.TextAlign.Left, Kiln.UiLayer layer = Kiln.UiLayer.Window) -> void	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.TextGrow.get -> float	0.2.0-dev.32.9	0.2.37
 managed	Kiln.Ui	[KILNX033]Kiln.UiKit.Tile(float x0, float y0, float x1, float y1, bool selected, in Kiln.UiItem item) -> bool	0.2.0-dev.32.9	0.2.37
@@ -40978,7 +41085,9 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Backspace() -> bool	0.2.0-dev.32.2	
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Capitals.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Capitals.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Clear() -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Close() -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Draw(Kiln.UiDraw! ui, string! submitLabel) -> Kiln.UiLetterBoardResult	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.IsOpen.get -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.MaxBytes.get -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Open(string! text = "") -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiLetterBoard.Press(char key) -> bool	0.2.0-dev.32.2	0.2.35
@@ -41193,11 +41302,13 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.AtBottom.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.AtTop.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Begin(Kiln.UiDraw! ui, string! id, int count, float rowUnits) -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Captions.get -> System.Collections.Generic.IReadOnlyList<int>!	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Count.get -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.End() -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Fits.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Focused.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.FullyVisible.get -> Kiln.UiListRange	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.IsCaption(int row) -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Reveal() -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.RowHeight.get -> float	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Scroll.get -> float	0.2.0-dev.32.2	0.2.35
@@ -41207,6 +41318,7 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Scrolled.get -> bool	0.2.0-dev.32.2	
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Selected.get -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Selected.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.SelectionMoved.get -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.SetCaptions(System.Collections.Generic.IEnumerable<int>? rows) -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.UiScrollList() -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiScrollList.Visible.get -> Kiln.UiListRange	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSettingsAction	0.2.0-dev.32.2	0.2.35
@@ -41227,6 +41339,13 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiSettingsActions.Description.init -> void	0.2.0-
 managed	Kiln.Ui	[KILNX033]Kiln.UiSettingsActions.Status.get -> System.Func<string?>?	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSettingsActions.Status.init -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSettingsActions.UiSettingsActions() -> void	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.DisplayName.get -> string!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.Max.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.Min.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.Points.get -> System.Collections.Generic.IReadOnlyList<(float Position, float Value)>!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.ToPosition(float value) -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiSliderScale.ToValue(float position) -> float	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound.Back = 4 -> Kiln.UiSound	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound.Cancel = 5 -> Kiln.UiSound	0.2.0-dev.32.2	0.2.35
@@ -41246,6 +41365,25 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiSound.Tab = 9 -> Kiln.UiSound	0.2.0-dev.32.2	0.
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound.TextDelete = 15 -> Kiln.UiSound	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound.TextEnter = 14 -> Kiln.UiSound	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiSound.Toggle = 11 -> Kiln.UiSound	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepSize	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepSize.Big = 1 -> Kiln.UiStepSize	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepSize.Huge = 2 -> Kiln.UiStepSize	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepSize.Normal = 0 -> Kiln.UiStepSize	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepper	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Compact.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Compact.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Disabled.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Disabled.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.PlateWidth.get -> float	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.PlateWidth.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Step.get -> long	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Step.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Text.get -> string?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Text.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Tip.get -> string?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.Tip.init -> void	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiStepperOptions.UiStepperOptions() -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiToken	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiToken.Bad = 27 -> Kiln.UiToken	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiToken.Badge = 44 -> Kiln.UiToken	0.2.0-dev.32.2	0.2.35
@@ -41402,6 +41540,8 @@ managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Active.get -> bool	0.2.0-dev.32.2	0
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Cancelled.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Changed.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Clicked.get -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Committed.get -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Committed.init -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Deconstruct(out Kiln.UiWidgetResult Result, out float MinX, out float MinY, out float MaxX, out float MaxY, out uint Id) -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Equals(Kiln.UiWidgetState other) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]Kiln.UiWidgetState.Focused.get -> bool	0.2.0-dev.32.2	0.2.35
@@ -41437,11 +41577,15 @@ managed	Kiln.Ui	[KILNX033]const Kiln.ModIcons.SafeSize = 214 -> int	0.2.0-dev.32
 managed	Kiln.Ui	[KILNX033]const Kiln.ModIcons.Size = 256 -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]const Kiln.UiLetterBoard.Columns = 8 -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]override Kiln.ModIcon.ToString() -> string!	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]override Kiln.UiBody.GetHashCode() -> int	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]override Kiln.UiHint.GetHashCode() -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]override Kiln.UiScaleInfo.GetHashCode() -> int	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]override Kiln.UiSliderScale.ToString() -> string!	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]override Kiln.UiTypeToken.GetHashCode() -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]override Kiln.UiWidgetInput.GetHashCode() -> int	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]override Kiln.UiWidgetState.GetHashCode() -> int	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]static Kiln.ModIcons.Default(string! engine) -> Kiln.ModIcon!	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.ModIcons.EmblemOf(string! engine) -> string!	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.ModIcons.Emblems.get -> System.Collections.Generic.IReadOnlyList<string!>!	0.2.0-dev.32.2	0.2.35
@@ -41450,7 +41594,12 @@ managed	Kiln.Ui	[KILNX033]static Kiln.ModIcons.Image(Kiln.ModIcon! icon) -> Kiln
 managed	Kiln.Ui	[KILNX033]static Kiln.ModIcons.Of(string! modId) -> Kiln.ModIcon!	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.Ui.AddMenuSection(string! modId, Kiln.UiMenuSection! section) -> Kiln.UiMenuSectionHandle!	0.2.0-dev.32.3	0.2.36
 managed	Kiln.Ui	[KILNX033]static Kiln.Ui.AddSettingsActions(string! modId, Kiln.UiSettingsActions! actions) -> System.IDisposable!	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]static Kiln.Ui.Crafting.FocusPanel(System.IDisposable! panel) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.Ui.Crafting.PanelFocused(System.IDisposable! panel) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.Ui.Crafting.ReturnFocus() -> void	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]static Kiln.Ui.OpenMenuSection(string! modId, string? sectionId = null, string? target = null) -> bool	0.2.0-dev.32.3	0.2.36
+managed	Kiln.Ui	[KILNX033]static Kiln.UiBody.operator !=(Kiln.UiBody left, Kiln.UiBody right) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiBody.operator ==(Kiln.UiBody left, Kiln.UiBody right) -> bool	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]static Kiln.UiGameLook.Art(Kiln.UiArt art) -> Kiln.UiGameArt?	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiGameLook.ArtAt(string! path) -> Kiln.UiGameArt?	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiGameLook.Available.get -> bool	0.2.0-dev.32.2	0.2.35
@@ -41467,6 +41616,13 @@ managed	Kiln.Ui	[KILNX033]static Kiln.UiKit.SectionGapUnits.get -> float	0.2.0-d
 managed	Kiln.Ui	[KILNX033]static Kiln.UiLetterBoard.Letters.get -> string!	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiScaleInfo.operator !=(Kiln.UiScaleInfo left, Kiln.UiScaleInfo right) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiScaleInfo.operator ==(Kiln.UiScaleInfo left, Kiln.UiScaleInfo right) -> bool	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Ui	[KILNX033]static Kiln.UiSliderScale.Linear(float min, float max) -> Kiln.UiSliderScale!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiSliderScale.Log(float min, float max) -> Kiln.UiSliderScale!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiSliderScale.Piecewise(System.Collections.Generic.IReadOnlyList<(float Position, float Value)>! points) -> Kiln.UiSliderScale!	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiStepper.CanStep(long value, bool up, long min, long max) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiStepper.Next(long value, bool up, long min, long max, long step = 0, Kiln.UiStepSize size = Kiln.UiStepSize.Normal) -> long	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiStepper.RoundStep(long value) -> long	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	[KILNX033]static Kiln.UiStepper.SizeOf(Kiln.KeyMods mods, float leftTrigger, float rightTrigger) -> Kiln.UiStepSize	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	[KILNX033]static Kiln.UiTypeToken.operator !=(Kiln.UiTypeToken left, Kiln.UiTypeToken right) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiTypeToken.operator ==(Kiln.UiTypeToken left, Kiln.UiTypeToken right) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	[KILNX033]static Kiln.UiWidgetInput.operator !=(Kiln.UiWidgetInput left, Kiln.UiWidgetInput right) -> bool	0.2.0-dev.32.2	0.2.35
@@ -41970,6 +42126,8 @@ managed	Kiln.Ui	virtual Kiln.UiBarProvider.Invoke(in Kiln.UiValueContext context
 managed	Kiln.Ui	virtual Kiln.UiTooltipLinesProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipLines!	0.2.0-dev.30	0.2.12
 managed	Kiln.Ui	virtual Kiln.UiTooltipProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipDecision!	0.2.0-dev.28	0.2.3
 managed	Kiln.Ui	virtual Kiln.UiTooltipValuesProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipScale!	0.2.0-dev.30	0.2.12
+managed	Kiln.Ui	~[KILNX033]override Kiln.UiBody.Equals(object obj) -> bool	0.2.0-dev.32.24	0.2.48
+managed	Kiln.Ui	~[KILNX033]override Kiln.UiBody.ToString() -> string	0.2.0-dev.32.24	0.2.48
 managed	Kiln.Ui	~[KILNX033]override Kiln.UiHint.Equals(object obj) -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	~[KILNX033]override Kiln.UiHint.ToString() -> string	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Ui	~[KILNX033]override Kiln.UiScaleInfo.Equals(object obj) -> bool	0.2.0-dev.32.2	0.2.35
@@ -43314,6 +43472,7 @@ native	kiln_api.h	kiln_api.h:KilnApi:path	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:post	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:post_world	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:register_service	<=0.2.0-dev.10	<=0.2.0
+native	kiln_api.h	kiln_api.h:KilnApi:run_idle	0.2.0-dev.32.24	0.2.48
 native	kiln_api.h	kiln_api.h:KilnApi:server_world	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:service	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:session	<=0.2.0-dev.10	<=0.2.0
@@ -44780,7 +44939,9 @@ native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:pa
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:place	0.2.0-dev.32.2	0.2.35
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:search	0.2.0-dev.32.2	0.2.35
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:set_glyphs	0.2.0-dev.32.2	0.2.35
+native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:show_focus	0.2.0-dev.32.24	0.2.48
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:slider	0.2.0-dev.32.2	0.2.35
+native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:slider_map	0.2.0-dev.32.24	0.2.48
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:state	0.2.0-dev.32.2	0.2.35
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:tabs	0.2.0-dev.32.2	0.2.35
 native	services/kiln_ui_widgets.h	services/kiln_ui_widgets.h:KilnUiWidgetsApi:text_field	0.2.0-dev.32.2	0.2.35

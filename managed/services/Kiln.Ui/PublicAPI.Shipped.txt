@@ -2240,6 +2240,7 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.HudLine.Icon.set -> void
 [KILNX033]Kiln.HudLine.Value.get -> string?
 [KILNX033]Kiln.HudLine.Value.set -> void
+[KILNX033]Kiln.KeyBinding.WindowOnly.get -> bool
 [KILNX033]Kiln.ModIcon
 [KILNX033]Kiln.ModIcon.Emblem.get -> string!
 [KILNX033]Kiln.ModIcon.IsDefault.get -> bool
@@ -2302,6 +2303,18 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiArtState.Loading = 1 -> Kiln.UiArtState
 [KILNX033]Kiln.UiArtState.Missing = 0 -> Kiln.UiArtState
 [KILNX033]Kiln.UiArtState.Ready = 2 -> Kiln.UiArtState
+[KILNX033]Kiln.UiBody
+[KILNX033]Kiln.UiBody.Deconstruct(out float X0, out float X1, out float Top) -> void
+[KILNX033]Kiln.UiBody.Equals(Kiln.UiBody other) -> bool
+[KILNX033]Kiln.UiBody.Top.get -> float
+[KILNX033]Kiln.UiBody.Top.init -> void
+[KILNX033]Kiln.UiBody.UiBody() -> void
+[KILNX033]Kiln.UiBody.UiBody(float X0, float X1, float Top) -> void
+[KILNX033]Kiln.UiBody.Width.get -> float
+[KILNX033]Kiln.UiBody.X0.get -> float
+[KILNX033]Kiln.UiBody.X0.init -> void
+[KILNX033]Kiln.UiBody.X1.get -> float
+[KILNX033]Kiln.UiBody.X1.init -> void
 [KILNX033]Kiln.UiButtonKind
 [KILNX033]Kiln.UiButtonKind.Destructive = 2 -> Kiln.UiButtonKind
 [KILNX033]Kiln.UiButtonKind.DestructivePlain = 3 -> Kiln.UiButtonKind
@@ -2331,7 +2344,9 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiDraw.InfoTip(string! text, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult
 [KILNX033]Kiln.UiDraw.ItemSlotTile(string! id, Kiln.UiImage? icon, Kiln.Color? rarity = null, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiDraw.KeyHint(Kiln.UiHintAction action, string! label) -> bool
+[KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
 [KILNX033]Kiln.UiDraw.LastWidget.get -> Kiln.UiWidgetState
+[KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void
 [KILNX033]Kiln.UiDraw.ListRow(string! id, in Kiln.UiRowContent row, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiDraw.MeasureHintBar(System.Collections.Generic.IReadOnlyList<Kiln.UiHint>! hints) -> (float Width, float Height)
 [KILNX033]Kiln.UiDraw.MeasureStyledText(string! text, Kiln.GameTextStyle style, float size = 0) -> (float Width, float Height)
@@ -2341,6 +2356,7 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiDraw.PlaceNextWidget(float x0, float y0, float x1, float y1) -> void
 [KILNX033]Kiln.UiDraw.SearchField(string! id, ref string! text, string! placeholder = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiDraw.SectionDivider(string! caption, string? trailing = null) -> void
+[KILNX033]Kiln.UiDraw.ShowFocus() -> void
 [KILNX033]Kiln.UiDraw.StateBadge(string! text, Kiln.UiTone tone, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult
 [KILNX033]Kiln.UiDraw.StyledText(float x, float y, string! text, Kiln.GameTextStyle style, float size = 0, Kiln.TextAlign align = Kiln.TextAlign.Left, Kiln.UiLayer layer = Kiln.UiLayer.Window) -> void
 [KILNX033]Kiln.UiDraw.TabStrip(string! id, System.Collections.Generic.IReadOnlyList<string!>! labels, ref int selected, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
@@ -2349,6 +2365,7 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiDraw.TokenLook() -> Kiln.UiTokenScope
 [KILNX033]Kiln.UiDraw.TokenOverride(Kiln.UiTokenOverride! changes) -> Kiln.UiTokenScope
 [KILNX033]Kiln.UiDraw.ValueRow(string! key, string! value, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> Kiln.UiWidgetResult
+[KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, float min, float max, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiEase
 [KILNX033]Kiln.UiEase.Close = 1 -> Kiln.UiEase
@@ -2405,23 +2422,71 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiInputDevice
 [KILNX033]Kiln.UiInputDevice.Gamepad = 1 -> Kiln.UiInputDevice
 [KILNX033]Kiln.UiInputDevice.KeyboardMouse = 0 -> Kiln.UiInputDevice
+[KILNX033]Kiln.UiItemPicker
+[KILNX033]Kiln.UiItemPicker.Count.get -> int
+[KILNX033]Kiln.UiItemPicker.Draw(Kiln.UiDraw! ui, string! id, string? placeholder = null, float rowUnits = 64) -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPicker.Filter.get -> System.Func<Kiln.GameItemEntry!, bool>?
+[KILNX033]Kiln.UiItemPicker.Filter.set -> void
+[KILNX033]Kiln.UiItemPicker.GroupByCategory.get -> bool
+[KILNX033]Kiln.UiItemPicker.GroupByCategory.set -> void
+[KILNX033]Kiln.UiItemPicker.Picked.get -> Kiln.ItemId
+[KILNX033]Kiln.UiItemPicker.Search.get -> string!
+[KILNX033]Kiln.UiItemPicker.Search.set -> void
+[KILNX033]Kiln.UiItemPicker.Select(Kiln.ItemId item) -> void
+[KILNX033]Kiln.UiItemPicker.Selection.get -> Kiln.GameItemEntry?
+[KILNX033]Kiln.UiItemPicker.Shown.get -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!
+[KILNX033]Kiln.UiItemPicker.UiItemPicker() -> void
+[KILNX033]Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.Moved = 1 -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.None = 0 -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.Picked = 2 -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiKey.A = 23 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.B = 24 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.C = 25 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.D = 26 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.E = 27 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.G = 29 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.GamepadB = 22 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.GamepadLT = 20 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.GamepadRT = 21 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.H = 30 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.I = 31 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.J = 32 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.K = 33 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.L = 34 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.M = 35 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.N = 36 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.O = 37 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.P = 38 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Q = 39 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.R = 40 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.S = 41 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.T = 42 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.U = 43 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.V = 44 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.W = 45 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.X = 46 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Y = 47 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Z = 48 -> Kiln.UiKey
 [KILNX033]Kiln.UiKit
 [KILNX033]Kiln.UiKit.At(float x, float y) -> void
 [KILNX033]Kiln.UiKit.Badge(float right, float cy, string! text, Kiln.UiTone tone, float maxWidth = 0) -> float
 [KILNX033]Kiln.UiKit.BadgeWidth(string! text) -> float
 [KILNX033]Kiln.UiKit.Begin(Kiln.UiDraw! ui) -> Kiln.UiKit!
 [KILNX033]Kiln.UiKit.Begin(Kiln.UiDraw! ui, Kiln.UiMenuPageContext! page) -> Kiln.UiKit!
+[KILNX033]Kiln.UiKit.BeginBody(string! id, float x0, float x1, float top, float bottom) -> Kiln.UiBody
 [KILNX033]Kiln.UiKit.BookFoot(Kiln.UiRect foot, string? counter) -> float
 [KILNX033]Kiln.UiKit.BookHead(Kiln.UiRect book, string! title, string? counter = null, Kiln.UiTone? counterTone = null) -> float
 [KILNX033]Kiln.UiKit.BookLayout(Kiln.UiRect book) -> (Kiln.UiRect Search, Kiln.UiRect List, Kiln.UiRect Foot)
+[KILNX033]Kiln.UiKit.ButtonAt(float x, float y, string! label, Kiln.UiButtonKind kind = Kiln.UiButtonKind.Secondary, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions), float maxWidth = 0) -> bool
+[KILNX033]Kiln.UiKit.ButtonHeight(bool compact = false) -> float
+[KILNX033]Kiln.UiKit.ButtonSize(string! label, bool compact = false, float minUnits = 0) -> (float Width, float Height)
 [KILNX033]Kiln.UiKit.ContentArea.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.Diamond(float cx, float cy, float size, Kiln.Color fill) -> void
 [KILNX033]Kiln.UiKit.Divider(float x0, float x1, float y, string! caption, string? trailing = null) -> float
 [KILNX033]Kiln.UiKit.Draw.get -> Kiln.UiDraw!
 [KILNX033]Kiln.UiKit.EmptyState(Kiln.UiRect area, string! title, string? hint = null, string? action = null, Kiln.UiWidgetOptions actionOptions = default(Kiln.UiWidgetOptions)) -> bool
+[KILNX033]Kiln.UiKit.EndBody(float end) -> void
 [KILNX033]Kiln.UiKit.FillShown(in Kiln.UiWidgetState row) -> bool
 [KILNX033]Kiln.UiKit.Fit(string! text, Kiln.GameTextStyle style, float size, float width) -> string!
 [KILNX033]Kiln.UiKit.Focus(float x0, float y0, float x1, float y1) -> void
@@ -2432,6 +2497,8 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiKit.InspectorTop(Kiln.UiRect inspector, Kiln.UiImage? picture, string! caption, string! heading) -> float
 [KILNX033]Kiln.UiKit.InspectorTop(Kiln.UiRect inspector, string! iconPath, string! caption, string! heading) -> float
 [KILNX033]Kiln.UiKit.ItemSlot(float x0, float y0, float x1, float y1, Kiln.UiImage? icon, bool selected, in Kiln.UiItem item, Kiln.Color? rarity = null, string? corner = null, bool disabled = false) -> bool
+[KILNX033]Kiln.UiKit.LastButton.get -> Kiln.UiRect
+[KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.LineHeight(Kiln.GameTextStyle style, float size = 0) -> float
 [KILNX033]Kiln.UiKit.LinesIn(float height, Kiln.GameTextStyle style, float size = 0, float lineGap = 1.3) -> int
 [KILNX033]Kiln.UiKit.Measure(string? text, Kiln.GameTextStyle style, float size = 0) -> (float Width, float Height)
@@ -2447,6 +2514,8 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiKit.Scale.get -> float
 [KILNX033]Kiln.UiKit.ScrollRail(float x, float y0, float y1, float scroll, float scrollMax) -> void
 [KILNX033]Kiln.UiKit.Split(Kiln.UiRect area) -> (Kiln.UiRect Book, Kiln.UiRect Inspector)
+[KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
+[KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
 [KILNX033]Kiln.UiKit.Text(float x, float y, string? text, Kiln.GameTextStyle style, float size = 0, Kiln.UiToken? ink = null, Kiln.TextAlign align = Kiln.TextAlign.Left, Kiln.UiLayer layer = Kiln.UiLayer.Window) -> void
 [KILNX033]Kiln.UiKit.TextGrow.get -> float
 [KILNX033]Kiln.UiKit.Tile(float x0, float y0, float x1, float y1, bool selected, in Kiln.UiItem item) -> bool
@@ -2460,7 +2529,9 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiLetterBoard.Capitals.get -> bool
 [KILNX033]Kiln.UiLetterBoard.Capitals.set -> void
 [KILNX033]Kiln.UiLetterBoard.Clear() -> bool
+[KILNX033]Kiln.UiLetterBoard.Close() -> void
 [KILNX033]Kiln.UiLetterBoard.Draw(Kiln.UiDraw! ui, string! submitLabel) -> Kiln.UiLetterBoardResult
+[KILNX033]Kiln.UiLetterBoard.IsOpen.get -> bool
 [KILNX033]Kiln.UiLetterBoard.MaxBytes.get -> int
 [KILNX033]Kiln.UiLetterBoard.Open(string! text = "") -> void
 [KILNX033]Kiln.UiLetterBoard.Press(char key) -> bool
@@ -2675,11 +2746,13 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiScrollList.AtBottom.get -> bool
 [KILNX033]Kiln.UiScrollList.AtTop.get -> bool
 [KILNX033]Kiln.UiScrollList.Begin(Kiln.UiDraw! ui, string! id, int count, float rowUnits) -> bool
+[KILNX033]Kiln.UiScrollList.Captions.get -> System.Collections.Generic.IReadOnlyList<int>!
 [KILNX033]Kiln.UiScrollList.Count.get -> int
 [KILNX033]Kiln.UiScrollList.End() -> void
 [KILNX033]Kiln.UiScrollList.Fits.get -> bool
 [KILNX033]Kiln.UiScrollList.Focused.get -> bool
 [KILNX033]Kiln.UiScrollList.FullyVisible.get -> Kiln.UiListRange
+[KILNX033]Kiln.UiScrollList.IsCaption(int row) -> bool
 [KILNX033]Kiln.UiScrollList.Reveal() -> void
 [KILNX033]Kiln.UiScrollList.RowHeight.get -> float
 [KILNX033]Kiln.UiScrollList.Scroll.get -> float
@@ -2689,6 +2762,7 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiScrollList.Selected.get -> int
 [KILNX033]Kiln.UiScrollList.Selected.set -> void
 [KILNX033]Kiln.UiScrollList.SelectionMoved.get -> bool
+[KILNX033]Kiln.UiScrollList.SetCaptions(System.Collections.Generic.IEnumerable<int>? rows) -> void
 [KILNX033]Kiln.UiScrollList.UiScrollList() -> void
 [KILNX033]Kiln.UiScrollList.Visible.get -> Kiln.UiListRange
 [KILNX033]Kiln.UiSettingsAction
@@ -2709,6 +2783,13 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiSettingsActions.Status.get -> System.Func<string?>?
 [KILNX033]Kiln.UiSettingsActions.Status.init -> void
 [KILNX033]Kiln.UiSettingsActions.UiSettingsActions() -> void
+[KILNX033]Kiln.UiSliderScale
+[KILNX033]Kiln.UiSliderScale.DisplayName.get -> string!
+[KILNX033]Kiln.UiSliderScale.Max.get -> float
+[KILNX033]Kiln.UiSliderScale.Min.get -> float
+[KILNX033]Kiln.UiSliderScale.Points.get -> System.Collections.Generic.IReadOnlyList<(float Position, float Value)>!
+[KILNX033]Kiln.UiSliderScale.ToPosition(float value) -> float
+[KILNX033]Kiln.UiSliderScale.ToValue(float position) -> float
 [KILNX033]Kiln.UiSound
 [KILNX033]Kiln.UiSound.Back = 4 -> Kiln.UiSound
 [KILNX033]Kiln.UiSound.Cancel = 5 -> Kiln.UiSound
@@ -2728,6 +2809,25 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiSound.TextDelete = 15 -> Kiln.UiSound
 [KILNX033]Kiln.UiSound.TextEnter = 14 -> Kiln.UiSound
 [KILNX033]Kiln.UiSound.Toggle = 11 -> Kiln.UiSound
+[KILNX033]Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Big = 1 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Huge = 2 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Normal = 0 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepper
+[KILNX033]Kiln.UiStepperOptions
+[KILNX033]Kiln.UiStepperOptions.Compact.get -> bool
+[KILNX033]Kiln.UiStepperOptions.Compact.init -> void
+[KILNX033]Kiln.UiStepperOptions.Disabled.get -> bool
+[KILNX033]Kiln.UiStepperOptions.Disabled.init -> void
+[KILNX033]Kiln.UiStepperOptions.PlateWidth.get -> float
+[KILNX033]Kiln.UiStepperOptions.PlateWidth.init -> void
+[KILNX033]Kiln.UiStepperOptions.Step.get -> long
+[KILNX033]Kiln.UiStepperOptions.Step.init -> void
+[KILNX033]Kiln.UiStepperOptions.Text.get -> string?
+[KILNX033]Kiln.UiStepperOptions.Text.init -> void
+[KILNX033]Kiln.UiStepperOptions.Tip.get -> string?
+[KILNX033]Kiln.UiStepperOptions.Tip.init -> void
+[KILNX033]Kiln.UiStepperOptions.UiStepperOptions() -> void
 [KILNX033]Kiln.UiToken
 [KILNX033]Kiln.UiToken.Bad = 27 -> Kiln.UiToken
 [KILNX033]Kiln.UiToken.Badge = 44 -> Kiln.UiToken
@@ -2884,6 +2984,8 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]Kiln.UiWidgetState.Cancelled.get -> bool
 [KILNX033]Kiln.UiWidgetState.Changed.get -> bool
 [KILNX033]Kiln.UiWidgetState.Clicked.get -> bool
+[KILNX033]Kiln.UiWidgetState.Committed.get -> bool
+[KILNX033]Kiln.UiWidgetState.Committed.init -> void
 [KILNX033]Kiln.UiWidgetState.Deconstruct(out Kiln.UiWidgetResult Result, out float MinX, out float MinY, out float MaxX, out float MaxY, out uint Id) -> void
 [KILNX033]Kiln.UiWidgetState.Equals(Kiln.UiWidgetState other) -> bool
 [KILNX033]Kiln.UiWidgetState.Focused.get -> bool
@@ -2919,11 +3021,15 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]const Kiln.ModIcons.Size = 256 -> int
 [KILNX033]const Kiln.UiLetterBoard.Columns = 8 -> int
 [KILNX033]override Kiln.ModIcon.ToString() -> string!
+[KILNX033]override Kiln.UiBody.GetHashCode() -> int
 [KILNX033]override Kiln.UiHint.GetHashCode() -> int
 [KILNX033]override Kiln.UiScaleInfo.GetHashCode() -> int
+[KILNX033]override Kiln.UiSliderScale.ToString() -> string!
 [KILNX033]override Kiln.UiTypeToken.GetHashCode() -> int
 [KILNX033]override Kiln.UiWidgetInput.GetHashCode() -> int
 [KILNX033]override Kiln.UiWidgetState.GetHashCode() -> int
+[KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
+[KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
 [KILNX033]static Kiln.ModIcons.Default(string! engine) -> Kiln.ModIcon!
 [KILNX033]static Kiln.ModIcons.EmblemOf(string! engine) -> string!
 [KILNX033]static Kiln.ModIcons.Emblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -2932,7 +3038,12 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]static Kiln.ModIcons.Of(string! modId) -> Kiln.ModIcon!
 [KILNX033]static Kiln.Ui.AddMenuSection(string! modId, Kiln.UiMenuSection! section) -> Kiln.UiMenuSectionHandle!
 [KILNX033]static Kiln.Ui.AddSettingsActions(string! modId, Kiln.UiSettingsActions! actions) -> System.IDisposable!
+[KILNX033]static Kiln.Ui.Crafting.FocusPanel(System.IDisposable! panel) -> bool
+[KILNX033]static Kiln.Ui.Crafting.PanelFocused(System.IDisposable! panel) -> bool
+[KILNX033]static Kiln.Ui.Crafting.ReturnFocus() -> void
 [KILNX033]static Kiln.Ui.OpenMenuSection(string! modId, string? sectionId = null, string? target = null) -> bool
+[KILNX033]static Kiln.UiBody.operator !=(Kiln.UiBody left, Kiln.UiBody right) -> bool
+[KILNX033]static Kiln.UiBody.operator ==(Kiln.UiBody left, Kiln.UiBody right) -> bool
 [KILNX033]static Kiln.UiGameLook.Art(Kiln.UiArt art) -> Kiln.UiGameArt?
 [KILNX033]static Kiln.UiGameLook.ArtAt(string! path) -> Kiln.UiGameArt?
 [KILNX033]static Kiln.UiGameLook.Available.get -> bool
@@ -2949,6 +3060,13 @@ Kiln.WorldOutline.State.get -> Kiln.OutlineState
 [KILNX033]static Kiln.UiLetterBoard.Letters.get -> string!
 [KILNX033]static Kiln.UiScaleInfo.operator !=(Kiln.UiScaleInfo left, Kiln.UiScaleInfo right) -> bool
 [KILNX033]static Kiln.UiScaleInfo.operator ==(Kiln.UiScaleInfo left, Kiln.UiScaleInfo right) -> bool
+[KILNX033]static Kiln.UiSliderScale.Linear(float min, float max) -> Kiln.UiSliderScale!
+[KILNX033]static Kiln.UiSliderScale.Log(float min, float max) -> Kiln.UiSliderScale!
+[KILNX033]static Kiln.UiSliderScale.Piecewise(System.Collections.Generic.IReadOnlyList<(float Position, float Value)>! points) -> Kiln.UiSliderScale!
+[KILNX033]static Kiln.UiStepper.CanStep(long value, bool up, long min, long max) -> bool
+[KILNX033]static Kiln.UiStepper.Next(long value, bool up, long min, long max, long step = 0, Kiln.UiStepSize size = Kiln.UiStepSize.Normal) -> long
+[KILNX033]static Kiln.UiStepper.RoundStep(long value) -> long
+[KILNX033]static Kiln.UiStepper.SizeOf(Kiln.KeyMods mods, float leftTrigger, float rightTrigger) -> Kiln.UiStepSize
 [KILNX033]static Kiln.UiTypeToken.operator !=(Kiln.UiTypeToken left, Kiln.UiTypeToken right) -> bool
 [KILNX033]static Kiln.UiTypeToken.operator ==(Kiln.UiTypeToken left, Kiln.UiTypeToken right) -> bool
 [KILNX033]static Kiln.UiWidgetInput.operator !=(Kiln.UiWidgetInput left, Kiln.UiWidgetInput right) -> bool
@@ -3452,6 +3570,8 @@ virtual Kiln.UiBarProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItem
 virtual Kiln.UiTooltipLinesProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipLines!
 virtual Kiln.UiTooltipProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipDecision!
 virtual Kiln.UiTooltipValuesProvider.Invoke(in Kiln.UiValueContext context, in Kiln.UiItemView item) -> Kiln.UiTooltipScale!
+~[KILNX033]override Kiln.UiBody.Equals(object obj) -> bool
+~[KILNX033]override Kiln.UiBody.ToString() -> string
 ~[KILNX033]override Kiln.UiHint.Equals(object obj) -> bool
 ~[KILNX033]override Kiln.UiHint.ToString() -> string
 ~[KILNX033]override Kiln.UiScaleInfo.Equals(object obj) -> bool
