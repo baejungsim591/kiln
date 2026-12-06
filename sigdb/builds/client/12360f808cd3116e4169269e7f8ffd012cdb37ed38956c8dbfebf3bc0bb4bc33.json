@@ -18,9 +18,9 @@
     }
   },
   "declared": {
-    "symbols": 1908,
-    "constants": 1989,
-    "features": 426
+    "symbols": 1917,
+    "constants": 1998,
+    "features": 427
   },
   "features": {
     "abilities.attributes": true,
@@ -201,6 +201,7 @@
     "map.fog": true,
     "map.fog.reveal": true,
     "map.hover": true,
+    "map.layers": true,
     "map.markers.refresh": true,
     "map.open": true,
     "map.tabs": true,
@@ -1420,6 +1421,7 @@
     "ui/DetailStatsBlockCall": "0xc1d8c9",
     "ui/DetailStatsBuild": "0xb24af0",
     "ui/DetailStatsModel": "0xc1d001",
+    "ui/DrawImageSubUv": "0x11d8ed0",
     "ui/EntityAltarGate": "0xbcf454",
     "ui/EntityAltarGateExit": "0xbd227a",
     "ui/EntityAltarPages": "0xbcf460",
@@ -1559,10 +1561,14 @@
     "ui/MainMenuSettingsA": "0xc38a66",
     "ui/MainMenuSettingsB": "0xc3911b",
     "ui/MapCanvasDraw": "0xd96080",
+    "ui/MapCanvasDrawReturn": "0xc43c66",
     "ui/MapCenteringOpen": "0xc3c21f",
+    "ui/MapFogLayer": "0xd972e7",
     "ui/MapHoverRead": "0xc3c420",
     "ui/MapHoverTest": "0xc43dc6",
+    "ui/MapPinLayer": "0xc421be",
     "ui/MapRebuildMarkers": "0xdbe1f0",
+    "ui/MapTerrainLayer": "0xd96bbe",
     "ui/MapViewFocus": "0xdab0c0",
     "ui/NativeTextDraw": "0xb2bc40",
     "ui/NativeTextLine": "0xb241b0",
@@ -1587,6 +1593,8 @@
     "ui/SlotBarDraw": "0xc10a98",
     "ui/SlotGeometry": "0xc10633",
     "ui/StatValueDraw": "0xc3b370",
+    "ui/SubLayerPop": "0xa47fc0",
+    "ui/SubLayerPush": "0xa45bf0",
     "ui/SystemMenuColumnClosing": "0xcef7aa",
     "ui/SystemMenuColumnOpened": "0xceee81",
     "ui/SystemMenuEntry": "0xccd290",
@@ -1597,6 +1605,7 @@
     "ui/UiChildFrame": "0xa436e0",
     "ui/UiFrameEnd": "0xa46b90",
     "ui/UiFrameState": "0x11cf0e0",
+    "ui/UiGlobal": "0x287b428",
     "ui/UiNodeAlign": "0x11fd980",
     "ui/UiNodeMargins": "0x11fdd10",
     "ui/UiNodeRect": "0x11e51d0",
@@ -2345,6 +2354,10 @@
     "map/fog.texels": "0x18",
     "map/fog.tile_shift": "0xa",
     "map/fog.tiles": "0x8",
+    "map/layer.below_fog": "0x81",
+    "map/layer.fog": "0x82",
+    "map/layer.icons": "0x83",
+    "map/layer.terrain": "0x80",
     "map/menu.tab": "0x323f0",
     "map/menu.tab_last": "0x6",
     "map/screen.hovered": "0x20",
@@ -3257,6 +3270,9 @@
     "ui/compass.half_span_mrad": "0x550",
     "ui/compass.quarter": "0x13a",
     "ui/compass.y": "0x2c",
+    "ui/ctx.draw_list": "0x6ce0",
+    "ui/ctx.kind": "0x8",
+    "ui/ctx.kind_draw": "0x4",
     "ui/data.craft_recipe": "0x32440",
     "ui/data.loca_pool": "0x34328",
     "ui/data.station_recipe": "0x32438",
@@ -3415,7 +3431,9 @@
     "ui/model.stride": "0x8f70",
     "ui/model.views": "0x2d8",
     "ui/model.viewsCount": "0x2e0",
+    "ui/node.owner": "0x50",
     "ui/node.rect": "0x114",
+    "ui/owner.ctx": "0x18",
     "ui/params.tail": "0xf4",
     "ui/play.balancing": "0x469de8",
     "ui/play.health": "0x580",
@@ -6768,6 +6786,36 @@
       },
       "features": {
         "map.hover": "static"
+      }
+    },
+    "map-layers": {
+      "level": "static",
+      "date": "2026-12-06",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "@ui/SubLayerPop.body": "static",
+        "ui/DrawImageSubUv": "static",
+        "ui/MapCanvasDrawReturn": "static",
+        "ui/MapFogLayer": "static",
+        "ui/MapPinLayer": "static",
+        "ui/MapTerrainLayer": "static",
+        "ui/SubLayerPop": "static",
+        "ui/SubLayerPush": "static",
+        "ui/UiGlobal": "static"
+      },
+      "constants": {
+        "map/layer.below_fog": "static",
+        "map/layer.fog": "static",
+        "map/layer.icons": "static",
+        "map/layer.terrain": "static",
+        "ui/ctx.draw_list": "static",
+        "ui/ctx.kind": "static",
+        "ui/ctx.kind_draw": "static",
+        "ui/node.owner": "static",
+        "ui/owner.ctx": "static"
+      },
+      "features": {
+        "map.layers": "static"
       }
     },
     "map-native": {

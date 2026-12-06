@@ -1,0 +1,191 @@
+{
+  "format": 1,
+  "side": "client",
+  "comment": "kiln.map v4: map layers (kiln#184 lane b, 0.2.0-dev.32): a mod's tiles drawn inside the game's own world map, from kiln.map's existing link on ui/MapCanvasDraw (map.view) when the game's draw returns into MapCanvas, still in the map's mapScaled scope. BelowFog layers in the sub-layer MapCanvas opens right after that return (map/layer.below_fog: after the terrain's, before the fog's), AboveFog layers in the fog's (map/layer.fog), both under every marker icon (map/layer.icons and up). The game's own calls Kiln makes there: its sub-layer push (ui/SubLayerPush) and pop (ui/SubLayerPop), and its sub-UV image draw (ui/DrawImageSubUv) with the scope as the widget; the draw-capable context's gate (the scope's node, its owner, the owner's context, the context's kind and draw list) is read from DrawImageSubUv's own prologue. Clients 26430625 (5d9ef2f1), 27054636 (9dc2f50d), 27063612 (20f1d447), 27093864 (12360f80); static analysis only, nothing of it run. Evidence: dev32/out/map-layer-design/RE.md sections 2-5 and 10, docs/re/map.md \"Map layers\"; proofs: native/core/tests/map_layers_sigdb_test.py. ui/ctx.draw_list is captured, not declared here (kiln-ui's native images declare it with ui/GetUiDrawList); ui/scope.node is map.view's.",
+  "symbols": {
+    "ui/MapCanvasDrawReturn": {
+      "comment": "MapCanvas's call of MapCanvasDraw (26430625 0xc36406, 27054636 0xc436d6, 27063612 0xc43666, 27093864 0xc43c66) and what follows at once: mov dl, map/layer.below_fog (0x81) and the call of SubLayerPush for the sub-layer MapCanvas draws its under-fog markers in. Kiln's BelowFog layers draw in that sub-layer before MapCanvas's own batches in it (lower record order), so the game's under-fog markers stay on top of them.",
+      "find": [
+        {
+          "pattern": "49 8B D5 48 8D 8D ?? ?? 00 00 E8 {ui/MapCanvasDraw:rel32} B2 {map/layer.below_fog:d8} 48 8D 8D ?? ?? 00 00 E8 {ui/SubLayerPush:rel32}"
+        }
+      ]
+    },
+    "ui/MapTerrainLayer": {
+      "comment": "MapCanvasDraw's terrain batches: mov dl, map/layer.terrain (0x80) before its SubLayerPush (26430625 0xd7d1ce, 27054636 0xd9663e, 27063612 0xd9652e, 27093864 0xd96bbe). Read only to prove the order terrain < below_fog.",
+      "find": [
+        {
+          "pattern": "B2 {map/layer.terrain:d8} 48 8D 8D ?? ?? 00 00 E8 ?? ?? ?? ?? 0F B7 17 48 8B CB E8"
+        }
+      ]
+    },
+    "ui/MapFogLayer": {
+      "comment": "MapCanvasDraw's fog: the pop of the sub-layer before it (the call target is SubLayerPop), the fog's tests, then mov dl, map/layer.fog (0x82) (26430625 0xd7d8f7, 27054636 0xd96d67, 27063612 0xd96c57, 27093864 0xd972e7). Kiln's AboveFog layers draw in this sub-layer after the fog (recorded earlier, inside MapCanvasDraw).",
+      "find": [
+        {
+          "pattern": "48 8D 8D ?? ?? 00 00 E8 {ui/SubLayerPop:rel32} 83 BD ?? ?? 00 00 00 0F 84 ?? ?? ?? ?? 48 83 7F 18 00 0F 84 ?? ?? ?? ?? B2 {map/layer.fog:d8}"
+        }
+      ]
+    },
+    "ui/MapPinLayer": {
+      "comment": "DrawPin's sub-layer choice: mov eax, 0x81; mov ecx, map/layer.icons (0x83); cmovne (26430625 0xc349be, 27054636 0xc41c2e, 27063612 0xc41bbe, 27093864 0xc421be): the marker icons draw at 0x83, above both of Kiln's placements. Read only to prove fog < icons.",
+      "find": [
+        {
+          "pattern": "B8 81 00 00 00 B9 {map/layer.icons:d32} 0F 45 C1"
+        }
+      ]
+    },
+    "ui/SubLayerPush": {
+      "comment": "SubLayerScope(scratch, dl = sub-layer) (26430625 0xa3f0e0, 27054636 0xa45730, 27063612 0xa456a0, 27093864 0xa45bf0): pushes the sub-layer on the global UI's context ([ui/UiGlobal] + ui/owner.ctx); rcx is only returned. Kiln calls it with a scratch of its own, on the main thread inside MapCanvas, under a structured-exception guard.",
+      "find": [
+        {
+          "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 1D {ui/UiGlobal:rel32} 48 8B F1 0F B6 FA"
+        }
+      ]
+    },
+    "@ui/SubLayerPop.body": {
+      "comment": "SubLayerPop (the call target of ui/MapFogLayer; 26430625 0xa414b0, 27054636 0xa47b00, 27063612 0xa47a70, 27093864 0xa47fc0) is a tail jump on the global UI's context: mov rcx, [ui/UiGlobal]; mov rcx, [rcx + ui/owner.ctx]; jmp. Its argument is never read.",
+      "find": [
+        {
+          "pattern": "48 8B 0D {ui/UiGlobal:rel32} 48 8B 49 {ui/owner.ctx:d8} E9",
+          "scope": {
+            "symbol": "ui/SubLayerPop",
+            "size": 12
+          }
+        }
+      ]
+    },
+    "ui/DrawImageSubUv": {
+      "comment": "The game's UI image draw with sub-UVs (widget, const float rect[4] {x, y, w, h}, u32 image id, u64 uv0 {float u, float v}, u64 uv1, u64 colour {u32 RGBA, alpha the top byte; float brightness}) (26430625 0x11aa4d0, 27054636 0x11d8e70, 27063612 0x11d9950, 27093864 0x11d8ed0). Its prologue is the draw gate Kiln checks before every call: ctx = [[[widget + ui/scope.node] + ui/node.owner] + ui/owner.ctx], not 0, [ctx + ui/ctx.kind] == ui/ctx.kind_draw (the draw-capable context); it then hands [ctx + ui/ctx.draw_list] on without a null test, so Kiln also requires that draw list (GetUiDrawList's answer, MapCanvasDraw's own gate).",
+      "find": [
+        {
+          "pattern": "48 83 EC 48 48 8B 41 {ui/scope.node:d8} 48 8B 48 {ui/node.owner:d8} 48 8B 49 {ui/owner.ctx:d8} 48 85 C9 74 36 83 79 {ui/ctx.kind:d8} {ui/ctx.kind_draw:d8} 75 30 48 8B 44 24 78 0F 57 C0 48 8B 89 {ui/ctx.draw_list:d32} C6 44 24 38 00"
+        }
+      ]
+    }
+  },
+  "constants": {
+    "map/layer.terrain": {
+      "min_votes": 1
+    },
+    "map/layer.below_fog": {
+      "min_votes": 1
+    },
+    "map/layer.fog": {
+      "min_votes": 1
+    },
+    "map/layer.icons": {
+      "min_votes": 1
+    },
+    "ui/node.owner": {
+      "min_votes": 1
+    },
+    "ui/owner.ctx": {
+      "min_votes": 2
+    },
+    "ui/ctx.kind": {
+      "min_votes": 1
+    },
+    "ui/ctx.kind_draw": {
+      "min_votes": 1
+    }
+  },
+  "features": {
+    "map.layers": {
+      "symbols": [
+        "ui/MapCanvasDraw",
+        "ui/MapCanvasDrawReturn",
+        "ui/MapTerrainLayer",
+        "ui/MapFogLayer",
+        "ui/MapPinLayer",
+        "ui/SubLayerPush",
+        "ui/SubLayerPop",
+        "@ui/SubLayerPop.body",
+        "ui/DrawImageSubUv"
+      ],
+      "constants": [
+        "map/layer.terrain",
+        "map/layer.below_fog",
+        "map/layer.fog",
+        "map/layer.icons",
+        "ui/scope.node",
+        "ui/node.owner",
+        "ui/owner.ctx",
+        "ui/ctx.kind",
+        "ui/ctx.kind_draw",
+        "ui/ctx.draw_list"
+      ],
+      "qualification": {
+        "side": "client",
+        "level": "static",
+        "builds": [
+          {
+            "exe_sha256": "5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77",
+            "steam_build": 26430625,
+            "constants": {
+              "map/layer.terrain": 128,
+              "map/layer.below_fog": 129,
+              "map/layer.fog": 130,
+              "map/layer.icons": 131,
+              "ui/scope.node": 8,
+              "ui/node.owner": 80,
+              "ui/owner.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872
+            }
+          },
+          {
+            "exe_sha256": "9dc2f50dbc4e1734e75bdfc1f76cba141e5013529fa2b6b3f1af04398470253c",
+            "steam_build": 27054636,
+            "constants": {
+              "map/layer.terrain": 128,
+              "map/layer.below_fog": 129,
+              "map/layer.fog": 130,
+              "map/layer.icons": 131,
+              "ui/scope.node": 8,
+              "ui/node.owner": 80,
+              "ui/owner.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872
+            }
+          },
+          {
+            "exe_sha256": "20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d",
+            "steam_build": 27063612,
+            "constants": {
+              "map/layer.terrain": 128,
+              "map/layer.below_fog": 129,
+              "map/layer.fog": 130,
+              "map/layer.icons": 131,
+              "ui/scope.node": 8,
+              "ui/node.owner": 80,
+              "ui/owner.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872
+            }
+          },
+          {
+            "exe_sha256": "12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33",
+            "steam_build": 27093864,
+            "constants": {
+              "map/layer.terrain": 128,
+              "map/layer.below_fog": 129,
+              "map/layer.fog": 130,
+              "map/layer.icons": 131,
+              "ui/scope.node": 8,
+              "ui/node.owner": 80,
+              "ui/owner.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872
+            }
+          }
+        ],
+        "runtime_requirement": "kiln.map's layers (ui_map_layers.cpp) require one of these client SHAs and their measured values (constants, decimal); map_layers_sigdb_test.py checks the pins, the call targets, the sub-layer order terrain < below_fog < fog < icons and DrawImageSubUv's gate on each build."
+      }
+    }
+  }
+}

@@ -57,7 +57,7 @@
     "native/core/src/services/ui_values_service.cpp:345-385": {"text": "// kiln.ui.screenrows", "offset": 1},
     "native/core/src/services/ui_values_service.cpp:350": "bool draw_screen_value",
     "native/core/src/services/ui_values_service.cpp:374": "bool draw_screen_action",
-    "native/core/src/services/ui_values_service.cpp:948": "KILN_SERVICE_ON(ui_gamehud",
+    "native/core/src/services/ui_values_service.cpp:1012": "KILN_SERVICE_ON(ui_gamehud",
     "native/services/tools/ammo_runtime.inl:475-485": "bool reveal_setup(uintptr_t",
     "native/services/ui/character_preview.cpp:175-177": "constexpr char feature",
     "native/services/ui/character_preview.cpp:616": "constexpr char name[] = \"ui",
