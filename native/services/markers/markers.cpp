@@ -41,6 +41,7 @@
 #include "pins_gate.h"
 #include "pins_watch.h"
 #include "store.h"
+#include "../owner_retire.h"
 
 namespace {
 const KilnCapsApi* g_caps = nullptr;
@@ -276,7 +277,9 @@ void KILN_CALL on_server_post(const KilnTickInfo*, void*) {
 
 // ---- kiln.markers v1 ----------------------------------------------------------------------------------------------------
 
-KilnResult KILN_CALL t_bind_owner(KilnOwner owner, KilnStr ns) { return g_store.bind(owner, ns); }
+KilnResult KILN_CALL t_bind_owner(KilnOwner owner, KilnStr ns) {
+    return kiln::retire::gone(owner) ? KILN_ERR_REVOKED : g_store.bind(owner, ns);  // bugs-1206 (owner_retiring)
+}
 KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
     if (!owner) return KILN_ERR_INVALID_ARGUMENT;
     g_subs.remove_owner(owner);  // its callbacks first: what follows is for the others
@@ -284,6 +287,13 @@ KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
     const KilnResult rc = g_store.release(owner);
     kmk::anchors_release_owner(owner);  // after the store dropped the records' references
     return rc;
+}
+// bugs-1206 (services/owner_retire.h): a revoked owner's subscriptions, sent records, local markers and leases go as on
+// release_owner (any thread; a callback of it running on another thread is waited for, as unsubscribe does), and its
+// later bind_owner and subscribe answer KILN_ERR_REVOKED. Its pins and surfaces observe the owner themselves.
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    t_release_owner(owner);
 }
 KilnResult KILN_CALL t_catalog_count(uint32_t* count, uint64_t* generation) {
     if (!count || !generation) return KILN_ERR_INVALID_ARGUMENT;
@@ -490,6 +500,7 @@ KilnResult KILN_CALL t_suppress_sent(KilnOwner owner, KilnEntity to, KilnStr key
 }
 KilnResult KILN_CALL t_subscribe(KilnOwner owner, KilnMarkerChangedFn changed, KilnMarkerVisibilityFn visibility, KilnMarkerCatalogFn catalog,
                                  void* user, KilnHandle* out) {
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     return g_subs.subscribe(owner, changed, visibility, catalog, user, out);
 }
 KilnResult KILN_CALL t_unsubscribe(KilnHandle handle) { return g_subs.unsubscribe(handle); }
@@ -633,6 +644,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     kmk::anchors_start();
     kmk::pins_start(g_client_pre);
     attach_gate();  // the Gate's localMarkers and playerMarkers (a core without the Gate: nothing changes)
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        logf(KILN_LOG_WARN, "markers: kiln.hooks has no owner cleanup: a revoked owner's markers stay until release_owner");
     KilnResult rc = api->register_service(owner, KM_STR(KILN_MARKERS_SERVICE), &kTable);
     if (rc != KILN_OK) return rc;
     rc = api->register_service(owner, KM_STR(KILN_PINS_SERVICE), &kmk::kPinsTable);
