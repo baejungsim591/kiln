@@ -33,7 +33,7 @@
         {
           "symbol": "events/DeathBoundary",
           "mode": "steer",
-          "at": "native/services/decisions/death.cpp:185"
+          "at": "native/services/decisions/death.cpp:186"
         }
       ],
       "writes": [
@@ -46,18 +46,18 @@
             "world/CurrentEntityId"
           ],
           "literals": [
-            "native/services/decisions/death.cpp:36 ActorState Dead = 7 and state 12 (a corpse is never held)",
-            "native/services/decisions/death.cpp:37 [rsp+0x48] at the boundary = the declared slot's Actor"
+            "native/services/decisions/death.cpp:37 ActorState Dead = 7 and state 12 (a corpse is never held)",
+            "native/services/decisions/death.cpp:38 [rsp+0x48] at the boundary = the declared slot's Actor"
           ],
-          "at": "native/services/decisions/death.cpp:104"
+          "at": "native/services/decisions/death.cpp:105"
         }
       ],
       "api": [
         "kiln.decisions set_death_guard (native: kiln.pets, kiln.combat's villager backstop)"
       ],
       "evidence": [
-        "native/services/decisions/decisions.cpp:589-596",
-        "native/services/decisions/death.cpp:255-281",
+        "native/services/decisions/decisions.cpp:622-629",
+        "native/services/decisions/death.cpp:256-282",
         "native/services/creature_control/pets_service.cpp:183"
       ],
       "confidence": "checked",
@@ -73,7 +73,7 @@
       "class": 1,
       "game": false,
       "evidence": [
-        "native/services/decisions/decisions.cpp:608"
+        "native/services/decisions/decisions.cpp:641"
       ],
       "confidence": "checked",
       "note": "Always reported unavailable (player build pieces are not cancelable in this build); nothing reads, writes or hooks the game for it."
@@ -88,7 +88,7 @@
       "class": 1,
       "game": false,
       "evidence": [
-        "native/services/decisions/decisions.cpp:610"
+        "native/services/decisions/decisions.cpp:643"
       ],
       "confidence": "checked",
       "note": "Always reported unavailable (managed terraform cancel is not part of V1); nothing reads, writes or hooks the game for it."
@@ -103,7 +103,7 @@
       "class": 1,
       "game": false,
       "evidence": [
-        "native/services/decisions/decisions.cpp:612"
+        "native/services/decisions/decisions.cpp:645"
       ],
       "confidence": "checked",
       "note": "Always reported unavailable (reserved: no feed of every component store is promised); nothing reads, writes or hooks the game for it."
@@ -137,7 +137,7 @@
         {
           "symbol": "events/DeathBoundary",
           "mode": "steer",
-          "at": "native/services/decisions/death.cpp:185"
+          "at": "native/services/decisions/death.cpp:186"
         }
       ],
       "writes": [
@@ -150,14 +150,14 @@
             "world/CurrentEntityId"
           ],
           "literals": [
-            "native/services/decisions/death.cpp:36 ActorState Dead = 7 and state 12 (a corpse is never held)",
-            "native/services/decisions/death.cpp:37 [rsp+0x48] at the boundary = the declared slot's Actor"
+            "native/services/decisions/death.cpp:37 ActorState Dead = 7 and state 12 (a corpse is never held)",
+            "native/services/decisions/death.cpp:38 [rsp+0x48] at the boundary = the declared slot's Actor"
           ],
-          "at": "native/services/decisions/death.cpp:104"
+          "at": "native/services/decisions/death.cpp:105"
         },
         {
           "what": "a canceled death keeps the entity alive: kiln.combat's health setter writes the survival health",
-          "at": "native/services/decisions/death.cpp:130"
+          "at": "native/services/decisions/death.cpp:131"
         }
       ],
       "api": [
@@ -165,9 +165,9 @@
         "EntityDyingEvent.SurvivalHealth"
       ],
       "evidence": [
-        "native/services/decisions/death.cpp:145-179",
-        "native/services/decisions/death.cpp:102-111",
-        "native/services/decisions/death.cpp:181-213"
+        "native/services/decisions/death.cpp:146-180",
+        "native/services/decisions/death.cpp:103-112",
+        "native/services/decisions/death.cpp:182-214"
       ],
       "confidence": "checked",
       "note": "Mid-hook at events/DeathBoundary (EAX health, RSI context, RBX Health: register contract fixed by the code bytes). Steering only; the health write is kiln.combat's. The literals sit on the skip decision. events/DeathNextEntity (the skip target) is a rel32 capture inside events/DeathBoundary's pattern with no symbol entry, so it is not in via."
@@ -311,7 +311,7 @@
         {
           "symbol": "events/DeathBoundary",
           "mode": "steer",
-          "at": "native/services/decisions/death.cpp:185"
+          "at": "native/services/decisions/death.cpp:186"
         },
         {
           "symbol": "events/PickupInRange",
@@ -329,14 +329,14 @@
             "world/CurrentEntityId"
           ],
           "literals": [
-            "native/services/decisions/death.cpp:36 ActorState Dead = 7 and state 12 (a corpse is never held)",
-            "native/services/decisions/death.cpp:37 [rsp+0x48] at the boundary = the declared slot's Actor"
+            "native/services/decisions/death.cpp:37 ActorState Dead = 7 and state 12 (a corpse is never held)",
+            "native/services/decisions/death.cpp:38 [rsp+0x48] at the boundary = the declared slot's Actor"
           ],
-          "at": "native/services/decisions/death.cpp:104"
+          "at": "native/services/decisions/death.cpp:105"
         },
         {
           "what": "a canceled death keeps the entity alive: kiln.combat's health setter writes the survival health",
-          "at": "native/services/decisions/death.cpp:130"
+          "at": "native/services/decisions/death.cpp:131"
         },
         {
           "what": "a refused walk-over pickup returns the helper's own 'nothing added' result without running it: 8 bytes written to the caller's Result8, RAX = out, return to the caller",
@@ -366,8 +366,8 @@
         "ItemPickingUpEvent"
       ],
       "evidence": [
-        "native/services/decisions/decisions.cpp:495-519",
-        "native/services/decisions/decisions.cpp:560-614"
+        "native/services/decisions/decisions.cpp:528-552",
+        "native/services/decisions/decisions.cpp:593-647"
       ],
       "confidence": "checked",
       "note": "The table carries both producers (death: steer; walk-over pickup: an 8-byte result write with compiled-in values)."

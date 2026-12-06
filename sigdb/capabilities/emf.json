@@ -37,11 +37,11 @@
       "writes": [
         {
           "what": "an NPC commanded (go home, reset, follow)",
-          "at": "native/services/creatures/creatures.cpp:129-135"
+          "at": "native/services/creatures/creatures.cpp:130-136"
         }
       ],
       "evidence": [
-        "native/services/creatures/creatures.cpp:129-135"
+        "native/services/creatures/creatures.cpp:130-136"
       ],
       "confidence": "guess",
       "note": "NPC commands issued through the game's command functions"
@@ -226,7 +226,7 @@
         "native/core/src/tick.cpp:821-836",
         "sigdb/symbols/server.json:38-47",
         "native/services/saves/saves.cpp:1099-1100",
-        "native/services/decisions/decisions.cpp:563"
+        "native/services/decisions/decisions.cpp:596"
       ],
       "confidence": "checked",
       "note": "Not a read: Kiln calls the game's task-group wait at points where the game itself does not (each step's Post, a world's stop), so the step's control flow changes and a task that never finishes would hang the world's thread there (the watchdog only logs). kiln.saves calls the same function, kiln.window_clock's windows and kiln.decisions need it."

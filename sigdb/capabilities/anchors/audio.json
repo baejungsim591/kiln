@@ -4,7 +4,7 @@
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/audio.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
     "managed/services/Kiln.Audio/AudioCapabilities.cs:13": "public const string RelayRow",
-    "native/core/abi/services/kiln_audio.h:33": "#define KILN_AUDIO_SERVICE",
+    "native/core/abi/services/kiln_audio.h:36": "#define KILN_AUDIO_SERVICE",
     "native/services/audio/game.cpp:242-266": "if (!feat(\"audio.play",
     "native/services/audio/game.cpp:258": "if (!g_scenes_hook.install",
     "native/services/audio/game.cpp:266": "H.probe = g_start_hook",
