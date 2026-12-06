@@ -59,7 +59,7 @@ for this session, and slash commands retained from earlier games are available t
   contents and matches are never logged.
 
 ## Chat log panel
-Since 0.2.0-dev.32.25 (issue #44). With the chat field ready for typing (HUD chat or the Social tab), press **PageUp**
+Since 0.2.0-dev.32.24 (issue #44). With the chat field ready for typing (HUD chat or the Social tab), press **PageUp**
 to open the chat log: the chat lines of this game session, newest at the bottom, in a panel above the chat field. It works on every
 server (vanilla, EMF and Kiln) and in offline worlds, and changes nothing for the server or other players.
 

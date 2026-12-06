@@ -213,7 +213,7 @@ The client side of `Click` and `Log` in Caps (lane chat-click-native; code `nati
   marks a change of server or world; a player's line keeps its speaker's name and whether it was the player's own, a join
   or leave notice the text the game drew, a Kiln line its rich pieces. EMF's protocol lines (which kiln-emf takes out)
   never get there. The chat log panel reads it (below).
-- **The chat log panel** (slice S4.2, 0.2.0-dev.32.25; `managed/services/Kiln.Ui/ChatLogPanel.cs`, the player's side in
+- **The chat log panel** (slice S4.2, 0.2.0-dev.32.24; `managed/services/Kiln.Ui/ChatLogPanel.cs`, the player's side in
   [chat-history.md](../chat-history.md#chat-log-panel)). It opens while the game's chat field has typing focus (HUD chat
   or the Social tab) on the Kiln key binding `kiln.chat.log` (category Kiln, default `PageUp`, `Consume` false so the
   key stays the game's in play; the Keys page rebinds it to any key, a place-based key such as `Backquote`, a `Key223`
