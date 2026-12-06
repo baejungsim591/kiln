@@ -83,7 +83,7 @@
       "nobodyAside": "Nessuno è nel mondo. I giocatori appaiono qui mentre sono connessi.",
       "pickInWorld": "Scegli Nel mondo per agire su un giocatore.",
       "tabWorld": "Nel mondo {count}",
-      "tabSeen": "Tutti i visti {count}",
+      "tabSeen": "Tutti quelli visti {count}",
       "worldTable": "Giocatori nel mondo",
       "knownTable": "Giocatori conosciuti",
       "colPlayer": "Giocatore",
@@ -842,7 +842,7 @@
       "restoreLost": "Tutto ciò che è stato costruito, estratto o trovato da allora va perso",
       "restoreLostBody": "{lost}. I file che sostituisce vengono tenuti in {path}.",
       "restoreLostPlayers": {
-        "one": "{lost}, compreso ciò che sta facendo il {count} giocatore online ora. I file che sostituisce vengono tenuti in {path}.",
+        "one": "{lost}, compreso ciò che sta facendo ora {count} giocatore online. I file che sostituisce vengono tenuti in {path}.",
         "other": "{lost}, compreso ciò che stanno facendo i {count} giocatori online ora. I file che sostituisce vengono tenuti in {path}."
       },
       "restoreCancelHint": "Fino ad allora puoi annullarlo qui. Riavvia il server per ripristinare subito.",
@@ -977,8 +977,8 @@
       "spread": "Dispersione, metri",
       "noCatalog": "Nessun catalogo locale di creature: l'elenco contiene i tipi di nemici che il server ha visto vicino ai giocatori.",
       "alive": {
-        "one": "{count} generata da qui è viva.",
-        "other": "{count} generate da qui sono vive."
+        "one": "{count} creatura generata da qui è viva.",
+        "other": "{count} creature generate da qui sono vive."
       },
       "removeTitle": "Rimuovere le creature generate?",
       "removeBody": "Rimuove ogni creatura generata tramite Kiln.Admin da quando si è caricato ({n} vive).",
@@ -5817,9 +5817,9 @@
       "what": "Cos'è Crucible?",
       "confirmTitle": "Condividere {name} su Crucible?",
       "confirmWhat": "Crucible trasforma questo profilo in un link. I tuoi amici lo aprono in Kiln e ricevono le stesse mod.",
-      "confirmGoesSize.one": "Viene caricato: l'elenco delle mod e i file della sua {count} mod che Crucible non ha ancora (fino a {size}).",
+      "confirmGoesSize.one": "Viene caricato: l'elenco delle mod e i file di {count} mod che Crucible non ha ancora (fino a {size}).",
       "confirmGoesSize.other": "Viene caricato: l'elenco delle mod e i file delle sue {count} mod che Crucible non ha ancora (fino a {size}).",
-      "confirmGoes.one": "Viene caricato: l'elenco delle mod e i file della sua {count} mod che Crucible non ha ancora.",
+      "confirmGoes.one": "Viene caricato: l'elenco delle mod e i file di {count} mod che Crucible non ha ancora.",
       "confirmGoes.other": "Viene caricato: l'elenco delle mod e i file delle sue {count} mod che Crucible non ha ancora.",
       "confirmGoesAny": "Viene caricato: l'elenco delle mod e i file delle mod che Crucible non ha ancora.",
       "confirmStays": "Resta su questo PC: le impostazioni delle tue mod e le tue modifiche ai dati.",
@@ -6431,7 +6431,7 @@
       "levelResetItem": "{item} {level} → {kept}",
       "gameOpenShort": "Gioco in esecuzione: chiudilo per salvare",
       "error": "Errore",
-      "note": "Attenzione",
+      "note": "Nota",
       "readAgain": "Rileggi",
       "close": "Chiudi",
       "parts": "Parti del salvataggio",
@@ -6539,7 +6539,7 @@
       "swapBarHint": "Alt la scambia con la barra delle azioni",
       "actionBar": "Barra delle azioni",
       "deckHint": "A cambia l'oggetto · Y lo sposta · A su uno slot vuoto ne aggiunge uno",
-      "hint": "Trascina o premi M per spostare · frecce selezionano · Invio esamina/aggiunge · Delete rimuove · Ctrl+D duplica",
+      "hint": "Trascina o premi M per spostare · frecce selezionano · Invio esamina/aggiunge · Canc rimuove · Ctrl+D duplica",
       "movingHint": "Spostamento di {place}. Scegli una destinazione, poi Invio o Spazio per spostare o scambiare. Esc annulla.",
       "noneSelected": "Nessun oggetto selezionato.",
       "noneSelectedHint": "Scegli uno slot per vedere e cambiare il suo oggetto.",
@@ -6549,9 +6549,9 @@
       "modItem": "Oggetto di una mod, lasciato intatto",
       "hiddenModItem": "{place} contiene un oggetto che Kiln non conosce ancora (id {id}); Kiln lo lascia intatto.",
       "place": {
-        "backpack": "Casella {n} dello zaino",
-        "swap": "Casella {n} della barra di scambio",
-        "action": "Casella {n} della barra delle azioni"
+        "backpack": "Slot {n} dello zaino",
+        "swap": "Slot {n} della barra di scambio",
+        "action": "Slot {n} della barra delle azioni"
       }
     },
     "inspector": {

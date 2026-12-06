@@ -859,7 +859,7 @@
         "help": "Il muso dell'aliante segue i tasti di movimento: S lo alza, W picchia."
       },
       "water": {
-        "label": "Acqua che si riempie",
+        "label": "Ricarica dell'acqua",
         "help": "Annaffiatoi e altri contenitori d'acqua si riempiono da soli."
       },
       "character_flight": {
