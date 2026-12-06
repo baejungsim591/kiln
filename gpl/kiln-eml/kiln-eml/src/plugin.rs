@@ -676,6 +676,12 @@ fn eml_json(game: &Utf8Path) -> (bool, Option<std::path::PathBuf>) {
 /// EMF's own loader when it runs in this process next to Kiln, unset otherwise.
 const EMF_LOADER_VAR: &str = "KILN_INTERNAL_EMF_LOADER_RUNNING";
 
+/// Snapshot at plugin start: the core clears the private handoff when boot returns, before children inherit it.
+fn emf_loader_path() -> Option<String> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| std::env::var(EMF_LOADER_VAR).ok().filter(|p| !p.is_empty())).clone()
+}
+
 /// eml.json's text: the outcome, with `emfLoader` when kiln-core found EMF's own loader running (`emf_loader`).
 fn state_text(out: &Outcome, emf_loader: Option<String>) -> String {
     let emf_loader = emf_loader.filter(|p| !p.is_empty());
@@ -688,7 +694,7 @@ fn state_text(out: &Outcome, emf_loader: Option<String>) -> String {
 }
 
 fn publish(out: &Outcome, state_dir: Option<&Utf8Path>) {
-    let json = state_text(out, std::env::var(EMF_LOADER_VAR).ok());
+    let json = state_text(out, emf_loader_path());
     if let Some(dir) = state_dir {
         let _ = std::fs::create_dir_all(dir);
         let tmp = dir.join("eml.json.tmp");
@@ -904,6 +910,7 @@ fn start(api: *const KilnApi, owner: u64, info: *mut KilnPluginInfo, with_ready:
     if STARTED.swap(true, Ordering::AcqRel) {
         return KILN_OK;
     }
+    let _ = emf_loader_path();
     init_logging(kpath(KILN_PATH_LOGS).as_deref());
     tracing::info!("kiln-eml {} (EML {}) starting", crate::VERSION, crate::EML_VERSION);
     let a = unsafe { &*api };
@@ -1212,6 +1219,27 @@ mod tests {
         let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../native/core/src/emf_loader.h")).unwrap();
         assert!(core.contains(&format!("L\"{EMF_LOADER_VAR}\"")), "kiln-core hands it over under another name");
     }
+    #[test]
+    fn emf_loader_handoff_survives_core_clearing_the_environment() {
+        const CHILD: &str = "KILN_EMF_HANDOFF_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let child = mod_loader_lua::test_gate::spawn(std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "plugin::tests::emf_loader_handoff_survives_core_clearing_the_environment"])
+                .env(CHILD, "1").env(EMF_LOADER_VAR, r"C:\Game\dinput8.dll")
+                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())).unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+        publish(&Outcome::new(Phase::Running, Vec::new()), None);
+        // The isolated child runs only this test and has no environment-reading workers.
+        unsafe { std::env::remove_var(EMF_LOADER_VAR); }
+        publish(&Outcome::new(Phase::Done, Vec::new()), None);
+        let v: serde_json::Value = serde_json::from_str(&STATE_JSON.lock().unwrap()).unwrap();
+        assert_eq!(v["emfLoader"], r"C:\Game\dinput8.dll");
+        assert_eq!(v["phase"], "done");
+    }
+
     #[test]
     fn pe_identity_reads_the_header_fields() {
         let mut b = vec![0u8; 512];

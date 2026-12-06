@@ -19,8 +19,9 @@ inline constexpr const char* kExports[] = {"emf_loader_identity", "emf_loader_pl
 inline constexpr char kRunningText[] = "EMF's own loader is running next to Kiln. Press Repair in the Kiln launcher to fix this.";
 
 // Private, process-local handoff, not a mod API (as boot_with_chain.h kEmfChainNotice): the loader's file, set by
-// kiln-core before the early plugins run, unset when there is none. kiln-eml reads the same name (plugin.rs
-// EMF_LOADER_VAR).
+// kiln-core before the early plugins run, unset when there is none. kiln-eml snapshots the same name at plugin start
+// (plugin.rs EMF_LOADER_VAR); the core clears it on every boot exit, after kiln-emf's on_ready, so it is not inherited
+// by later children.
 inline constexpr wchar_t kRunningVar[] = L"KILN_INTERNAL_EMF_LOADER_RUNNING";
 
 // Whether a module is EMF's loader; `exports(name)`: whether it exports that name.

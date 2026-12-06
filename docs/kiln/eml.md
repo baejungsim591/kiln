@@ -666,7 +666,8 @@ A ShroudForge writer refusal carries its own lock or handoff explanation; let th
   runs on (the one it published, or the one an unchanged start found live); the change journal below names it.
   `emfLoader` (0.2.0-dev.32.25, any phase, absent otherwise): EMF's own loader runs in the game next to Kiln, under
   this file. kiln-core found it by its exports and warned in kiln.log; kiln-eml runs all the same. Repair in the
-  launcher fixes it ([emf.md](emf.md#when-emf-itself-is-installed)).
+  launcher fixes it ([emf.md](emf.md#when-emf-itself-is-installed)). The private environment handoff is captured at
+  plugin start and cleared by the core on every boot exit; later state publications keep the captured path.
 - `kiln/eml/ownership/<file>.change-journal.json` (0.2.0-dev.31.18): which EML mod wrote which of the game's resources
   and which members of each, written after each publication beside the receipt and kept by an unchanged start. Kiln's
   registry uses it to name EML mods on the Conflicts page ("<mod> (EML package) wrote this field in the game's archive

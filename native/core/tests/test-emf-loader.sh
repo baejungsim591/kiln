@@ -12,3 +12,4 @@ cxx=${CXX:-$(command -v clang++ || command -v g++)}
 "$cxx" -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined \
   -I"$here/../src" -o "$out/emf_loader_test" "$here/emf_loader_test.cpp"
 "$out/emf_loader_test"
+python3 -I "$here/emf_handoff_test.py" "$here/../src" "$out"
