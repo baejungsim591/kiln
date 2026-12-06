@@ -1077,7 +1077,8 @@
     "no_clash": "Brak konfliktów",
     "refused": {
       "want_keyboard": "To był przycisk kontrolera: ta kolumna przyjmuje klawisz klawiatury lub przycisk myszy.",
-      "want_pad": "To był klawisz: ta kolumna przyjmuje przycisk kontrolera."
+      "want_pad": "To był klawisz: ta kolumna przyjmuje przycisk kontrolera.",
+      "chat_log_mouse": "To była mysz: dziennik czatu otwiera się klawiszem klawiatury (lub przyciskiem kontrolera w kolumnie Kontroler)."
     },
     "cancel": "Anuluj zmianę",
     "unbind": "Usuń przypisanie",
@@ -1628,7 +1629,16 @@
   },
   "widgets": {
     "on": "Wł.",
-    "off": "Wył."
+    "off": "Wył.",
+    "stepper": {
+      "hint": "Przytrzymany Shift lub spust: 10 kroków · Ctrl lub oba spusty: 100"
+    },
+    "items": {
+      "search": "Szukaj przedmiotów",
+      "loading": "Odczytywanie przedmiotów gry…",
+      "none": "Brak pasujących przedmiotów",
+      "other": "Inne"
+    }
   },
   "talents": {
     "key": {
