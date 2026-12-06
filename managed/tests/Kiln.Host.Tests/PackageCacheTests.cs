@@ -165,6 +165,26 @@ public sealed class PackageCacheTests : ModsFixture
     }
 
     [Fact]
+    public void Warm_cache_keeps_what_a_cook_made_in_assets_cooked()
+    {
+        Package();
+        string root;
+        using (var first = NewManager(new FakeHost())) root = Assert.Single(first.BootCandidates()).Directory;
+        // the launcher's cook writes the package's cooked files here (not read-only, not in the package)
+        var made = Path.Combine(root, "assets", "cooked", "models", "ledger.blob");
+        Directory.CreateDirectory(Path.GetDirectoryName(made)!);
+        File.WriteAllText(made, "cooked on this PC");
+        using (var next = NewManager(new FakeHost())) Assert.Equal(root, Assert.Single(next.BootCandidates()).Directory);
+        Assert.Equal("cooked on this PC", File.ReadAllText(made));
+        Assert.Equal("one", File.ReadAllText(Path.Combine(root, "assets", "cooked", "model.bin")));
+        // anything else the package does not hold is not kept: the folder is unpacked again, the cook's files with it
+        File.WriteAllText(Path.Combine(root, "assets", "extra.json"), "{}");
+        using (var again = NewManager(new FakeHost())) Assert.Equal(root, Assert.Single(again.BootCandidates()).Directory);
+        Assert.False(File.Exists(Path.Combine(root, "assets", "extra.json")));
+        Assert.False(File.Exists(made));
+    }
+
+    [Fact]
     public void Update_does_not_retire_a_hash_in_use_by_another_host()
     {
         Package();
