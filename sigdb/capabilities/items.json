@@ -2616,7 +2616,7 @@
         "PlayerStorage"
       ],
       "evidence": [
-        "managed/services/Kiln.Items/PlayerStorage.cs:468"
+        "managed/services/Kiln.Items/PlayerStorage.cs:470"
       ],
       "confidence": "guess",
       "note": "the client's view of extra storage pages (Kiln channel)"

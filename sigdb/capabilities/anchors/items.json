@@ -40,7 +40,7 @@
     "managed/services/Kiln.Items/ItemsCapabilities.cs:378-379": "Capabilities.Report(Caps.GearDurability",
     "managed/services/Kiln.Items/ItemsCapabilities.cs:380-396": "var (upState, upReason",
     "managed/services/Kiln.Items/ItemsCapabilities.cs:396-420": {"text": "// items.equip_sets every", "offset": 2},
-    "managed/services/Kiln.Items/PlayerStorage.cs:468": "public const string Capability = \"items.storage.",
+    "managed/services/Kiln.Items/PlayerStorage.cs:470": "public const string Capability = \"items.storage.",
     "managed/services/Kiln.Players/PlayerStateEvents.cs:646-668": "/// input without holding",
     "managed/services/Kiln.Players/PlayerStateEvents.cs:658": "public string? WhyNotSelective",
     "native/core/abi/services/kiln_gemcraft.h:60": "#define KILN_GEMCRAFT_SERVICE",
