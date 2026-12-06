@@ -171,6 +171,27 @@ not (never cut: a cut count reads as another number); `UiKit.CountText(count)` m
 then 12.4k, 3.1M), in the player's culture. It is a new string each call: keep it while the count stays the same.
 `rarity:` tints the slot, `disabled: true` dims it.
 
+## Amounts: the stepper (since 0.2.0-dev.32.23)
+
+An amount the player sets (a production run, a stock target, a count to keep) is a stepper, not a text field:
+`k.Stepper(id, x, y, ref value, min, max, options)` draws a [-] button, the amount on a sunken plate and a [+] button.
+Both are the game's buttons, so the mouse, Enter and A press them and the d-pad moves between them; the signs are drawn as
+bars, not glyphs. One press steps once; Shift or one controller trigger held steps ten times, Ctrl or both triggers a
+hundred times. The button whose way is at the end of `min`..`max` is dimmed. The tip over both buttons is your
+`Tip` with those keys added in the player's language.
+
+```csharp
+if (k.Stepper("ledger.target", x, y, ref _target, 1, 1_000_000, new UiStepperOptions { Tip = "The stock to keep", Compact = true }))
+    _dirty = true;
+var s = k.LastStepper;                                   // its rectangle, for what goes beside it
+```
+
+`Step` is a fixed step; 0 (the default) steps by round amounts that grow with the value (1 below 10, 5 below 100, 50
+below 1,000, 500 below 10,000, then 5,000), and a press from between two of them lands on the next one (195 down: 150).
+`Text` replaces the amount on the plate ("1.2k"), `PlateWidth` sets its least width in units, `Disabled` dims both
+buttons. `k.StepperWidth(text, options)` is the width before you draw it, for what goes beside it. `UiStepper.Next`,
+`UiStepper.CanStep` and `UiStepper.SizeOf` are the same arithmetic for a key of your own.
+
 ## The window's foot
 
 Kiln's pages end in a hint bar of the device the player uses. When your foot also holds a message, measure the bar first

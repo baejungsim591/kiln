@@ -1733,7 +1733,10 @@
   },
   "widgets": {
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "stepper": {
+      "hint": "Shift or a trigger held: 10 steps · Ctrl or both triggers: 100"
+    }
   },
   "talents": {
     "key": {

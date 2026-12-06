@@ -1,1 +1,27 @@
 #nullable enable
+[KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
+[KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
+[KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
+[KILNX033]Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Big = 1 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Huge = 2 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepSize.Normal = 0 -> Kiln.UiStepSize
+[KILNX033]Kiln.UiStepper
+[KILNX033]Kiln.UiStepperOptions
+[KILNX033]Kiln.UiStepperOptions.Compact.get -> bool
+[KILNX033]Kiln.UiStepperOptions.Compact.init -> void
+[KILNX033]Kiln.UiStepperOptions.Disabled.get -> bool
+[KILNX033]Kiln.UiStepperOptions.Disabled.init -> void
+[KILNX033]Kiln.UiStepperOptions.PlateWidth.get -> float
+[KILNX033]Kiln.UiStepperOptions.PlateWidth.init -> void
+[KILNX033]Kiln.UiStepperOptions.Step.get -> long
+[KILNX033]Kiln.UiStepperOptions.Step.init -> void
+[KILNX033]Kiln.UiStepperOptions.Text.get -> string?
+[KILNX033]Kiln.UiStepperOptions.Text.init -> void
+[KILNX033]Kiln.UiStepperOptions.Tip.get -> string?
+[KILNX033]Kiln.UiStepperOptions.Tip.init -> void
+[KILNX033]Kiln.UiStepperOptions.UiStepperOptions() -> void
+[KILNX033]static Kiln.UiStepper.CanStep(long value, bool up, long min, long max) -> bool
+[KILNX033]static Kiln.UiStepper.Next(long value, bool up, long min, long max, long step = 0, Kiln.UiStepSize size = Kiln.UiStepSize.Normal) -> long
+[KILNX033]static Kiln.UiStepper.RoundStep(long value) -> long
+[KILNX033]static Kiln.UiStepper.SizeOf(Kiln.KeyMods mods, float leftTrigger, float rightTrigger) -> Kiln.UiStepSize
