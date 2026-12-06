@@ -10,6 +10,7 @@
 
 #include "../combat/gate_note.h"
 #include "internal.h"
+#include "../owner_retire.h"
 #include "services/kiln_spawn.h"
 #include "services/kiln_world.h"
 
@@ -353,6 +354,7 @@ KilnContentValue gate_value(uint32_t field, const KilnCreatureValue& v) {
 
 KilnResult KILN_CALL t_set(KilnOwner owner, KilnEntity e, uint32_t field, uint32_t index, const KilnCreatureValue* v) {
     TICK_ONLY();
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     // the Gate (creatureState): the old API's layer stays kiln.creatures' own (the old stack, reverted by its own release);
     // the Gate journals it under the calling mod, as kept (kiln.creatures puts the value back itself)
     const std::string name = owner ? gate_field_name(field, index) : std::string();
@@ -384,6 +386,7 @@ KilnResult KILN_CALL t_reset(KilnOwner owner, KilnEntity e, uint32_t field, uint
 
 KilnResult KILN_CALL t_ai_set(KilnOwner owner, KilnEntity e, KilnStr comp, KilnStr path, KilnStr value) {
     TICK_ONLY();
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     return copy_set(owner, e, sv(comp), sv(path), sv(value));
 }
 KilnResult KILN_CALL t_ai_get(KilnEntity e, KilnStr comp, KilnStr path, char* buf, size_t cap, size_t* len,
@@ -426,6 +429,22 @@ uint32_t KILN_CALL t_release_owner(KilnOwner owner) {
     return release_owner_now(owner);
 }
 
+// bugs-1206 (services/owner_retire.h, owner-retire-p2): the core revoked `owner` (a mod unloading, a plugin whose start
+// failed, a stopped Greeneye generation). Admission closes here, on the revoking thread, never waiting: its rule job
+// handlers start no more and their ids are free for its next generation (rules_close_owner), and its later set, ai_set,
+// set_ready, arsenal_define, rules_job_handler, attack_override, attack_pick_arsenal, ai_switch (off), target_prefer and
+// villager_brain (on) answer KILN_ERR_REVOKED. The rest is release_owner's own path (layers, private copies, overrides,
+// picks, claims, switches, brains, arsenals): tick-thread state whose revert writes game memory, so never in the observer,
+// even on the tick thread: a task posted there runs it before the next Pre (no task could be posted: the next Pre's own
+// queue, request_release). Nothing is left to drain: job threads only run inside the sim step, so a handler call that
+// started before the close is over by then.
+void owner_retired(KilnOwner owner) { t_release_owner(owner); }
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    rules_close_owner(owner);
+    if (!kiln::retire::defer<&owner_retired>(g_api, g_owner, owner)) request_release(owner);
+}
+
 KilnResult KILN_CALL t_set_listener(KilnCreatureListenerFn f, void* user) { return ai_set_listener(f, user); }
 KilnResult KILN_CALL t_command(const KilnCreatureCommand* c) {
     TICK_ONLY();
@@ -433,6 +452,7 @@ KilnResult KILN_CALL t_command(const KilnCreatureCommand* c) {
 }
 KilnResult KILN_CALL t_set_ready(KilnOwner owner, KilnEntity e, uint32_t mode) {
     TICK_ONLY();
+    if (mode == KILN_CREATURE_READY_FORCE && kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     return ai_set_ready(owner, e, mode);
 }
 KilnResult KILN_CALL t_arsenal_of(KilnEntity e, KilnGuid* out, uint32_t* known) {
@@ -506,7 +526,10 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     info->id = kstr(KILN_CREATURES_SERVICE);
     info->version = kstr("1");
     info->on_ready = &on_ready;
-    info->on_unload = &rules_lifetime_unload;
+    info->on_unload = [](void* user) {
+        kiln::retire::shut_down();  // bugs-1206: no owner-retiring task runs after the exit
+        rules_lifetime_unload(user);
+    };
     resolve();
     if (!F.components) {
         KC_W("GetComponent / world.storage unresolved: kiln.creatures is unavailable on this build");
@@ -519,6 +542,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     arsenal_init();
     KilnHandle h = 0;
     if (KilnResult rc = api->subscribe_tick(owner, KILN_TICK_PRE, &on_pre, nullptr, &h); rc != KILN_OK) return rc;
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        KC_I("kiln.hooks has no owner cleanup: a revoked owner's rule job handlers and layers stay until release_owner");
     KC_I("resolved: slots %s, ai %s (hooks %s), ready %s, arsenals %s, reflection %s, commands %s",
          F.slots ? "on" : "off", F.ai ? "on" : "off", ai_hooks_on() ? "installed" : "off", F.ready ? "on" : "off",
          F.arsenals ? "on" : "off", F.reflection ? "on" : "off", F.commands ? "on" : "off");

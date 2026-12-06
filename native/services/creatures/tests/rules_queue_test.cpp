@@ -173,5 +173,38 @@ int main() {
     }
     assert(g_raw_added == 2 * static_cast<int>(kMaxRounds) && g_raw_live == 2);  // parked, not revoked
     assert(rules_ensure_hooks() && g_rule_hooks && g_raw_added == 2 * static_cast<int>(kMaxRounds));
-    std::cout << "creatures rule queue: normal, replacement, target, lifecycle, fallback and link churn tests passed\n";
+
+    // bugs-1206 (owner-retire-p2): the core revoked owner 70 (a stopped Greeneye generation). The owner-retiring
+    // observer's admission part (creatures.cpp: mark, then rules_close_owner) takes its job handlers at once, on the
+    // revoking thread, so its next generation (owner 80) registers the same id; owner 70's later handler is refused and
+    // its later removal leaves owner 80's handler alone.
+    const KilnRuleJobFn old_fn = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 1; };
+    const KilnRuleJobFn new_fn = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 2; };
+    assert(rules_job_handler_api(70, 5, old_fn, nullptr) == KILN_OK && g_handlers[5].fn.load() == old_fn);
+    assert(rules_job_handler_api(70, 6, old_fn, nullptr) == KILN_OK);
+    assert(rules_job_handler_api(80, 5, new_fn, nullptr) == KILN_ERR_INVALID_ARGUMENT);  // a live owner's id stays its own
+    std::thread revoker([] {  // a client world's thread
+        kiln::retire::mark(70);
+        rules_close_owner(70);
+    });
+    revoker.join();
+    int retire_failures = 0;
+    auto check = [&](bool ok, const char* what) {
+        if (!ok) ++retire_failures, std::cerr << "FAIL owner-retire: " << what << "\n";
+    };
+    check(!g_handlers[5].fn.load() && !g_handlers[6].fn.load(), "the revoked owner's handlers are gone at the revoke");
+    check(rules_job_handler_api(80, 5, new_fn, nullptr) == KILN_OK, "the next generation registers the same id");
+    check(g_handlers[5].fn.load() == new_fn && g_handlers[5].owner == 80, "the id is the next generation's");
+    check(rules_job_handler_api(70, 7, old_fn, nullptr) == KILN_ERR_REVOKED, "the revoked owner's later handler is refused");
+    check(!g_handlers[7].fn.load(), "nothing of the revoked owner's was stored");
+    check(rules_job_handler_api(70, 5, nullptr, nullptr) == KILN_OK && g_handlers[5].fn.load() == new_fn,
+          "the revoked owner's later removal leaves the next generation's handler");
+    int live = 0;
+    for (const Handler& h : g_handlers) live += h.fn.load() != nullptr;
+    check(live == 1, "one handler left");
+    if (retire_failures) {
+        std::cerr << "creatures rule queue owner-retire: " << retire_failures << " failure(s)\n";
+        return 1;
+    }
+    std::cout << "creatures rule queue: normal, replacement, target, lifecycle, fallback, link churn and owner-retire tests passed\n";
 }
