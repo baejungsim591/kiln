@@ -2399,7 +2399,6 @@
       "httpHint": "플레이어의 런처는 설정에서 허용하지 않는 한 http://를 거부합니다."
     },
     "mods": {
-      "selfOff": "Kiln.Admin이 실시간 페이지를 제공합니다. 끄면 페이지가 끊깁니다.",
       "litName": "켬: {name}",
       "putOutName": "끔: {name}",
       "restartToApply": "적용하려면 서버를 다시 시작하세요.",
@@ -2411,15 +2410,13 @@
       "out": "꺼짐",
       "msTick": "ms/틱",
       "title": "모드",
-      "syncTitle": "라이브러리에서 동기화",
       "files": "파일",
       "filter": "모드 필터",
       "shownOf": "{total}개 중 {shown}개",
       "serverMods": "서버 모드",
       "reading": "kiln/mods를 읽는 중입니다.",
-      "empty": "kiln/mods에 모드가 없습니다. 라이브러리에서 동기화하세요.",
+      "empty": "이 서버에는 아직 모드가 없습니다. 라이브러리에서 끌어다 놓으세요.",
       "selected": "선택한 모드",
-      "pick": "모드를 고르세요.",
       "startToAct": "다시 로드, 언로드, 테스트하려면 서버를 시작하세요.",
       "failed": "실패",
       "note": "메모",
@@ -2461,12 +2458,166 @@
       "passing": "통과",
       "skipped": "건너뜀",
       "testSummary": "{passed}개 통과, {failed}개 실패, {skipped}개 건너뜀 ({sec}초, {ago}).",
-      "synced": "모드 동기화됨",
-      "sync": "동기화",
-      "syncHint": "서버는 체크한 버전만 정확히 받습니다. 직접 넣은 모드는 그대로 둡니다.",
-      "libraryEmpty": "라이브러리가 비어 있습니다. 런처 창에 모드를 끌어다 놓으면 플레이의 목록에 표시됩니다.",
-      "handPlaced": "직접 넣은 폴더가 이 ID를 쓰고 있습니다.",
-      "versionOf": "{name}의 버전"
+      "skillCosts": "스킬 비용",
+      "skillCostsWhere": "{where}에서 스킬 비용을 바꿈",
+      "changesCharacters": "캐릭터를 바꿈",
+      "dragMany": {
+        "one": "모드 {count}개",
+        "other": "모드 {count}개"
+      },
+      "pickedCount": {
+        "one": "{count}개 선택됨",
+        "other": "{count}개 선택됨"
+      },
+      "clearPicked": "선택 해제",
+      "picked": "선택한 서버 모드",
+      "pickNamed": "{name} 선택",
+      "pickColumn": "선택",
+      "update": "업데이트",
+      "add": "추가",
+      "moreFor": "{name} 더 보기",
+      "actions": "작업",
+      "dropRemove": "여기에 놓으면 {server}에서 뺍니다",
+      "dropAdd": "여기에 놓으면 {server}에 넣습니다",
+      "onServer": "{server}에 있음",
+      "removePicked": {
+        "one": "{count}개 제거",
+        "other": "{count}개 제거"
+      },
+      "clientOnly": "클라이언트 전용",
+      "cantGo": "{server}에 넣을 수 없음",
+      "alreadyThere": "이미 {server}에 있음",
+      "adminStays": "Kiln.Admin은 남습니다",
+      "adminWhy": "Kiln.Admin은 Kiln의 일부입니다. 이 서버에서 런처의 실시간 페이지(플레이어, 콘솔, 설정)와 Kiln 업데이트를 실행하며, Kiln과 함께 설치되고 제거됩니다.",
+      "stopFirst": "먼저 서버를 중지하세요",
+      "removeFailed": "모드를 제거하지 못했습니다",
+      "removed": "{server}에서 {names}을(를) 뺐습니다",
+      "removedUnloaded": "실행 중인 서버에서 언로드했습니다.",
+      "settingsStay": "설정과 데이터는 서버에 남습니다. 모드 파일은 런처 백업에 있습니다.",
+      "undo": "실행 취소",
+      "undone": "되돌림: {names}",
+      "undoFailed": "모드를 되돌리지 못했습니다",
+      "conflictTitle": "{id}이(가) 두 번 있습니다",
+      "conflictText": "폴더 {folder}와 패키지 {pkg}의 ID가 같습니다. Kiln은 패키지가 아니라 폴더를 불러옵니다.",
+      "conflictFix": "패키지 제거",
+      "lib": {
+        "title": "라이브러리",
+        "hint": "모드를 {server}로 끌어다 놓거나, 서버의 모드를 여기로 끌어다 놓아 빼세요.",
+        "search": "라이브러리 검색",
+        "picked": "선택한 라이브러리 모드",
+        "addPicked": {
+          "one": "{count}개 추가",
+          "other": "{count}개 추가"
+        },
+        "noMatch": "일치하는 라이브러리 모드가 없습니다.",
+        "empty": "라이브러리가 비어 있습니다",
+        "emptyHint": "런처 창에 모드를 끌어다 놓으면 라이브러리에 들어옵니다.",
+        "list": "라이브러리 모드",
+        "updateTo": "{version}(으)로 업데이트",
+        "addTo": "{server}에 추가",
+        "anotherVersion": "다른 버전 추가…",
+        "show": "라이브러리에서 보기",
+        "updateNamed": "{name}을(를) {version}(으)로 업데이트",
+        "addNamed": "{name}을(를) {server}에 추가",
+        "onServer": "서버에 있음",
+        "otherVersion": "서버에 있음: {version}",
+        "notNeeded": "서버에는 필요 없음"
+      },
+      "menu": {
+        "on": "켜기",
+        "off": "끄기",
+        "updateTo": "업데이트할 버전…",
+        "remove": "제거",
+        "removeHint": "서버에서 빼서 런처 백업으로 옮깁니다(실행 취소로 되돌릴 수 있음)",
+        "show": "파일에서 보기",
+        "copyPath": "경로 복사",
+        "copyRemote": "서버의 경로 복사",
+        "pathCopied": "경로를 복사했습니다",
+        "copyId": "ID 복사",
+        "idCopied": "ID를 복사했습니다",
+        "settings": "설정 열기",
+        "log": "로그 열기"
+      },
+      "version": {
+        "title": "{name} 업데이트할 버전…",
+        "addTitle": "{name}의 버전을 {server}에 추가",
+        "use": "{version} 사용",
+        "pick": "버전 선택",
+        "none": "라이브러리에 {name}의 버전이 없습니다",
+        "label": "{name}의 버전",
+        "imported": "가져옴: {ago}",
+        "current": "서버에 있음",
+        "kept": "보관됨"
+      },
+      "side": {
+        "client": "클라이언트",
+        "server": "서버",
+        "both": "클라이언트와 서버"
+      },
+      "match": {
+        "button": "프로필에 맞추기…",
+        "title": "{server}을(를) 프로필에 맞추기",
+        "titleOf": "{server}을(를) {profile}에 맞추기",
+        "back": "뒤로",
+        "apply": {
+          "one": "변경 {count}개 적용",
+          "other": "변경 {count}개 적용"
+        },
+        "intro": "프로필을 고르면 {server}은(는) 그 프로필의 서버 쪽 모드를 받고, 프로필에 없는 모드는 뺍니다. 모든 변경은 먼저 확인할 수 있습니다.",
+        "noProfiles": "아직 프로필이 없습니다",
+        "profiles": "프로필",
+        "modCount": {
+          "one": "모드 {count}개",
+          "other": "모드 {count}개"
+        },
+        "bound": "서버용",
+        "reading": "프로필과 서버를 비교하는 중…",
+        "failed": "비교하지 못했습니다",
+        "same": "서버에 이미 이 프로필의 서버 쪽 모드가 있습니다.",
+        "goesOn": "서버에 들어감 ({count})",
+        "comesOff": "서버에서 빠짐 ({count})",
+        "already": "이미 있음 ({count}): {names}",
+        "notNeeded": "서버에는 필요 없음(플레이어 전용): {names}",
+        "refused": "서버에 넣을 수 없음",
+        "removeNote": "빠지는 모드는 런처 백업으로 가고, 설정과 데이터는 남습니다.",
+        "running": "서버가 실행 중입니다. Kiln 모드는 바로, 다른 모드는 다음 시작 때 바뀝니다.",
+        "update": "{name}을(를) {from}에서 {to}(으)로 업데이트",
+        "add": "{name} {version} 추가",
+        "remove": "{name} {version} 제거",
+        "byHandAdd": "직접 넣은 사본을 바꿉니다(사본은 런처 백업으로 갑니다).",
+        "byHandRemove": "직접 넣음.",
+        "offInProfile": "프로필에서 꺼져 있음.",
+        "serverOnly": "서버 전용 모드입니다. 플레이어 프로필에는 거의 없습니다.",
+        "notInProfile": "프로필에 없음."
+      },
+      "ask": {
+        "addTitle": "{server}에 추가할까요?",
+        "onTitle": "{server}에서 켤까요?",
+        "offTitle": "{server}에서 끌까요?",
+        "removeTitle": "{server}에서 제거할까요?",
+        "add": "추가",
+        "on": "켜기",
+        "off": "끄기",
+        "remove": "제거",
+        "offAnyway": "그래도 끄기",
+        "removeAnyway": "그래도 제거",
+        "keep": "모드 유지",
+        "keepOn": "켜 둔 채로 두기",
+        "keepThose": "{names}은(는) 두고 나머지 제거",
+        "addOthers": "나머지만 추가",
+        "costsTitle": "{name}은(는) 스킬 비용을 바꿉니다",
+        "costsText": "이 모드로 싸진 스킬에 기대어 탤런트 트리를 찍은 플레이어는 다음에 접속할 때 게임이 트리 전체를 초기화합니다.",
+        "charsTitle": "{name}은(는) 플레이어가 접속할 때 캐릭터를 바꿉니다",
+        "charsText": "각 플레이어가 다음에 이 서버에 접속할 때 그 캐릭터에 적용됩니다.",
+        "byHandAdd": "직접 넣은 사본({names})을 바꿉니다. 사본은 런처 백업으로 가며 아무것도 삭제되지 않습니다.",
+        "byHandRemove": "직접 넣음: {names}. 런처 백업으로 가며 아무것도 삭제되지 않습니다.",
+        "removeNote": "설정과 데이터는 서버에 남습니다. 실행 취소로 모드를 되돌릴 수 있습니다."
+      },
+      "flow": {
+        "title": "{name}의 모드 변경 중",
+        "stepRemove": "모드 빼는 중",
+        "stopRemove": "중지, 제거, 시작"
+      }
     },
     "console": {
       "copied": {
@@ -2571,7 +2722,11 @@
       "remoteNoKilnwarden": "그 서버의 Kilnwarden 0.1.5 이상은 웹 패널의 모드 페이지에 끌어다 놓은 모드를 받습니다. 없다면 직접 kiln/mods 폴더에 복사하세요.",
       "flowTitle": "{name}에 모드 추가 중",
       "stepMods": "모드 설치",
-      "flowDone": "모드를 추가했고 서버가 실행 중입니다."
+      "flowDone": "모드를 추가했고 서버가 실행 중입니다.",
+      "byHand": "직접 넣은 사본을 바꿉니다. 사본은 런처 백업으로 갑니다.",
+      "alsoReplaces": "{list}도 바꿉니다(런처 백업으로).",
+      "charsTitle": "플레이어가 접속할 때 캐릭터를 바꿈",
+      "charsText": "{names}: 각 플레이어가 다음에 접속할 때 캐릭터를 바꿉니다(내용은 위 이름 아래에 있음). 플레이어들이 동의할 때만 설치하세요."
     },
     "rented": {
       "link": {
@@ -2724,7 +2879,8 @@
         "sub": "각 변경이 교체하거나 제거한 것, 이 PC에 보관",
         "none": "아직 없습니다: 변경마다 하나씩 남습니다.",
         "putBack": "되돌리기"
-      }
+      },
+      "copyFolder": "서버 폴더 복사(호스트와 경로)"
     },
     "still": {
       "title": "이 폴더에서 서버가 아직 실행 중입니다",
@@ -2736,6 +2892,16 @@
       "processStarted": "프로세스 {pid}, {time}에 시작됨.",
       "keep": "계속 실행",
       "keepFailed": "계속 실행할 수 없습니다"
+    },
+    "folder": {
+      "label": "서버 폴더",
+      "remote": "원격 폴더",
+      "open": "폴더 열기",
+      "copy": "경로 복사",
+      "copied": "경로를 복사했습니다",
+      "noClipboard": "여기서는 클립보드를 쓸 수 없습니다.",
+      "copyFailed": "복사하지 못했습니다",
+      "openFailed": "폴더를 열지 못했습니다"
     }
   },
   "play": {

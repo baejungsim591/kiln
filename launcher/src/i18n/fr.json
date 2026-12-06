@@ -2442,7 +2442,6 @@
       "httpHint": "Les lanceurs des joueurs refusent http:// sauf s'ils l'autorisent dans Paramètres."
     },
     "mods": {
-      "selfOff": "Kiln.Admin fournit les pages en direct ; le désactiver les couperait.",
       "litName": "Allumé : {name}",
       "putOutName": "Éteint : {name}",
       "restartToApply": "Redémarrez le serveur pour appliquer.",
@@ -2454,15 +2453,13 @@
       "out": "Éteint",
       "msTick": "ms/tick",
       "title": "Mods",
-      "syncTitle": "Synchroniser depuis la bibliothèque",
       "files": "Fichiers",
       "filter": "Filtrer les mods",
       "shownOf": "{shown} sur {total}",
       "serverMods": "Mods du serveur",
       "reading": "Lecture de kiln/mods.",
-      "empty": "Aucun mod dans kiln/mods. Synchronisez-en depuis la bibliothèque.",
+      "empty": "Pas encore de mods sur ce serveur. Glissez-en depuis la bibliothèque.",
       "selected": "Mod sélectionné",
-      "pick": "Choisissez un mod.",
       "startToAct": "Démarrez le serveur pour le recharger, le décharger ou le tester.",
       "failed": "Échec",
       "note": "Remarque",
@@ -2504,12 +2501,166 @@
       "passing": "Réussis",
       "skipped": "Passés",
       "testSummary": "{passed} réussis, {failed} échoués, {skipped} passés en {sec} s, {ago}.",
-      "synced": "Mods synchronisés",
-      "sync": "Synchroniser",
-      "syncHint": "Le serveur reçoit exactement les versions cochées. Les mods mis là à la main restent.",
-      "libraryEmpty": "La bibliothèque est vide : déposez des mods sur la fenêtre du lanceur ; ils apparaissent dans la liste sur Jouer.",
-      "handPlaced": "Un dossier mis là à la main a cet id.",
-      "versionOf": "Version de {name}"
+      "skillCosts": "Coûts des compétences",
+      "skillCostsWhere": "Change les coûts des compétences dans {where}",
+      "changesCharacters": "Modifie les personnages",
+      "dragMany": {
+        "one": "{count} mod",
+        "other": "{count} mods"
+      },
+      "pickedCount": {
+        "one": "{count} choisi",
+        "other": "{count} choisis"
+      },
+      "clearPicked": "Effacer",
+      "picked": "Mods du serveur choisis",
+      "pickNamed": "Choisir {name}",
+      "pickColumn": "Choix",
+      "update": "Mettre à jour",
+      "add": "Ajouter",
+      "moreFor": "Plus pour {name}",
+      "actions": "Actions",
+      "dropRemove": "Déposez ici pour le retirer de {server}",
+      "dropAdd": "Déposez ici pour le mettre sur {server}",
+      "onServer": "Sur {server}",
+      "removePicked": {
+        "one": "Retirer {count}",
+        "other": "Retirer {count}"
+      },
+      "clientOnly": "Client seulement",
+      "cantGo": "Ne peut pas aller sur {server}",
+      "alreadyThere": "Déjà sur {server}",
+      "adminStays": "Kiln.Admin reste",
+      "adminWhy": "Kiln.Admin fait partie de Kiln : il fait tourner les pages en direct du lanceur (joueurs, console, réglages) et les mises à jour de Kiln sur ce serveur, et il arrive et part avec Kiln.",
+      "stopFirst": "Arrêtez d'abord le serveur",
+      "removeFailed": "Impossible de retirer les mods",
+      "removed": "{names} retiré de {server}",
+      "removedUnloaded": "Déchargé du serveur en marche.",
+      "settingsStay": "Les réglages et les données restent sur le serveur ; les fichiers du mod sont dans les sauvegardes du lanceur.",
+      "undo": "Annuler",
+      "undone": "Remis : {names}",
+      "undoFailed": "Impossible de remettre les mods",
+      "conflictTitle": "{id} est là deux fois",
+      "conflictText": "Le dossier {folder} et le paquet {pkg} ont le même id. Kiln charge le dossier, pas le paquet.",
+      "conflictFix": "Retirer le paquet",
+      "lib": {
+        "title": "Bibliothèque",
+        "hint": "Glissez un mod sur {server}, ou glissez ici un de ses mods pour le retirer.",
+        "search": "Chercher dans la bibliothèque",
+        "picked": "Mods de la bibliothèque choisis",
+        "addPicked": {
+          "one": "Ajouter {count}",
+          "other": "Ajouter {count}"
+        },
+        "noMatch": "Aucun mod de la bibliothèque ne correspond.",
+        "empty": "La bibliothèque est vide",
+        "emptyHint": "Déposez des mods sur la fenêtre du lanceur pour les mettre dans la bibliothèque.",
+        "list": "Mods de la bibliothèque",
+        "updateTo": "Mettre à jour vers {version}",
+        "addTo": "Ajouter à {server}",
+        "anotherVersion": "Ajouter une autre version…",
+        "show": "Afficher dans la bibliothèque",
+        "updateNamed": "Mettre {name} à jour vers {version}",
+        "addNamed": "Ajouter {name} à {server}",
+        "onServer": "Sur le serveur",
+        "otherVersion": "Sur le serveur : {version}",
+        "notNeeded": "Inutile sur un serveur"
+      },
+      "menu": {
+        "on": "Activer",
+        "off": "Désactiver",
+        "updateTo": "Mettre à jour vers…",
+        "remove": "Retirer",
+        "removeHint": "Le retire du serveur dans les sauvegardes du lanceur (Annuler le remet)",
+        "show": "Afficher dans les fichiers",
+        "copyPath": "Copier le chemin",
+        "copyRemote": "Copier son chemin sur le serveur",
+        "pathCopied": "Chemin copié",
+        "copyId": "Copier l'id",
+        "idCopied": "Id copié",
+        "settings": "Ouvrir ses réglages",
+        "log": "Ouvrir son journal"
+      },
+      "version": {
+        "title": "Mettre {name} à jour vers…",
+        "addTitle": "Ajouter une version de {name} à {server}",
+        "use": "Prendre {version}",
+        "pick": "Choisissez une version",
+        "none": "{name} n'a aucune version dans la bibliothèque",
+        "label": "Versions de {name}",
+        "imported": "Importée {ago}",
+        "current": "Sur le serveur",
+        "kept": "Gardée"
+      },
+      "side": {
+        "client": "client",
+        "server": "serveur",
+        "both": "client et serveur"
+      },
+      "match": {
+        "button": "Aligner sur un profil…",
+        "title": "Aligner {server} sur un profil",
+        "titleOf": "Aligner {server} sur {profile}",
+        "back": "Retour",
+        "apply": {
+          "one": "Appliquer {count} changement",
+          "other": "Appliquer {count} changements"
+        },
+        "intro": "Choisissez un profil : {server} reçoit ses mods de serveur et perd ceux que le profil n'a pas. Vous voyez chaque changement d'abord.",
+        "noProfiles": "Pas encore de profils",
+        "profiles": "Profils",
+        "modCount": {
+          "one": "{count} mod",
+          "other": "{count} mods"
+        },
+        "bound": "Fait pour un serveur",
+        "reading": "Comparaison du profil avec le serveur…",
+        "failed": "Comparaison impossible",
+        "same": "Le serveur a déjà les mods de serveur de ce profil.",
+        "goesOn": "Va sur le serveur ({count})",
+        "comesOff": "Quitte le serveur ({count})",
+        "already": "Déjà là ({count}) : {names}",
+        "notNeeded": "Inutiles sur un serveur (joueurs seulement) : {names}",
+        "refused": "Ne peuvent pas aller sur un serveur",
+        "removeNote": "Les mods retirés vont dans les sauvegardes du lanceur ; leurs réglages et données restent.",
+        "running": "Le serveur tourne : les mods Kiln changent tout de suite, les autres au prochain démarrage.",
+        "update": "Mettre {name} à jour de {from} vers {to}",
+        "add": "Ajouter {name} {version}",
+        "remove": "Retirer {name} {version}",
+        "byHandAdd": "Remplace une copie mise là à la main (elle va dans les sauvegardes du lanceur).",
+        "byHandRemove": "Mis là à la main.",
+        "offInProfile": "Désactivé dans le profil.",
+        "serverOnly": "Un mod de serveur seulement : les profils de joueurs l'ont rarement.",
+        "notInProfile": "Pas dans le profil."
+      },
+      "ask": {
+        "addTitle": "Ajouter à {server} ?",
+        "onTitle": "Activer pour {server} ?",
+        "offTitle": "Désactiver pour {server} ?",
+        "removeTitle": "Retirer de {server} ?",
+        "add": "Ajouter",
+        "on": "Activer",
+        "off": "Désactiver",
+        "remove": "Retirer",
+        "offAnyway": "Désactiver quand même",
+        "removeAnyway": "Retirer quand même",
+        "keep": "Garder le mod",
+        "keepOn": "Le laisser activé",
+        "keepThose": "Garder {names}, retirer le reste",
+        "addOthers": "Ajouter seulement les autres",
+        "costsTitle": "{name} change les coûts des compétences",
+        "costsText": "Les joueurs dont l'arbre de talents repose sur les compétences moins chères de ce mod verront le jeu réinitialiser tout leur arbre à leur prochaine connexion.",
+        "charsTitle": "{name} modifie les personnages quand les joueurs se connectent",
+        "charsText": "Il le fait au personnage de chaque joueur à sa prochaine connexion à ce serveur.",
+        "byHandAdd": "Remplace la copie mise là à la main ({names}) : elle va dans les sauvegardes du lanceur, rien n'est supprimé.",
+        "byHandRemove": "Mis là à la main : {names}. Il va dans les sauvegardes du lanceur, rien n'est supprimé.",
+        "removeNote": "Les réglages et les données restent sur le serveur. Annuler remet le mod."
+      },
+      "flow": {
+        "title": "Modification des mods de {name}",
+        "stepRemove": "Retrait des mods",
+        "stopRemove": "Arrêter, retirer, démarrer"
+      }
     },
     "console": {
       "copied": {
@@ -2616,7 +2767,11 @@
       "remoteNoKilnwarden": "Kilnwarden 0.1.5 ou plus récent sur ce serveur accepte les mods déposés sur la page Mods de son panneau web ; sans lui, copie-les toi-même dans son dossier kiln/mods.",
       "flowTitle": "Ajout de mods à {name}",
       "stepMods": "Installer les mods",
-      "flowDone": "Mods ajoutés, serveur en marche."
+      "flowDone": "Mods ajoutés, serveur en marche.",
+      "byHand": "Remplace une copie mise là à la main : elle va dans les sauvegardes du lanceur.",
+      "alsoReplaces": "Remplace aussi {list} (dans les sauvegardes du lanceur).",
+      "charsTitle": "Modifie les personnages quand les joueurs se connectent",
+      "charsText": "{names} : modifie le personnage de chaque joueur à sa prochaine connexion (ce qu'il fait est sous son nom, plus haut). N'installez que si vos joueurs sont d'accord."
     },
     "rented": {
       "link": {
@@ -2769,7 +2924,8 @@
         "sub": "Ce que chaque changement a remplacé ou retiré, gardé sur ce PC",
         "none": "Aucune pour l'instant : chaque changement en garde une.",
         "putBack": "Remettre"
-      }
+      },
+      "copyFolder": "Copier le dossier du serveur (hôte et chemin)"
     },
     "still": {
       "title": "Un serveur tourne encore depuis ce dossier",
@@ -2781,6 +2937,16 @@
       "processStarted": "Processus {pid}, démarré {time}.",
       "keep": "Laisser tourner",
       "keepFailed": "Impossible de le laisser tourner"
+    },
+    "folder": {
+      "label": "Dossier du serveur",
+      "remote": "Dossier distant",
+      "open": "Ouvrir le dossier",
+      "copy": "Copier le chemin",
+      "copied": "Chemin copié",
+      "noClipboard": "Aucun presse-papiers ici.",
+      "copyFailed": "Copie impossible",
+      "openFailed": "Impossible d'ouvrir le dossier"
     }
   },
   "play": {

@@ -2399,7 +2399,6 @@
       "httpHint": "プレイヤーのランチャーは、「設定」で許可しない限り http:// を拒否します。"
     },
     "mods": {
-      "selfOff": "Kiln.Admin はライブページを提供しています。オフにするとページが使えなくなります。",
       "litName": "点灯: {name}",
       "putOutName": "消灯: {name}",
       "restartToApply": "反映するにはサーバーを再起動してください。",
@@ -2411,15 +2410,13 @@
       "out": "消灯",
       "msTick": "ms/ティック",
       "title": "モッド",
-      "syncTitle": "ライブラリから同期",
       "files": "ファイル",
       "filter": "モッドを絞り込み",
       "shownOf": "{total} 個中 {shown} 個",
       "serverMods": "サーバーのモッド",
       "reading": "kiln/mods を読み込み中。",
-      "empty": "kiln/mods にモッドはありません。ライブラリから同期してください。",
+      "empty": "このサーバーにはまだ Mod がありません。ライブラリからドラッグしてください。",
       "selected": "選択中のモッド",
-      "pick": "モッドを選んでください。",
       "startToAct": "再読み込み、アンロード、テストを行うにはサーバーを起動してください。",
       "failed": "失敗",
       "note": "注意",
@@ -2461,12 +2458,166 @@
       "passing": "成功",
       "skipped": "スキップ",
       "testSummary": "成功 {passed}、失敗 {failed}、スキップ {skipped}（{sec} 秒、{ago}）。",
-      "synced": "モッドを同期しました",
-      "sync": "同期",
-      "syncHint": "サーバーにはチェックしたバージョンがそのまま入ります。手動で置いたモッドは残ります。",
-      "libraryEmpty": "ライブラリは空です。モッドをランチャーのウィンドウにドロップすると、「プレイ」のリストに表示されます。",
-      "handPlaced": "手動で置いたフォルダーがこの ID を持っています。",
-      "versionOf": "{name} のバージョン"
+      "skillCosts": "スキルコスト",
+      "skillCostsWhere": "{where} でスキルコストを変更",
+      "changesCharacters": "キャラクターを変更",
+      "dragMany": {
+        "one": "{count} 個の Mod",
+        "other": "{count} 個の Mod"
+      },
+      "pickedCount": {
+        "one": "{count} 個を選択",
+        "other": "{count} 個を選択"
+      },
+      "clearPicked": "選択を解除",
+      "picked": "選択したサーバーの Mod",
+      "pickNamed": "{name} を選択",
+      "pickColumn": "選択",
+      "update": "更新",
+      "add": "追加",
+      "moreFor": "{name} のその他の操作",
+      "actions": "操作",
+      "dropRemove": "ここにドロップすると {server} から外します",
+      "dropAdd": "ここにドロップすると {server} に入れます",
+      "onServer": "{server} 上",
+      "removePicked": {
+        "one": "{count} 個を削除",
+        "other": "{count} 個を削除"
+      },
+      "clientOnly": "クライアント専用",
+      "cantGo": "{server} には入れられません",
+      "alreadyThere": "すでに {server} にあります",
+      "adminStays": "Kiln.Admin は残ります",
+      "adminWhy": "Kiln.Admin は Kiln の一部です。このサーバーでランチャーのライブページ（プレイヤー、コンソール、設定）と Kiln の更新を動かしており、Kiln と一緒に入り、一緒に外れます。",
+      "stopFirst": "先にサーバーを停止してください",
+      "removeFailed": "Mod を削除できませんでした",
+      "removed": "{names} を {server} から外しました",
+      "removedUnloaded": "実行中のサーバーからアンロードしました。",
+      "settingsStay": "設定とデータはサーバーに残ります。Mod のファイルはランチャーのバックアップにあります。",
+      "undo": "元に戻す",
+      "undone": "戻しました: {names}",
+      "undoFailed": "Mod を戻せませんでした",
+      "conflictTitle": "{id} が 2 つあります",
+      "conflictText": "フォルダー {folder} とパッケージ {pkg} は同じ ID です。Kiln はパッケージではなくフォルダーを読み込みます。",
+      "conflictFix": "パッケージを削除",
+      "lib": {
+        "title": "ライブラリ",
+        "hint": "Mod を {server} にドラッグするか、サーバーの Mod をここにドラッグして外します。",
+        "search": "ライブラリを検索",
+        "picked": "選択したライブラリの Mod",
+        "addPicked": {
+          "one": "{count} 個を追加",
+          "other": "{count} 個を追加"
+        },
+        "noMatch": "一致するライブラリの Mod はありません。",
+        "empty": "ライブラリは空です",
+        "emptyHint": "Mod をランチャーのウィンドウにドロップすると、ライブラリに入ります。",
+        "list": "ライブラリの Mod",
+        "updateTo": "{version} に更新",
+        "addTo": "{server} に追加",
+        "anotherVersion": "別のバージョンを追加…",
+        "show": "ライブラリで表示",
+        "updateNamed": "{name} を {version} に更新",
+        "addNamed": "{name} を {server} に追加",
+        "onServer": "サーバーにあり",
+        "otherVersion": "サーバーにあり: {version}",
+        "notNeeded": "サーバーには不要"
+      },
+      "menu": {
+        "on": "オンにする",
+        "off": "オフにする",
+        "updateTo": "更新先を選ぶ…",
+        "remove": "削除",
+        "removeHint": "サーバーから外してランチャーのバックアップに移します（元に戻すで戻せます）",
+        "show": "ファイルで表示",
+        "copyPath": "パスをコピー",
+        "copyRemote": "サーバー上のパスをコピー",
+        "pathCopied": "パスをコピーしました",
+        "copyId": "ID をコピー",
+        "idCopied": "ID をコピーしました",
+        "settings": "設定を開く",
+        "log": "ログを開く"
+      },
+      "version": {
+        "title": "{name} の更新先…",
+        "addTitle": "{name} のバージョンを {server} に追加",
+        "use": "{version} を使う",
+        "pick": "バージョンを選択",
+        "none": "{name} のバージョンはライブラリにありません",
+        "label": "{name} のバージョン",
+        "imported": "インポート: {ago}",
+        "current": "サーバーにあり",
+        "kept": "保持"
+      },
+      "side": {
+        "client": "クライアント",
+        "server": "サーバー",
+        "both": "クライアントとサーバー"
+      },
+      "match": {
+        "button": "プロファイルに合わせる…",
+        "title": "{server} をプロファイルに合わせる",
+        "titleOf": "{server} を {profile} に合わせる",
+        "back": "戻る",
+        "apply": {
+          "one": "{count} 件の変更を適用",
+          "other": "{count} 件の変更を適用"
+        },
+        "intro": "プロファイルを選ぶと、{server} はそのサーバー側の Mod を受け取り、プロファイルにない Mod を外します。変更はすべて先に確認できます。",
+        "noProfiles": "プロファイルはまだありません",
+        "profiles": "プロファイル",
+        "modCount": {
+          "one": "{count} 個の Mod",
+          "other": "{count} 個の Mod"
+        },
+        "bound": "サーバー用",
+        "reading": "プロファイルとサーバーを比較しています…",
+        "failed": "比較できませんでした",
+        "same": "サーバーにはこのプロファイルのサーバー側 Mod がすでにあります。",
+        "goesOn": "サーバーに入る ({count})",
+        "comesOff": "サーバーから外れる ({count})",
+        "already": "すでにあり ({count}): {names}",
+        "notNeeded": "サーバーには不要（プレイヤー専用）: {names}",
+        "refused": "サーバーには入れられません",
+        "removeNote": "外れた Mod はランチャーのバックアップに入り、設定とデータは残ります。",
+        "running": "サーバーは実行中です。Kiln の Mod はすぐに、その他の Mod は次回の起動時に変わります。",
+        "update": "{name} を {from} から {to} に更新",
+        "add": "{name} {version} を追加",
+        "remove": "{name} {version} を削除",
+        "byHandAdd": "手動で置いたコピーを置き換えます（コピーはランチャーのバックアップに入ります）。",
+        "byHandRemove": "手動で配置。",
+        "offInProfile": "プロファイルではオフ。",
+        "serverOnly": "サーバー専用の Mod です。プレイヤーのプロファイルにはあまり入っていません。",
+        "notInProfile": "プロファイルにありません。"
+      },
+      "ask": {
+        "addTitle": "{server} に追加しますか？",
+        "onTitle": "{server} でオンにしますか？",
+        "offTitle": "{server} でオフにしますか？",
+        "removeTitle": "{server} から削除しますか？",
+        "add": "追加",
+        "on": "オンにする",
+        "off": "オフにする",
+        "remove": "削除",
+        "offAnyway": "それでもオフにする",
+        "removeAnyway": "それでも削除",
+        "keep": "Mod を残す",
+        "keepOn": "オンのままにする",
+        "keepThose": "{names} を残し、ほかを削除",
+        "addOthers": "ほかの Mod だけ追加",
+        "costsTitle": "{name} はスキルコストを変更します",
+        "costsText": "この Mod で安くなったスキルに頼ったタレントツリーを持つプレイヤーは、次に参加したときにゲームによってツリー全体がリセットされます。",
+        "charsTitle": "{name} はプレイヤーの参加時にキャラクターを変更します",
+        "charsText": "各プレイヤーが次にこのサーバーに参加したとき、そのキャラクターに対して行われます。",
+        "byHandAdd": "手動で置いたコピー ({names}) を置き換えます。コピーはランチャーのバックアップに入り、何も削除されません。",
+        "byHandRemove": "手動で配置: {names}。ランチャーのバックアップに入り、何も削除されません。",
+        "removeNote": "設定とデータはサーバーに残ります。元に戻すで Mod を戻せます。"
+      },
+      "flow": {
+        "title": "{name} の Mod を変更中",
+        "stepRemove": "Mod を外しています",
+        "stopRemove": "停止・削除・起動"
+      }
     },
     "console": {
       "copied": {
@@ -2571,7 +2722,11 @@
       "remoteNoKilnwarden": "そのサーバーの Kilnwarden 0.1.5 以降は、ウェブパネルの Mod ページにドロップされた Mod を受け付けます。ない場合は、自分で kiln/mods フォルダーにコピーしてください。",
       "flowTitle": "{name} に Mod を追加中",
       "stepMods": "Mod をインストール",
-      "flowDone": "Mod を追加しました。サーバーは実行中です。"
+      "flowDone": "Mod を追加しました。サーバーは実行中です。",
+      "byHand": "手動で置いたコピーを置き換えます。コピーはランチャーのバックアップに入ります。",
+      "alsoReplaces": "{list} も置き換えます（ランチャーのバックアップへ）。",
+      "charsTitle": "プレイヤーの参加時にキャラクターを変更します",
+      "charsText": "{names}: 各プレイヤーが次に参加したときにキャラクターを変更します（内容は上の名前の下にあります）。プレイヤーが同意している場合にだけインストールしてください。"
     },
     "rented": {
       "link": {
@@ -2724,7 +2879,8 @@
         "sub": "各変更が置き換え・削除したもの（この PC に保存）",
         "none": "まだありません: 変更ごとに 1 つ残ります。",
         "putBack": "元に戻す"
-      }
+      },
+      "copyFolder": "サーバーのフォルダーをコピー（ホストとパス）"
     },
     "still": {
       "title": "このフォルダーからサーバーがまだ実行中です",
@@ -2736,6 +2892,16 @@
       "processStarted": "プロセス {pid}、{time} に起動。",
       "keep": "実行を続ける",
       "keepFailed": "実行を続けられませんでした"
+    },
+    "folder": {
+      "label": "サーバーフォルダー",
+      "remote": "リモートフォルダー",
+      "open": "フォルダーを開く",
+      "copy": "パスをコピー",
+      "copied": "パスをコピーしました",
+      "noClipboard": "ここではクリップボードを使えません。",
+      "copyFailed": "コピーできませんでした",
+      "openFailed": "フォルダーを開けませんでした"
     }
   },
   "play": {

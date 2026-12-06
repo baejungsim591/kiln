@@ -5,13 +5,24 @@
 // up first (rented_apply). No process control: the host starts, stops and restarts it from its own panel (linked when
 // the player gave it), and Kilnwarden, when installed, is named for live control. Missing password: asked; a host key or
 // certificate that changed: shown with both fingerprints before it is trusted again.
+// (0.2.0-dev.32.26) The Mods card is the server Mods page's two panes (ServerModsPanes.tsx): the server's mods beside
+// the Library, a drag between them, several picked at once, a right click (or ···) per mod with Switch on/off,
+// Update to…, Remove, Copy its remote path, Copy id; "Match a profile…". Each is one plan (a `change` request: removals,
+// then adds) with the same asks as on a server on this PC (a mod that changes skill costs coming off, one that changes
+// characters going on, a copy put there by hand replaced); a removal's toast has Undo (its backup put back, a plan).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { Copy, GripVertical, MoreHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as api from "../../api/commands";
-import type { ServerAddPlan, TaskId } from "../../api/commands";
-import { qk } from "../../api/hooks";
-import { Badge, Banner, Button, Card, ConfirmDanger, EmptyState, Field, Modal, Skeleton, TextInput, Toggle, fmtBytes, pickPaths, runTask, toast } from "../../ui";
+import type { LibraryVersion, ServerAddItem, ServerAddPlan, ServerMod, TaskId } from "../../api/commands";
+import { qk, useLibrary } from "../../api/hooks";
+import { Badge, Banner, Button, Card, ConfirmDanger, EmptyState, Field, IconButton, Menu, Modal, Skeleton, TextInput, Toggle, fmtBytes, pickPaths, runTask, toast, type MenuItem } from "../../ui";
+import { AskHost, DragChip, EffectBadges, LibraryPane, MatchDialog, PaneDrop, VersionDialog, askFirst, useModDrag, type DragLoad, type PaneName } from "./ServerModsPanes";
+import {
+  addAsk, askEmpty, askOf, entryKey, entryOf, isAdmin, libraryRows, modKey, modName, modPath, refOf, removalAsk, targetOf, updateChoices, type LibraryRow,
+} from "./serverModsModel";
+import { copyText } from "./ServerFolder";
 import { useT } from "../../i18n";
 import { PICK, PackSection, useServerDrop } from "./ServerModsDrop";
 import { packSections } from "./serverAddMods";
@@ -135,6 +146,13 @@ export default function RentedServer({ id }: { id: string }) {
   const [removing, setRemoving] = useState(false);
   const [removeMod, setRemoveMod] = useState<string | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
+  // (dev.32.26) the two panes: the Library, what is picked on each side, the version picker, Match a profile
+  const lib = useLibrary(null);
+  const [lq, setLq] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [libPicked, setLibPicked] = useState<Set<string>>(new Set());
+  const [version, setVersion] = useState<{ title: string; name: string; choices: { version: LibraryVersion; current: boolean }[]; onPick: (v: LibraryVersion) => void } | null>(null);
+  const [matching, setMatching] = useState(false);
 
   /** A command's failure: the password to ask, a key to trust, or the message under `title` (what was being done:
    *  "could not reach the server" only when the connection itself failed, see `unreachable`). */
@@ -160,17 +178,38 @@ export default function RentedServer({ id }: { id: string }) {
 
   /** The title of a failed plan (a drop's first step too): nothing was written, and the server may well have answered. */
   const planTitle = (e: unknown) => unreachable(e) ? t("servers.rented.failed") : t("servers.rented.planFailed");
-  const planWith = async (start: () => Promise<TaskId>) => {
+  const planWith = async (start: () => Promise<TaskId>, request?: RentedRequest): Promise<boolean> => {
     setBusy(true);
-    try { setPlan(await runTask<RentedPlan>(start, { quiet: true })); } catch (e) { failed(e, () => void planWith(start), planTitle(e)); } finally { setBusy(false); }
+    try { setPlan(await runTask<RentedPlan>(start, { quiet: true })); return true; } catch (e) {
+      // (dev.32.26) the plan needs a yes (a copy put there by hand, a mod that changes skill costs or characters):
+      // asked, then planned again as a change with the player's yes
+      const more = askOf(e);
+      if (more && request && (request.kind === "add" || request.kind === "change")) {
+        setBusy(false);
+        const add = request.kind === "add" ? request.entries : request.add;
+        const remove = request.kind === "change" ? request.remove : [];
+        const a = await askFirst({ what: more.skillCosts.length ? "remove" : "add", server: name, ask: more, others: 0 });
+        if (a !== "yes") return false;
+        const yes: RentedRequest = { kind: "change", add, remove, replaceByHand: true, changesCharacters: true, removeOptions: { byHand: true, skillCosts: true } };
+        return planWith(() => rentedPlan(id, yes));
+      }
+      failed(e, () => void planWith(start, request), planTitle(e));
+      return false;
+    } finally { setBusy(false); }
   };
-  const ask = (request: RentedRequest) => void planWith(() => rentedPlan(id, request));
+  const ask = (request: RentedRequest) => planWith(() => rentedPlan(id, request), request);
   const write = async () => {
     if (!plan) return;
     setWriting(true);
     try {
-      const r = await runTask<RentedApplied | RentedStatus>(() => rentedApply(id, plan.id), { done: t("servers.rented.plan.written"), detail: () => t("servers.rented.plan.restartHost"), quiet: true });
-      setStatus("status" in r && "plan" in r ? r.status : (r as RentedStatus));
+      const r = await runTask<RentedApplied | RentedStatus>(() => rentedApply(id, plan.id), { quiet: true });
+      const applied = "status" in r && "plan" in r ? r : null;
+      setStatus(applied ? applied.status : (r as RentedStatus));
+      // (dev.32.26) a removal's backup: Undo plans putting it back
+      const backup = applied?.backup;
+      const undo = backup && (plan.what === "remove" || plan.what === "change");
+      toast.ok(t("servers.rented.plan.written"), t("servers.rented.plan.restartHost"),
+        undo ? { ms: 20_000, actions: [{ label: t("servers.mods.undo"), onClick: () => void ask({ kind: "restore", backup }) }] } : {});
       setPlan(null);
       qc.invalidateQueries({ queryKey: rk.backups(id) });
     } catch (e) {
@@ -195,13 +234,106 @@ export default function RentedServer({ id }: { id: string }) {
     : status.loader === "none" ? t("servers.rented.kiln.none") : t("servers.rented.kiln.otherLoader", { loader: status.loader });
   const otherLoader = !!status && status.loader !== "none" && status.loader !== "kiln";
 
+  // ---------------------------------------------------------------- (dev.32.26) the Mods card's two panes
+  const mods = status?.mods ?? [];
+  const library = lib.data ?? [];
+  const libAll = useMemo(() => libraryRows(library, mods), [library, mods]);
+  const libShown = useMemo(() => (lq ? libraryRows(library, mods, lq) : libAll), [library, mods, lq, libAll]);
+  const canWrite = phase === "ready" && !busy && !plan;
+  const remotePath = (m: ServerMod) => `${(spec?.dir ?? "").replace(/\/+$/, "")}/${modPath(m)}`;
+  /** Library rows onto the server: the check (what each does), the asks, then one plan. */
+  const addRows = async (list: LibraryRow[]) => {
+    const refs = list.filter((r) => r.version && r.state !== "notNeeded").map((r) => refOf(r.entry, r.version!));
+    if (!refs.length) return;
+    let items: ServerAddItem[];
+    try { items = await api.serverModsCheck(id, refs); } catch (e) { toast.error(e, t("servers.rented.planFailed")); return; }
+    const refused = items.filter((i) => i.action === "refused");
+    let go = items.filter((i) => i.action === "new" || i.action === "update");
+    if (refused.length) toast.info(t("servers.mods.cantGo", { server: name }), refused.map((i) => `${i.name}: ${i.reason ?? ""}`).join(" "));
+    if (!go.length) { if (!refused.length) toast.info(t("servers.mods.alreadyThere", { server: name }), items.map((i) => i.name).join(", ")); return; }
+    const asks = addAsk(go);
+    if (!askEmpty(asks)) {
+      const a = await askFirst({ what: "add", server: name, ask: asks, others: go.filter((i) => !i.effects?.changesCharacters).length });
+      if (!a) return;
+      if (a === "keep") go = go.filter((i) => !i.effects?.changesCharacters);
+    }
+    if (!go.length) return;
+    if (await ask({ kind: "change", add: go.map((i) => i.entry), remove: [], replaceByHand: asks.byHand.length > 0, changesCharacters: go.some((i) => !!i.effects?.changesCharacters) })) setLibPicked(new Set());
+  };
+  /** Server mods off: the asks (skill costs: keep it?), then one plan (the write keeps a backup; its toast has Undo). */
+  const removeMods = async (list: ServerMod[], askedByHand = false) => {
+    if (list.some(isAdmin)) toast.info(t("servers.mods.adminStays"), t("servers.mods.adminWhy"));
+    let go = list.filter((m) => !isAdmin(m));
+    if (!go.length) return;
+    const asks = removalAsk(go);
+    if (askedByHand) asks.byHand = [];
+    let skill = false;
+    if (!askEmpty(asks)) {
+      const a = await askFirst({ what: "remove", server: name, ask: asks, others: go.filter((m) => !m.effects?.skillCosts?.length).length });
+      if (!a) return;
+      if (a === "keep") go = go.filter((m) => !m.effects?.skillCosts?.length);
+      else skill = asks.skillCosts.length > 0;
+    }
+    if (!go.length) return;
+    if (await ask({ kind: "change", add: [], remove: go.map(targetOf), removeOptions: { byHand: true, skillCosts: skill } })) setPicked(new Set());
+  };
+  const switchOne = async (m: ServerMod, on: boolean) => {
+    if (!on && isAdmin(m)) { toast.info(t("servers.mods.adminStays"), t("servers.mods.adminWhy")); return; }
+    if (!on && m.effects?.skillCosts?.length) {
+      const a = await askFirst({ what: "off", server: name, ask: { byHand: [], skillCosts: [{ id: m.id, name: modName(m), where: m.effects.skillCosts }], changesCharacters: [] }, others: 0 });
+      if (a !== "yes") return;
+    }
+    if (on && m.effects?.changesCharacters) {
+      const a = await askFirst({ what: "on", server: name, ask: { byHand: [], skillCosts: [], changesCharacters: [{ id: m.id, name: modName(m), what: m.effects.changesCharacters }] }, others: 0 });
+      if (a !== "yes") return;
+    }
+    void ask({ kind: "enable", folder: m.folder, enabled: on });
+  };
+  const pickVersion = (title: string, nm: string, choices: { version: LibraryVersion; current: boolean }[], go: (v: LibraryVersion) => void) =>
+    setVersion({ title, name: nm, choices, onPick: (v) => { setVersion(null); go(v); } });
+  const updateTo = (m: ServerMod) => {
+    const e = entryOf(library, m);
+    if (!e) return;
+    pickVersion(t("servers.mods.version.title", { name: modName(m) }), modName(m), updateChoices(e, m), (v) => void addRows([{ entry: e, version: v, onServer: [m], state: "other" }]));
+  };
+  const otherVersion = (l: LibraryRow) => {
+    const m = l.onServer[0] ?? null;
+    pickVersion(t("servers.mods.version.addTitle", { name: l.entry.name, server: name }), l.entry.name,
+      m ? updateChoices(l.entry, m) : l.entry.versions.map((v) => ({ version: v, current: false })), (v) => void addRows([{ ...l, version: v, state: m ? "other" : "add" }]));
+  };
+  const drag = useModDrag((load: DragLoad, to: PaneName) => {
+    if (!canWrite) return;
+    if (load.from === "library" && to === "server") void addRows(libAll.filter((r) => load.keys.includes(entryKey(r.entry))));
+    if (load.from === "server" && to === "library") void removeMods(mods.filter((m) => load.keys.includes(modKey(m))));
+  });
+  const pickedMods = mods.filter((m) => picked.has(modKey(m)));
+  const loadOf = (m: ServerMod): DragLoad | null => {
+    if (!canWrite || isAdmin(m)) return null;
+    const keys = picked.has(modKey(m)) ? pickedMods.filter((x) => !isAdmin(x)).map(modKey) : [modKey(m)];
+    return { from: "server", keys, label: keys.length > 1 ? t("servers.mods.dragMany", { count: keys.length }) : modName(m) };
+  };
+  const menuFor = (m: ServerMod): MenuItem[] => {
+    const admin = isAdmin(m);
+    const e = entryOf(library, m);
+    return [
+      { label: m.enabled ? t("servers.mods.menu.off") : t("servers.mods.menu.on"), disabled: !canWrite || (admin && m.enabled), title: admin ? t("servers.mods.adminWhy") : undefined, onSelect: () => void switchOne(m, !m.enabled) },
+      { label: t("servers.mods.menu.updateTo"), disabled: !canWrite || !e || e.versions.length === 0, onSelect: () => updateTo(m) },
+      { label: t("servers.mods.menu.remove"), danger: true, disabled: !canWrite || admin, title: admin ? t("servers.mods.adminWhy") : t("servers.mods.menu.removeHint"), onSelect: () => void removeMods([m]) },
+      { label: t("servers.mods.menu.copyRemote"), sep: true, onSelect: () => void copyText(remotePath(m), t("servers.mods.menu.pathCopied")) },
+      { label: t("servers.mods.menu.copyId"), onSelect: () => void copyText(m.id, t("servers.mods.menu.idCopied")) },
+    ];
+  };
+
   return (
     <div className="k-page k-page-fill k-server k-rented" data-testid="rented-server">
       <div className="k-stop"><a className="k-link k-scrumb" href="#/servers" onClick={(e) => { e.preventDefault(); nav("/servers"); }}>{t("servers.frame.allServers")}</a></div>
       <div className="k-shead">
         <div>
           <h1>{name} <Badge tone="info">{t("servers.runner.rented")}</Badge></h1>
-          <p className="k-hint" data-testid="rented-connection">{status?.connection ?? (spec ? `${spec.protocol}://${spec.user}@${spec.host}:${spec.port}${spec.dir}` : "")}</p>
+          <p className="k-hint k-row" style={{ gap: 4 }}>
+            <span data-testid="rented-connection">{status?.connection ?? (spec ? `${spec.protocol}://${spec.user}@${spec.host}:${spec.port}${spec.dir}` : "")}</span>
+            {spec && <IconButton size="s" label={t("servers.rented.copyFolder")} icon={<Copy />} onClick={() => void copyText(`${spec.host}:${spec.dir}`, t("servers.folder.copied"))} />}
+          </p>
         </div>
         <div className="k-row" style={{ gap: 8 }}>
           <Button onClick={() => void read()} loading={phase === "reading"} data-testid="rented-refresh">{t("servers.rented.refresh")}</Button>
@@ -236,21 +368,49 @@ export default function RentedServer({ id }: { id: string }) {
               {status.lastBoot && <p className="k-hint">{t("servers.rented.kiln.lastBoot", { when: status.lastBoot })}</p>}
             </Card>
             <Card title={t("servers.rented.mods.title")} sub={t("servers.rented.mods.sub", { count: status.mods.length })}
-              actions={<Button onClick={async () => { const p = await pickPaths(PICK); if (p?.length) void onPaths(p); }} disabled={busy} data-testid="rented-add">{t("servers.rented.mods.add")}</Button>}>
-              <div ref={dz.ref} {...dz.props} className={"k-rented-drop" + (dz.over ? " over" : "")} data-drop="rented" data-testid="rented-dropzone">
-                {status.mods.length === 0 ? <EmptyState title={t("servers.rented.mods.none")} hint={t("servers.rented.mods.dropHint")} /> : (
-                  <ul className="k-rented-mods">
-                    {status.mods.map((m) => (
-                      <li key={`${m.kind ?? "kiln"}/${m.folder}`} data-folder={m.folder}>
-                        <Toggle checked={m.enabled} disabled={busy} aria-label={t("servers.rented.mods.switch", { name: m.id })}
-                          onChange={(on) => ask({ kind: "enable", folder: m.folder, enabled: on })} />
-                        <span><strong>{m.id}</strong> {m.version ?? ""} <span className="k-hint">{m.source ? t("servers.rented.mods.synced") : t("servers.rented.mods.byHand")}</span></span>
-                        <Button size="s" variant="ghost" onClick={() => setRemoveMod(m.folder)} disabled={busy} data-testid={`rented-remove-${m.folder}`}>{t("common.remove")}</Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="k-hint">{t("servers.rented.mods.dropHint")}</p>
+              actions={<div className="k-row" style={{ gap: 8 }}>
+                <Button onClick={() => setMatching(true)} disabled={!canWrite} data-testid="match-profile">{t("servers.mods.match.button")}</Button>
+                <Button onClick={async () => { const p = await pickPaths(PICK); if (p?.length) void onPaths(p); }} disabled={busy} data-testid="rented-add">{t("servers.rented.mods.add")}</Button>
+              </div>}>
+              <div className="k-srv-panes k-rented-panes">
+                <div ref={drag.zone("server")} className="k-srv-pane k-srv-own" data-testid="server-pane">
+                  <div ref={dz.ref} {...dz.props} className={"k-rented-drop" + (dz.over ? " over" : "")} data-drop="rented" data-testid="rented-dropzone">
+                    {pickedMods.length > 0 && (
+                      <div className="k-srv-pickbar" role="toolbar" aria-label={t("servers.mods.picked")}>
+                        <span>{t("servers.mods.pickedCount", { count: pickedMods.length })}</span>
+                        <span className="k-spacer" />
+                        <Button size="s" variant="danger" disabled={!canWrite} onClick={() => void removeMods(pickedMods)}>{t("servers.mods.removePicked", { count: pickedMods.length })}</Button>
+                        <Button size="s" variant="ghost" onClick={() => setPicked(new Set())}>{t("servers.mods.clearPicked")}</Button>
+                      </div>
+                    )}
+                    {status.mods.length === 0 ? <EmptyState title={t("servers.rented.mods.none")} hint={t("servers.rented.mods.dropHint")} /> : (
+                      <ul className="k-rented-mods" aria-label={t("servers.mods.serverMods")}>
+                        {status.mods.map((m) => {
+                          const k = modKey(m);
+                          const admin = isAdmin(m);
+                          return (
+                            <li key={k} data-folder={m.folder} className={picked.has(k) ? "picked" : undefined} {...drag.source(() => loadOf(m), !canWrite || admin)}>
+                              {!admin ? <input type="checkbox" className="k-check" checked={picked.has(k)} aria-label={t("servers.mods.pickNamed", { name: modName(m) })}
+                                onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(k); else next.delete(k); setPicked(next); }} /> : <span className="k-check-gap" />}
+                              {!admin && canWrite && <span className="k-grip" aria-hidden><GripVertical size={14} /></span>}
+                              <Toggle checked={m.enabled} disabled={busy || (admin && m.enabled)} aria-label={t("servers.rented.mods.switch", { name: m.id })}
+                                onChange={(on) => void switchOne(m, on)} />
+                              <span><strong>{m.id}</strong> {m.version ?? ""} <span className="k-hint">{m.source ? t("servers.rented.mods.synced") : t("servers.rented.mods.byHand")}</span>{" "}
+                                <EffectBadges skillCosts={m.effects?.skillCosts} changesCharacters={m.effects?.changesCharacters} /></span>
+                              <span className="k-spacer" />
+                              <Button size="s" variant="ghost" onClick={() => setRemoveMod(m.folder)} disabled={busy || admin} data-testid={`rented-remove-${m.folder}`}>{t("common.remove")}</Button>
+                              <Menu label={t("servers.mods.moreFor", { name: modName(m) })} icon={<MoreHorizontal />} size="s" items={menuFor(m)} />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    <p className="k-hint">{t("servers.rented.mods.dropHint")}</p>
+                  </div>
+                  <PaneDrop at={drag.at} pane="server" text={t("servers.mods.dropAdd", { server: name })} />
+                </div>
+                <LibraryPane server={name} rows={libShown} total={libAll.length} loading={lib.isLoading} q={lq} onQ={setLq} picked={libPicked} onPicked={setLibPicked}
+                  onAdd={(list) => void addRows(list)} onVersions={otherVersion} onShow={(l) => nav(`/?filter=${encodeURIComponent(l.entry.name)}`)} drag={drag} disabled={!canWrite} />
               </div>
               {status.leftovers.length > 0 && <p className="k-hint">{t("servers.rented.mods.leftovers", { count: status.leftovers.length })}</p>}
             </Card>
@@ -260,7 +420,7 @@ export default function RentedServer({ id }: { id: string }) {
                   {backups.data.map((b) => (
                     <li key={b.name}>
                       <span><strong>{b.title}</strong> <span className="k-hint">{b.created}</span></span>
-                      <Button size="s" variant="ghost" disabled={busy} onClick={() => ask({ kind: "restore", backup: b.name })}>{t("servers.rented.backups.putBack")}</Button>
+                      <Button size="s" variant="ghost" disabled={busy} onClick={() => void ask({ kind: "restore", backup: b.name })}>{t("servers.rented.backups.putBack")}</Button>
                     </li>
                   ))}
                 </ul>
@@ -273,14 +433,28 @@ export default function RentedServer({ id }: { id: string }) {
       {drop && <DropReview plan={drop} onCancel={() => setDrop(null)} onNext={() => {
         const entries = drop.items.filter((i) => i.action === "new" || i.action === "update").map((i) => i.entry);
         setDrop(null);
-        ask({ kind: "add", entries });
+        void ask({ kind: "add", entries });
       }} />}
+      {version && <VersionDialog title={version.title} name={version.name} choices={version.choices} onPick={version.onPick} onClose={() => setVersion(null)} />}
+      {matching && <MatchDialog id={id} server={name} onClose={() => setMatching(false)} onApply={async (_, c) => ask({
+        kind: "change", add: c.add, remove: c.remove, replaceByHand: c.addItems.some((i) => i.byHand), changesCharacters: c.addItems.some((i) => !!i.effects?.changesCharacters),
+        removeOptions: { byHand: c.removals.some((m) => m.byHand), skillCosts: c.removals.some((m) => !!m.effects?.skillCosts?.length) },
+      })} />}
+      <AskHost />
+      <DragChip at={drag.at} />
       {phase === "secret" && <SecretPrompt id={id} keyring={info.data?.keyring ?? false} onCancel={() => setPhase(status ? "ready" : "failed")}
         onDone={() => { setPhase(status ? "ready" : "reading"); qc.invalidateQueries({ queryKey: rk.info(id) }); retry?.(); }} />}
       {editing && spec && <RentedLinkDialog open={editing} onClose={() => { setEditing(false); void read(); }} editing={{ id, name, spec }} />}
       <ConfirmDanger open={!!removeMod} onClose={() => setRemoveMod(null)} title={t("servers.rented.mods.removeTitle", { folder: removeMod ?? "" })}
         message={t("servers.rented.mods.removeText")} word={removeMod ?? ""} action={t("servers.rented.mods.planRemove")} relaxable
-        onConfirm={async () => { const f = removeMod; setRemoveMod(null); if (f) ask({ kind: "remove", folder: f }); }} />
+        onConfirm={async () => {
+          const f = removeMod;
+          setRemoveMod(null);
+          // (dev.32.26) one plan with the asks of the Mods page (a mod that changes skill costs: keep it?); the dialog
+          // was the yes for a copy put there by hand
+          const m = mods.find((x) => x.folder === f);
+          if (m) void removeMods([m], true);
+        }} />
       <ConfirmDanger open={removing} onClose={() => setRemoving(false)} title={t("servers.head.removeTitle")} message={t("servers.rented.removeText")}
         word={id} action={t("common.remove")} onConfirm={async () => {
           try {

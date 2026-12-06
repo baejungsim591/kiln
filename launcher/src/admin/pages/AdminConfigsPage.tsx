@@ -42,7 +42,8 @@ function configLabel(c: ConfigFile, mods: KilnMod[] | undefined): string {
 
 const fmt = (v: unknown) => (Array.isArray(v) ? v.join(", ") || tr("admin.configs.empty") : typeof v === "boolean" ? (v ? tr("admin.configs.on") : tr("admin.configs.off")) : String(v));
 
-function ConfigsPage() {
+/** `initial`: the mod id (or file id) whose file opens first (the launcher's server Mods page, "Open its settings"). */
+function ConfigsPage({ initial }: { initial?: string }) {
   const t = useT();
   const id = useServerId();
   const qc = useQueryClient();
@@ -52,7 +53,8 @@ function ConfigsPage() {
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [errors, setErrors] = useState<ValidationError[]>([]);
-  const cur = list.data?.find((c) => c.id === (sel ?? list.data?.[0]?.id)) ?? null;
+  const first = (initial && list.data?.find((c) => c.mod === initial || c.id === initial)?.id) || list.data?.[0]?.id;
+  const cur = list.data?.find((c) => c.id === (sel ?? first)) ?? null;
   const put = (c: ConfigFile) => qc.setQueriesData<ConfigFile[]>({ queryKey: ["admin", id, "config_list"] }, (old) => old?.map((x) => (x.id === c.id ? c : x)));
   const set = useAdminCall<ConfigFile>("config_set");
   const reload = useAdminCall<ConfigFile>("config_reload", { onSuccess: (c) => { put(c); toastOk(t("admin.configs.reread", { id: c.id })); } });
