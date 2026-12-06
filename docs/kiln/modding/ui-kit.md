@@ -81,10 +81,42 @@ a screen sized for 1080p (1560 x 860, say) still fits at the player's largest Ki
 | A caption with the diamond-tipped rule | `k.Divider(x0, x1, y, caption, trailing)` (at the cursor: `ui.SectionDivider`) |
 | A key and value over a hairline | `k.Pair(x0, x1, y, key, value)` (at the cursor: `ui.ValueRow`) |
 | The inspector's foot buttons | `k.InspectorFootBottom(info)` (`UiKit.InspectorFootUnits` is its distance from the inspector's bottom edge, in units), then `ui.PlaceNextWidget` and `ui.ActionButton` |
+| The inspector's body that scrolls, with the thin rail (since 0.2.0-dev.32.23) | `k.BeginBody(id, x0, x1, top, bottom)` → `(X0, X1, Top)`, then `k.EndBody(end)` |
+| A button's own size, and a button at a point in it (since 0.2.0-dev.32.23) | `k.ButtonSize(label, compact, minUnits)`, `k.ButtonAt(x, y, label, kind, options)` (its rectangle: `k.LastButton`) |
 | Nothing to list | `k.EmptyState(list, title, hint, action)` |
 
 The inspector's text starts 35 units in from its sides: `info.X + k.U(35)` to `info.X + info.Width - k.U(35)`. Leave
 `UiKit.SectionGapUnits` under a paragraph before the next divider.
+
+### The inspector's body and its buttons (since 0.2.0-dev.32.23)
+
+An inspector whose text can be longer than its panel scrolls between its head and its foot, the way Kiln's Commands
+detail does: `k.BeginBody` opens the region with the text column you give and the game's thin rail and gold thumb in the
+14 units right of it, and answers where the first line goes (`Top`, scrolled). Lay the text and widgets out down from
+there, then `k.EndBody` with the bottom of what you drew so the body scrolls that far; the rail shows only when there is
+more than fits. The wheel scrolls it under the pointer and the right stick under the focus, and the d-pad and the arrows
+move into its buttons like any other in the window. Always pair the two calls.
+
+`k.ButtonSize(label)` is the size `ui.ActionButton` gives that label (the words in the button's type with the game's
+padding, at least 170 units wide, 120 compact; the theme's button height, 40 units compact), for laying out a row before
+drawing it: right-aligned buttons, two side by side, a field that stops before a button. `k.ButtonAt(x, y, label, kind,
+options)` draws the button there in that size (`options.Width` in units for a fixed width, `maxWidth` pixels at most).
+
+```csharp
+var top = k.InspectorTop(info, picture, "Station", station.Name);
+var foot = k.InspectorFootBottom(info);
+var x0 = info.X + k.U(35);
+var x1 = info.X + info.Width - k.U(35);
+var (runW, runH) = k.ButtonSize("Run", compact: true);
+
+var body = k.BeginBody("bh.station", x0, x1 - k.U(14), top, foot - runH - k.U(16));
+var y = body.Top;
+y += k.Paragraph(body.X0, y, body.Width, station.Notes, GameTextStyle.UiBody, 21, UiToken.Sub, lineGap: 1.3f) + k.U(8);
+foreach (var line in station.Queue) { y = k.Pair(body.X0, body.X1, y, line.Name, line.Count.ToString()); }
+k.EndBody(y);
+
+if (k.ButtonAt(x1 - runW, foot - runH, "Run", UiButtonKind.Primary, new() { Compact = true })) Run(station);
+```
 
 ### The list
 

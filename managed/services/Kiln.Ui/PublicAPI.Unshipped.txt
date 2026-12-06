@@ -1,7 +1,17 @@
 #nullable enable
 [KILNX033]Kiln.KeyBinding.WindowOnly.get -> bool
-[KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
-[KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
+[KILNX033]Kiln.UiBody
+[KILNX033]Kiln.UiBody.Deconstruct(out float X0, out float X1, out float Top) -> void
+[KILNX033]Kiln.UiBody.Equals(Kiln.UiBody other) -> bool
+[KILNX033]Kiln.UiBody.Top.get -> float
+[KILNX033]Kiln.UiBody.Top.init -> void
+[KILNX033]Kiln.UiBody.UiBody() -> void
+[KILNX033]Kiln.UiBody.UiBody(float X0, float X1, float Top) -> void
+[KILNX033]Kiln.UiBody.Width.get -> float
+[KILNX033]Kiln.UiBody.X0.get -> float
+[KILNX033]Kiln.UiBody.X0.init -> void
+[KILNX033]Kiln.UiBody.X1.get -> float
+[KILNX033]Kiln.UiBody.X1.init -> void
 [KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
 [KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void
 [KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
@@ -30,6 +40,12 @@
 [KILNX033]Kiln.UiKey.X = 46 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.Y = 47 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.Z = 48 -> Kiln.UiKey
+[KILNX033]Kiln.UiKit.BeginBody(string! id, float x0, float x1, float top, float bottom) -> Kiln.UiBody
+[KILNX033]Kiln.UiKit.ButtonAt(float x, float y, string! label, Kiln.UiButtonKind kind = Kiln.UiButtonKind.Secondary, Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions), float maxWidth = 0) -> bool
+[KILNX033]Kiln.UiKit.ButtonHeight(bool compact = false) -> float
+[KILNX033]Kiln.UiKit.ButtonSize(string! label, bool compact = false, float minUnits = 0) -> (float Width, float Height)
+[KILNX033]Kiln.UiKit.EndBody(float end) -> void
+[KILNX033]Kiln.UiKit.LastButton.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
 [KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
@@ -64,7 +80,12 @@
 [KILNX033]Kiln.UiStepperOptions.UiStepperOptions() -> void
 [KILNX033]Kiln.UiWidgetState.Committed.get -> bool
 [KILNX033]Kiln.UiWidgetState.Committed.init -> void
+[KILNX033]override Kiln.UiBody.GetHashCode() -> int
 [KILNX033]override Kiln.UiSliderScale.ToString() -> string!
+[KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
+[KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
+[KILNX033]static Kiln.UiBody.operator !=(Kiln.UiBody left, Kiln.UiBody right) -> bool
+[KILNX033]static Kiln.UiBody.operator ==(Kiln.UiBody left, Kiln.UiBody right) -> bool
 [KILNX033]static Kiln.UiSliderScale.Linear(float min, float max) -> Kiln.UiSliderScale!
 [KILNX033]static Kiln.UiSliderScale.Log(float min, float max) -> Kiln.UiSliderScale!
 [KILNX033]static Kiln.UiSliderScale.Piecewise(System.Collections.Generic.IReadOnlyList<(float Position, float Value)>! points) -> Kiln.UiSliderScale!
@@ -72,3 +93,5 @@
 [KILNX033]static Kiln.UiStepper.Next(long value, bool up, long min, long max, long step = 0, Kiln.UiStepSize size = Kiln.UiStepSize.Normal) -> long
 [KILNX033]static Kiln.UiStepper.RoundStep(long value) -> long
 [KILNX033]static Kiln.UiStepper.SizeOf(Kiln.KeyMods mods, float leftTrigger, float rightTrigger) -> Kiln.UiStepSize
+~[KILNX033]override Kiln.UiBody.Equals(object obj) -> bool
+~[KILNX033]override Kiln.UiBody.ToString() -> string
