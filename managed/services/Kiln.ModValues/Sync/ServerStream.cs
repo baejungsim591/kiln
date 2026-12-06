@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Kiln;
 
-internal sealed class ServerSession
+internal sealed partial class ServerSession
 {
     internal static readonly TimeSpan AckTimeout = TimeSpan.FromSeconds(10), RetryFullAfter = TimeSpan.FromSeconds(10),
         Cadence = TimeSpan.FromMilliseconds(250), OfferDeadline = TimeSpan.FromSeconds(15);
@@ -96,7 +96,12 @@ internal sealed class ServerSession
 
     /// <summary>One step: sends parts within the budget, retries, or starts the next transfer. <paramref name="state"/>
     /// is asked only when a transfer starts.</summary>
-    public void Pump(DateTime now, Func<IReadOnlyList<(Def Def, ModValueSnapshot? Value)>> state, Action<object> send)
+    public void Pump(DateTime now, Func<IReadOnlyList<(Def Def, ModValueSnapshot? Value)>> state, Action<object> send) =>
+        PumpCore(now, state, null, send);
+
+    // One sequence, retry, pacing and ACK state machine for both sources of the state (a delegate or the ledger with the
+    // partition cache, see PartitionCache.cs). The state is still captured only when a transfer starts.
+    private void PumpCore(DateTime now, Func<IReadOnlyList<(Def Def, ModValueSnapshot? Value)>>? state, Ledger? ledger, Action<object> send)
     {
         _lastNow = now;
         _tokens = Math.Min(Burst, _tokens + (now - _tokensAt).TotalSeconds * BytesPerSecond);
@@ -123,7 +128,7 @@ internal sealed class ServerSession
             send(Rotate());
             return;
         }
-        var current = Build(state());
+        var current = ledger is null ? Build(state!()) : Capture(ledger);
         _changed = false;
         _dirty.Clear();
         var full = _needFull || _lastAcked == 0;

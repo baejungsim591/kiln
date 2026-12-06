@@ -259,22 +259,52 @@ public sealed class LedgerTests
         Assert.Equal(9, r.Ledger.Read("fish", a, K("fish:coins")).Value!.Value);
     }
 
-    [Fact]
-    public void PartitionMoveOnlyWithPolicyAndNeverInBoth()
+    [Theory]
+    [InlineData(ModValuePersistence.World)]
+    [InlineData(ModValuePersistence.Carried)]
+    public void PartitionMoveOnlyWithPolicyAndAdvancesBothPartitions(ModValuePersistence from)
     {
         var r = new Rig();
-        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P"));
+        var world = new ModValueOptions(ModValueKind.Counter, "World", Initial: 3);
+        var carried = new ModValueOptions(ModValueKind.Counter, "Carried", Initial: 7,
+            Persistence: ModValuePersistence.Carried, TrustClientImports: true);
+        var moving = new ModValueOptions(ModValueKind.Counter, "P", Persistence: from, TrustClientImports: from == ModValuePersistence.Carried);
+        var to = from == ModValuePersistence.World ? ModValuePersistence.Carried : ModValuePersistence.World;
+        r.Define("fish", "world", world);
+        r.Define("fish", "carried", carried);
+        r.Define("fish", "p", moving);
         var a = r.Join(1);
-        r.Ledger.Change("fish", a, K("fish:p"), ChangeOp.Add, 40, null, 0);
+        Assert.True(r.Ledger.Change("fish", a, K("fish:p"), ChangeOp.Add, 40, null, 0).Ok);
+        var movedBefore = r.Ledger.Read("fish", a, K("fish:p")).Value!;
+        var sourceKey = K(from == ModValuePersistence.World ? "fish:world" : "fish:carried");
+        var destinationKey = K(to == ModValuePersistence.World ? "fish:world" : "fish:carried");
+        var sourceBefore = r.Ledger.Read("fish", a, sourceKey).Value!;
+        var destinationBefore = r.Ledger.Read("fish", a, destinationKey).Value!;
+        var next = moving with { Persistence = to, TrustClientImports = to == ModValuePersistence.Carried, Version = 2 };
         r.Defs.Retire("fish");
-        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P", Persistence: ModValuePersistence.Carried, TrustClientImports: true, Version: 2));
+        r.Define("fish", "p", next);
         Assert.Equal(ModValueReasons.MigrationRequired, r.Ledger.Read("fish", a, K("fish:p")).Reason);
         r.Defs.Retire("fish");
-        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P", Persistence: ModValuePersistence.Carried, TrustClientImports: true, Version: 2, AllowPartitionMove: true));
+        r.Define("fish", "world", world);
+        r.Define("fish", "carried", carried);
+        r.Dirty.Clear();
+        r.Define("fish", "p", next with { AllowPartitionMove = true });
+
         var v = r.Ledger.Read("fish", a, K("fish:p"));
-        Assert.Equal((true, 40L, ModValuePersistence.Carried), (v.Ok, v.Value!.Value, v.Value.Persistence));
-        Assert.DoesNotContain("\"p\"", r.Store.Read(Partition.World, a, "fish")!);
-        Assert.Contains("\"p\"", r.Store.Read(Partition.Projection, a, "fish")!);
+        Assert.Equal((true, 40L, to), (v.Ok, v.Value!.Value, v.Value.Persistence));
+        Assert.Equal(movedBefore.ValueRevision + 1, v.Value.ValueRevision);
+        var sourceAfter = r.Ledger.Read("fish", a, sourceKey).Value!;
+        var destinationAfter = r.Ledger.Read("fish", a, destinationKey).Value!;
+        Assert.Equal(sourceBefore with { PartitionRevision = sourceBefore.PartitionRevision + 1 }, sourceAfter);
+        Assert.Equal(destinationBefore with { PartitionRevision = destinationBefore.PartitionRevision + 1 }, destinationAfter);
+        Assert.Equal(destinationAfter.PartitionRevision, v.Value.PartitionRevision);
+        Assert.Equal((a, K("fish:p")), Assert.Single(r.Dirty));  // one dirty key affects both partitions' siblings
+        var sourcePartition = from == ModValuePersistence.World ? Partition.World : Partition.CarriedAuthority;
+        var destinationPartition = to == ModValuePersistence.World ? Partition.World : Partition.CarriedAuthority;
+        Assert.DoesNotContain("p", r.Ledger.Load(sourcePartition, a, "fish")!.Entries.Keys);
+        Assert.Equal(40L, r.Ledger.Load(destinationPartition, a, "fish")!.Entries["p"].Raw);
+        if (to == ModValuePersistence.Carried) Assert.Contains("\"p\"", r.Store.Read(Partition.Projection, a, "fish")!);
+        else Assert.DoesNotContain("\"p\"", r.Store.Read(Partition.Projection, a, "fish")!);
     }
 
     [Fact]
