@@ -27,7 +27,8 @@ pub struct BuildArgs {
 
 #[derive(clap::Args)]
 pub struct CookArgs {
-    /// The project, or an installed mod's folder (with its kiln.mod.json); default: the current folder.
+    /// The project, or an installed mod's folder (with its kiln.mod.json), or an installed .kiln (cooked in the folder
+    /// the game's Kiln unpacks it into, `kiln/data/<id>/.kiln-content/<sha256>`); default: the current folder.
     pub project: Option<PathBuf>,
     /// Only say whether a cook is needed (exit 1 when it is); never reads the game.
     #[arg(long)]
@@ -264,8 +265,20 @@ fn pack_native(p: &Project, config: Option<&str>, output: Option<&Path>, json: b
 // ---- cook ----
 
 pub fn cook(a: CookArgs, json: bool) -> Result<i32> {
-    let p = cook_target(a.project.as_deref())?;
-    let r = cook_project(&p, a.check, a.force, a.game.as_deref(), json, false)?;
+    // a .kiln (a server's kiln/mods/<id>.kiln) is only read: cooked in the folder that game's Kiln.Host unpacks it into
+    let package = a.project.as_deref().filter(|p| p.is_file() && kiln_manage::mod_package::is_package(p));
+    let game = a.game.clone().or_else(|| package.and_then(|_| tools::client_dir()));
+    let folder = match (package, &game) {
+        (Some(pkg), Some(g)) => Some(kiln_manage::cook::package_folder(&kiln_manage::game::inspect(g)?, &std::path::absolute(pkg)?)?),
+        (Some(_), None) => return Err(CliError::new("not_found", "a .kiln is cooked for a game: --game <game or server folder>").into()),
+        _ => None,
+    };
+    let p = cook_target(folder.as_deref().or(a.project.as_deref()))?;
+    let mut r = cook_project(&p, a.check, a.force, game.as_deref(), json, false)?;
+    if let Some(why) = package.and_then(|pkg| kiln_manage::cook::package_changed(pkg, &p.dir)) {
+        out::say(json, why);
+        r["ok"] = json!(false);
+    }
     if json {
         out::print_json(&r);
     }
