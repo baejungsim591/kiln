@@ -361,7 +361,7 @@ const SettingDef* def_of(const Store* st, std::string_view key) {
     return nullptr;
 }
 
-Store& make_store(const std::string& id) {
+Store& make_store(const std::string& id, bool profile_entry = false) {
     Store& st = g_stores[id];
     if (st.mod.empty()) {
         st.mod = id;
@@ -377,6 +377,8 @@ Store& make_store(const std::string& id) {
             if (Section* s = d.find(id))
                 for (const auto& [k, v] : *s) st.values[iequals(k, "enabled") ? "enabled" : k] = v;
         }
+        // The game-wide mirror may hold another profile's switch, not this profile's choice.
+        if (!have && profile_entry) st.values.erase("enabled");
     }
     return st;
 }
@@ -549,7 +551,7 @@ void change_thunk(void* p) {
 // ---------------------------------------------------------------------------------------------- plugin side ----
 void settings_load_mod(Mod* m) {
     std::lock_guard lock(g_mutex);
-    Store& st = make_store(m->id);
+    Store& st = make_store(m->id, m->origin == "profile");
     if (!m->settings_json.empty()) {
         try {
             const json arr = json::parse(m->settings_json);

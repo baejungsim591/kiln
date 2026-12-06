@@ -37,7 +37,8 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    ```
    `configDir` is `<game>/kiln/config`, or the active profile's `configDir`. kiln-emf creates the file at the first
    start, with every setting at its `mod.json` default. If EMF ran in this folder before, the first start takes the
-   values from EMF's own `<game>/emf/config/<id>.ini`.
+   values from EMF's own `<game>/emf/config/<id>.ini`. For a profile entry, only the other settings are imported:
+   the game-wide mirror's `enabled` switch is not that profile's own choice.
 4. Start the server or the game. `kiln/logs/kiln.log` has one line per mod. Each mod logs under `[emf:<id>]`, for
    example `[emf:big_stacks] big_stacks 1.0.0 (big_stacks\, legacy): loaded in 1.4 ms`. Every mod's status is also in
    `kiln/state/emf.json`.

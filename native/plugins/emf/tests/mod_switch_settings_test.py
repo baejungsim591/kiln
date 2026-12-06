@@ -22,7 +22,7 @@ struct SettingDef { std::string key; };
 ''' + part("struct Store {", "std::mutex g_mutex;") + r'''
 std::mutex g_mutex; std::map<std::string, Store> g_stores;
 struct { std::filesystem::path config = "profile/config", emf = "game/emf"; } P;
-struct Mod { std::string id = "sample"; bool enabled_default; };
+struct Mod { std::string id = "sample"; bool enabled_default; std::string origin; };
 std::map<std::filesystem::path, std::string> files;
 std::string lower(std::string_view s) { std::string r(s); for (char& c : r) c = std::tolower(static_cast<unsigned char>(c)); return r; }
 bool iequals(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
@@ -38,13 +38,13 @@ int main() {
     int cases = 0;
     for (int profile : {1, 0, -1}) for (bool manifest : {false, true}) for (bool mirror : {false, true})
     for (const char* key : {"enabled", "Enabled", "ENABLED"}) for (std::string saved : {"0", "1", ""}) {
-        files.clear(); g_stores.clear(); Mod mod{"sample", kemf::mod_switch::at_scan(profile, manifest).enabled_default}; auto* m = &mod;
-        if (!saved.empty()) files[(mirror ? P.emf / "config" : P.config / "emf") / "sample.ini"] = "[sample]\n" + std::string(key) + "=" + saved + "\n";
-        Store& st = make_store(m->id);
-''' + next(line for line in s.splitlines() if 'if (st.values.find("enabled") == st.values.end())' in line) + r'''
-        const bool expected = saved.empty() ? m->enabled_default : saved == "1";
+        files.clear(); g_stores.clear(); Mod mod{"sample", kemf::mod_switch::at_scan(profile, manifest).enabled_default, profile >= 0 ? "profile" : "legacy"}; auto* m = &mod;
+        if (!saved.empty()) files[(mirror ? P.emf / "config" : P.config / "emf") / "sample.ini"] = "[sample]\n" + std::string(key) + "=" + saved + "\nvalue=7\n";
+''' + next(line for line in s.splitlines() if 'Store& st = make_store(m->id' in line) + '\n' + next(line for line in s.splitlines() if 'if (st.values.find("enabled") == st.values.end())' in line) + r'''
+        const bool expected = saved.empty() || (mirror && profile >= 0) ? m->enabled_default : saved == "1";
+        if (!saved.empty()) assert(st.values.at("value") == "7");
         if (settings_enabled(m, m->enabled_default) != expected) {
-            std::fprintf(stderr, "FAIL: profile=%d manifest=%d mirror=%d %s=%s ignored\n", profile, manifest, mirror, key, saved.c_str()); return 1;
+            std::fprintf(stderr, "FAIL: profile=%d manifest=%d mirror=%d %s=%s: expected enabled=%d\n", profile, manifest, mirror, key, saved.c_str(), expected); return 1;
         }
         persist(st);
         for (const auto& file : {st.ini, st.mirror}) assert(files.at(file).find(std::string("\nenabled=") + (expected ? "1\n" : "0\n")) != std::string::npos);
