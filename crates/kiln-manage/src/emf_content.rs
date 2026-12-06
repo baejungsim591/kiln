@@ -267,6 +267,100 @@ fn ascii_eq(u: &[u16], s: &str) -> bool {
     u.len() == s.len() && u.iter().zip(s.bytes()).all(|(&a, b)| a < 128 && (a as u8).eq_ignore_ascii_case(&b))
 }
 
+// ------------------------------------------------------------------- an EMF mod's own switch (owner pick A, 12-06) ----
+// kiln-emf keeps each EMF mod's switch in `<configDir>/emf/<id>.ini`, `[<id>] enabled=0/1`, and keeps a mod whose ini
+// says 0 off even while its profile entry is on; builds before 0.2.0-dev.32.23's fix wrote that 0 themselves. Switching
+// an entry on in the launcher (off to on, or added on) sets that one value to 1, so the latest switch wins. That ini is
+// read by kiln-emf's own parser (native/plugins/emf/src/settings.cpp parse_ini, make_store, parse_bool), not by Windows'
+// profile functions like emf_core.ini above: lines end at '\n', ' ' '\t' '\r' are trimmed, a line starting with ';' or
+// '#' is a comment, the first section of the name counts (case ignored), the key is exactly `enabled` and its last line
+// wins, the value is everything after '=' (no comment taken off) and off is 0/false/no/off in any case. The edit changes
+// that value only. A UTF-16 file has no key kiln-emf reads, so there is nothing to switch.
+
+/// Turns `[<id>] enabled` on in an EMF mod's ini when kiln-emf would read it as off. None: nothing to change.
+pub fn switch_on_mod(bytes: &[u8], id: &str) -> Option<Vec<u8>> {
+    let mut t = Text::decode(bytes);
+    if t.wide.is_some() {
+        return None;
+    }
+    let u = &t.units;
+    let trim = |mut r: Range<usize>| {
+        let space = |c: u16| c == 0x20 || c == 0x09 || c == CR;
+        while r.start < r.end && space(u[r.start]) { r.start += 1; }
+        while r.end > r.start && space(u[r.end - 1]) { r.end -= 1; }
+        r
+    };
+    let (mut at, mut inside, mut value) = (0, false, None);
+    while at < u.len() {
+        let stop = u[at..].iter().position(|&c| c == NL).map_or(u.len(), |n| at + n);
+        let line = trim(at..stop);
+        at = stop + 1;
+        let Some(&first) = u.get(line.start).filter(|_| !line.is_empty()) else { continue };
+        if first == u16::from(b';') || first == u16::from(b'#') {
+            continue;
+        }
+        if first == u16::from(b'[') {
+            if inside {
+                break; // only the first section of the name is read
+            }
+            let close = u[line.clone()].iter().position(|&c| c == u16::from(b']')).map_or(line.end, |n| line.start + n);
+            inside = ascii_eq(&u[trim(line.start + 1..close)], id);
+        } else if inside && let Some(eq) = u[line.clone()].iter().position(|&c| c == u16::from(b'=')).map(|n| line.start + n)
+            && u[trim(line.start..eq)].iter().copied().eq("enabled".bytes().map(u16::from))
+        {
+            value = Some(trim(eq + 1..line.end));
+        }
+    }
+    let value = value?;
+    let text: String = u[value.clone()].iter().map(|&c| if c < 128 { (c as u8).to_ascii_lowercase() as char } else { '\u{fffd}' }).collect();
+    if !matches!(text.as_str(), "0" | "false" | "no" | "off") {
+        return None;
+    }
+    let one = t.units_of("1");
+    t.units.splice(value, one);
+    Some(t.encode())
+}
+
+/// The launcher side of [`switch_on_mod`]: every EMF entry `after` has on that `before` did not have on (switched on, or
+/// added on) gets `enabled=1` in `<profile>/config/emf/<id>.ini` (`id`: its mod.json's, as kiln-emf names the file),
+/// where that file is there and says off. No file: nothing (kiln-emf seeds 1 for a profile entry). Switching off writes
+/// nothing. Links and junctions anywhere under the data folder are refused, and the write is an exclusive temporary file
+/// renamed over it. Returns one line per file written or left alone, for the launcher's log; a save never fails on it.
+pub(crate) fn switched_on(dirs: &crate::paths::DataDirs, before: &crate::profile::Profile, after: &crate::profile::Profile) -> Vec<String> {
+    let mut lines = Vec::new();
+    for m in after.mods.emf.iter().filter(|m| m.enabled && !before.mods.emf.iter().any(|b| b.enabled && b.id == m.id)) {
+        let r = crate::library::LibraryRef { kind: crate::manifest::ModKind::Emf, id: m.id.clone(), version: m.version.clone(), hash: m.hash.clone() };
+        let Ok(folder) = crate::library::path_of(dirs, &r) else { continue };
+        // a mod.json kiln-emf refuses: that mod never loads, and kiln-emf names no ini for it
+        let Some(emf) = crate::emf_deps::read_folder(&folder, Some(&m.id), true).filter(|e| e.broken.is_none()) else { continue };
+        let path = dirs.profile(&after.id).join("config").join(MOD_DIR).join(format!("{}.ini", emf.id));
+        match switch_on_file(dirs, &path, &emf.id) {
+            Ok(false) => {}
+            Ok(true) => lines.push(format!("{}: enabled=1 (EMF mod {} switched on)", path.display(), emf.id)),
+            Err(why) => lines.push(format!("{}: {why}; EMF mod {} may stay off until its enabled=0 there is changed", path.display(), emf.id)),
+        }
+    }
+    lines
+}
+
+/// kiln-emf's folder of EMF mods' ini files in a profile's config folder.
+pub const MOD_DIR: &str = "emf";
+
+fn switch_on_file(dirs: &crate::paths::DataDirs, path: &std::path::Path, id: &str) -> std::result::Result<bool, String> {
+    crate::engine_mods::refuse_symlink_path(&dirs.root, path).map_err(|e| format!("left as it is ({})", e.message))?;
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Kiln could not read it ({e})")),
+    };
+    if crate::quick::import_is_link(&meta) || !meta.is_file() || meta.len() > MAX_BYTES {
+        return Err("left as it is (a link, a folder or a large file)".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("Kiln could not read it ({e})"))?;
+    let Some(after) = switch_on_mod(&bytes, id) else { return Ok(false) };
+    crate::config::atomic_write(path, &after).map(|()| true).map_err(|e| e.message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,5 +459,30 @@ mod tests {
         // the receipt's form
         assert_eq!(serde_json::to_value(&v).unwrap(), serde_json::json!({"was": "value", "value": "auto"}));
         assert_eq!(serde_json::to_value(Prior::FileAbsent).unwrap(), serde_json::json!({"was": "file-absent"}));
+    }
+
+    #[test]
+    fn a_mods_switch_turns_on_as_kiln_emf_reads_it() {
+        let on = |b: &[u8]| switch_on_mod(b, "beastmaster").map(|v| String::from_utf8_lossy(&v).into_owned());
+        // the value only: spaces around it, CRLF, the section name's case and spaces, other keys and sections stay
+        assert_eq!(on(b"; c\r\n[ BeastMaster ]\r\n  enabled =  OFF \t\r\nk=v\r\n[x]\r\nenabled=0\r\n").as_deref(),
+            Some("; c\r\n[ BeastMaster ]\r\n  enabled =  1 \t\r\nk=v\r\n[x]\r\nenabled=0\r\n"));
+        for off in ["0", "false", "No", "off"] {
+            assert_eq!(on(format!("[beastmaster]\nenabled={off}").as_bytes()).as_deref(), Some("[beastmaster]\nenabled=1"), "{off}");
+        }
+        // the last `enabled` of the section is the one read; a UTF-8 byte order mark stays
+        assert_eq!(switch_on_mod(b"\xef\xbb\xbf[beastmaster]\nenabled=0\n#enabled=1\nenabled=0\n", "beastmaster"),
+            Some(b"\xef\xbb\xbf[beastmaster]\nenabled=0\n#enabled=1\nenabled=1\n".to_vec()));
+        assert_eq!(on(b"[beastmaster]\nenabled=0\nenabled=1\n"), None);
+        // nothing kiln-emf would read as off: on already, no key, another key case, a comment after the value (kiln-emf
+        // takes it as part of the value, which is no switch), a key before any section, a second section of the name,
+        // another mod's section, a UTF-16 file (kiln-emf reads no key there)
+        for b in [&b"[beastmaster]\nenabled=1\n"[..], b"[beastmaster]\nk=0\n", b"[beastmaster]\nEnabled=0\n", b"[beastmaster]\nenabled=0 ;x\n",
+                  b"enabled=0\n[beastmaster]\n", b"[beastmaster]\n[beastmaster]\nenabled=0\n", b"[beastmaster2]\nenabled=0\n", b"",
+                  b"\xff\xfe[\0b\0]\0"] {
+            assert_eq!(switch_on_mod(b, "beastmaster"), None, "{}", String::from_utf8_lossy(b));
+        }
+        // a header without its closing bracket names the rest of the line, as kiln-emf reads it; ANSI bytes elsewhere stay
+        assert_eq!(switch_on_mod(b"[beastmaster\nenabled=0\nname=\xe9\n", "beastmaster"), Some(b"[beastmaster\nenabled=1\nname=\xe9\n".to_vec()));
     }
 }

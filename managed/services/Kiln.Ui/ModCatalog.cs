@@ -971,6 +971,13 @@ internal static class ModCatalog
                     reason = string.IsNullOrEmpty(reason) ? KilnText.T("catalog.shroudtopia.not_active") : char.ToUpperInvariant(reason[0]) + reason[1..] + ".";
                     help = KilnText.T("catalog.shroudtopia.not_active_help", ("name", line.Name ?? line.Id));
                 }
+                // kiln-emf kept a profile entry that is on off by the mod's own ini (<configDir>\emf\<id>.ini enabled=0; older
+                // kiln-emf builds wrote that 0 themselves, Beastmaster 12-06): the launcher's switch is on already, so the help
+                // names that file, or switching it off and on in the launcher, which writes enabled=1 there
+                else if (kind == "emf" && state == ModRunState.Disabled && line.Reason == "switched off (enabled=0)" &&
+                         b.Profile.Of("emf").Any(e => e.Enabled && (string.Equals(e.Id, line.Id, StringComparison.OrdinalIgnoreCase) ||
+                             (line.Folder is { } ef && (SamePath(e.Path, ef) || SamePath(b.FolderOf(e), ef))))))
+                    help = KilnText.T("catalog.help.emf_ini_off", ("id", line.Id));
                 else if (state == ModRunState.Failed)
                     help = KilnText.T("catalog.engine_mods.failed_help", ("engine", EngineName(kind)));
                 var (mname, mversion) = line.Name is null ? Manifest(line.Folder) : (line.Name, null);

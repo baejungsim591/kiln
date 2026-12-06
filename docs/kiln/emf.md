@@ -76,6 +76,15 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   `script`).
 - **Faults:** a mod whose `emf_mod_load` returns false or faults is marked `failed`. Its DLL stays loaded: Kiln never
   unloads an EMF mod.
+- **Switching on in the launcher:** when a profile's EMF entry goes from off to on, or is added switched on (the profile
+  page, Add mods, Found's "Add it", a mod pack: every one saves the profile), the launcher also sets `enabled=1` in that
+  profile's `config/emf/<id>.ini` (`<id>`: the mod.json's) if kiln-emf would read its `enabled` there as off. Only that
+  value changes; comments, other keys and sections, line endings and a byte order mark stay. No file: nothing is written
+  (kiln-emf seeds `enabled=1` for a profile entry). Switching off writes nothing, and a save that leaves an entry on
+  leaves its ini alone. The latest switch wins: an `enabled=0` the player set in the ini is replaced when they switch the
+  entry on. A linked or junctioned folder or file is left as it is (the launcher's log says so). In game, a mod that is on
+  in the profile but off by its ini says so on its row (Mods > EMF) and names the file.
+  (`crates/kiln-manage/src/emf_content.rs` `switched_on`.)
 
 <a id="mods-built-for-emf-063-to-0611"></a>
 

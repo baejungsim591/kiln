@@ -491,6 +491,7 @@
     },
     "help": {
       "turn_on": "Turn it on in the Kiln launcher (Profiles), then start the game again.",
+      "emf_ini_off": "Its own settings file switched it off. Set enabled=1 in your profile's config\\emf\\{id}.ini, then start the game again. Or switch it off and on again in the Kiln launcher (Profiles).",
       "kept": "Remove it in the Kiln launcher, or move that folder out of the game's mods folder, to be sure it does not run.",
       "repair": "Repair or remove it in the Kiln launcher (Library), then start the game again."
     },

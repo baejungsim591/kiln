@@ -238,6 +238,7 @@
     },
     "help": {
       "turn_on": "Włącz go w launcherze Kiln (Profile), potem uruchom grę ponownie.",
+      "emf_ini_off": "Wyłączył go jego własny plik ustawień. Ustaw enabled=1 w pliku config\\emf\\{id}.ini swojego profilu, potem uruchom grę ponownie. Albo wyłącz go i włącz ponownie w launcherze Kiln (Profile).",
       "kept": "Usuń go w launcherze Kiln albo przenieś ten folder poza folder mods gry, aby mieć pewność, że nie działa.",
       "repair": "Napraw go lub usuń w launcherze Kiln (Biblioteka), potem uruchom grę ponownie."
     },
