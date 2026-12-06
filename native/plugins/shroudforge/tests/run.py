@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     env.pop('DISPLAY', None)
     MISSING = object()  # menu_key: no toggleKey in ShroudForge's config (None writes a JSON null)
     only = os.environ.get('KILN_SF_ONLY', '')  # run only the cases whose name starts with this
-    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None):
+    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None, game_proxies=False):
         if only and not name.startswith(only):
             return
         game = root / name
@@ -62,6 +62,15 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
             (game / 'shroudforge/config/modloader-config.json').write_text(json.dumps({'modules': {'modloaderUi': menu_config}}))
         if self_hosted:
             shutil.copyfile(build / 'bootstrap.dll', game / 'bootstrap.dll')
+        host = build / 'sfhost.exe'
+        if game_proxies:
+            # The game exe's folder holds proxy DLLs named like system ones (Somamint 12-06: OptiScaler as version.dll;
+            # ShroudForge's own loader is winmm.dll), and the player overrides them native-first (version=n,b). The host
+            # runs from the game folder, as enshrouded.exe does, so that folder is the application folder.
+            for proxy in ('version.dll', 'winmm.dll'):
+                shutil.copyfile(build / 'proxy.dll', game / proxy)
+            host = game / 'sfhost.exe'
+            shutil.copyfile(build / 'sfhost.exe', host)
         log = game / 'calls.txt'
         call_env = dict(env, KILN_SF_TEST_LOG='Z:' + str(log).replace('/', '\\'))
         if fault:
@@ -71,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         if reservation:
             call_env['KILN_SF_' + reservation] = '1'
         call_env.update(extra_env or {})
-        cmd = ['wine', str(build / 'sfhost.exe'), str(game), str(adapter)] + (['early'] if early else [])
+        cmd = ['wine', str(host), str(game), str(adapter)] + (['early'] if early else [])
         result = subprocess.run(cmd, env=call_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
         if busy:
             assert result.returncode == 32, (name, result.returncode, result.stdout)
@@ -133,6 +142,12 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     case('standalone-busy-install', busy=True)
     case('closed-reservation', installed='corrupt', early=True, reservation='DENY_RESERVATION')
     case('short-eml-table', installed='corrupt', early=True, reservation='SHORT_EML_TABLE')
+    # The runtime's own imports (version.dll, winmm.dll) come from its folder or System32, never from the game folder:
+    # loading ShroudForge must not pull the game folder's proxies in (Somamint 12-06: OptiScaler died in its GPU check).
+    def no_proxy(status, calls, out):
+        assert 'proxy-loaded' not in calls, ("a game-folder proxy was loaded through ShroudForge's runtime", calls)
+    case('game-proxies', runtime='runtime_imports', game_proxies=True,
+         extra_env={'WINEDLLOVERRIDES': 'winedbg.exe=d;version=n,b;winmm=n,b'}, verify=no_proxy)
 
     # The real adapter loop must keep ticking while its filesystem I/O is slow. The fake host delays every rename the
     # adapter makes (heartbeat.json, shroudforge.json) and each open of ShroudForge's log, with no production seam.
