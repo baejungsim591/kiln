@@ -74,7 +74,7 @@ internal sealed class EmfIniRefused(string file, string why, bool key = true) : 
 /// make_store): a UTF-8 byte order mark skipped; lines trimmed of spaces, tabs and CR; ; and # comments; the first section
 /// named the id (any case), and the last `enabled` (any case) in it; 1/true/yes/on, 0/false/no/off. A write changes only
 /// that value's bytes; a missing key goes under the section's header, a missing section at the end, a missing file is made
-/// with the section. Links, UTF-16 files (kiln-emf reads none) and large files are refused.</summary>
+/// with the section. Links, UTF-16 files (the menu leaves their encoding alone) and large files are refused.</summary>
 internal static class EmfIni
 {
     public const int MaxBytes = 1 << 20;
@@ -158,11 +158,12 @@ internal static class EmfIni
         return [.. bytes, .. Encoding.ASCII.GetBytes(gap + "[" + id + "]" + eol + "enabled=" + value + eol)];
     }
 
-    // The ini's bytes (null: no file), after refusing an odd id, a link on the way, a UTF-16, large or non-plain file.
-    private static byte[]? Load(string configDir, string id, out string path)
+    private static string CheckedPath(string configDir, string id)
     {
-        path = ValidId(id) ? PathOf(configDir, id) : Path.Combine(configDir, "emf", "?.ini");
+        var path = ValidId(id) ? PathOf(configDir, id) : Path.Combine(configDir, "emf", "?.ini");
         if (!ValidId(id)) throw new EmfIniRefused(path, "not an EMF mod id", key: false);
+        // Ancestors above configDir belong to the player's layout: linked game folders are supported. Refuse only
+        // configDir, its emf child and the ini (the same boundary before creating/opening the sidecar and under its lock).
         foreach (var p in new[] { configDir, Path.Combine(configDir, "emf"), path })
         {
             FileSystemInfo info = p == path ? new FileInfo(p) : new DirectoryInfo(p);
@@ -170,6 +171,13 @@ internal static class EmfIni
                 throw new EmfIniRefused(path, "emf.switch.why_link");
         }
         if (Directory.Exists(path)) throw new EmfIniRefused(path, "emf.switch.why_large");
+        return path;
+    }
+
+    // The ini's bytes (null: no file), after refusing an odd id, a link, a UTF-16, large or non-plain file.
+    private static byte[]? Load(string configDir, string id, out string path)
+    {
+        path = CheckedPath(configDir, id);
         if (!File.Exists(path)) return null;
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         if (fs.Length > MaxBytes) throw new EmfIniRefused(path, "emf.switch.why_large");
@@ -182,14 +190,35 @@ internal static class EmfIni
     /// <summary>The switch the mod's ini has (null: no file, or no switch in it). Worker threads only.</summary>
     public static bool? Read(string configDir, string id) => Load(configDir, id, out _) is { } b ? Enabled(b, id) : null;
 
+    // The same persistent sidecar as kiln-emf's ini_lock.h (CreateFileW share 0). Never delete the sidecar: deleting it
+    // would let another writer lock a different file. Contention waits only on this worker, never on the render thread.
+    private static FileStream TakeLock(string path)
+    {
+        var until = Environment.TickCount64 + 2000;
+        while (true)
+        {
+            var info = new FileInfo(path + ".lock");
+            if (info.LinkTarget is not null || (info.Exists && (info.Attributes & FileAttributes.ReparsePoint) != 0))
+                throw new EmfIniRefused(path, "emf.switch.why_link");
+            try { return new FileStream(info.FullName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException x) when ((x.HResult & 0xFFFF) is 32 or 33)
+            {
+                if (Environment.TickCount64 >= until) throw new EmfIniRefused(path, "emf.switch.why_busy");
+                Thread.Sleep(10);
+            }
+        }
+    }
+
     /// <summary>Sets the switch in the mod's ini; false when it already was so (nothing written). The file is replaced
-    /// whole (a temporary file beside it, renamed over it). Worker threads only.</summary>
+    /// whole (a temporary file beside it, renamed over it), under the shared writer lock. Worker threads only.</summary>
     public static bool Write(string configDir, string id, bool on)
     {
-        var old = Load(configDir, id, out var path);
+        var path = CheckedPath(configDir, id);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var held = TakeLock(path);
+        var old = Load(configDir, id, out _);
         var bytes = old is null ? Encoding.ASCII.GetBytes(Header + "[" + id + "]\nenabled=" + (on ? "1" : "0") + "\n") : SetEnabled(old, id, on);
         if (ReferenceEquals(bytes, old)) return false;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".kiln-" + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {

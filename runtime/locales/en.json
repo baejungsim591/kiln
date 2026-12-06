@@ -883,7 +883,8 @@
       "saved_off": "Saved: {mod} is configured off for the next game start.",
       "refused": "Not saved: Kiln could not change {file} ({why})",
       "why_link": "it or its folder is a link or a junction",
-      "why_wide": "it is saved as UTF-16, which kiln-emf does not read",
+      "why_wide": "the file is UTF-16; use emf.set <mod> enabled 0|1 instead",
+      "why_busy": "the settings file is busy; try again",
       "why_large": "it is not a plain file under 1 MB"
     }
   },

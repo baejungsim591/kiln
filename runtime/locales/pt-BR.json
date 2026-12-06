@@ -500,7 +500,8 @@
       "saved_off": "Salvo: {mod} está configurado como desativado para o próximo início do jogo.",
       "refused": "Não salvo: o Kiln não conseguiu alterar {file} ({why})",
       "why_link": "o arquivo ou a pasta dele é um link ou uma junção",
-      "why_wide": "está salvo em UTF-16, que o kiln-emf não lê",
+      "why_wide": "o arquivo está em UTF-16; use emf.set <mod> enabled 0|1 em vez disso",
+      "why_busy": "o arquivo de configurações está ocupado; tente novamente",
       "why_large": "não é um arquivo comum com menos de 1 MB"
     }
   },

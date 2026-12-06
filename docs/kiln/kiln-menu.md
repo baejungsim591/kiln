@@ -44,7 +44,8 @@ each with its icon (or its framework's emblem), its name, its author and framewo
   open. An EMF mod's gold button is **Enable mod** / **Disable mod** instead, and it applies at the next game start. It
   sets `enabled=1` / `enabled=0` in the mod's own file, `<configDir>/emf/<id>.ini`, which kiln-emf reads. Only that value
   changes; a missing line, section or file is added. Links, junctions and UTF-16 files are left as they are, and the
-  pane says why.
+  pane says why. For UTF-16, use `emf.set <mod> enabled 0|1` instead. If another settings save holds the file for more
+  than two seconds, the pane says "Not saved" and asks you to try again.
   - A mod switched off in the launcher's profile can't be turned on here (the profile's off wins). Its button shows
     dimmed, with "Switched off in the profile: turn it on in the Kiln launcher (Profiles)".
   - Mods that need it (EMF's Lua host `lua` and its scripts, or any mod others depend on): one line names the mods that

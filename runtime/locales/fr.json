@@ -500,7 +500,8 @@
       "saved_off": "Enregistré : {mod} sera désactivé au prochain lancement du jeu.",
       "refused": "Non enregistré : Kiln n'a pas pu modifier {file} ({why})",
       "why_link": "le fichier ou son dossier est un lien ou une jonction",
-      "why_wide": "il est enregistré en UTF-16, que kiln-emf ne lit pas",
+      "why_wide": "le fichier est en UTF-16 ; utilisez plutôt emf.set <mod> enabled 0|1",
+      "why_busy": "le fichier de paramètres est occupé ; réessayez",
       "why_large": "ce n'est pas un fichier ordinaire de moins de 1 Mo"
     }
   },

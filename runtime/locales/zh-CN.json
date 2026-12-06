@@ -493,7 +493,8 @@
       "saved_off": "已保存：{mod} 将在下次启动游戏时停用。",
       "refused": "未保存：Kiln 无法修改 {file}（{why}）",
       "why_link": "该文件或其文件夹是链接或联接点",
-      "why_wide": "它以 UTF-16 保存，kiln-emf 不读取这种编码",
+      "why_wide": "文件采用 UTF-16 编码；请改用 emf.set <mod> enabled 0|1",
+      "why_busy": "设置文件正忙；请重试",
       "why_large": "它不是小于 1 MB 的普通文件"
     }
   },

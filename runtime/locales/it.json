@@ -500,7 +500,8 @@
       "saved_off": "Salvato: {mod} è impostata spenta per il prossimo avvio del gioco.",
       "refused": "Non salvato: Kiln non ha potuto modificare {file} ({why})",
       "why_link": "il file o la sua cartella è un collegamento o una giunzione",
-      "why_wide": "è salvato in UTF-16, che kiln-emf non legge",
+      "why_wide": "il file è UTF-16; usa invece emf.set <mod> enabled 0|1",
+      "why_busy": "il file delle impostazioni è occupato; riprova",
       "why_large": "non è un file normale sotto 1 MB"
     }
   },

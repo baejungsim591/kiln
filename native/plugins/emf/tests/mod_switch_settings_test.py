@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
     files[mirror] = "[sample]\r\nenabled=1\r\nvalue=9\r\n"; mtimes[mirror] = 2;
     {
         Store& st = make_store("sample"); persist(st);
-        verify(files.at(ini).find("enabled=1\nvalue=7\n") != std::string::npos, "import overrides the old Kiln switch when persisted");
+        verify(files.at(ini).find("enabled=1\n") != std::string::npos && files.at(ini).find("value=7\n") != std::string::npos, "import overrides the old Kiln switch when persisted");
         auto& text = files[ini]; auto at = text.find("enabled="); text.replace(at + 8, 1, "0");
         files[mirror] = "[sample]\r\nenabled=1\r\n"; mtimes[ini] = 3; mtimes[mirror] = 4;
         g_stores.clear();

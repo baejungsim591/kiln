@@ -89,7 +89,7 @@ public sealed class EmfSwitchTests : IDisposable
         Assert.Throws<EmfIniRefused>(() => EmfIni.Write(config2, "lua", false));
         Assert.Empty(Directory.GetFiles(other));
 
-        // UTF-16 (EMF's own files once a value is not ASCII): kiln-emf does not read it, so it is left as it is
+        // UTF-16 (EMF's own files once a value is not ASCII): the menu leaves its encoding alone
         var wide = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("[wide]\r\nenabled=1\r\n")).ToArray();
         File.WriteAllBytes(Ini("wide"), wide);
         Assert.Throws<EmfIniRefused>(() => EmfIni.Write(Config, "wide", false));
@@ -165,7 +165,7 @@ public sealed class EmfSwitchTests : IDisposable
     private static readonly string[] Keys =
     [
         "emf.switch.next", "emf.switch.profile_off", "emf.switch.dependants", "emf.switch.saved_on", "emf.switch.saved_off",
-        "emf.switch.refused", "emf.switch.why_link", "emf.switch.why_wide", "emf.switch.why_large",
+        "emf.switch.refused", "emf.switch.why_link", "emf.switch.why_wide", "emf.switch.why_large", "emf.switch.why_busy",
     ];
 
     /// <summary>The switch's texts are translated in every runtime locale (KilnTextKeysTests checks their placeholders).</summary>

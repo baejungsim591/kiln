@@ -44,8 +44,9 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    the UTF-16 EMF saves once a value is not plain ASCII; Kiln's own files stay UTF-8.
    A mod in `<game>/emf/mods` (not a profile entry) that was switched in EMF's own loader since Kiln last wrote its
    file: at the next Kiln start, `enabled` is taken from EMF's `<game>/emf/config/<id>.ini` once, when that file is
-   newer than Kiln's and was written by EMF (Windows' `\r\n` line ends or UTF-16, which Kiln never writes). Kiln then
-   rewrites the mirror, and Kiln's file wins as before. The other settings keep Kiln's values.
+   newer than Kiln's and was written by EMF (Windows' `\r\n` line ends or UTF-16, which Kiln never writes). Only a valid
+   boolean switch is imported. Kiln saves `kiln_imported_switch=1` alongside that switch in its own ini, so later EMF
+   changes cannot import again, even after a restart. The other settings keep Kiln's values.
 4. Start the server or the game. `kiln/logs/kiln.log` has one line per mod. Each mod logs under `[emf:<id>]`, for
    example `[emf:big_stacks] big_stacks 1.0.0 (big_stacks\, legacy): loaded in 1.4 ms`. Every mod's status is also in
    `kiln/state/emf.json`.
@@ -101,11 +102,13 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   The Kiln menu's Mods page (Insert) has an **Enable mod** / **Disable mod** button for each EMF mod. It sets `enabled`
   in `<configDir>/emf/<id>.ini` for the next start, with the reading rules above. Only that value changes: a missing
   key goes under the section header, a missing section at the end, and a missing file is made with the section. Links,
-  junctions, UTF-16 and files over 1 MB are refused. A drop-in and a profile entry that is on can be switched. A profile
-  entry switched off in the launcher stays off, so its button is disabled and points to the launcher's Profiles page.
-  Switching off a mod others need (`lua`) names the mods that stop with it. kiln-emf keeps such a change: while the game
-  runs, it writes its own copy of `enabled` over the file only after it changed the switch itself (`emf.set <mod>
-  enabled`). (`managed/services/Kiln.Ui/EmfSwitch.cs`.)
+  junctions, UTF-16 and files over 1 MB are refused. For a UTF-16 ini, use `emf.set <mod> enabled 0|1` instead. A drop-in
+  and a profile entry that is on can be switched. A profile entry switched off in the launcher stays off, so its button
+  is disabled and points to the launcher's Profiles page. Switching off a mod others need (`lua`) names the mods that
+  stop with it. The menu and kiln-emf share a persistent `<ini>.lock` sidecar across each read/edit/rename. A busy file
+  waits up to two seconds, then the pane says "Not saved"; kiln-emf logs a failed save and retries on its next save.
+  Unrelated native settings saves preserve the latest file switch, even after an earlier `emf.set <mod> enabled`:
+  only an explicit switch operation overrides it. (`managed/services/Kiln.Ui/EmfSwitch.cs`.)
 
 <a id="mods-built-for-emf-063-to-0611"></a>
 

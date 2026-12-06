@@ -493,7 +493,8 @@
       "saved_off": "저장함: 다음 게임 실행 때 {mod}이(가) 꺼지도록 설정했습니다.",
       "refused": "저장 안 됨: Kiln이 {file}을(를) 바꾸지 못했습니다 ({why})",
       "why_link": "파일 또는 그 폴더가 링크나 정션입니다",
-      "why_wide": "UTF-16으로 저장되어 있어 kiln-emf가 읽지 않습니다",
+      "why_wide": "파일이 UTF-16입니다. 대신 emf.set <mod> enabled 0|1을 사용하세요",
+      "why_busy": "설정 파일을 사용 중입니다. 다시 시도하세요",
       "why_large": "1 MB 미만의 일반 파일이 아닙니다"
     }
   },
