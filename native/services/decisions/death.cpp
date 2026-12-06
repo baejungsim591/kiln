@@ -26,6 +26,7 @@
 #include "kiln_hook.hpp"
 #include "producer_arm.h"
 #include "services/kiln_combat.h"
+#include "../owner_retire.h"
 
 namespace kiln::decisions::death_producer {
 namespace {
@@ -261,6 +262,9 @@ KilnResult set_guard(KilnOwner owner, KilnDeathGuardFn guard) {
         host::logf(KILN_LOG_INFO, "decisions: owner %llu's native death guard is removed (%zu left)", who, g_guards.size());
         return KILN_OK;
     }
+    // review-owner-retire-p2: the observer marks the owner before it tries this lock; a removal that waits for it (a
+    // guard being set) leaves the mark as the refusal
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;
     switch (g_guards.check(owner, guard)) {
         case death::Guards::Change::Same: return KILN_OK;
         case death::Guards::Change::Duplicate:

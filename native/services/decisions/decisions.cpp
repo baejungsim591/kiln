@@ -433,7 +433,9 @@ KilnResult KILN_CALL d_set_death_guard(KilnOwner owner, KilnDeathGuardFn guard) 
 // and its later set_death_guard answers KILN_ERR_REVOKED (death_guards.h retire, under the guards' lock: a guard racing
 // the revoke is refused or removed), and its later enqueue_native answers KILN_ERR_REVOKED. Requests it filed before stay
 // open and still end with one call of their sink (kiln_decisions.h). The guards' lock is a bounded one (2 ms): held by a
-// guard being set right then (its hook going in), the removal runs again from a task on Kiln's tick thread.
+// guard being set right then (its hook going in, a checked install of up to 100 ms), the removal runs again from a task
+// on Kiln's tick thread, posted again at every tick until it gets the lock (review-owner-retire-p2: never given up), and
+// set_death_guard checks the owner's mark under that lock meanwhile.
 bool retire_guard(KilnOwner owner) noexcept {
     try {
         death_producer::retire_owner(owner);
@@ -447,9 +449,10 @@ bool retire_guard(KilnOwner owner) noexcept {
     }
 }
 void retire_guard_again(KilnOwner owner) {
-    if (!retire_guard(owner))
-        logf(KILN_LOG_WARN, "decisions: owner %llu was revoked but the guards' lock stayed busy: its native death guard stays "
-             "until it removes it", static_cast<unsigned long long>(owner));
+    // a stopped service asks no guard any more (its lock may stay held): nothing is left to remove then
+    if (retire_guard(owner) || !g_shutdown.holding() || kiln::retire::post<&retire_guard_again>(g_api, g_owner, owner)) return;
+    logf(KILN_LOG_WARN, "decisions: owner %llu was revoked but the guards' lock stayed busy and no task could be posted: its "
+         "native death guard stays until it removes it", static_cast<unsigned long long>(owner));
 }
 void KILN_CALL owner_retiring(KilnOwner owner, void*) {
     kiln::retire::mark(owner);

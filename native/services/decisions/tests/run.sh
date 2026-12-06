@@ -29,3 +29,6 @@ g++ "${flags[@]}" "$here/waiter_test.cpp" -o "$out/waiter_test"
 "$out/waiter_test"
 g++ "${flags[@]}" "$here/watch_test.cpp" -o "$out/watch_test"
 "$out/watch_test"
+# bugs-1206 (review-owner-retire-p2): the owner-retiring observer on the real decisions.cpp and death.cpp
+g++ "${flags[@]}" -I"$here/stubs" -I"$here/../../../third_party" "$here/retire_test.cpp" -o "$out/retire_test"
+"$out/retire_test"
