@@ -244,12 +244,13 @@ if (!Markers.MapDeleteAvailable) Log.Info(Markers.MapDeleteUnavailableReason);  
 - **Server markers.** A player's Remove of a marker a server mod sent removes it for that player alone. The server mod
   gets the `Removed` change (`Cause` `"PlayerDeleted"`, `Audience` the server's per-player layer, `Recipient` that
   player), and the player's client mods get a `Removed` change of the received marker with the same cause. The server
-  keeps it hidden for that player, as `SuppressSent(player, key)` would (it counts against the same limits): a broadcast
+  keeps it hidden for that player, as `SuppressSent(player, key)` would: a broadcast
   `Send` of that key does not bring it back for them; `Send(player, ...)`, `Unsend(player, key)` (back to the broadcast
   value) or `ClearSent(player)` does, as does the player leaving and joining again. The player is the one the server's
-  marker link belongs to, never a name in the message; a delete of a marker the player no longer has is ignored. When the
-  server is at its limits (128 sent markers for that mod; until 0.2.0-dev.32.25 also 1024 in all) it refuses the
-  delete: the marker is shown again and kiln.log says why.
+  marker link belongs to, never a name in the message; a delete of a marker the player no longer has is ignored. A
+  delete only makes that player's view smaller, so no count limit refuses it (since 0.2.0-dev.32.25; before, 128 sent
+  markers per mod across all players and 1024 in all did); when the mod's change queue for the step is full the server
+  refuses it: the marker is shown again and kiln.log says why.
 - **When it works.** `markers.map_delete` is on: on a game client whose `markers.map` is on, on a game build whose map
   Remove Kiln has checked (sigdb feature `markers.map_delete`; client builds 26430625, 27054636, 27063612 and 27093864).
   On a dedicated server it says whether the server takes its players' deletes (`markers.send`); a hosting client's row
@@ -320,9 +321,15 @@ connection, client world or lapsed lease starts over at once a second.
 1024 with received ones). **No limit on how many a server holds** (since 0.2.0-dev.32.25; 1024 definitions before).
 
 What one player's game can be sent stays what the marker link (`kiln:markers` v1) carries and what Kiln's receivers
-check a server against: a snapshot holds 512 records, so a server sends at most 512 markers to one player (the broadcast
-included, so 512 broadcast markers), and a receiver refuses more than 128 records of one mod, so a server keeps 128 sent
-markers per mod across all players and the broadcast; a client keeps 512 received markers. Raising
+check a server against: **128 per mod per player, 512 per player in total (limits of the marker link)**. A snapshot holds
+512 records and a receiver refuses more than 128 records of one mod, so each player's view (the broadcast with that
+player's own markers over it) holds at most 128 of one mod and 512 in all; a client keeps 512 received markers. Since
+0.2.0-dev.32.25 the 128 is per player: a mod may send 128 to each player (before, 128 across all players and the
+broadcast). The broadcast counts for every player, also those who join later, so it holds at most 128 per mod and 512 in
+all; a new broadcast marker that would take any connected player over a limit is refused. A per-player `Send` over a
+limit is refused for that player only; other players are not affected. An override of a broadcast marker takes no
+extra room, and a `SuppressSent` (or a player's map delete) frees one. `Unsend(player, key)` of a suppression and
+`ClearSent(player)` bring broadcast markers back, so they are refused when that player would pass a limit. Raising
 these needs a new version of the link, not a setting. A call over one is refused with `Full`; nothing is evicted.
 
 Other limits (Kiln's own, unchanged): 64 changes per mod (256 in all) between two client steps (the 65th is `Full`:
