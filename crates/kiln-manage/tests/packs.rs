@@ -727,6 +727,7 @@ fn share_logs_an_engine_mod_import_leaves_its_log_out() {
     put(&src, "logs/hooks.LOG", b"Hook counts: calls=3\n");
     let (r, at, req) = skill_text_entry(&dirs, &src);
     assert!(!at.join("item-skill-text.log").exists() && !at.join("logs/hooks.LOG").exists(), "no log in the Library entry");
+    assert!(at.join("logs").is_dir(), "keep the shipped folder so the mod can write its log again");
     assert!(at.join("item-skill-text.ini").exists() && at.join("wording.json").exists(), "settings still count");
     let files = archive_records(&{ let z = t.0.join("clean.zip"); pack::mod_archive(&dirs, &r, &z).unwrap(); z });
     assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["item-skill-text.dll", "item-skill-text.ini", "mod.json", "wording.json"]);

@@ -462,7 +462,7 @@ pub fn import_engine_mod(ctx: &mut ImportCtx) -> Result<()> {
     crate::library::commit_folder(ctx.dirs, &work, rec, ctx.report)
 }
 
-/// Deletes the logs (`*.log`, never code or a manifest) from an import's copy at `dir`, and empty folders they leave.
+/// Deletes the logs (`*.log`, never code or a manifest) from an import's copy at `dir`, keeping its shipped folders.
 /// -> their bytes.
 fn leave_out_logs(dir: &Path) -> Result<u64> {
     let mut size = 0;
@@ -471,11 +471,6 @@ fn leave_out_logs(dir: &Path) -> Result<u64> {
         let file = dir.join(&f.path);
         std::fs::remove_file(&file).map_err(io_at(&file, "leaving out"))?;
         size += f.size;
-        let mut up = file.parent();
-        while let Some(folder) = up.filter(|p| *p != dir) {
-            if std::fs::remove_dir(folder).is_err() { break; }
-            up = folder.parent();
-        }
     }
     Ok(size)
 }
