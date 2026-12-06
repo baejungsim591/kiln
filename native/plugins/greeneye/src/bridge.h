@@ -8,13 +8,16 @@
 // the mod's Gate sub-owner, so kiln.gate, logs and saved rows see the same mod). A generation is retired when it stops for
 // good: its successor's swap committed (hot reload), or its start was declined (a failed start: the mod does not run).
 // From then on the bridge refuses its token (KILN_ERR_REVOKED) and the owner it had is revoked, which takes back
-// everything the generation registered with Kiln under it (release below). The Gate sub-owner itself is not this owner:
-// it records the hook sites' jumps, which every generation shares and which stay for the life of the process.
+// everything the generation registered with Kiln under it (release below: its kiln.hooks hooks at once, the owner itself
+// on Kiln's tick thread). The Gate sub-owner itself is not this owner: it records the hook sites' jumps, which every
+// generation shares and which stay for the life of the process.
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <new>
 #include <shared_mutex>
 #include <string>
 #include <vector>
@@ -99,45 +102,131 @@ private:
 // the loader's own drains the queue after every lock is released, because a revoke waits for the owner's Kiln callbacks
 // already running (kiln.gate's notices), and such a callback may be waiting for the mod's gate (a lease). Its lock is a
 // leaf: nothing else is taken while it is held. An empty queue is seen without it (drain runs at every safe point).
+// `superseded`: Swap's (the next generation took over), not Decline's (its own start failed).
 class Retiring {
 public:
-    void push(const void* token) {
+    void push(const void* token, bool superseded = false) {
         if (!token) return;
         std::lock_guard lock(mu_);
-        due_.push_back(token);
+        due_.push_back({token, superseded});
         any_.store(true, std::memory_order_release);
     }
-    // Retires every queued generation in `tokens` and calls release(token, owner) for each that had an owner, with no lock
-    // held. Returns how many generations it retired. Any thread; two drains never retire one generation twice.
+    // Retires every queued generation in `tokens` and calls release(token, owner, superseded) for each that had an owner,
+    // with no lock held. Returns how many generations it retired. Any thread; two drains never retire one generation twice.
     template <class Release>
     size_t drain(Tokens& tokens, Release&& release) {
         if (!any_.load(std::memory_order_acquire)) return 0;
-        std::vector<const void*> due;
+        std::vector<Due> due;
         {
             std::lock_guard lock(mu_);
             due.swap(due_);
             any_.store(false, std::memory_order_relaxed);
         }
-        for (const void* t : due)
-            if (const KilnOwner o = tokens.retire(t)) release(t, o);
+        for (const Due& d : due)
+            if (const KilnOwner o = tokens.retire(d.token)) release(d.token, o, d.superseded);
         return due.size();
     }
 
 private:
+    struct Due {
+        const void* token;
+        bool superseded;
+    };
     std::mutex mu_;
     std::atomic<bool> any_{false};
-    std::vector<const void*> due_;
+    std::vector<Due> due_;
 };
 
-// What revoking a generation's owner takes back: first the hooks and byte patches it installed through kiln.hooks
-// (revoke_owner: its handlers leave their chains, so the retired generation's code is never called from them again; the
-// core's owner_revoke leaves kiln.hooks' links alone), then everything else (owner_revoke: tick and log subscriptions,
-// posted tasks, and every service that keeps state for owners: UI, markers, render textures, kiln.gate's rows, ...).
-// `hooks` may be NULL (no kiln.hooks): owner_revoke alone. Never owner 0.
-inline void release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner owner) {
-    if (!owner || !api) return;
-    if (hooks && hooks->revoke_owner) hooks->revoke_owner(owner);
+// How revoking a stopped generation's owner went (release below).
+enum class Revoked {
+    none,     // owner 0 or no Kiln API: nothing to do
+    now,      // revoked right away (before the first tick, or no tick in this process)
+    at_tick,  // its kiln.hooks hooks went now; the owner itself goes at Kiln's next tick (where Kiln runs mods: below)
+    kept,     // its kiln.hooks hooks went; the revoke could not be handed to the tick: the owner stays (never seen)
+};
+
+namespace detail {
+// One revoke handed to up to two of Kiln's threads (release below): the first that runs it revokes, the last frees it.
+struct PendingRevoke {
+    const KilnApi* api;
+    const KilnHooksApi* hooks;
+    KilnOwner owner;
+    std::atomic<int> refs{1};
+    std::atomic<bool> done{false};
+    bool server_posted = false;  // set before the client's post: its task reads it
+};
+// The owner dies (owner_revoke: its tick and log subscriptions, posted tasks, and every service's owner cleanup: kiln.ui's
+// frame callbacks, keys, input and menu entries, kiln.render's frame demand, outlines, textures and face batches,
+// kiln.gate's rows, ...), then kiln.hooks takes what a thread of the old generation installed after the first revoke_owner
+// and before that death (kiln.hooks refuses a revoked owner's installs from then on, so nothing is left after this one).
+inline void revoke_now(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner owner) {
     if (api->owner_revoke) api->owner_revoke(owner);
+    if (hooks && hooks->revoke_owner) hooks->revoke_owner(owner);
+}
+inline void drop(PendingRevoke* r) {
+    if (r->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete r;
+}
+inline void run_once(PendingRevoke* r) {
+    if (!r->done.exchange(true, std::memory_order_acq_rel)) revoke_now(r->api, r->hooks, r->owner);
+}
+inline bool has(const KilnApi* api, size_t end) { return api->size >= end; }
+// A server world runs in this process (a dedicated server, or a client hosting one): Kiln's mods run on its tick.
+inline bool server_world_runs(const KilnApi* api) {
+    return has(api, offsetof(KilnApi, world) + sizeof(api->world)) && api->world && api->world(KILN_WORLD_SERVER) != 0;
+}
+// the server world's Pre (KilnApi.post): the tick thread
+inline void KILN_CALL revoke_on_tick(void* user) {
+    auto* r = static_cast<PendingRevoke*>(user);
+    run_once(r);
+    drop(r);
+}
+// the client world's next step (KilnApi.post_world, the main thread): where Kiln runs mods on a client with no server
+// world of its own (Kiln.Host's ClientPre, which also unloads managed mods there). A client that hosts a world by then
+// leaves it to that world's tick (the post made beside this one).
+inline void KILN_CALL revoke_on_client(void* user) {
+    auto* r = static_cast<PendingRevoke*>(user);
+    const bool on_tick = r->api->on_tick_thread && r->api->on_tick_thread();
+    if (on_tick || !r->server_posted || !server_world_runs(r->api)) run_once(r);
+    drop(r);
+}
+}  // namespace detail
+
+// What revoking a generation's owner takes back, and on which thread (bugs-1206 review). kiln_api.h: owner_revoke runs on
+// the tick thread or before the first tick, and the loader's safe points are neither (the UI frame and the client-world
+// step run on the game's main thread, a dedicated server's reload watcher on its own thread). So, at the safe point:
+//  1. kiln.hooks revoke_owner: the hooks and byte patches the generation installed through kiln.hooks go now (their
+//     handlers leave their chains, so its code is never called from them again; kiln.hooks takes this on any thread);
+//  2. the rest is handed to Kiln's tick, where Kiln runs mods (posted under `by`, kiln-greeneye's own owner), and
+//     detail::revoke_now runs there: while a server world runs in this process (a dedicated server, a client that hosts),
+//     at its next Pre on the tick thread (KilnApi.post); on a client without one (joined to a server, in the main menu),
+//     at the next step of whichever comes first, the client world (KilnApi.post_world: the main thread, as Kiln.Host does
+//     for managed mods there) or a server world it starts to host. A post made before the first tick waits for it.
+// `direct`: the caller runs before the first tick (on_ready, before the game's entry point, on the main thread), so it all
+// happens now. Kiln's tick refusing both posts with KILN_ERR_UNAVAILABLE means it never runs in this process, so it
+// happens now too. `hooks` may be NULL (no kiln.hooks). Never owner 0.
+inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner by, KilnOwner owner, bool direct) {
+    if (!owner || !api) return Revoked::none;
+    if (hooks && hooks->revoke_owner) hooks->revoke_owner(owner);
+    if (!direct && api->post) {
+        auto* pending = new (std::nothrow) detail::PendingRevoke{api, hooks, owner};
+        if (!pending) return Revoked::kept;
+        const bool client = detail::has(api, offsetof(KilnApi, post_world) + sizeof(api->post_world)) && api->post_world &&
+                            api->side && api->side() == KILN_SIDE_CLIENT && !detail::server_world_runs(api);
+        pending->refs.store(client ? 3 : 2, std::memory_order_relaxed);  // this call's, the server tick's, the client's
+        const KilnResult server = api->post(by, &detail::revoke_on_tick, pending);
+        if (server != KILN_OK) detail::drop(pending);
+        KilnResult other = KILN_ERR_UNAVAILABLE;
+        if (client) {
+            pending->server_posted = server == KILN_OK;
+            other = api->post_world(by, KILN_WORLD_CLIENT, &detail::revoke_on_client, pending);
+            if (other != KILN_OK) detail::drop(pending);
+        }
+        detail::drop(pending);  // this call's: `pending` is the posted tasks' from here on
+        if (server == KILN_OK || other == KILN_OK) return Revoked::at_tick;
+        if (server != KILN_ERR_UNAVAILABLE || (client && other != KILN_ERR_UNAVAILABLE)) return Revoked::kept;
+    }
+    detail::revoke_now(api, hooks, owner);
+    return Revoked::now;
 }
 
 // The answer to kiln_greeneye_bridge(token, out): `mod_of(token, &id)` says whose token it is, `owner_of(token, id, &owner)`

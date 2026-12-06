@@ -12,13 +12,21 @@ std::string Narrow(const std::wstring& w) { return std::string(w.begin(), w.end(
 namespace {
 int checks = 0, failed = 0, revokes = 0;
 KilnOwner next_owner = 100, last_revoked = 0;
+const void* last_successor = nullptr;  // what the revoker was told took over (Swap), or null (Decline)
+bool last_direct = false;              // the revoker may revoke at once (on_ready: before the first tick)
 void check(bool ok, const char* why) {
     ++checks;
     failed += !ok;
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", why);
 }
 KilnOwner make_owner(const std::string&) { return next_owner++; }
-void revoke(KilnOwner o) { ++revokes; last_revoked = o; }
+const char* revoke(KilnOwner o, const void* successor, bool direct) {
+    ++revokes;
+    last_revoked = o;
+    last_successor = successor;
+    last_direct = direct;
+    return "revoked (test)";
+}
 void next_ui(void*) {}
 }  // namespace
 
@@ -54,13 +62,14 @@ int main() {
     // A game entry point may itself be wrapped by a Greeneye detour: calling the original enters the loader's
     // safe point with that detour's lease still held. A retiring owner's callback can need the very same gate.
     check(hot::Enter(&active), "active generation holds a real mod lease");
-    hot::RetireFromKiln();
+    hot::RetireDue();  // the dedicated server's watcher calls exactly this after Poll
     hot::PollFromKiln();
     hot::UiLoopHook(nullptr);
     check(revokes == 0, "all runtime safe points defer retirement inside a mod lease");
     hot::Leave();
     hot::RetireDue();
     check(revokes == 1, "the first lock-free safe point revokes the queued owner once");
+    check(!last_direct, "...handing the revoke to Kiln's tick (a safe point after on_ready is not the tick thread)");
     hot::RetireDue();
     check(revokes == 1, "a later safe point does not revoke it twice");
 
@@ -91,9 +100,11 @@ int main() {
     mod.active = old;
     hot::Swap(replacement);
     check(revokes == 3 && owner(old, &got) == KILN_OK, "Swap queues, but does not revoke under its caller's locks");
-    hot::RetireFromKiln();
+    hot::RetireDue();
     check(revokes == 4 && last_revoked == old_owner && owner(old, &got) == KILN_ERR_REVOKED,
           "the server safe point revokes the swapped-out generation and refuses its token");
+    check(last_successor == replacement && !last_direct,
+          "...naming the generation that took over (its owner keeps the mod's kiln.gate values), via Kiln's tick");
     check(owner(replacement, &got) == KILN_OK && got == new_owner, "the replacement keeps its own owner");
     auto* declined = generation();
     KilnOwner declined_owner = 0;
@@ -103,6 +114,7 @@ int main() {
     hot::RetireDue();
     check(revokes == 5 && last_revoked == declined_owner && owner(declined, &got) == KILN_ERR_REVOKED,
           "Decline retires only the failed reload's owner");
+    check(last_successor == nullptr, "...naming no successor (its own start failed: nothing took over from it)");
     check(mod.active.load() == replacement && owner(replacement, &got) == KILN_OK && got == new_owner,
           "a failed reload leaves the previous active generation and owner intact");
     auto* never_asked = generation();
@@ -120,10 +132,11 @@ int main() {
     hot::g_starting = false;
     check(revokes == 6 && last_revoked == failed_owner && owner(failed_start, &got) == KILN_ERR_REVOKED,
           "a failed first start's owner is retired before the first tick");
+    check(last_direct && last_successor == nullptr, "...at once: on_ready runs before the first tick");
 
     queue();
     hot::Stop();
-    hot::RetireFromKiln();
+    hot::RetireDue();
     hot::PollFromKiln();
     hot::UiLoopHook(nullptr);
     check(revokes == 6, "no runtime safe point restores code or revokes owners after Stop");

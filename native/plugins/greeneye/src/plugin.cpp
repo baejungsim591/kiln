@@ -73,15 +73,33 @@ void note_jump(const std::string& id, uintptr_t at, const uint8_t* before, const
 // package while it lives, and the next generation starts (and asks) while the one it replaces still runs.
 KilnOwner generation_owner(const std::string& id) { return kcompat::gate::plain_owner(H.api, "greeneye", id); }
 
-// A stopped generation's owner (hot.cpp RetireDue): the hooks and patches it installed through kiln.hooks, then the owner
-// with everything else it registered (bridge.h release).
-void revoke_generation(KilnOwner owner) {
+// A stopped generation's owner (hot.cpp RetireDue): the hooks and patches it installed through kiln.hooks now, the owner
+// with everything else it registered on Kiln's tick where Kiln runs mods (bridge.h release: the server world's tick thread,
+// or on a client without a server world the client world's step; at once while on_ready runs).
+// `successor` (a hot reload's swap: the mod's active generation) gets its own owner first, if it has none yet: a live
+// owner named greeneye:<id> is how kiln.gate tells a reload from an unload (gate_core.cpp live_owner_of), so the values
+// the mod wrote once stay with the generation that took over, even one that never calls the bridge (as for a Kiln mod's
+// reload). A failed start names none: its values go back unless the mod's running generation has an owner.
+const char* revoke_generation(KilnOwner owner, const void* successor, bool direct) {
     static const KilnHooksApi* const hooks = [] {
         if (!H.api || !H.api->service) return static_cast<const KilnHooksApi*>(nullptr);
         const auto* h = static_cast<const KilnHooksApi*>(H.api->service(KilnStr{KILN_HOOKS_SERVICE, sizeof(KILN_HOOKS_SERVICE) - 1}, 1));
         return h && h->header.size >= offsetof(KilnHooksApi, revoke_owner) + sizeof(h->revoke_owner) ? h : nullptr;
     }();
-    bridge::release(H.api, hooks, owner);
+    if (successor) {
+        KilnOwner next = 0;
+        hot::OwnerOfToken(successor, &next, &generation_owner);
+    }
+    switch (bridge::release(H.api, hooks, H.owner, owner, direct)) {
+        case bridge::Revoked::now: return "its Kiln owner was revoked (what it registered with Kiln is released)";
+        case bridge::Revoked::at_tick:
+            return "its kiln.hooks hooks were removed; its Kiln owner is revoked at Kiln's next tick (the server world's; on a "
+                   "client without one, the client world's next step), and what else it registered with Kiln is released then";
+        case bridge::Revoked::kept:
+            return "its kiln.hooks hooks were removed; its Kiln owner could not be handed to Kiln's tick and stays";
+        case bridge::Revoked::none: break;
+    }
+    return "its Kiln owner stays (no Kiln API)";
 }
 fs::path g_state;
 
@@ -275,7 +293,6 @@ void write_status() {
 }
 
 void KILN_CALL on_client_pre(const KilnTickInfo*, void*) { hot::PollFromKiln(); }
-void KILN_CALL on_server_pre(const KilnTickInfo*, void*) { hot::RetireFromKiln(); }
 
 // Kiln's verified view of the exe file's code (kiln.hooks read_original, since 0.2.0-dev.29.19): find's code when the
 // plugin cannot read the exe itself (kiln#157).
@@ -423,12 +440,6 @@ void KILN_CALL on_ready(void*) {
         KilnHandle h = 0;
         if (H.api->subscribe_world_tick(H.owner, KILN_WORLD_CLIENT, KILN_TICK_PRE, &on_client_pre, nullptr, &h) == KILN_OK)
             Log("hot reload: also a safe point at each client-world step");
-    }
-    if (g_hot && g_side == KILN_SIDE_SERVER) {
-        // the watcher swaps generations; the owners of those that stopped are revoked at Kiln's next server tick
-        KilnHandle h = 0;
-        if (H.api->subscribe_tick(H.owner, KILN_TICK_PRE, &on_server_pre, nullptr, &h) != KILN_OK)
-            Log("hot reload: no Kiln server tick; a stopped generation's Kiln owner is revoked on the reload watcher");
     }
     Log("kiln-greeneye: %zu of %zu Greeneye mod(s) started", started, g_entries.size());
     write_status();

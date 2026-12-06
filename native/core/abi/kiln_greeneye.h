@@ -23,7 +23,11 @@
  * start failed (the mod does not run). Kiln then takes back everything registered under it (hooks and patches made
  * through kiln.hooks, tick subscriptions, posted tasks, UI, markers, render textures, ...), calls with it are refused
  * (KILN_ERR_REVOKED), and so is that generation's token. Ask in every generation (GreeneyeModStart is a good place) and
- * never carry the owner over a reload (host->keep): the new generation's own owner is the one that stays.
+ * never carry the owner over a reload (host->keep): the new generation's own owner is the one that stays. `api` and the
+ * service tables it finds are Kiln's for the life of the process, so pointers to them kept across a reload stay valid, and
+ * calls that take no owner (kiln.render's gpu_frames, service lookups, ...) are answered as before; only calls made with
+ * the revoked owner are refused. The revoke runs at Kiln's next tick where Kiln runs mods (the server world's; on a client
+ * without one, the client world's next step), so until then the old owner's registrations are still in place.
  * Compatibility: this replaces 32.17's process-lifetime, shared Gate sub-owner contract, also for version 1 mods.
  * A v1 mod retaining its old owner across a reload has it revoked too: owner-checking services return KILN_ERR_REVOKED
  * (or their own refusal), and a bridge call with the old token gets KILN_ERR_REVOKED. The 24-byte v1 layout is unchanged.

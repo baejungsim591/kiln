@@ -231,18 +231,32 @@ registered with Kiln is released)` when the generation had asked for one. If a r
 start, the old one keeps running and keeps its owner; only the failed one's owner goes.
 - When: after the swap or the failed start, at the loader's next own safe point, with none of its locks held (a revoke
   waits for the owner's Kiln callbacks that are already running, and one of those may be waiting for its mod's lease):
-  a failed first start right away (before the game's entry point); on a client the top of the next UI frame or the
-  next client-world step; on a dedicated server Kiln's next server tick (the reload watcher before the first tick).
+  on a client the top of the next UI frame or the next client-world step, on a dedicated server the reload watcher.
   Never inside a mod's own `host->poll`, which may run inside a Kiln callback of the generation being retired. A UI
   or world safe point nested inside a mod lease, start or swap also defers retirement until a lock-free safe point.
-  Safe-point calls arriving after the host's `Stop` do not start retirement.
+  Safe-point calls arriving after the host's `Stop` do not start retirement. At that safe point the bridge refuses the
+  generation's token and its `kiln.hooks` hooks and patches go. The owner itself is revoked where Kiln runs mods,
+  because `owner_revoke` runs on the tick thread (`kiln_api.h`): at the next server-world tick while a server world
+  runs in the process (a dedicated server, a client hosting a world); on a client without one (joined to a server, or
+  in the main menu), at the next client-world step on the game's main thread, as Kiln does for its own mods there (or
+  at the first tick of a world the client starts to host, whichever comes first). A failed first start is revoked at
+  once (it happens before the game's entry point, before the first tick). Until the revoke runs, the generation's other
+  registrations (UI callbacks, render demand, ...) are still in place: in the main menu that is until the next world
+  loads.
+- Pointers kept across a reload: `api` and the service tables it finds (`kiln.render`, `kiln.ui`, ...) are Kiln's for
+  the life of the process, so a generation that cached them, or a thread it left running, still gets answers to
+  calls that take no owner (`kiln.render`'s `gpu_frames`, service lookups). Calls with the revoked owner are refused
+  (`KILN_ERR_REVOKED`): `kiln.hooks` installs and patches, tick subscriptions, `kiln.ui` frame callbacks, keys, input
+  and menu entries, `kiln.render` frame demand and outlines, render textures and world faces. A mod that asks the
+  bridge again in its new generation, with that generation's token, gets the new owner and works as before.
 - What it does not touch: the mod's hook sites (they stay written for every generation, and kiln.gate keeps recording
   them under the mod's Gate sub-owner `greeneye:<id>` for the life of the process), its DLL (no generation is ever
   unloaded, so a callback already running finishes safely), `host->keep` blocks, and threads the mod started itself
   (stop them in `GreeneyeHot.prepare`; their Kiln calls with the old owner are refused). The owner's name stays
   `greeneye:<mod id>`, so kiln.gate, logs and saved data see the same mod. After a reload, values it wrote once through
-  kiln.gate stay (as for a Kiln mod's reload) and a hold the new generation does not take again ends; after a failed
-  first start they are put back, as for a Kiln mod that unloads.
+  kiln.gate stay (as for a Kiln mod's reload; also when the new generation never calls the bridge or kiln.gate: Kiln
+  makes its owner when it takes over, and kiln.gate finds the mod's live owner by that name) and a hold the new
+  generation does not take again ends; after a failed first start they are put back, as for a Kiln mod that unloads.
 - For mod authors: ask the bridge again in every generation (`GreeneyeModStart` is a good place) and register what you
   need with the owner you get there. Do not carry the owner (or handles made with it) over a reload in `host->keep`:
   it is revoked once the next generation is active.
