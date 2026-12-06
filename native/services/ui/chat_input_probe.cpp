@@ -442,10 +442,11 @@ chat_store::Gate g_history_gate;
 // a write in flight when op 9 names a command never commits a line of it (review 12-06).
 void write_history_file(const std::vector<std::string>& lines) {
     static std::atomic<bool> said{false};
+    std::filesystem::path temp;
     try {
         std::error_code ec;
         std::filesystem::create_directories(g_history_file.parent_path(), ec);
-        const std::filesystem::path temp = g_history_file.wstring() + L".tmp";
+        temp = g_history_file.wstring() + L".tmp";
         const bool committed = g_history_gate.write(lines, [&](const std::string& text) {
             std::ofstream file(temp, std::ios::binary | std::ios::trunc);
             return file && file.write(text.data(), static_cast<std::streamsize>(text.size())) && file.flush();
@@ -453,9 +454,10 @@ void write_history_file(const std::vector<std::string>& lines) {
             return MoveFileExW(temp.c_str(), g_history_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
         });
         if (committed) return;
-        DeleteFileW(temp.c_str());
     } catch (...) {
     }
+    // An exception during a rewrite must not leave the older, potentially sensitive snapshot in the temp file.
+    if (!temp.empty()) DeleteFileW(temp.c_str());
     if (!said.exchange(true)) logf(KILN_LOG_WARN, "ui: chat history: could not write chat-history.json (said once)");
 }
 // Created at the first save and never destroyed: a static destructor must not join a thread (chat_store.h).
