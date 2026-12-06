@@ -113,6 +113,9 @@ public sealed unsafe partial class WidgetsTests
         return new UiKit().Begin(_ui);
     }
 
+    // a logged button's flags ("button id|label|kind|width|flags|error")
+    private static uint Flags(string button) => uint.Parse(button.Split('|')[4], System.Globalization.CultureInfo.InvariantCulture);
+
     private static string[] Buttons()
     {
         lock (Calls) return Calls.Where(c => c.StartsWith("button ", StringComparison.Ordinal)).ToArray();
@@ -148,13 +151,13 @@ public sealed unsafe partial class WidgetsTests
         Assert.False(k.Stepper("s", 0, 0, ref v, 1, 10));
         Assert.Equal(1, v);
         var b = Buttons();
-        Assert.Contains($"|{WidgetsNative.FDisabled}|", b[0], StringComparison.Ordinal);
-        Assert.DoesNotContain($"|{WidgetsNative.FDisabled}|", b[1], StringComparison.Ordinal);
+        Assert.Equal(WidgetsNative.FDisabled, Flags(b[0]));
+        Assert.Equal(0u, Flags(b[1]));
         // disabled as a whole: both dimmed
         lock (Calls) Calls.Clear();
         k.Stepper("s", 0, 0, ref v, 1, 10, new UiStepperOptions { Disabled = true, Compact = true });
         b = Buttons();
-        Assert.All(b, x => Assert.Contains($"|{WidgetsNative.FDisabled | WidgetsNative.FCompact}|", x, StringComparison.Ordinal));
+        Assert.All(b, x => Assert.Equal(WidgetsNative.FDisabled | WidgetsNative.FCompact, Flags(x)));
     }
 
     [Fact]
