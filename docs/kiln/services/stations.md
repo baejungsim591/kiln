@@ -341,6 +341,8 @@ if (p.LimitedBy != FillLimit.None) Log.Info($"short: {p.LimitedBy} {p.ShortItem}
 | `Player` | none | also take from this player's inventories, first (a player entity only) |
 | `Keep` | none | reserves: at least this many of each item stay in the Magic chests (up to 64 items). Not applied to a player's bag, to named ordinary chests, or to station outputs |
 | `Chests` | none | ordinary chests in this base to take from after the Magic chests and before station outputs (up to 64). Empty: not used |
+| `OnlyIfSelected` | false | refuse (`Refused`, nothing moves) unless `Recipe` is still the station's selected recipe when the fill runs (since 0.2.0-dev.32.24; see below) |
+| `OnlyIfUseAllOptions` | false | refuse (`Refused`, nothing moves) unless the station's "use all ingredient options" is on when the fill runs (since 0.2.0-dev.32.24; see below) |
 
 The station must stand in a base (`NoBase`) and have a recipe (`NoRecipe`). When the stock covers fewer crafts than asked,
 or the station has no room for them, Kiln asks the game for fewer (halving, at most 6 calls) and says so: `Partial`, with
@@ -354,6 +356,37 @@ the game does the same after its own fill button. Read the station a few steps a
 
 "Use all ingredient options" (`StationInfo.UseAllOptions`, `FillPlan.UseAllOptions`): the station may then consume other
 options of a category than the one a fill loads, so its loaded crafts can drop faster than a plan says.
+
+### Guards checked when the fill runs (since 0.2.0-dev.32.24)
+A fill is awaited across steps, so what a mod read before it (the selected recipe, the "use all ingredient options"
+switch) may have changed by the time it runs: a player picks another recipe or turns the switch off. Two options make
+the fill check them again **in its own transaction**, on the station as the fill sees it, and refuse instead of loading
+the old recipe's or another option's ingredients:
+
+- `OnlyIfSelected`: `Recipe` must still be the station's selected recipe. Otherwise `Refused`, `Reason` "the station's
+  recipe changed: 0x… is selected now, not 0x…" (or "none is selected now"). Without a `Recipe` (the selected one) it
+  always passes. `Choices` are not compared: a fill with another option of a category passes while the recipe is the same.
+- `OnlyIfUseAllOptions`: the station's "use all ingredient options" (`StationInfo.UseAllOptions`) must be on. Otherwise
+  `Refused`, `Reason` "use all ingredient options is off on the station".
+
+```csharp
+// load the alternative ingredient only while the player still has this recipe and "use all ingredient options" on
+if (Stations.Read(forge) is not { } s) return;
+StationResult r = await Stations.Fill(forge, new FillOptions
+{
+    Recipe = s.SelectedRecipe, Choices = [new CategoryChoice(metals, 1)], Crafts = 1, Mode = FillMode.Add,
+    OnlyIfSelected = true, OnlyIfUseAllOptions = true,
+});
+if (r.Status == StationActionStatus.Refused) Log.Info($"skipped: {r.Reason}");   // nothing moved
+```
+
+`Stations.Plan` answers the same refusal for the same options. Both are off by default (the fill's meaning before
+0.2.0-dev.32.24). On a Kiln whose kiln-items.dll does not take them (`kiln.stations`' `fill_flags()` names neither:
+older than 0.2.0-dev.32.24, or while `stations.fill` is off) setting either throws `InvalidOperationException` from
+`Fill` and `Plan`; a mod built against the newer API needs mod API 0.2.48 or later anyway. Native: the request flags
+`KILN_STATION_FILL_IF_SELECTED` (0x400) and `KILN_STATION_FILL_IF_USE_ALL` (0x800); an older `kiln.stations` answers
+`KILN_ERR_INVALID_ARGUMENT` for either (it never ignores an unknown flag); an item fill (`KILN_STATION_FILL_ITEM`) takes
+neither.
 
 ## Station outputs as crafting stock
 Since 0.2.0-dev.29.17 (mod API 0.2.9, row `stations.output_sources`; GitHub #68). A station can lend its finished items
@@ -1086,7 +1119,7 @@ and `StateAfter` are null where nothing was read.
 | `NotAStation`, `NoBase`, `NoRecipe`, `WrongWorkshop` | as named (`NoBase` is a fill whose station stands in no base) |
 | `Unchanged` | nothing to do |
 | `Locked` | select: no one on the server has unlocked the recipe |
-| `Refused` | the game refused it, a category choice does not fit the recipe, or a named chest is not an ordinary chest of this base (nothing moves) |
+| `Refused` | the game refused it, a category choice does not fit the recipe, a named chest is not an ordinary chest of this base, or a fill's `OnlyIfSelected` / `OnlyIfUseAllOptions` is not met (nothing moves) |
 | `Unavailable` | the capability went off after the call |
 | `Dropped` | not run: the world closed, or the program did not run it in time |
 | `TimedOut` | a stop after the current craft waited about an hour; nothing written |
