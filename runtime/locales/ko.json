@@ -85,7 +85,14 @@
       },
       "clear": "비우기",
       "keys": "PageUp/PageDown: 페이지 · 위/아래: 선택 · Enter: 채팅에 넣기 · Ctrl+C: 복사 · Tab: 필터 · Esc: 뒤로",
-      "keys_pad": "방향 패드: 선택 · {page}: 페이지 · {pick}: 채팅에 넣기 · {filter}: 필터 · {back}: 뒤로"
+      "keys_pad": "방향 패드: 선택 · {page}: 페이지 · {pick}: 채팅에 넣기 · {filter}: 필터 · {back}: 뒤로",
+      "history": {
+        "clear": "위/아래 기록 지우기",
+        "ask": "위/아래 키로 불러오는 줄을 모두 지울까요?",
+        "forget": "지우기",
+        "keep": "유지",
+        "cleared": "채팅 기록을 지웠습니다"
+      }
     }
   },
   "language": {

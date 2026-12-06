@@ -496,6 +496,49 @@ internal static class ChatLogPanel
     internal static Func<uint, uint, bool> SendKey = UiNative.ChatLogKey;
     internal static Func<UiNative.ChatCompletion?> ReadKeys = UiNative.ChatLogRead;
     internal static Func<KeyChord?> BoundKey = static () => KeyBindings.Find(ChatLogKey.Id) is { Enabled: true } b ? b.Key : null;
+    internal static Func<(bool On, int Lines)?> HistoryState = ChatHistoryNative.State;
+    internal static Func<bool> ClearHistory = ChatHistoryNative.Clear;
+
+    // #44 leftovers (0.2.0-dev.32.25): "Clear Up/Down history" beside Clear, shown while the chat history is on; it asks first
+    // (the question takes the chips' row: Forget / Keep; Esc or B keeps)
+    private const long HistoryStateMs = 1000;
+    private static bool _historyOn, _askHistory;
+    private static long _historyReadAt = Never, _historyClearedAt = Never;
+
+    /// <summary>The panel asks whether to forget the chat history (its question shows in the chips' row).</summary>
+    internal static bool AskingHistory => _askHistory;
+
+    /// <summary>The chat history was just cleared (the header says so for a moment).</summary>
+    internal static bool HistoryClearedLately => Now() - _historyClearedAt < CopiedMs;
+
+    /// <summary>The chat history is on (kiln.json ui.chatHistory): the panel offers to clear it. Read at most once a second.</summary>
+    internal static bool HistoryOn
+    {
+        get
+        {
+            var now = Now();
+            if (now - _historyReadAt >= HistoryStateMs)
+            {
+                _historyReadAt = now;
+                _historyOn = HistoryState() is { On: true };
+            }
+            return _historyOn;
+        }
+    }
+
+    /// <summary>"Clear Up/Down history" was clicked: the question shows (only while the history is on).</summary>
+    internal static void AskClearHistory()
+    {
+        if (IsOpen && HistoryOn) _askHistory = true;
+    }
+
+    /// <summary>The question's answer: true forgets every line of the chat history (not the chat log), false keeps it.</summary>
+    internal static void AnswerClearHistory(bool forget)
+    {
+        if (!_askHistory) return;
+        _askHistory = false;
+        if (forget && ClearHistory()) _historyClearedAt = Now();
+    }
 
     /// <summary>Open: the panel has the field's keys (the completion list and the line overlay stand aside).</summary>
     internal static bool IsOpen => Volatile.Read(ref _open);
@@ -560,10 +603,11 @@ internal static class ChatLogPanel
                 if (View.SelectedEntry is { } copied && copied.Plain.Length > 0 && CopyText(copied.Plain)) _copiedAt = Now();
                 break;
             case LogBack:
-                if (View.Back()) Close(tellNative: true);
+                if (_askHistory) AnswerClearHistory(false);  // Esc / B answers the question first: keep
+                else if (View.Back()) Close(tellNative: true);
                 break;
             case LogAccept:
-                Accept(field);
+                if (!_askHistory) Accept(field);  // never a line into the field while the question is up
                 break;
         }
     }
@@ -589,6 +633,8 @@ internal static class ChatLogPanel
         Layouts.Clear();
         _refreshedAt = Now();
         _drawnSelected = -1;
+        _askHistory = false;
+        _historyReadAt = Never;  // the history's switch as it is now
         ChatActionPopup.Close();  // a line's list from the game's chat: the panel covers that chat now
         Volatile.Write(ref _open, true);
     }
@@ -597,6 +643,7 @@ internal static class ChatLogPanel
     {
         if (tellNative) CloseKeys();
         Volatile.Write(ref _open, false);
+        _askHistory = false;
         Layouts.Clear();
         _drawnSelected = -1;
     }
@@ -641,7 +688,10 @@ internal static class ChatLogPanel
     {
         Volatile.Write(ref _open, false);
         _sentKey = null;
-        _keyTriedAt = _availableAt = _copiedAt = Never;
+        _keyTriedAt = _availableAt = _copiedAt = _historyReadAt = _historyClearedAt = Never;
+        _historyOn = _askHistory = false;
+        HistoryState = ChatHistoryNative.State;
+        ClearHistory = ChatHistoryNative.Clear;
         _refreshedAt = 0;
         _available = false;
         _drawnSelected = -1;
@@ -689,6 +739,8 @@ internal static class ChatLogPanel
         var hovered = false;
         ChatLogFilter? chip = null;
         var clear = false;
+        var askHistory = false;
+        bool? historyAnswer = null;
         ui.PushStyleRaw(UiStyle.Player);  // first: the sizes below are at the look's scale
         try
         {
@@ -720,7 +772,8 @@ internal static class ChatLogPanel
                     lineH = MathF.Max(ui.MeasureText("Ag", 0, 0).Height, HeadFont * s * 0.8f);
                     var title = KilnText.T("chat.log.title");
                     ui.DrawText(UiLayer.Window, x + Pad * s, top, title, Ink(UiToken.CaptionGold, 0xd9bc8affu));
-                    var count = CopiedLately ? KilnText.T("chat.log.copied")
+                    var count = HistoryClearedLately ? KilnText.T("chat.log.history.cleared")
+                        : CopiedLately ? KilnText.T("chat.log.copied")
                         : View.Searching ? KilnText.Plural("chat.log.matches", View.MatchCount)
                         : KilnText.Plural("chat.log.lines", View.Lines);
                     var cw = ui.MeasureText(count, 0, 0).Width;
@@ -744,11 +797,12 @@ internal static class ChatLogPanel
                     if ((Now() / 530) % 2 == 0)
                         ui.DrawRect(UiLayer.Window, qx + 1, top + 5f * s, qx + 1 + hair, top + fieldH - 5f * s, Ink(UiToken.Ink, 0xfffbecffu));
                     top += fieldH + Gap * s;
-                    // the filter chips, and Clear at the right
+                    // the filter chips, and Clear at the right (with Clear Up/Down history before it); or the history's question
                     var cx = x + Pad * s;
                     var chipH = lineH + 8f * s;
                     ui.SetCursor(Pad * s, top - y);
-                    foreach (var f in Filters)
+                    if (_askHistory) historyAnswer = HistoryQuestion(ui, x, y, width, top, chipH, s);
+                    foreach (var f in _askHistory ? Array.Empty<ChatLogFilter>() : Filters)
                     {
                         var text = FilterText(f);
                         var tw = ui.MeasureText(text, 0, 0).Width + 16f * s;
@@ -765,7 +819,21 @@ internal static class ChatLogPanel
                     var clearText = KilnText.T("chat.log.clear");
                     var clw = ui.MeasureText(clearText, 0, 0).Width + 16f * s;
                     var clx = x + width - Pad * s - clw;
-                    if (clx > cx)
+                    if (!_askHistory && HistoryOn)
+                    {
+                        var hText = KilnText.T("chat.log.history.clear");
+                        var hw = ui.MeasureText(hText, 0, 0).Width + 16f * s;
+                        var hx = clx - Gap * s - hw;
+                        if (hx > cx)
+                        {
+                            ui.SetCursor(hx - x, top - y);
+                            if (ui.Selectable("##kiln.chat.log.history.clear", false, hw, chipH)) askHistory = true;
+                            var over = ui.ItemHovered;
+                            ui.DrawRect(UiLayer.Window, hx, top, hx + hw, top + chipH, over ? Ink(UiToken.Hover, 0x393e50ffu) : Ink(UiToken.Field, 0x202431ffu), 3f * s);
+                            ui.DrawText(UiLayer.Window, hx + 8f * s, top + 4f * s, hText, Ink(UiToken.Bad, 0xe0786cffu));
+                        }
+                    }
+                    if (!_askHistory && clx > cx)
                     {
                         ui.SetCursor(clx - x, top - y);
                         if (ui.Selectable("##kiln.chat.log.clear", false, clw, chipH)) clear = true;
@@ -800,6 +868,32 @@ internal static class ChatLogPanel
         }
         if (chip is { } c) View.SetFilter(c);
         if (clear) ClearAll();
+        if (askHistory) AskClearHistory();
+        if (historyAnswer is { } answer) AnswerClearHistory(answer);
+    }
+
+    // The history's question in the chips' row: the words, then Forget (red) and Keep at the right. Returns the answer clicked.
+    private static bool? HistoryQuestion(UiDraw ui, float x, float y, float width, float top, float chipH, float s)
+    {
+        bool? answer = null;
+        var yes = KilnText.T("chat.log.history.forget");
+        var no = KilnText.T("chat.log.history.keep");
+        var yw = ui.MeasureText(yes, 0, 0).Width + 16f * s;
+        var nw = ui.MeasureText(no, 0, 0).Width + 16f * s;
+        var nx = x + width - Pad * s - nw;
+        var yx = nx - Gap * s - yw;
+        var room = MathF.Max(0f, yx - Gap * s - (x + Pad * s));
+        var ask = TextFit.Ellipsize(KilnText.T("chat.log.history.ask"), room, t => ui.MeasureText(t, 0, 0).Width);
+        ui.DrawText(UiLayer.Window, x + Pad * s, top + 4f * s, ask, Ink(UiToken.Ink, 0xfffbecffu));
+        foreach (var (text, bx, bw, forget) in new[] { (yes, yx, yw, true), (no, nx, nw, false) })
+        {
+            ui.SetCursor(bx - x, top - y);
+            if (ui.Selectable("##kiln.chat.log.history." + (forget ? "forget" : "keep"), false, bw, chipH)) answer = forget;
+            var over = ui.ItemHovered;
+            ui.DrawRect(UiLayer.Window, bx, top, bx + bw, top + chipH, over ? Ink(UiToken.Hover, 0x393e50ffu) : Ink(UiToken.Field, 0x202431ffu), 3f * s);
+            ui.DrawText(UiLayer.Window, bx + 8f * s, top + 4f * s, text, forget ? Ink(UiToken.Bad, 0xe0786cffu) : Ink(UiToken.Ink, 0xfffbecffu));
+        }
+        return answer;
     }
 
     /// <summary>Where the panel goes (pure; Kiln.Ui.Tests): on the field's left edge, at least its width (and 520 units),

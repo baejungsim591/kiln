@@ -211,9 +211,119 @@ public sealed class CommandIndexLoopbackTests : KilnTest
         Assert.Equal(sent, _loop.Sent.Count);
     }
 
+    // #44 leftovers (0.2.0-dev.32.25): the sensitive commands' names cross as message 3, just before the reply.
+    private void SensitiveCommands() => As(NewMod("auth"), () =>
+    {
+        Commands.Register("login", _ => { }, usage: "<password>", aliases: ["signin"]).Sensitive();
+        Commands.Register("staffpw", _ => { }, CommandPermission.Admin).Sensitive();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_remote_reply_carries_the_sensitive_names_sent_just_before_it(bool admin)
+    {
+        SensitiveCommands();
+        CommandIndexNetwork.Start();
+        Join(admin ? Admin : Guest);
+        var sent = _loop.Sent.Count;
+        var id = CommandIndexNetwork.Ask();
+        _loop.Pump();
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Equal(id, reply.Id);
+        Assert.Equal(admin ? ["login", "signin", "staffpw"] : ["login", "signin"], reply.Sensitive);
+        Assert.Equal(admin, WireSince(sent).Contains("staffpw", StringComparison.Ordinal));  // a guest never gets its name
+    }
+
+    [Fact]
+    public void Past_512_sensitive_names_the_remote_reply_carries_the_first_512_and_the_overflow_flag()
+    {
+        As(NewMod("auth"), () =>
+        {
+            for (var i = 0; i < 257; i++) Commands.Register($"pin{i:D3}", _ => { }, aliases: [$"p{i:D3}"]).Sensitive();
+        });
+        CommandIndexNetwork.Start();
+        Join(Guest);
+        var id = CommandIndexNetwork.Ask();
+        _loop.Pump();
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Equal(id, reply.Id);
+        Assert.Equal(512, reply.Sensitive.Length);
+        Assert.True(reply.SensitiveOverflow);
+        // the next reply without the flag does not keep it
+        id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.ReceiveSensitive(new CommandIndexSensitive(id, ["login"]), NetEngine.ServerLink);
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), NetEngine.ServerLink);
+        Assert.True(CommandIndexNetwork.TakeReply(out reply));
+        Assert.False(reply.SensitiveOverflow);
+    }
+
+    [Fact]
+    public void A_server_with_no_sensitive_command_sends_no_message_3()
+    {
+        CommandIndexNetwork.Start();
+        Join(Guest);
+        var channel = NetEngine.AllChannels().Single(c => c.Name == CommandIndexNetwork.ChannelName);
+        CommandIndexNetwork.Ask();
+        _loop.Pump();
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Empty(reply.Sensitive);
+        Assert.Equal(2, channel.MessagesIn);  // the request and the reply, nothing else
+    }
+
+    [Fact]
+    public void An_older_client_drops_message_3_unread_and_still_reads_the_reply()
+    {
+        SensitiveCommands();
+        CommandIndexNetwork.Start();
+        Join(Guest);
+        // a client from before 0.2.0-dev.32.25: its kiln:commands has messages 1 and 2 only (the server still sends 3)
+        var channel = NetEngine.AllChannels().Single(c => c.Name == CommandIndexNetwork.ChannelName);
+        lock (NetEngine.Lock) Assert.True(channel.ById.Remove(CommandIndexSensitive.MessageId));
+        var id = CommandIndexNetwork.Ask();
+        _loop.Pump();
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Equal(id, reply.Id);
+        Assert.Contains(reply.Commands, c => c.Name == "login");  // v1's reply, read as before
+        Assert.Empty(reply.Sensitive);
+        Assert.Equal(0, channel.DecodeErrors);
+        Assert.Equal(NetPeerState.Ready, NetEngine.ServerLink!.State);
+    }
+
+    [Fact]
+    public void An_older_server_sends_no_message_3_and_a_stray_one_never_attaches()
+    {
+        CommandIndexNetwork.Start();
+        Join(Guest);
+        var server = NetEngine.ServerLink!;
+        // what a server from before 0.2.0-dev.32.25 sends: the reply alone
+        var id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), server);
+        Assert.True(CommandIndexNetwork.TakeReply(out var reply));
+        Assert.Empty(reply.Sensitive);
+        // names for another request, or from another link, never attach
+        id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.ReceiveSensitive(new CommandIndexSensitive(id + 1, ["login"]), server);
+        CommandIndexNetwork.ReceiveSensitive(new CommandIndexSensitive(id, ["login"]), null);
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), server);
+        Assert.True(CommandIndexNetwork.TakeReply(out reply));
+        Assert.Empty(reply.Sensitive);
+        // a reply's own names do not outlive it
+        id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.ReceiveSensitive(new CommandIndexSensitive(id, ["login"]), server);
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), server);
+        Assert.True(CommandIndexNetwork.TakeReply(out reply));
+        Assert.Equal(["login"], reply.Sensitive);
+        id = CommandIndexNetwork.Ask();
+        CommandIndexNetwork.Receive(new CommandIndexReply(id, false, "/", []), server);
+        Assert.True(CommandIndexNetwork.TakeReply(out reply));
+        Assert.Empty(reply.Sensitive);
+    }
+
     [Fact]
     public void A_hosted_world_answers_on_its_own_server_tick_with_nothing_on_the_wire()
     {
+        SensitiveCommands();
         NetEngine.TestHosting = true;
         _loop.Peer = 0x80;  // the hosting player's own game
         CommandIndexNetwork.Start();
@@ -228,6 +338,7 @@ public sealed class CommandIndexLoopbackTests : KilnTest
         Assert.True(CommandIndexNetwork.TakeReply(out var reply));
         Assert.Equal(id, reply.Id);
         Assert.DoesNotContain(reply.Commands, c => c.Name == "staff");  // the local player's own permissions
+        Assert.Equal(["login", "signin"], reply.Sensitive);  // the sensitive names without message 3
         Assert.Equal(sent, _loop.Sent.Count);
     }
 }

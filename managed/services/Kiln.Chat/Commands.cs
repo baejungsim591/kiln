@@ -203,6 +203,11 @@ public sealed class CommandInfo
     /// <summary>True when the command was registered as a tree of nodes (<see cref="Tree"/> is not null).</summary>
     public bool IsTyped => Tree is not null;
 
+    /// <summary>The command takes a secret: players' Kiln clients keep no line of it, not in their chat history nor in their
+    /// chat log (<see cref="CommandRegistration.Sensitive"/>). Since 0.2.0-dev.32.25.</summary>
+    public bool Sensitive { get => Volatile.Read(ref _sensitive); internal set => Volatile.Write(ref _sensitive, value); }
+    private bool _sensitive;
+
     /// <summary>"/name usage".</summary>
     public string Syntax => $"{Commands.Prefix}{Name}{(Usage.Length > 0 ? " " + Usage : "")}";
 
@@ -559,6 +564,19 @@ public sealed class CommandRegistration : IDisposable
 
     /// <summary>The command this registration made.</summary>
     public CommandInfo Info { get; }
+
+    /// <summary>Marks the command as one that takes a secret (<c>/login &lt;password&gt;</c>, a PIN, a token). Players on
+    /// Kiln 0.2.0-dev.32.25 or later get the mark with the server's command list: their client keeps no line of the
+    /// command, not in the Up/Down chat history (memory or file) nor in the chat log panel. Their typed line still goes to
+    /// the server as before, and the server still runs it; the mark changes nothing for players on older or other clients.
+    /// Clients learn it when they join (and when the Kiln menu's Commands list refreshes). Returns this registration.
+    /// Since 0.2.0-dev.32.25.</summary>
+    /// <example><code>Commands.Register("login", c => LogIn(c), usage: "&lt;password&gt;").Sensitive();</code></example>
+    public CommandRegistration Sensitive()
+    {
+        Info.Sensitive = true;
+        return this;
+    }
 
     /// <summary>Unregisters the command; for a shared command it lets go of it instead.</summary>
     public void Dispose()

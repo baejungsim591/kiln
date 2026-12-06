@@ -85,7 +85,14 @@
       },
       "clear": "消去",
       "keys": "PageUp/PageDown: ページ · 上/下: 選ぶ · Enter: チャットに入力 · Ctrl+C: コピー · Tab: フィルター · Esc: 戻る",
-      "keys_pad": "十字キー: 選ぶ · {page}: ページ · {pick}: チャットに入力 · {filter}: フィルター · {back}: 戻る"
+      "keys_pad": "十字キー: 選ぶ · {page}: ページ · {pick}: チャットに入力 · {filter}: フィルター · {back}: 戻る",
+      "history": {
+        "clear": "上下キーの履歴を消去",
+        "ask": "上下キーで呼び出せる行をすべて消しますか？",
+        "forget": "消去する",
+        "keep": "残す",
+        "cleared": "チャット履歴を消去しました"
+      }
     }
   },
   "language": {

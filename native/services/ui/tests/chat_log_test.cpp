@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../chat_log.h"
+#include "../chat_sensitive.h"
 
 using namespace kui::chat_log;
 
@@ -303,6 +304,117 @@ static void test_local_lines() {
     CHECK(read_all(s).front().flags & kLocal);
 }
 
+// GitHub #44 leftovers (0.2.0-dev.32.25): a line that runs a sensitive command (the built-in list, or a name the server
+// marked) is not kept; names that arrive later take the lines already kept (the generation moves, the panel reloads), and
+// paging goes on over the gap they leave.
+static kui::chat_sensitive::Names names_of(const std::string& prefix, const std::vector<std::string>& names) {
+    std::vector<uint8_t> w{static_cast<uint8_t>(prefix.size())};
+    w.insert(w.end(), prefix.begin(), prefix.end());
+    w.push_back(static_cast<uint8_t>(names.size()));
+    w.push_back(0);
+    for (const auto& n : names) {
+        w.push_back(static_cast<uint8_t>(n.size()));
+        w.insert(w.end(), n.begin(), n.end());
+    }
+    kui::chat_sensitive::Names out;
+    CHECK(out.replace(w.data(), w.size()));
+    return out;
+}
+
+static void test_sensitive() {
+    Store s;
+    s.add(0, "/login hunter2", 0, 0, kAlice, 1, 0, false);   // the built-in list: never kept
+    s.add(0, "/AUTH x", 0, 0, kBob, 2, 0, false);
+    CHECK(s.size() == 0);
+    s.add(0, "before", 0, 0, kAlice, 3, 0, false);           // seq 1
+    s.add(0, "/setpin 1234", 0, 0, kAlice, 4, 0, false);     // seq 2: kept, the server's names are not known yet
+    s.add(0, "/vault open", 0, 0, kBob, 5, 0, false);        // seq 3
+    s.add(4, "Bob joined.", 0, 0, kBob, 6, 0, false);        // seq 4
+    s.add(0, "after", 0, 0, kAlice, 7, 0, false);            // seq 5
+    CHECK(s.size() == 5);
+    const uint32_t gen = s.generation();
+    s.sensitive_names(names_of("/", {"setpin", "vault"}));
+    CHECK(s.size() == 3 && s.generation() == gen + 1);       // taken out: the panel loads the log again
+    auto all = read_all(s);
+    CHECK(all.size() == 3 && all[0].text == "before" && all[1].text == "Bob joined." && all[2].text == "after");
+    // paging over the gap: from a sequence number that was taken out, the next kept line
+    auto from2 = read_all(s, 2);
+    CHECK(from2.size() == 2 && from2.front().seq == 4);
+    CHECK(read_all(s, 5).size() == 1 && read_all(s, 6).empty());
+    // a later line of a sensitive command is not kept, in any case; the name as an argument is
+    s.add(0, "/SetPin 9", 0, 0, kAlice, 8, 0, false);
+    s.add(0, "/home vault", 0, 0, kAlice, 9, 0, false);
+    CHECK(s.size() == 4 && read_all(s).back().text == "/home vault");
+    // the same names again: nothing taken, the generation stays
+    const uint32_t gen2 = s.generation();
+    s.sensitive_names(names_of("/", {"setpin", "vault"}));
+    CHECK(s.generation() == gen2 && s.size() == 4);
+    // no server names (another server): its lines are kept again, the built-ins still not
+    s.sensitive_names(kui::chat_sensitive::Names{});
+    s.add(0, "/setpin 5", 0, 0, kAlice, 10, 0, false);
+    s.add(0, "/password x", 0, 0, kAlice, 11, 0, false);
+    CHECK(s.size() == 5 && read_all(s).back().text == "/setpin 5");
+    // a loca-tag line's text is a tag, not typed text: never matched
+    s.add(4, "/login", kJoin, 0, kBob, 12, 0, false);
+    CHECK(s.size() == 6);
+    // a rich body waiting for a line that is not kept does not stay behind
+    Store r;
+    r.sensitive_names(names_of("/", {"setpin"}));
+    const uint32_t id = kIdBit | 7;
+    std::string body(4, '\0');
+    std::memcpy(body.data(), &id, 4);
+    body += "rich";
+    r.rich(0, id, body);
+    CHECK(r.rich_bytes() == body.size());
+    r.add(0, "/setpin 1", 0, id, kAlice, 1, 0, false);
+    CHECK(r.size() == 0 && r.rich_bytes() == 0);
+    // a line with a rich body, taken out later: its bytes go with it
+    Store q;
+    q.rich(0, id, body);
+    q.add(0, "/setpin 1", 0, id, kAlice, 1, 0, false);
+    CHECK(q.size() == 1 && q.rich_bytes() == body.size());
+    q.sensitive_names(names_of("/", {"setpin"}));
+    CHECK(q.size() == 0 && q.rich_bytes() == 0);
+}
+
+// Review 12-06 (chat-extras-fix): a rich body that arrives after its line was refused, or taken out, is dropped too: the
+// store remembers the refused ids of the link (at most kRejectedIds, the oldest forgotten first) until the link changes.
+// The line itself is matched by the same rule as the history (chat_history_test's sensitive_matching): quotes, escapes.
+static void test_sensitive_rich_late() {
+    const auto body_of = [](uint32_t id) {
+        std::string body(4, '\0');
+        std::memcpy(body.data(), &id, 4);
+        return body + "rich";
+    };
+    const uint32_t a = kIdBit | 21, b = kIdBit | 22, c = kIdBit | 23;
+    Store s;
+    s.sensitive_names(names_of("/", {"setpin"}));
+    s.add(0, "/\"setpin\" 1234", 0, a, kAlice, 1, 0, false);   // quoted: Kiln.Commands runs /setpin, so not kept
+    s.add(0, "/set\\pin 1234", 0, b, kAlice, 2, 0, false);      // escaped: the same
+    CHECK(s.size() == 0);
+    s.rich(0, a, body_of(a));                                   // the bodies come after their refused lines: dropped
+    s.rich(0, b, body_of(b));
+    CHECK(s.rich_bytes() == 0);
+    s.add(0, "/vault open", 0, c, kBob, 3, 0, false);           // kept: no names for it yet, its body not here yet
+    CHECK(s.size() == 1);
+    s.sensitive_names(names_of("/", {"setpin", "vault"}));       // taken out before its body came
+    CHECK(s.size() == 0);
+    s.rich(0, c, body_of(c));
+    CHECK(s.rich_bytes() == 0);
+    // another link: its ids are other lines, nothing remembered
+    s.session(2);
+    s.rich(2, a, body_of(a));
+    CHECK(s.rich_bytes() == body_of(a).size());
+    // bounded: past kRejectedIds refused ids, the oldest is forgotten (its body waits again, as any unknown id)
+    Store t;
+    t.sensitive_names(names_of("/", {"setpin"}));
+    for (uint32_t i = 0; i <= kRejectedIds; ++i) t.add(0, "/setpin 1", 0, kIdBit | (100 + i), kAlice, i, 0, false);
+    t.rich(0, kIdBit | (100 + kRejectedIds), body_of(kIdBit | (100 + kRejectedIds)));
+    CHECK(t.rich_bytes() == 0);
+    t.rich(0, kIdBit | 100, body_of(kIdBit | 100));
+    CHECK(t.rich_bytes() == 8);
+}
+
 int main() {
     test_ring();
     test_page_bounds();
@@ -313,6 +425,8 @@ int main() {
     test_waiting_rich_budget();
     test_markup();
     test_local_lines();
+    test_sensitive();
+    test_sensitive_rich_late();
     std::printf("chat_log_test: %d checks passed\n", g_checks);
     return 0;
 }

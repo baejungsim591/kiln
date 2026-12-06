@@ -28,6 +28,7 @@
 #include "chat_completion_text.h"
 #include "chat_focus.h"
 #include "chat_keys.h"
+#include "chat_sensitive.h"
 #include "chat_setting.h"
 #include "chat_store.h"
 #include "kiln_hook.hpp"
@@ -434,23 +435,29 @@ void load_history() {
         // History is optional; file problems must never interfere with chat.
     }
 }
-// The writer thread's write (chat_store::Saver): a temp file, then one rename over the old file.
-void write_history_file(const std::string& text) {
+// The server's sensitive commands as op 9 published them (chat_history_io): the history file is committed under them.
+chat_store::Gate g_history_gate;
+// The writer thread's write (chat_store::Saver): a temp file, then one rename over the old file. The lines are filtered by
+// the sensitive commands op 9 published last, and the rename is done under the lock op 9 publishes under (Gate::write):
+// a write in flight when op 9 names a command never commits a line of it (review 12-06).
+void write_history_file(const std::vector<std::string>& lines) {
     static std::atomic<bool> said{false};
+    std::filesystem::path temp;
     try {
         std::error_code ec;
         std::filesystem::create_directories(g_history_file.parent_path(), ec);
-        const std::filesystem::path temp = g_history_file.wstring() + L".tmp";
-        bool ok = false;
-        {
+        temp = g_history_file.wstring() + L".tmp";
+        const bool committed = g_history_gate.write(lines, [&](const std::string& text) {
             std::ofstream file(temp, std::ios::binary | std::ios::trunc);
-            ok = file && file.write(text.data(), static_cast<std::streamsize>(text.size())) && file.flush();
-        }
-        if (ok && MoveFileExW(temp.c_str(), g_history_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return;
-        DeleteFileW(temp.c_str());
+            return file && file.write(text.data(), static_cast<std::streamsize>(text.size())) && file.flush();
+        }, [&] {
+            return MoveFileExW(temp.c_str(), g_history_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        });
+        if (committed) return;
     } catch (...) {
     }
+    // An exception during a rewrite must not leave the older, potentially sensitive snapshot in the temp file.
+    if (!temp.empty()) DeleteFileW(temp.c_str());
     if (!said.exchange(true)) logf(KILN_LOG_WARN, "ui: chat history: could not write chat-history.json (said once)");
 }
 // Created at the first save and never destroyed: a static destructor must not join a thread (chat_store.h).
@@ -464,6 +471,38 @@ void save_history() {
         g_saver.store(saver, std::memory_order_release);
     }
     saver->request(g_history.persisted());
+}
+
+// GitHub #44 leftovers (0.2.0-dev.32.25), Kiln.Ui's chat_lines ops 9-11 (chat_history_io, any thread) hand these to the UI
+// thread, which owns g_history: the server's sensitive commands (chat_sensitive.h; each op 9 moves the count) and the
+// player's "clear history". g_history_count is what op 10 reports.
+std::atomic<uint32_t> g_sensitive_set{0};         // moves after each g_history_gate.publish
+uint32_t g_sensitive_applied = 0;                 // UI thread
+std::atomic<bool> g_history_clear{false};
+std::atomic<uint32_t> g_history_count{0};
+
+// UI thread, with history on: what ops 9 and 11 asked for since the last call, before a submit and at each frame's end.
+void history_requests() {
+    if (!g_history_on.load(std::memory_order_acquire)) return;
+    bool save = false;
+    const uint32_t set = g_sensitive_set.load(std::memory_order_acquire);
+    if (set != g_sensitive_applied) {
+        g_sensitive_applied = set;
+        save |= g_history.sensitive_names(g_history_gate.names());
+    }
+    if (g_history_clear.exchange(false, std::memory_order_acq_rel)) {
+        g_history.clear();
+        g_last_applied.clear();
+        {
+            std::lock_guard search_lock(g_search_mu);  // a Ctrl+R search over the old lines ends
+            g_search.cancel();
+            g_search_click.reset();
+        }
+        g_keys.search(false);
+        save = true;
+    }
+    if (save) save_history();
+    g_history_count.store(static_cast<uint32_t>(g_history.count()), std::memory_order_release);
 }
 
 // All search model changes and the sole EditSetText call occur on the game UI
@@ -667,9 +706,11 @@ void history_after(void* widget, void* result, bool hud) {
                  readable && chat_history::History::sensitive(sent) ? 1u : 0u,
                  readable ? controls(sent) : 0);
         if (event == 1 && readable && g_history_on.load(std::memory_order_relaxed) && !g_diagnose_on.load(std::memory_order_relaxed)) {
+            history_requests();  // sensitive commands the server named a moment ago count for this line already
             const size_t before = g_history.count();
             const bool persisted_changed = g_history.submit(sent);
             if (persisted_changed) save_history();
+            g_history_count.store(static_cast<uint32_t>(g_history.count()), std::memory_order_release);
             if (g_trace_on.load(std::memory_order_relaxed) && g_event_log_count.fetch_add(1) < 24)
                 logf(KILN_LOG_INFO, "ui: chat history trace: submit processed entries=%zu added=%u persisted=%u",
                      g_history.count(), g_history.count() != before ? 1u : 0u, persisted_changed ? 1u : 0u);
@@ -906,6 +947,7 @@ void chat_input_log_reset() {
 
 // UI thread, after the game finishes each GameUiFrame.
 void chat_input_frame_end(uintptr_t sys10) {
+    history_requests();
     if (!g_history_on.load(std::memory_order_acquire) &&
         !g_completion_on.load(std::memory_order_acquire) &&
         !g_diagnose_on.load(std::memory_order_acquire)) return;
@@ -1082,6 +1124,50 @@ KilnResult chat_completion_io(KilnUiChatCompletion* io) {
         completion_edit_log("put-queued", snap.field, snap.revision);
         return KILN_OK;
     }
+    default:
+        return KILN_ERR_INVALID_ARGUMENT;
+    }
+}
+
+// chat_lines ops 9-11 (GitHub #44 leftovers, 0.2.0-dev.32.25; ui.h kChatLines*), Kiln.Ui only (ui.cpp refuses native plugins).
+// Any thread; g_history changes on the UI thread (history_requests).
+//  9 sensitive: data/data_len = the server's sensitive commands (chat_sensitive.h Names::replace; data_len 0: none, the
+//    built-in list only). The chat history and the chat log keep no line of them from now on, and drop the ones they kept.
+//    KILN_ERR_INVALID_ARGUMENT: a malformed list (the old one stays).
+// 10 history: out flags = 1 while the chat history is on, changes = the lines Up/Down has now.
+// 11 clear history: Up/Down, Ctrl+R and chat-history.json forget every line (with the history off, the file left from an
+//    earlier game goes). The chat log is not touched.
+KilnResult chat_history_io(KilnUiChatLines* io) {
+    switch (io->operation) {
+    case kChatLinesSensitive: {
+        if (io->data_len > chat_sensitive::kMaxBytes) return KILN_ERR_INVALID_ARGUMENT;
+        chat_sensitive::Names names;
+        if (!names.replace(io->data, io->data_len)) return KILN_ERR_INVALID_ARGUMENT;
+        try {
+            g_history_gate.publish(names);  // from now on no history write commits a line of them
+            g_sensitive_set.fetch_add(1, std::memory_order_acq_rel);
+            chat_log_sensitive(names);
+        } catch (...) {
+            return KILN_ERR_INVALID_ARGUMENT;
+        }
+        return KILN_OK;
+    }
+    case kChatLinesHistory:
+        io->flags = g_history_on.load(std::memory_order_acquire) ? 1u : 0u;
+        io->changes = g_history_count.load(std::memory_order_acquire);
+        return KILN_OK;
+    case kChatLinesHistoryClear:
+        if (g_history_on.load(std::memory_order_acquire)) {
+            g_history_clear.store(true, std::memory_order_release);
+            return KILN_OK;
+        }
+        try {  // off: only a file from an earlier game can be left
+            const std::filesystem::path file = history_path();
+            std::error_code ec;
+            if (!file.empty()) std::filesystem::remove(file, ec);
+        } catch (...) {
+        }
+        return KILN_OK;
     default:
         return KILN_ERR_INVALID_ARGUMENT;
     }
@@ -1279,6 +1365,7 @@ bool chat_input_probe_install() {
     if (history) {
         if (completion) logf(KILN_LOG_INFO, "ui: chat completion on with chat history (native scoped hook)");
         load_history();
+        g_history_count.store(static_cast<uint32_t>(g_history.count()), std::memory_order_release);
         g_trace_on.store(env_enabled("KILN_CHAT_HISTORY_TRACE"), std::memory_order_release);
         g_history_on.store(true, std::memory_order_release);
         logf(KILN_LOG_INFO, "ui: chat history on (%s): Up/Down in the HUD and Social chat, %zu command(s) kept from "

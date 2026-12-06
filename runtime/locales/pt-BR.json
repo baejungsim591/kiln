@@ -88,7 +88,14 @@
       },
       "clear": "Limpar",
       "keys": "PageUp/PageDown: página · Cima/Baixo: escolher · Enter: pôr no chat · Ctrl+C: copiar · Tab: filtro · Esc: voltar",
-      "keys_pad": "Direcional: escolher · {page}: página · {pick}: pôr no chat · {filter}: filtro · {back}: voltar"
+      "keys_pad": "Direcional: escolher · {page}: página · {pick}: pôr no chat · {filter}: filtro · {back}: voltar",
+      "history": {
+        "clear": "Limpar histórico de Cima/Baixo",
+        "ask": "Esquecer todas as linhas que Cima e Baixo trazem de volta?",
+        "forget": "Esquecer",
+        "keep": "Manter",
+        "cleared": "Histórico do chat limpo"
+      }
     }
   },
   "language": {

@@ -88,7 +88,14 @@
       },
       "clear": "Leeren",
       "keys": "PageUp/PageDown: blättern · Hoch/Runter: wählen · Enter: in den Chat · Ctrl+C: kopieren · Tab: Filter · Esc: zurück",
-      "keys_pad": "Steuerkreuz: wählen · {page}: blättern · {pick}: in den Chat · {filter}: Filter · {back}: zurück"
+      "keys_pad": "Steuerkreuz: wählen · {page}: blättern · {pick}: in den Chat · {filter}: Filter · {back}: zurück",
+      "history": {
+        "clear": "Hoch/Runter-Verlauf leeren",
+        "ask": "Alle Zeilen vergessen, die Hoch und Runter zurückholen?",
+        "forget": "Vergessen",
+        "keep": "Behalten",
+        "cleared": "Chatverlauf geleert"
+      }
     }
   },
   "language": {

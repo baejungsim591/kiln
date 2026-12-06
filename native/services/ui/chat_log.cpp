@@ -173,6 +173,17 @@ void chat_log_rich(uint32_t link, const uint8_t* body, size_t len) {
     }
 }
 
+// chat_lines op 9 (chat_input_probe.cpp's chat_history_io): the server's sensitive commands. A line that runs one, or one
+// of chat_sensitive.h's built-in list, is not kept, and the lines of them kept so far go. Any thread.
+void chat_log_sensitive(const chat_sensitive::Names& names) {
+    try {
+        std::lock_guard lk(g_mu);
+        g_store.sensitive_names(names);
+        g_pending.store(g_store.pending(), std::memory_order_relaxed);
+    } catch (...) {
+    }
+}
+
 // chat_lines ops 6 (read) and 7 (clear). Any thread.
 KilnResult chat_log_io(KilnUiChatLines* io) {
     if (!g_on.load(std::memory_order_acquire)) return KILN_ERR_UNAVAILABLE;

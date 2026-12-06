@@ -88,7 +88,14 @@
       },
       "clear": "Vider",
       "keys": "PageUp/PageDown : page · Haut/Bas : choisir · Entrée : mettre dans le chat · Ctrl+C : copier · Tab : filtre · Échap : retour",
-      "keys_pad": "Croix directionnelle : choisir · {page} : page · {pick} : mettre dans le chat · {filter} : filtre · {back} : retour"
+      "keys_pad": "Croix directionnelle : choisir · {page} : page · {pick} : mettre dans le chat · {filter} : filtre · {back} : retour",
+      "history": {
+        "clear": "Effacer l'historique Haut/Bas",
+        "ask": "Oublier toutes les lignes que Haut et Bas font revenir ?",
+        "forget": "Les oublier",
+        "keep": "Garder",
+        "cleared": "Historique du chat effacé"
+      }
     }
   },
   "language": {

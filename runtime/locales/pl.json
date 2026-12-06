@@ -94,7 +94,14 @@
       },
       "clear": "Wyczyść",
       "keys": "PageUp/PageDown: strona · Góra/Dół: wybierz · Enter: wstaw do czatu · Ctrl+C: kopiuj · Tab: filtr · Esc: wstecz",
-      "keys_pad": "Krzyżak: wybierz · {page}: strona · {pick}: wstaw do czatu · {filter}: filtr · {back}: wstecz"
+      "keys_pad": "Krzyżak: wybierz · {page}: strona · {pick}: wstaw do czatu · {filter}: filtr · {back}: wstecz",
+      "history": {
+        "clear": "Wyczyść historię Góra/Dół",
+        "ask": "Zapomnieć wszystkie linie, które przywołują Góra i Dół?",
+        "forget": "Zapomnij",
+        "keep": "Zachowaj",
+        "cleared": "Historia czatu wyczyszczona"
+      }
     }
   },
   "language": {
