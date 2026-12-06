@@ -20,10 +20,11 @@
  * Any thread, from GreeneyeModStart on. `api` stays valid for the life of the process (kiln-greeneye is never unloaded).
  * `owner` is the calling generation's own (bugs-1206): under hot reload each generation gets its own, with the same name.
  * It is revoked when that generation stops for good: after the next generation took over (hot reload), or when its own
- * start failed (the mod does not run). Kiln then takes back everything registered under it (hooks and patches made
- * through kiln.hooks, tick subscriptions, posted tasks, UI, markers, render textures, ...), calls with it are refused
- * (KILN_ERR_REVOKED), and so is that generation's token. Ask in every generation (GreeneyeModStart is a good place) and
- * never carry the owner over a reload (host->keep): the new generation's own owner is the one that stays. `api` and the
+ * start failed (the mod does not run). Kiln then takes back registrations covered by owner retirement (hooks and patches
+ * through kiln.hooks, tick subscriptions, posted tasks, owner-scoped UI callbacks, render textures, ...; see the guide
+ * for services still needing explicit cleanup). Owner-checking services refuse calls with it (KILN_ERR_REVOKED or their
+ * own refusal), and so does the bridge for that generation's token. Ask in every generation (GreeneyeModStart is a good
+ * place) and never carry the owner over a reload (host->keep): the new generation's own owner is the one that stays. `api` and the
  * service tables it finds are Kiln's for the life of the process, so pointers to them kept across a reload stay valid, and
  * calls that take no owner (kiln.render's gpu_frames, service lookups, ...) are answered as before; only calls made with
  * the revoked owner are refused. The revoke runs at Kiln's next tick where Kiln runs mods (the server world's; on a client

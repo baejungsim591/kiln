@@ -9,6 +9,12 @@ Samples: `mods/samples/UiSample` (overlay), `mods/samples/MenuButtons` (game men
 `mods/tests/ui-test`. On a dedicated server `Ui.Available` is false and every call does nothing (a `side: both` mod may
 call it freely).
 
+**Native owner retirement.** `owner_revoke` cancels an owner's frame, key, window-input, pointer, screen, UI-tick and
+frame-tick subscriptions, removes its menu entries, and closes its wheel without calling it. Those subscribe/add/open
+calls return `KILN_ERR_REVOKED` for a retired owner. Retirement does not wait for callbacks already admitted: native
+code must unsubscribe before revoking its owner and unloading. Pre-overlay subscriptions, module-scoped demand/capture,
+and theme/font/image allocations are not covered by this cleanup.
+
 | Forge | Kiln |
 |---|---|
 | `ScreenEvent.Init` + `addRenderableWidget` (buttons in the title / pause screen) | `Ui.Menus.Add(MenuLocation.MainMenu / PauseMenu, text, onClick)` (native entries, the game's renderer) |

@@ -221,10 +221,13 @@ generation's token on every start. The API table itself remains process-lifetime
 **What happens to a generation's Kiln owner when it stops.** A generation stops for good when the next one took over
 after a hot reload (the swap happened: `hotload.status` says `active generation N`), or when its own start failed
 (`GreeneyeModStart` returned false or crashed, a hook was refused: the mod does not run, as if switched off). Its owner
-is then revoked, and Kiln releases everything registered under it, as it does for a Kiln mod that unloads: hooks and
-byte patches made through `kiln.hooks` (its handlers leave their chains), tick and log subscriptions, posted tasks, and
-every service's state for that owner (UI, markers, render textures and world faces, input, `kiln.gate` holds, ...).
-Calls with that owner are refused from then on (services answer `KILN_ERR_REVOKED` or refuse it their own way), and
+is then revoked, and Kiln releases the registrations covered by owner retirement: hooks and byte patches made through
+`kiln.hooks` (its handlers leave their chains), tick and log subscriptions, posted tasks, the owner-scoped UI callbacks
+and input below, render-frame demand, outlines, render textures and world faces, and `kiln.gate` holds. This is not yet
+all service state: for example, chat/gameplay subscriptions and the marker store still need explicit cleanup, as do
+`kiln.ui` pre-overlay subscriptions and module-scoped demand/capture. Theme, font and image allocations are not freed
+by owner retirement either.
+Owner-checking services refuse calls with that owner from then on (`KILN_ERR_REVOKED` or their own refusal), and
 a bridge call with that generation's token gets `KILN_ERR_REVOKED`, so a thread the old generation left running cannot
 make a new owner for it. `kiln.log` says `[greeneye] <name>: generation N stopped; its Kiln owner was revoked (what it
 registered with Kiln is released)` when the generation had asked for one. If a reload's new generation fails to
@@ -256,7 +259,9 @@ start, the old one keeps running and keeps its owner; only the failed one's owne
   `greeneye:<mod id>`, so kiln.gate, logs and saved data see the same mod. After a reload, values it wrote once through
   kiln.gate stay (as for a Kiln mod's reload; also when the new generation never calls the bridge or kiln.gate: Kiln
   makes its owner when it takes over, and kiln.gate finds the mod's live owner by that name) and a hold the new
-  generation does not take again ends; after a failed first start they are put back, as for a Kiln mod that unloads.
+  generation does not take again ends. After a failed first start, ONCE values are put back only when the mod has no
+  other live Gate owner. If its hook sites were recorded, the process-lifetime Gate sub-owner is still live, so those
+  values can remain even though the failed generation's bridge owner was revoked.
 - For mod authors: ask the bridge again in every generation (`GreeneyeModStart` is a good place) and register what you
   need with the owner you get there. Do not carry the owner (or handles made with it) over a reload in `host->keep`:
   it is revoked once the next generation is active.
