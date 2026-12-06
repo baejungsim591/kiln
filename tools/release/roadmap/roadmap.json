@@ -5675,6 +5675,12 @@
           "kind": "fix"
         },
         {
+          "title": "No crash from modded hotbar items",
+          "text": "Selecting a modded item on your hotbar no longer crashes the game when a server's mod content didn't fully load on your game; the item shows as an empty slot until it does.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
           "title": "\"Open saves folder\" button",
           "text": "The Saves page's open-folder action is a labelled button in every language (thanks HTR).",
           "area": "launcher",
