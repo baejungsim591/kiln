@@ -1051,7 +1051,8 @@
     "no_clash": "Nessun conflitto",
     "refused": {
       "want_keyboard": "Quello era un pulsante del controller: questa colonna accetta un tasto della tastiera o un pulsante del mouse.",
-      "want_pad": "Quello era un tasto: questa colonna accetta un pulsante del controller."
+      "want_pad": "Quello era un tasto: questa colonna accetta un pulsante del controller.",
+      "chat_log_mouse": "Quello era il mouse: il registro della chat si apre con un tasto della tastiera (o con un pulsante del controller nella colonna Controller)."
     },
     "cancel": "Annulla la riassegnazione",
     "unbind": "Togli l'assegnazione",
@@ -1754,7 +1755,16 @@
   },
   "widgets": {
     "on": "Attiva",
-    "off": "Spenta"
+    "off": "Spenta",
+    "stepper": {
+      "hint": "Maiusc o un grilletto premuto: 10 passi · Ctrl o entrambi i grilletti: 100"
+    },
+    "items": {
+      "search": "Cerca oggetti",
+      "loading": "Lettura degli oggetti del gioco…",
+      "none": "Nessun oggetto corrispondente",
+      "other": "Altro"
+    }
   },
   "talents": {
     "key": {
