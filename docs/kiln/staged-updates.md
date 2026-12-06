@@ -42,7 +42,8 @@ applied, and kiln.log says why at every start; Kiln.Admin refuses to stage or to
 in place) would be longer than 259 characters: the start runs in the game's process, whose file calls take no longer
 paths.
 
-Units are `kiln` and `mod.<folder>`. A folder name is a single path segment of at most 64 bytes that does not start
+Units are `kiln` and `mod.<folder>`. Since 0.2.0-dev.32.26 `<folder>` is the mod's entry in `kiln/mods`: a folder, or a
+`.kiln` package file (see [Packages](#packages-kiln-since-020-dev3226)). A folder name is a single path segment of at most 64 bytes that does not start
 with `.`. Nothing in this process reads or writes `kiln/data`: no source comes from there, no change, kept version or
 rollback touches it, and no plan, kept version or journal that names a path under it is followed.
 
@@ -154,6 +155,41 @@ record that was there before or the whole new one, never an empty file.
   content build: exit codes 19201 to 19203), even when a mod caused them.
 - The version an automatic rollback goes back to has no probation, so it never loops.
 
+## Packages (`.kiln`, since 0.2.0-dev.32.26)
+A unit whose name ends in `.kiln` (any letter case) is a package: `mod.<id>.kiln` is the file `kiln/mods/<id>.kiln`, or
+`kiln/disabled/kiln/<id>.kiln` while it is switched off. Both at once is refused. A folder unit may not have such a name.
+- **Staging.** `update_stage` with a `.kiln` file as its source copies and hashes the file, then checks the copy with the
+  reader Kiln.Host loads packages with. It is never extracted, and a package that reader refuses is refused with its
+  reason. staged.json is a mod's, with `"package": true`, `"folder": "<id>.kiln"` and `files` naming that one file
+  (`kiln/staged/mods/<id>.kiln/files/<id>.kiln`).
+- **One copy.** Kiln.Admin lists every other copy of the id in `"replaces": [{path, id, version, sha256}]`: folders in
+  `kiln/mods` whose `kiln.mod.json` says it, and packages in `kiln/mods` or `kiln/disabled/kiln` whose manifest says it (a
+  package's `sha256` is the file's). A folder staged for an id installed as a package lists those packages the same way.
+  The start checks each copy again (a folder must still hold the id, a package must still have that SHA-256, else the
+  update is refused: stage it again; a copy that is gone is skipped) and moves every copy into the kept version in the
+  same transaction, so after the start the id is installed exactly once. Rolling back puts them all back, and the new copy goes.
+- **On or off.** The new copy follows the folder-wins rule over the copies there at the start. A folder copy decides
+  (on without `.disabled`; Kiln.Host lets a folder shadow a package of its id even when switched off). Without one, a
+  package in `kiln/mods` means on, and only switched-off packages mean off. Nothing installed means on. A package goes to
+  `kiln/mods/` or `kiln/disabled/kiln/`, and a folder gets `.disabled`.
+- **Kept copies.** A folder unit's own folder stays at `previous/mods/<folder>/files`. Every other entry (a package, a
+  replaced copy) is kept at `previous/mods/<unit>/entries/<path from the server folder>`, and `kept.json` lists them all.
+- **Other units.** When a change takes away another unit's entry (the folder a package replaced), that unit's kept
+  version, rollback request, probation and attempts go with it, because a rollback of it would bring a second copy back.
+  A start first finishes or puts back every open change, and only then handles probations, rollbacks and staged
+  updates. A plan that would replace an entry whose unit has its own change open, staged or requested is refused.
+- **Removal.** `update_remove {folder: "<file>.kiln"}` removes the package wherever it sits, and a rollback puts it back there.
+- The probation is a folder's: Kiln.Host watches `kiln/mods/<id>.kiln` as it watches a folder, and a package that fails
+  to load right after its update is rolled back once at the next start.
+- A Kiln older than 0.2.0-dev.32.26 refuses a package's staged.json at the start ("no kiln.mod.json") and drops it.
+
+**Removing a mod from outside (the launcher, with the server stopped).** For the mod's unit `mod.<name>` (its folder,
+or its file name), remove `kiln/staged/mods/<name>/` with `staged.json` first (a staged change), then
+`rollback/mod.<name>.json`, `probation/mod.<name>.json`, `attempts/mod.<name>`, and `previous/mods/<name>/` with
+`kept.json` first. Also cancel any other unit whose `staged.json` has the mod's `id`, and clear any unit whose `kept.json` lists one of the
+removed paths as `present`, because either would put the mod back.
+Leave `tx/mod.<name>/` alone while it holds `journal.json`: that change is still open, and the next start finishes or puts it back.
+
 ## Limits
 - Native mods (`kiln/native/<id>`) and other engines' mods are not staged units.
 - `kiln/mods/<folder>` folders that Kiln's receipt lists (Kiln.Admin, for example) are updated with Kiln, never on
@@ -170,7 +206,7 @@ record that was there before or the whole new one, never an empty file.
   `update_stage` and `update_rollback` are refused. Kiln.Admin finds `kiln/` next to the server's exe, as the start
   does, wherever a profile keeps the mods' data.
 
-Tests: `native/core/tests/test-staged.sh` (host, ASan+UBSan: every crash point of six scenarios in forked children,
+Tests: `native/core/tests/test-staged.sh` (host, ASan+UBSan: every crash point of nine scenarios in forked children,
 a second crash while putting back, refusals, rollbacks, `kiln/data` byte for byte), `test-staged-wine.sh` (the same
 on the Win32 code path under Wine; the same binary runs natively on Windows, where 8.3 short names are checked
 against a real NTFS volume), `native/proxy/tests/test-staged-gate.sh` (the real `dinput8.dll` under Wine, or
