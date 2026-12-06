@@ -91,6 +91,7 @@ timeout 10 "$out/shelter-ready-test"
 timeout 10 "$out/shelter-ready-test" no-factions
 # bugs-1206: a revoked owner's holds end (the owner-retiring observer) and its later hold is refused
 timeout 10 "$out/shelter-ready-test" owner-retire
+timeout 10 "$out/shelter-ready-test" owner-retire-race
 # combat.shelter's row follows kiln.world's ai.target binder (game update 27054986): aggro: false with the binder's reason
 # while it refuses (no layout for this build, writes not ready), a changed reason re-reported, aggro: true once it applies
 g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined -D__fastcall= -I"$here/../../npcai/tests/stubs" \

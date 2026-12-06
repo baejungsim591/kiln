@@ -86,7 +86,9 @@ typedef struct KilnCombatShelterApi {
     KilnResult(KILN_CALL* hold)(KilnOwner owner, KilnEntity player, uint64_t* hold);
     /* any thread. Ends one hold (KILN_OK when it already ended: nothing happens). */
     KilnResult(KILN_CALL* release)(uint64_t hold);
-    /* any thread. Ends every hold of `owner`; returns how many it ended. */
+    /* any thread. Ends every hold of `owner`; returns how many it ended. Since 0.2.0-dev.32.25 (bugs-1206) the service
+     * also ends them by itself when the core revokes an owner (owner_revoke; kiln.hooks' owner cleanup), on the revoking
+     * thread, and from then on the owner's hold answers KILN_ERR_REVOKED (a hold racing the revoke is refused or ended). */
     uint32_t(KILN_CALL* release_owner)(KilnOwner owner);
     /* any thread. 1: `entity` is a sheltered player now. */
     uint32_t(KILN_CALL* sheltered)(KilnEntity entity);

@@ -469,7 +469,7 @@ void KILN_CALL on_player(const KilnPlayerEvent* ev, void*) {
 // ---- the table ----
 KilnResult KILN_CALL t_hold(KilnOwner owner, KilnEntity player, uint64_t* hold) {
     if (!hold || !player_id(player)) return KILN_ERR_INVALID_ARGUMENT;
-    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206: early; the final check is add's, under its lock
     if (!g_hits) return KILN_ERR_UNAVAILABLE;
     if (!on_tick()) return KILN_ERR_WRONG_THREAD;
     const uintptr_t w = server_world();
@@ -481,6 +481,7 @@ KilnResult KILN_CALL t_hold(KilnOwner owner, KilnEntity player, uint64_t* hold) 
             sync_buffs();  // attached now, before the next step (inside a native call: at the next Pre)
             return KILN_OK;
         case Holds::Add::Full: return KILN_ERR_BUFFER_TOO_SMALL;
+        case Holds::Add::Retired: return KILN_ERR_REVOKED;  // bugs-1206: revoked while this hold was on its way
         default: return KILN_ERR_INVALID_ARGUMENT;
     }
 }
@@ -517,10 +518,11 @@ KilnResult KILN_CALL t_status(KilnShelterStatus* out) {
     std::snprintf(out->detail, sizeof out->detail, "%s", detail.c_str());
     return KILN_OK;
 }
-// bugs-1206 (services/owner_retire.h): a revoked owner's holds end as on release_owner (any thread, the holds' lock)
+// bugs-1206 (services/owner_retire.h): a revoked owner's holds end as on release_owner, and its later hold answers
+// KILN_ERR_REVOKED, in one hold of the holds' lock (any thread, never waits): a hold racing the revoke is refused or ended.
 void KILN_CALL owner_retiring(KilnOwner owner, void*) {
     kiln::retire::mark(owner);
-    t_release_owner(owner);
+    c_ended.fetch_add(g_holds.retire_owner(owner));
 }
 const KilnCombatShelterApi kTable = {{sizeof(KilnCombatShelterApi), KILN_COMBAT_SHELTER_VERSION},
                                      &t_hold, &t_release, &t_release_owner, &t_sheltered, &t_list, &t_status};
