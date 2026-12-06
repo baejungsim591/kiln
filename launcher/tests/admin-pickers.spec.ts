@@ -176,6 +176,30 @@ test.describe("Kilnwarden's Raids > New group", () => {
   });
 });
 
+for (const localized of ["Тестовый меч", "Épée", "剣"]) {
+  test(`Players > Give an item searches ${localized} and English against the live catalog`, async ({ page }) => {
+    const { frames } = await kapServer(page);
+    await page.addInitScript((name) => {
+      Object.assign(window, { __kilnHarnessHost: { gameNames: async () => ({
+        items: { "1588514360": name, "4294967295": name },
+        englishItems: { "1588514360": "Training blade" },
+      }) } });
+    }, localized);
+    await page.goto(HARNESS("players"));
+    const box = page.getByRole("combobox", { name: "Give an item" });
+    for (const query of [localized, "training blade", "Test Sword T1"]) {
+      await box.fill(query);
+      await expect.poll(() => frames.some(f => f.op === "item_search" && (f.args as { q?: string })?.q === query)).toBe(true);
+      const option = page.getByRole("option", { name: new RegExp(localized) });
+      await expect(option).toHaveCount(1);
+      await expect(option).toHaveAttribute("title", /#1588514360$/);
+    }
+    await page.getByRole("option", { name: new RegExp(localized) }).click();
+    await expect(box).toHaveValue(localized);
+    await expect(page.getByRole("radiogroup", { name: "Rarity" })).toBeVisible();
+  });
+}
+
 test.describe("the launcher's own pages (mock mode)", () => {
   test("Spawn: a creature from the list, spawned by its template GUID", async ({ page }) => {
     await page.goto("/#/servers/lab/admin/spawn");

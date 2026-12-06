@@ -8,9 +8,10 @@
 //   3. what a mod named its own item (content_definitions);
 //   4. a readable guess made from the debug name ("Copper Ore (T2)"), drawn as a guess (<Name>, .ka-name-guess).
 // Pure parts and the host seam are tested in unit/admin-pick-names.test.tsx.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useReducer, type ReactNode } from "react";
 import { adminHost, type AdminGameNames } from "../../api/admin";
 import { t as tr, useLanguage, useT } from "../../i18n";
+import { lookupOrder } from "../../i18n/format";
 
 /** A name to show, and whether it is only a guess made from a debug name. */
 export interface Label {
@@ -152,9 +153,16 @@ const LANGUAGE_KEYS: Readonly<Record<string, string>> = {
 
 /** A UI language ("de", "pt-BR", "zh-cn") as the game art's names file keys it ("de-de", "pt-br", "zh-cn"); English
  *  for a language the game has no texts in. */
-export function gameNamesKey(language: string): string {
-  const tag = language.trim().toLowerCase();
-  return LANGUAGE_KEYS[tag] ?? LANGUAGE_KEYS[tag.split("-")[0]] ?? "en-us";
+export function gameNamesKey(language: string, available: readonly string[] = Object.values(LANGUAGE_KEYS)): string {
+  for (const tag of lookupOrder(language)) {
+    if (available.includes(tag)) return tag;
+    if (available.includes(LANGUAGE_KEYS[tag])) return LANGUAGE_KEYS[tag];
+    if (!tag.includes("-")) {
+      const regional = available.find(key => key.startsWith(tag + "-"));
+      if (regional) return regional;
+    }
+  }
+  return "en-us";
 }
 
 const texts = (o: unknown): Record<string, string> => {
@@ -169,27 +177,35 @@ const texts = (o: unknown): Record<string, string> => {
 export function pickGameNames(file: unknown, language: string): GameNames | null {
   const f = file as { format?: unknown; languages?: Record<string, { items?: unknown } | undefined> } | null;
   if (!f || f.format !== 1 || !f.languages || typeof f.languages !== "object") return null;
-  const items = { ...texts(f.languages["en-us"]?.items), ...texts(f.languages[gameNamesKey(language)]?.items) };
-  return Object.keys(items).length ? { items } : null;
+  const english = texts(f.languages["en-us"]?.items);
+  const key = gameNamesKey(language, Object.keys(f.languages));
+  const localized = key === "en-us" ? undefined : f.languages[key]?.items;
+  if (!localized) return Object.keys(english).length ? { items: english } : null;
+  const items = { ...english, ...texts(localized) };
+  return Object.keys(items).length ? { items, englishItems: english } : null;
 }
 
-// one answer per host seam and language: the names of a language are read once; a language with none (the launcher's
-// game art not made yet, a host that failed) is asked again by the next page that wants them, so art made while the
-// app runs shows its names without a restart
+// Keep one read per language for the current host's art generation. A missing file can be retried.
 let askedOf: unknown = null;
+let askedRevision: string | undefined;
 const asked = new Map<string, Promise<GameNames | null>>();
 const known = new Map<string, GameNames | null>();
 
 /** The host's game names for a UI language (null: this host has none, or it failed). Read once per language; none is
  *  asked again on the next call. */
-export function loadGameNames(language: string): Promise<GameNames | null> {
+export function loadGameNames(language: string, revision?: string): Promise<GameNames | null> {
   const seam = adminHost().gameNames;
-  if (seam !== askedOf) { askedOf = seam; asked.clear(); known.clear(); }
+  if (seam !== askedOf || revision !== askedRevision) {
+    askedOf = seam;
+    askedRevision = revision;
+    asked.clear();
+    known.clear();
+  }
   if (!seam) return Promise.resolve(null);
   let p = asked.get(language);
   if (!p) {
-    p = Promise.resolve().then(() => seam(language)).then((n) => (n && n.items ? n : null), () => null).then((n) => {
-      if (askedOf === seam) { known.set(language, n); if (!n) asked.delete(language); }
+    p = Promise.resolve().then(() => seam(language, revision)).then((n) => (n && n.items ? n : null), () => null).then((n) => {
+      if (asked.get(language) === p) { known.set(language, n); if (!n) asked.delete(language); }
       return n;
     });
     asked.set(language, p);
@@ -197,15 +213,19 @@ export function loadGameNames(language: string): Promise<GameNames | null> {
   return p;
 }
 
-/** A hook: the host's game names in the UI language; null until they are read, and where the host has none. */
+const noRevision = () => undefined;
+
+/** The current language's names; refresh an open picker when the host replaces the game's extracted names. */
 export function useGameNames(): GameNames | null {
   const language = useLanguage();
-  const seam = adminHost().gameNames;
-  const [names, setNames] = useState<GameNames | null>(() => (seam === askedOf ? known.get(language) ?? null : null));
+  const host = adminHost();
+  const revision = (host.useGameNamesRevision ?? noRevision)();
+  const seam = host.gameNames;
+  const [, refresh] = useReducer((generation: number) => generation + 1, 0);
   useEffect(() => {
     let live = true;
-    void loadGameNames(language).then((n) => { if (live) setNames(n); });
+    void loadGameNames(language, revision).then(() => { if (live) refresh(); });
     return () => { live = false; };
-  }, [language, seam]);
-  return names;
+  }, [language, seam, revision]);
+  return seam === askedOf && revision === askedRevision ? known.get(language) ?? null : null;
 }

@@ -6,6 +6,44 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { EntityPicker } from "../src/admin/pick/EntityPicker";
 import { RarityChoice, categoryLabel, itemOptions, itemTags, rarityTone, rawItemId } from "../src/admin/pick/ItemPicker";
 import type { ItemHit } from "../src/admin/types";
+import { matchingItemIds } from "../src/admin/pick/itemSearch";
+import { pickGameNames } from "../src/admin/pick/names";
+
+test.each([
+  ["ru", "ru-ru", "Камень", "КАМЕНЬ"],
+  ["de", "de-de", "Stein", "stein"],
+  ["fr", "fr-fr", "Éclat de pierre", "eclat"],
+  ["pt_BR", "pt-br", "Pedra", "pedra"],
+  ["ja", "ja-jp", "石", "石"],
+  ["zh-Hant", "zh-tw", "石頭", "石頭"],
+  ["sv", "sv-se", "Sten", "sten"], // a new language in the game's file
+])("searches %s and English using the same game ID", (language, key, name, query) => {
+  const file = { format: 1, languages: { "en-us": { items: { "42": "Stone" } }, [key]: { items: { "42": name } } } };
+  const game = pickGameNames(file, language);
+  expect(game?.items["42"]).toBe(name);
+  expect(matchingItemIds(game, query)).toEqual([42]);
+  expect(matchingItemIds(game, "stone")).toEqual([42]);
+});
+
+test("item search matches localized and English game names, keeping same-name variants", () => {
+  const game = {
+    items: { "1": "Груда брёвен", "2": "Брёвна", "3": "Бревна", "4": "Верстак для декора" },
+    englishItems: { "1": "Log pile", "2": "Wood Logs", "3": "Seasoned logs", "4": "Decoration Workbench" },
+  };
+  expect(matchingItemIds(game, "БРЕВНА")).toEqual([2, 3]);
+  expect(matchingItemIds(game, "декор верст")).toEqual([4]);
+  expect(matchingItemIds(game, "decoration work")).toEqual([4]);
+  expect(matchingItemIds(null, "sword")).toEqual([]);
+  expect(matchingItemIds(game, "б")).toEqual([]);
+});
+
+test("a new exact name ranks ahead of the first 50 partial matches", () => {
+  const items = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 1, `Камень ${i}`]));
+  items[4294967295] = "Камень";
+  const ids = matchingItemIds({ items }, "камень");
+  expect(ids).toHaveLength(50);
+  expect(ids[0]).toBe(4294967295);
+});
 
 const SWORD: ItemHit = { id: 328060575, name: "Iron Sword", debug: "Weapon_Sword_T2", gear: true, category: "Weapons", rarity: "Rare", maxStack: 1, levelMin: 5, levelMax: 12, blueprint: false };
 const LOGS: ItemHit = { id: 471823515, name: "Wood Logs", debug: "Material_T1_Wood_Logs", gear: false, category: "Materials", rarity: "Common", maxStack: 500, levelMin: 0, levelMax: 0, blueprint: false };

@@ -13,6 +13,7 @@ import type { ItemHit } from "../types";
 import { cx, pretty, useDebounced } from "../ui";
 import { EntityPicker } from "./EntityPicker";
 import { ItemIcon } from "./icons";
+import { matchingItemIds } from "./itemSearch";
 import type { PickOption, PickTag } from "./logic";
 import { itemLabel, looksLikeDebugName, useGameNames, type GameNames } from "./names";
 
@@ -99,20 +100,24 @@ export const rawItemId = (text: string): string | null => /^#?(\d{3,})$/.exec(te
 
 const icon = (o: PickOption<ItemHit>) => <ItemIcon name={o.icon} rarity={o.data?.rarity} category={o.data?.category} />;
 
-function useItemSearch(text: string) {
+export function useItemSearch(text: string) {
   const q = useDebounced(text.trim(), 180);
+  const game = useGameNames();
+  const ids = useMemo(() => matchingItemIds(game, q), [game, q]);
   const has = useHasOp("item_search");
-  const search = useAdminQuery<ItemHit[]>("item_search", { q }, { enabled: has && q.length >= 2, staleTime: 60_000 });
-  return { has, hits: q.length >= 2 ? search.data : undefined, loading: search.isFetching || q !== text.trim() };
+  // A complete item name can be a single character, e.g. Japanese 石 (Stone).
+  const minChars = q.length === 1 && ids.length ? 1 : 2;
+  const enabled = q.length >= minChars;
+  const search = useAdminQuery<ItemHit[]>("item_search", ids.length ? { q, ids } : { q }, { enabled: has && enabled, staleTime: 60_000 });
+  return { has, game, q, search, minChars, hits: enabled ? search.data : undefined, loading: search.isFetching || q !== text.trim() };
 }
 
 /** An item by its number (give_item, spawn_item). */
 export function ItemPicker({ value, onPick, placeholder, id, "aria-label": aria }: { value: ItemHit | null; onPick: (i: ItemHit | null) => void; placeholder?: string; id?: string; "aria-label"?: string }) {
   const t = useT();
   const [text, setText] = useState("");
-  const { has, hits, loading } = useItemSearch(text);
+  const { has, game, hits, loading, minChars } = useItemSearch(text);
   const mod = useModItemNames();
-  const game = useGameNames();
   const options = useMemo(() => itemOptions(hits ?? [], mod, "id", game), [hits, mod, game, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const selected = useMemo(() => (value ? itemOptions([value], mod, "id", game)[0] ?? null : null), [value, mod, game, t]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -123,7 +128,7 @@ export function ItemPicker({ value, onPick, placeholder, id, "aria-label": aria 
       selected={selected}
       options={options}
       ranked
-      minChars={2}
+      minChars={minChars}
       loading={loading}
       onQuery={setText}
       onChange={(v, o) => onPick(o?.data ?? (rawItemId(v) ? { id: Number(rawItemId(v)), name: `#${rawItemId(v)}`, gear: false } : null))}
@@ -141,9 +146,8 @@ export function ItemPicker({ value, onPick, placeholder, id, "aria-label": aria 
 export function ItemNamePicker({ value, onChange, placeholder, id, "aria-label": aria, disabled }: { value: string; onChange: (name: string, item?: ItemHit) => void; placeholder?: string; id?: string; "aria-label"?: string; disabled?: boolean }) {
   const t = useT();
   const [text, setText] = useState("");
-  const { has, hits, loading } = useItemSearch(text);
+  const { has, game, hits, loading, minChars } = useItemSearch(text);
   const mod = useModItemNames();
-  const game = useGameNames();
   const bare = value.replace(/^game:/i, "");
   // the stored item's own row (its name, its icon): one search for it
   const own = useAdminQuery<ItemHit[]>("item_search", { q: bare }, { enabled: has && bare.length >= 2 && !bare.includes(":"), staleTime: 60_000 });
@@ -158,7 +162,7 @@ export function ItemNamePicker({ value, onChange, placeholder, id, "aria-label":
       selected={selected}
       options={options}
       ranked
-      minChars={2}
+      minChars={minChars}
       loading={loading}
       onQuery={setText}
       onChange={(v, o) => onChange(v, o?.data)}

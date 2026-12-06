@@ -193,7 +193,7 @@ and `content_entry`.
 | | `teleport_to_player` (async) | entity, target |
 | items (Ops.Items.cs) | `inventory` | entity |
 | | `give_item` (async) | entity, item, count?, level?, rarity? |
-| | `item_search` | q (answers at most 50 of `{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}`; `category` and `rarity` are the game's names, e.g. `Weapons`, `Rare`, or a number as text for a value Kiln has no name for; the fields after `gear` since 0.2.0-dev.31.34) |
+| | `item_search` | q, ids? (up to 50 numeric item IDs matched by the client's localized names, best match first). Returns up to 50 distinct items from the server's text search and candidate IDs present in its catalog. Results are `{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}`; `category` and `rarity` are the game's names, e.g. `Weapons`, `Rare`, or a number as text for a value Kiln has no name for. The fields after `gear` are available since 0.2.0-dev.31.34. Older servers ignore `ids` and search by `q` alone. |
 | spawn (Ops.Spawn.cs) | `spawn` (async) | guid, count?, x?, y?, z?, spread? |
 | | `spawn_item` (async) | item, amount?, x, y, z |
 | | `despawn_spawned` | - |

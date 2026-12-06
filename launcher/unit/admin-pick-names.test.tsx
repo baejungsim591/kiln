@@ -103,7 +103,7 @@ test("the launcher's names file: the UI language's items, English where that lan
   expect(gameNamesKey("zh-cn")).toBe("zh-cn");
   expect(gameNamesKey("en")).toBe("en-us");
   expect(gameNamesKey("xx")).toBe("en-us");
-  expect(pickGameNames(file, "de")).toEqual({ items: { "1": "Zweige", "2": "Flint" } });
+  expect(pickGameNames(file, "de")).toEqual({ items: { "1": "Zweige", "2": "Flint" }, englishItems: file.languages["en-us"].items });
   expect(pickGameNames(file, "pt-BR")?.items["1"]).toBe("Gravetos");
   expect(pickGameNames(file, "ja")?.items["1"]).toBe("Twigs");
   // not this file: no names (the pages then show the server's)
@@ -135,4 +135,29 @@ test("a language with no names yet is asked again: the launcher's game art made 
   expect(await loadGameNames("en")).toEqual(GAME);
   expect(await loadGameNames("en")).toEqual(GAME);
   expect(calls).toBe(2);
+});
+
+test("a new art revision replaces previously loaded names in the same language", async () => {
+  const old = { items: { "1": "Камень" } };
+  const updated = { items: { ...old.items, "42": "Новый предмет" } };
+  configureAdmin({ transport: null, host: { gameNames: async (_lang, revision) => revision === "v1" ? old : updated } });
+  expect(await loadGameNames("ru", "v1")).toEqual(old);
+  expect(await loadGameNames("ru", "v2")).toEqual(updated);
+});
+
+test("newly extracted names win even when an old read finishes after the game update", async () => {
+  const added = { items: { "42": "Новый предмет" } };
+  let finishOld!: (value: null) => void;
+  const slow = new Promise<null>((resolve) => { finishOld = resolve; });
+  const reads: string[] = [];
+  configureAdmin({ transport: null, host: { gameNames: async (lang, revision) => {
+    reads.push(`${lang}:${revision}`);
+    return revision === "old" ? slow : added;
+  } } });
+  const old = loadGameNames("ru", "old");
+  expect(await loadGameNames("ru", "new")).toEqual(added);
+  finishOld(null);
+  await old;
+  expect(await loadGameNames("ru", "new")).toEqual(added);
+  expect(reads).toEqual(["ru:old", "ru:new"]);
 });

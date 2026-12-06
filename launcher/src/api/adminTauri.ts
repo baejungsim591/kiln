@@ -44,8 +44,9 @@ export const launcherAdminHost: AdminHost = {
   },
   /** the display names of the launcher's own game art (names/names.json beside the icons: every item in 15 languages,
    *  made from the user's installed game); none where the art is not made yet, and the pages then show the server's */
-  gameNames: async (language) => {
-    const r = await fetch(`${launcherAdminHost.itemIconsRoot!()}names/names.json`);
+  useGameNamesRevision: () => useAssetsStatus().data?.editor.extracted ?? undefined,
+  gameNames: async (language, revision) => {
+    const r = await fetch(`${launcherAdminHost.itemIconsRoot!()}names/names.json?v=${encodeURIComponent(revision ?? "")}`);
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) return null;
     return pickGameNames(await r.json(), language);
   },

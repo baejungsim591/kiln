@@ -225,8 +225,14 @@ export class MockWorld {
     const q = req.q;
     if (typeof q !== "string") throw new OpError("q required");
     const ql = q.toLowerCase();
-    return this.fx.items.filter((i) => i.name.toLowerCase().includes(ql)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(ql)) - Number(!b.name.toLowerCase().startsWith(ql)) || a.name.length - b.name.length).slice(0, 50)
-      .map((i) => this.itemHit(i));
+    const text = this.fx.items.filter((i) => i.name.toLowerCase().includes(ql)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(ql)) - Number(!b.name.toLowerCase().startsWith(ql)) || a.name.length - b.name.length).slice(0, 50);
+    const local = Array.isArray(req.ids) ? req.ids.slice(0, 50).flatMap(id => this.fx.items.filter(i => i.id === id)) : [];
+    const hits = new Set<(typeof text)[number]>();
+    for (let i = 0; i < Math.max(local.length, text.length); i++) {
+      if (local[i]) hits.add(local[i]);
+      if (text[i]) hits.add(text[i]);
+    }
+    return [...hits].slice(0, 50).map(i => this.itemHit(i));
   }
   /** A hit as Kiln.Admin 0.2.0-dev.31.35 answers it: the fixture's row (a capture's own fields win) with a debug name,
    *  a category, a rarity, a stack size and a level range made up from the synthetic name, and its displayName (never

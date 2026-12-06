@@ -2,7 +2,7 @@
 // mods); the selected item's form beside the table: give it to a player (stackables 1 to 10000; gear with level and
 // rarity), or drop it into the world (spawn_item). Content (stats, recipes) is on the Content page.
 import { useMemo, useState } from "react";
-import { useAdminCall, useAdminQuery, useAdminState, useHasOp, type AdminPlayer } from "../../api/admin";
+import { useAdminCall, useAdminState, useHasOp, type AdminPlayer } from "../../api/admin";
 import { useT } from "../../i18n";
 import { CoordInputs, NeedsOp, PlayerSelect, coordText, parseCoords, playerName, useModItemNames, withAdmin, type CoordText } from "../common";
 import { OfflineNote } from "../ConnectionBar";
@@ -10,10 +10,10 @@ import { hostHasFeature, useHostOp } from "../catalog";
 import type { GiveResult, ItemHit } from "../types";
 import { Stepper } from "../pick/controls";
 import { ItemIcon } from "../pick/icons";
-import { RarityChoice, categoryLabel, itemDebugName, itemTags, rarityTone, rarityWord } from "../pick/ItemPicker";
-import { Name, itemLabel, useGameNames } from "../pick/names";
+import { RarityChoice, categoryLabel, itemDebugName, itemTags, rarityTone, rarityWord, useItemSearch } from "../pick/ItemPicker";
+import { Name, itemLabel } from "../pick/names";
 import { PickTags } from "../pick/EntityPicker";
-import { Button, Card, Field, NameId, Page, Segmented, Select, SplitPage, Table, WellInput, toastError, toastOk, useDebounced } from "../ui";
+import { Button, Card, Field, NameId, Page, Segmented, Select, SplitPage, Table, WellInput, toastError, toastOk } from "../ui";
 import { ItemEditsPanel } from "./items/ItemEditsPanel";
 import { ProgressionRulesPanel } from "./items/ProgressionRulesPanel";
 
@@ -26,13 +26,11 @@ function ItemsPage() {
   const st = useAdminState();
   const players = st.state?.players ?? [];
   const [q, setQ] = useState("");
-  const dq = useDebounced(q.trim(), 200);
-  const search = useAdminQuery<ItemHit[]>("item_search", { q: dq }, { enabled: dq.length >= 2, staleTime: 60_000 });
+  const { q: dq, search, game, minChars } = useItemSearch(q);
   const [selId, setSel] = useState<number | null>(null);
   const mod = useModItemNames();
   // each row by the name players see (pick/names.tsx: the game's own in the UI language, the server's, a mod's, else a
   // marked guess); the debug name is only its hover title
-  const game = useGameNames();
   const rows = useMemo<ItemRow[]>(() => (search.data ?? []).map((r) => {
     const debug = itemDebugName(r, mod);
     const shown = itemLabel({ id: r.id, debug, name: r.name }, { game, mod });
@@ -46,7 +44,7 @@ function ItemsPage() {
   const edits = hostHasFeature("itemEdits") && editsOp;
   const progression = hostHasFeature("progression") && progressionOp;
   const [view, setView] = useState<"give" | "edits" | "progression">("give");
-  const count = dq.length < 2 ? "" : search.isFetching ? t("admin.items.searching") : rows.length === 50 ? t("admin.items.foundMore", { n: rows.length }) : t("admin.items.found", { n: rows.length });
+  const count = dq.length < minChars ? "" : search.isFetching ? t("admin.items.searching") : rows.length === 50 ? t("admin.items.foundMore", { n: rows.length }) : t("admin.items.found", { n: rows.length });
   return (
     <Page fill>
       {/* the page's name for screen readers and outlines: the table and its form are the page, no visible header */}
@@ -76,7 +74,7 @@ function ItemsPage() {
               ]),
               { key: "id", header: t("admin.items.colId"), width: "110px", align: "right", render: (r) => <span className="k-mono" style={{ color: "#d0beac" }}>{r.id}</span> },
             ]}
-            empty={dq.length >= 2 ? (search.isFetching ? t("admin.items.searchingDot") : search.error?.message ?? t("admin.items.noMatch")) : t("admin.items.typeTwo")} />
+            empty={dq.length >= minChars ? (search.isFetching ? t("admin.items.searchingDot") : search.error?.message ?? t("admin.items.noMatch")) : t("admin.items.typeTwo")} />
         </SplitPage>
       </NeedsOp>}
     </Page>

@@ -284,6 +284,8 @@ export interface AdminPlayerActivity {
 export interface AdminGameNames {
   /** an item's name by its number as decimal text ("328060575") */
   items: Readonly<Record<string, string>>;
+  /** The game's English names, when the host has a separate localized table. */
+  englishItems?: Readonly<Record<string, string>>;
 }
 
 /** What a creature picker opens a host's creature browser with (AdminHost.creatureBrowse). Since 0.2.0-dev.32.17. */
@@ -354,9 +356,11 @@ export interface AdminHost {
    *  Launcher reads its game art's `names/names.json` (made from the user's installed game, 15 languages), Kilnwarden
    *  its asset API. Resolves to null where there are none for that language. The pages show these names first, before
    *  the server's (English, and fewer items), a mod's and a guess from the debug name (admin/pick/names.tsx). Absent:
-   *  this host has no game names. Read once per language; a language it had none for is asked again when a page next
+   *  this host has no game names. Read once per language and art revision; a language it had none for is asked again when a page next
    *  wants it (game art made while the app runs). */
-  gameNames?: (language: string) => Promise<AdminGameNames | null | undefined>;
+  gameNames?: (language: string, revision?: string) => Promise<AdminGameNames | null | undefined>;
+  /** A hook: the revision of the prepared item names, when the host can refresh them while a page is open. */
+  useGameNamesRevision?: () => string | undefined;
   /** Base URL of creature portraits, laid out as Kiln's asset API (https://assets.kiln.nexus/v1/creatures/<build>/:
    *  `<template name>@64.webp`, services/asset-api). Absent or undefined: no portraits, and the creature pickers draw
    *  a glyph of the creature's type (beast, humanoid, undead, boss) or the neutral tile (admin/pick/icons.tsx).

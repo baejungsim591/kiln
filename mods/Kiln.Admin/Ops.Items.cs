@@ -58,28 +58,59 @@ internal static partial class Ops
                 ["status"] = result.Status.ToString(),
             };
         });
-        // {q} -> [{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}]: name is what
+        // {q, ids?} -> [{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}]: name is what
         // players see (a mod item's own display name too), debug the game's debug name; a mod item is also found by its
         // display name. The fields after gear are since 0.2.0-dev.31.34 (the admin pages' item picker shows them).
         bridge.Register("item_search", req =>
         {
             var q = req["q"]?.GetValue<string>() ?? throw new AdminError("q required");
             var mod = ModItemNames();
-            return new JsonArray([.. ItemsCalled(q, mod).Select(i => (JsonNode)ItemHitJson(i, mod))]);
+            var hits = MergeItemSearch(ItemsCalled(q, mod), req["ids"], Items.Get);
+            return new JsonArray([.. hits.Select(i => (JsonNode)ItemHitJson(i, mod))]);
         });
     }
+
+    private const int ItemSearchLimit = 50;
 
     /// <summary>The items found by a text, as the admin pages search them (item_search, content_search): by the name
     /// players see or the debug name (Items.Search), then a mod's items by the names their definitions give them. At
     /// most 50.</summary>
     internal static List<ItemInfo> ItemsCalled(string q, IReadOnlyDictionary<string, string> modNames)
     {
-        var hits = Items.Search(q, 50).ToList();
+        var hits = Items.Search(q, ItemSearchLimit).ToList();
         foreach (var (debug, shown) in modNames)
-            if (hits.Count < 50 && shown.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase) && Items.Lookup(debug) is { } extra &&
+            if (hits.Count < ItemSearchLimit && shown.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase) && Items.Lookup(debug) is { } extra &&
                 !hits.Any(h => h.Id == extra.Id))
                 hits.Add(extra);
         return hits;
+    }
+
+    /// <summary>The client can also match translated names. Resolve its candidate ids against this world's items and
+    /// interleave both ranked lists so that neither a common translation nor a broad server query hides the other.</summary>
+    internal static IReadOnlyList<ItemInfo> MergeItemSearch(IReadOnlyList<ItemInfo> text, JsonNode? ids, Func<ItemId, ItemInfo?> lookup)
+    {
+        if (ids is null) return text;
+        if (ids is not JsonArray candidates || candidates.Count > ItemSearchLimit)
+            throw new AdminError($"ids must be a list of at most {ItemSearchLimit} item ids");
+
+        var localized = new List<ItemInfo>();
+        var seen = new HashSet<ItemId>();
+        foreach (var node in candidates)
+        {
+            if (node is not JsonValue value || !value.TryGetValue<uint>(out var n) || n == 0)
+                throw new AdminError("ids must contain positive 32-bit item ids");
+            var id = new ItemId(n);
+            if (seen.Add(id) && lookup(id) is { } item) localized.Add(item);
+        }
+        if (localized.Count == 0) return text;
+
+        var merged = new List<ItemInfo>();
+        for (var i = 0; i < Math.Max(localized.Count, text.Count); i++)
+        {
+            if (i < localized.Count) merged.Add(localized[i]);
+            if (i < text.Count) merged.Add(text[i]);
+        }
+        return merged.DistinctBy(i => i.Id).Take(ItemSearchLimit).ToList();
     }
 
     /// <summary>One item_search hit. <c>category</c> and <c>rarity</c> are the enums' names (ItemCategory, ItemRarity); a

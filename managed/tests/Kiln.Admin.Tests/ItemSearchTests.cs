@@ -11,6 +11,53 @@ public sealed class ItemSearchTests
 {
     private static readonly Dictionary<string, string> NoModNames = new(StringComparer.Ordinal);
 
+    private static ItemInfo TestItem(uint id) => new(new ItemId(id), $"Weapon_{id}", $"Sword {id}", 1,
+        ItemCategory.Weapons, ItemRarity.Rare, IsGear: true, LevelMin: 5, LevelMax: 12, EquipSlot: 3, Flags: 0, Guid: Guid.Empty);
+
+    [Fact]
+    public void Localized_ids_resolve_on_this_server_and_keep_the_normal_search_results()
+    {
+        var translated = TestItem(4000000000);
+        var direct = TestItem(20);
+        var mod = TestItem(30);
+        var catalog = new[] { translated, direct, mod }.ToDictionary(i => i.Id);
+        var lookedUp = new List<ItemId>();
+        var hits = Ops.MergeItemSearch([direct, mod], JsonNode.Parse("[4000000000,20,4000000000,999]"),
+            id => { lookedUp.Add(id); return catalog.GetValueOrDefault(id); });
+        Assert.Equal(new[] { translated, direct, mod }, hits);
+        Assert.Equal(new[] { translated.Id, direct.Id, new ItemId(999) }, lookedUp);
+        Assert.Same(translated, hits[0]);
+    }
+
+    [Fact]
+    public void Two_full_result_lists_keep_matches_from_both_sides_and_stay_bounded()
+    {
+        var text = Enumerable.Range(1, 50).Select(i => TestItem((uint)i)).ToList();
+        var ids = new JsonArray(Enumerable.Range(101, 50).Select(i => (JsonNode?)JsonValue.Create((uint)i)).ToArray());
+        var hits = Ops.MergeItemSearch(text, ids, id => TestItem(id.Value));
+        Assert.Equal(50, hits.Count);
+        Assert.Equal(new uint[] { 101, 1, 102, 2 }, hits.Take(4).Select(i => i.Id.Value));
+        Assert.Same(text, Ops.MergeItemSearch(text, null, _ => throw new Exception("unexpected lookup")));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[0]")]
+    [InlineData("[-1]")]
+    [InlineData("[4294967296]")]
+    [InlineData("[\"1\"]")]
+    public void Rejects_invalid_candidate_ids(string json)
+    {
+        Assert.Throws<AdminError>(() => Ops.MergeItemSearch([], JsonNode.Parse(json), _ => throw new Exception("unexpected lookup")));
+    }
+
+    [Fact]
+    public void Rejects_an_oversized_candidate_list_before_lookups()
+    {
+        var ids = new JsonArray(Enumerable.Range(1, 51).Select(i => (JsonNode?)JsonValue.Create((uint)i)).ToArray());
+        Assert.Throws<AdminError>(() => Ops.MergeItemSearch([], ids, _ => throw new Exception("unexpected lookup")));
+    }
+
     [Fact]
     public void A_hit_says_what_a_picker_shows()
     {
