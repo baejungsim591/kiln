@@ -15,10 +15,12 @@
  *  - resolve (the game's main thread, inside a UI draw pass) answers READY with the game's UI image id of the key's
  *    image in the UI image registry of `widget` for this UI frame (registered once, bound again on every use, its last
  *    use stamped), PENDING while the newest copy uploads, or MISSING. It never draws.
- *  - Keys are the caller's (0 is none); a newer supply of a key replaces it with no gap: the held image keeps answering
- *    READY until the new one is on the GPU.
- *  - Images are dropped (keys answer MISSING) at a client world change, when the game's render-graph owner changes, at
- *    eviction (only when the game cannot make another image) and with their pool (pool_destroy, or its owner retiring).
+ *  - Keys are the caller's (0 is none) and immutable (v1): supplying a key held in any state (waiting, uploading or
+ *    READY) again answers accepted and changes nothing (no copy, no upload). release it first to change it.
+ *  - Keys are dropped (resolve answers MISSING) at a client world change, when the game's render-graph owner changes,
+ *    at eviction (only when the game cannot make another image or UI id), when their copy cannot land (the game's
+ *    Upload gave no memory, or the game makes no image and none of Kiln's can go) and with their pool (pool_destroy,
+ *    or its owner retiring). The caller supplies a dropped key again; that is how a failed upload is reported back.
  *  - supply's *status and *why are kiln.map's public KILN_MAP_SUPPLY_* numbers (kiln_map.h v4): 1 accepted,
  *    2 deferred, 3 refused; why 0 none, 1 bad size, 2 bad stride, 3 too large, 4 not ready, 5 out of memory,
  *    6 layer removed, 7 bad key.
@@ -69,8 +71,11 @@ typedef struct KilnNativeImageApi {
  *  pool_destroy: KILN_OK (its keys go, its images retire once the GPU is done with them); NOT_FOUND for an unknown or
  *    already destroyed pool.
  *  supply: KILN_OK with *status and *why set (refusals and deferrals are KILN_OK too); INVALID_ARGUMENT for rgba8,
- *    status or why NULL; NOT_FOUND for an unknown pool. Reads (height - 1) * stride + width * 4 bytes of rgba8 before
- *    it returns (stride 0: width * 4) and keeps no pointer.
+ *    status or why NULL; NOT_FOUND for an unknown pool. Every answer but a fresh accepted one comes before any read.
+ *    Otherwise it reads (height - 1) * stride + width * 4 bytes of rgba8 before it returns (stride 0: width * 4; the
+ *    caller checks its buffer holds that many) and keeps no pointer. Deferred/OUT_OF_MEMORY also while the copies
+ *    waiting for upload hold the largest upload heap limit seen of Kiln's memory (one copy is always taken when none
+ *    waits).
  *  release, clear: KILN_OK, also for a key not held; NOT_FOUND for an unknown pool.
  *  resolve: KILN_OK with *out filled (out->size >= 24, set by the caller); INVALID_ARGUMENT for out NULL, a short out or
  *    widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
