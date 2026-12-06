@@ -290,7 +290,7 @@ public static unsafe partial class Players
     /// <summary>Players in game, in slot order.</summary>
     [AnyThread]
     [RequiresCapability(PlayersCaps.Service)]
-    public static IReadOnlyList<Player> All => List(0, nameof(All));
+    public static IReadOnlyList<Player> All => InGameNow(nameof(All));
 
     /// <summary>Every connection: joining, in game and leaving.</summary>
     [AnyThread]
@@ -675,6 +675,52 @@ public static unsafe partial class Players
         Unavailable => throw new NotSupportedException($"Players.{api}: kiln.players is unavailable on this build"),
         _ => throw new InvalidOperationException($"Players.{api}: kiln.players returned {rc}"),
     };
+
+    // ---- the in-game list, converted once per snapshot ----
+    // Players.All is read many times per step by different services (rule zones, rules, stations, skills, quests, NPC
+    // looks, ...). The native snapshot only changes at a scan (each server-world Pre: status.scans goes up) and at a
+    // world session's end (everyone leaves: status.connected drops to 0, the event sequence moves). So the rows are
+    // converted once per snapshot and kept under the status they were read at; a call whose status (and table) is the
+    // same gets a new List of the same immutable Player records. Anything else (another status, another table, the
+    // service unavailable) takes the full read, as before.
+    private sealed class InGameCache(nint table, NativeStatus status, Player[] rows)
+    {
+        public readonly nint Table = table;
+        public readonly NativeStatus Status = status;
+        public readonly Player[] Rows = rows;
+    }
+
+    private static volatile InGameCache? _inGame;
+
+    private static IReadOnlyList<Player> InGameNow(string api)
+    {
+        var t = Require(api);
+        var before = StatusOf(t);
+        // the service answers "unavailable" (or no status): the full read throws or answers exactly as before
+        if (before is not { } key || key.Source == 0) return List(0, api);
+        var c = _inGame;
+        if (c is not null && c.Table == (nint)t && SameSnapshot(c.Status, key)) return new List<Player>(c.Rows);
+        var list = List(0, api);
+        // remembered only when no scan or session end came between the two status reads (another thread's call)
+        if (StatusOf(t) is { } after && SameSnapshot(key, after))
+            _inGame = new InGameCache((nint)t, key, [.. list]);
+        return list;
+    }
+
+    private static NativeStatus? StatusOf(Table* t)
+    {
+        NativeStatus s = default;
+        s.Size = (uint)sizeof(NativeStatus);
+        return t->Status != null && t->Status(&s) == Ok ? s : null;
+    }
+
+    // Every status field the list's rows and its availability can depend on (not the log line counters, which move
+    // with every game log line).
+    private static bool SameSnapshot(in NativeStatus a, in NativeStatus b) =>
+        a.Source == b.Source && a.Records == b.Records && a.Admin == b.Admin && a.Positions == b.Positions && a.Log == b.Log &&
+        a.MapOk == b.MapOk && a.LayoutOk == b.LayoutOk && a.Simulated == b.Simulated && a.Slots == b.Slots &&
+        a.InGame == b.InGame && a.Connected == b.Connected && a.LastSeq == b.LastSeq && a.Scans == b.Scans &&
+        a.World == b.World && a.ServerPlayers == b.ServerPlayers && a.BasicInfos == b.BasicInfos;
 
     private static IReadOnlyList<Player> List(uint flags, string api)
     {

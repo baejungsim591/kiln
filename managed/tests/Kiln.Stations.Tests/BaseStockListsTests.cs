@@ -129,6 +129,76 @@ public sealed class BaseStockListsTests : IDisposable
         Assert.Equal(3, attempts);
     }
 
+    // perf-repeat-324b: the server's tick (every step) looks up only the players whose client may still need the lists; the
+    // sends are the ones of the full peer list (the test above, over the real player and peer checks' stand-ins).
+    [Fact]
+    public void Each_step_only_the_players_whose_client_may_still_need_the_lists_are_looked_up()
+    {
+        Guid[] add = [];
+        BaseStockNet.ListsHook = () => (StationsNative.Ok, add, Array.Empty<Guid>());
+        var players = new List<EntityId> { new(5), new(6), new(7) };  // 7: a vanilla client (or the host's own)
+        BaseStockNet.PlayersHook = () => players;
+        var peers = new HashSet<uint> { 5, 6, 8 };
+        var looked = new List<uint>();
+        BaseStockNet.KilnPeerHook = p => { looked.Add(p.Value); return peers.Contains(p.Value); };
+        var sent = new List<uint>();
+        var deliver = true;
+        BaseStockNet.SendHook = (p, _) => { sent.Add(p.Value); return deliver; };
+        long Lookups(Action a)
+        {
+            var before = BaseStockNet.PeerLookups;
+            a();
+            return BaseStockNet.PeerLookups - before;
+        }
+
+        // the game's own lists: nobody needs a message, nobody is looked up (an idle server)
+        Assert.Equal(0, Lookups(() => { for (ulong s = 100; s < 160; s++) BaseStockNet.Pump(s); }));
+        Assert.Empty(sent);
+
+        // lists of the overlay: each Kiln client is sent them once; then only the vanilla client is looked at
+        add = [Chest];
+        BaseStockNet.Pump(160);
+        Assert.Equal([5u, 6u], sent);
+        Assert.Equal([5u, 6u, 7u], looked);
+        looked.Clear();
+        Assert.Equal(29, Lookups(() => { for (ulong s = 161; s < 190; s++) BaseStockNet.Pump(s); }));
+        Assert.All(looked, p => Assert.Equal(7u, p));
+        Assert.Equal(2, sent.Count);
+
+        // a client that gets the channel late, a join, a rejoin into a slot: each sent the lists at the next step
+        peers.Add(7);
+        BaseStockNet.Pump(190);
+        Assert.Equal(7u, sent[^1]);
+        players.Add(new(8));
+        BaseStockNet.Pump(191);
+        Assert.Equal(8u, sent[^1]);
+        Assert.Equal(0, Lookups(() => BaseStockNet.Pump(192)));
+        BaseStockNet.Joined(new(6));
+        looked.Clear();
+        BaseStockNet.Pump(193);
+        Assert.Equal([6u], looked);
+        Assert.Equal(6u, sent[^1]);
+        Assert.Equal(5, sent.Count);
+
+        // a failed send waits RefreshSteps before it is tried (and looked up) again
+        deliver = false;
+        add = [Chest, Plant];
+        BaseStockNet.Pump(221);
+        Assert.Equal([5u, 6u, 7u, 8u], sent.Skip(5));
+        deliver = true;
+        Assert.Equal(0, Lookups(() => { for (ulong s = 222; s < 251; s++) BaseStockNet.Pump(s); }));
+        Assert.Equal(9, sent.Count);
+        BaseStockNet.Pump(251);
+        Assert.Equal([5u, 6u, 7u, 8u], sent.Skip(9));
+        Assert.Equal(0, Lookups(() => BaseStockNet.Pump(252)));
+
+        // back to the game's own lists: every client that had others is sent the empty lists once
+        add = [];
+        BaseStockNet.Pump(282);
+        Assert.Equal([5u, 6u, 7u, 8u], sent.Skip(13));
+        Assert.Equal(0, Lookups(() => BaseStockNet.Pump(283)));
+    }
+
     [Fact]
     public void The_client_hands_the_lists_to_kiln_items_only_from_a_Kiln_server_and_never_when_hosting()
     {

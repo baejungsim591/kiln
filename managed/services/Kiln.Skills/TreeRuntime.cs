@@ -246,14 +246,59 @@ public static partial class Skills
     // ------------------------------------------------------------------------------------------- holders, state ----
 
     /// <summary>The holder of a player entity in game: the game's character, the Steam id from kiln.players.</summary>
-    public static TalentHolder HolderOf(EntityId player)
+    public static TalentHolder HolderOf(EntityId player) => HolderOf(player, out _);
+
+    private static TalentHolder HolderOf(EntityId player, out bool known)
     {
         var p = Players.Available ? Players.Find(player) : null;
+        known = p is not null;
         if (p is null) return new TalentHolder(SteamOf.GetValueOrDefault(player.Value), player);
         var steam = AccountOf(p);
         if (steam != 0) SteamOf[player.Value] = steam;
         return new TalentHolder(steam, player) { Character = CharacterData.KeyOf(player) };
     }
+
+    // The holders of players in game (GameShadow.Tick each step, Maintain per tree), kept per entity under everything
+    // HolderOf(EntityId) reads of the player: the row's handle and join step (another login into the slot), slot, Steam and
+    // account ids, and kiln.characters' character id and account for it (the id arrives a moment after the join; a new
+    // character is a new login). Tick thread, as SteamOf.
+    private readonly record struct HolderKey(uint Handle, ulong JoinedStep, int Slot, ulong SteamId, ulong AccountId, Guid CharacterId,
+        ulong CharacterAccount);
+
+    private static readonly Dictionary<uint, (HolderKey Key, TalentHolder Holder)> InGameHolders = new();
+    private static long _holderReads;
+
+    /// <summary>Tests: how many times <see cref="HolderOfInGame"/> read the holder in full (kiln.players, kiln.characters).</summary>
+    internal static long HolderReads => _holderReads;
+
+    /// <summary><see cref="HolderOf(EntityId)"/> of a player of <see cref="Players.All"/> read in this step: the same holder,
+    /// read in full only when the player's row or character changed.</summary>
+    internal static TalentHolder HolderOfInGame(Player p)
+    {
+        // a local game's host with no Steam or account id: the holder also depends on whether this client hosts (AccountOf,
+        // CharacterData's legacy ids): read in full every time
+        if (p.SteamId == 0 && p.AccountId == 0 && p.Slot == 0)
+        {
+            InGameHolders.Remove(p.Entity.Value);
+            _holderReads++;
+            return HolderOf(p.Entity);
+        }
+        var key = new HolderKey(p.Handle, p.JoinedStep, p.Slot, p.SteamId, p.AccountId, PlayerCharacters.IdOf(p),
+            p.AccountId != 0 ? 0 : PlayerCharacters.AccountOf(p));
+        if (InGameHolders.TryGetValue(p.Entity.Value, out var kept) && kept.Key == key)
+        {
+            if (kept.Holder.SteamId != 0) SteamOf[p.Entity.Value] = kept.Holder.SteamId;  // as HolderOf does at each read
+            return kept.Holder;
+        }
+        _holderReads++;
+        var h = HolderOf(p.Entity, out var known);
+        if (known) InGameHolders[p.Entity.Value] = (key, h);
+        else InGameHolders.Remove(p.Entity.Value);
+        return h;
+    }
+
+    /// <summary>The player left: their kept holder goes (bounded by the players in game).</summary>
+    internal static void ForgetInGameHolder(uint entity) => InGameHolders.Remove(entity);
 
     /// <summary>The holder of a character, online or not. <paramref name="legacySteamId"/>: the Steam or account id its data
     /// may still be filed under from before characters (it moves to the first character that asks).</summary>
@@ -721,10 +766,11 @@ public static partial class Skills
             SteamOf.Remove(key.Entity);
         }
         BudgetPending.RemoveWhere(k => k.Tree == e.Tree.Id && !present.Contains(k.Entity));
+        foreach (var gone in InGameHolders.Keys.Where(k => !present.Contains(k)).ToArray()) InGameHolders.Remove(gone);
         foreach (var p in Players.All)
         {
             if (!p.InGame || p.Entity.IsNone) continue;
-            var h = HolderOf(p.Entity);
+            var h = HolderOfInGame(p);
             TalentTreeState s;
             try
             {

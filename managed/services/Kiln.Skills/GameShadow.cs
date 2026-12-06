@@ -42,6 +42,9 @@ internal static unsafe class GameShadow
     private static HashSet<uint> _nodes = new();
     private static Dictionary<uint, (Guid Program, int MaxLevel)>? _programs;
     private static ulong _ticks;
+    // Tick's own scratch (tick thread; cleared at each use): the change buffer and the two entity sets, not new each step
+    private static readonly SkillsNative.ShadowChange[] ChangeBuf = new SkillsNative.ShadowChange[256];
+    private static readonly HashSet<uint> TouchedScratch = new(), InGameScratch = new();
     private static int _lastNodeCount = -1;
     private static bool _kilnNodes;
 
@@ -128,10 +131,11 @@ internal static unsafe class GameShadow
         // What changed since the last tick goes first: the join check may have moved nodes out of the save, and the load below must
         // not overwrite them (seen: adding a mod made Ember Ward a shadow node. The join check moved it, and the character's
         // carried copy, taken a moment later, knew nothing of it: 3 points back, and not a line in the log).
-        var buf = new SkillsNative.ShadowChange[256];
+        var buf = ChangeBuf;
         uint n;
         fixed (SkillsNative.ShadowChange* b = buf) t->ShadowChanges(_seq, b, (uint)buf.Length, &n);
-        var touched = new HashSet<uint>();
+        var touched = TouchedScratch;
+        touched.Clear();
         for (var i = 0; i < Math.Min(n, (uint)buf.Length); ++i)
         {
             ref var c = ref buf[i];
@@ -142,7 +146,8 @@ internal static unsafe class GameShadow
             NoteFromSave(c.Entity, c.Node, c.NewLevel, c.Reason);
         }
         // players in game: load their table (their saved levels, cut to the nodes this tree has)
-        var inGame = new HashSet<uint>();
+        var inGame = InGameScratch;
+        inGame.Clear();
         if (!_labPlayer.IsNone)
         {
             inGame.Add(_labPlayer.Value);
@@ -157,7 +162,7 @@ internal static unsafe class GameShadow
         {
             if (!p.InGame || p.Entity.IsNone) continue;
             inGame.Add(p.Entity.Value);
-            var holder = Skills.HolderOf(p.Entity);
+            var holder = Skills.HolderOfInGame(p);
             if (Loaded.TryGetValue(p.Entity.Value, out var s) && s == holder) continue;
             Loaded[p.Entity.Value] = holder;
             if (!HasKey(holder))
@@ -170,6 +175,7 @@ internal static unsafe class GameShadow
         foreach (var gone in Loaded.Keys.Where(e => !inGame.Contains(e)).ToArray())
         {
             Loaded.Remove(gone);
+            Skills.ForgetInGameHolder(gone);
             SentTo.Remove(gone);
             BudgetPending.Remove(gone);
             FromSave.Remove(gone);

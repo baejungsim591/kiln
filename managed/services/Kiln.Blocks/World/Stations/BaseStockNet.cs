@@ -69,12 +69,22 @@ internal static class BaseStockNet
     private static ulong _lastStep;
     private static bool _looked;
     private static BaseStockLists _current = None;
-    private static string _key = Key(None);
+    private static readonly string NoneKey = Key(None);
+    private static string _key = NoneKey;
+    private static long _peerLookups;
+
+    /// <summary>Tests: how many players were looked up for a Kiln client with the channel (only players whose client may
+    /// still need the lists are).</summary>
+    internal static long PeerLookups => Interlocked.Read(ref _peerLookups);
 
     /// <summary>Test hooks: the server's lists (instead of kiln.stations base_stock_lists), the players whose Kiln client has
-    /// the channel, a delivery, the client's native call, whether the server is a Kiln one, whether this game hosts.</summary>
+    /// the channel, a delivery, the client's native call, whether the server is a Kiln one, whether this game hosts.
+    /// <see cref="PlayersHook"/> and <see cref="KilnPeerHook"/> stand in for kiln.players' players in game and the network's
+    /// peer check of the real peer list (<see cref="PeersHook"/> replaces the whole list instead).</summary>
     internal static Func<(int Rc, Guid[] Add, Guid[] Remove)>? ListsHook;
     internal static Func<IReadOnlyList<EntityId>>? PeersHook;
+    internal static Func<IReadOnlyList<EntityId>>? PlayersHook;
+    internal static Func<EntityId, bool>? KilnPeerHook;
     internal static Func<EntityId, BaseStockLists, bool>? SendHook;
     internal static Func<Guid[], Guid[], int>? ApplyHook;
     internal static Func<bool>? ServerSideHook;
@@ -188,26 +198,23 @@ internal static class BaseStockNet
                 _key = Key(now);
             }
         }
+        BaseStockLists m;
+        string key;
+        lock (Gate) (m, key) = (_current, _key);
         IReadOnlyList<EntityId> peers;
         try
         {
-            peers = PeersHook?.Invoke() ?? KilnPeers();
+            peers = PeersHook?.Invoke() ?? KilnPeers(key, step);
         }
         catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException)
         {
             return;
         }
-        BaseStockLists m;
-        string key;
-        lock (Gate) (m, key) = (_current, _key);
         foreach (var player in peers)
         {
             lock (Gate)
             {
-                // a client never sent anything holds the game's own lists: empty lists need no message
-                if (Sent.TryGetValue(player.Value, out var last) ? last == key : key == Key(None)) continue;
-                if (Tried.TryGetValue(player.Value, out var tried) && tried.Key == key && step >= tried.Step &&
-                    step - tried.Step < RefreshSteps) continue;
+                if (Settled(player, key, step)) continue;
                 Tried[player.Value] = (key, step);
             }
             var ok = Deliver(player, m);
@@ -221,17 +228,37 @@ internal static class BaseStockNet
         return (rc, Guids(add, add.Length / 16), Guids(remove, remove.Length / 16));
     }
 
-    // The players whose Kiln client has the channel (a hosting player's own world follows in process: not listed).
-    private static IReadOnlyList<EntityId> KilnPeers()
+    // Nothing to send to this player now: their client has these lists (a client never sent anything holds the game's own
+    // lists: empty lists need no message), or a send of them failed less than RefreshSteps ago. Under Gate.
+    private static bool Settled(EntityId player, string key, ulong step) =>
+        (Sent.TryGetValue(player.Value, out var last) ? last == key : key == NoneKey) ||
+        (Tried.TryGetValue(player.Value, out var tried) && tried.Key == key && step >= tried.Step && step - tried.Step < RefreshSteps);
+
+    // The players whose Kiln client has the channel (a hosting player's own world follows in process: not listed), among the
+    // players not settled with these lists: Pump skips a settled player whether or not their client has the channel, so only
+    // the others are looked up (an idle server looks up nobody). Same order as Players.All. The look-ups never throw per
+    // player (the hosting and peer reads answer for the whole process), so leaving the settled ones out changes no outcome.
+    private static IReadOnlyList<EntityId> KilnPeers(string key, ulong step)
     {
-        var out_ = new List<EntityId>();
-        foreach (var p in Players.All)
+        List<EntityId>? out_ = null;
+        foreach (var p in PlayersHook?.Invoke() ?? InGame())
         {
-            if (Client.IsHosting && Client.HasLocalPlayer && Client.LocalPlayer == p.Entity) continue;
-            if (Network.PeerOf(p.Entity) is { } peer && peer.HasChannel(CraftStock.ChannelName)) out_.Add(p.Entity);
+            lock (Gate)
+                if (Settled(p, key, step)) continue;
+            Interlocked.Increment(ref _peerLookups);
+            if (KilnPeerHook is { } hook ? hook(p) : IsKilnPeer(p)) (out_ ??= []).Add(p);
         }
-        return out_;
+        return out_ ?? (IReadOnlyList<EntityId>)[];
     }
+
+    private static IEnumerable<EntityId> InGame()
+    {
+        foreach (var p in Players.All) yield return p.Entity;
+    }
+
+    private static bool IsKilnPeer(EntityId player) =>
+        !(Client.IsHosting && Client.HasLocalPlayer && Client.LocalPlayer == player) &&
+        Network.PeerOf(player) is { } peer && peer.HasChannel(CraftStock.ChannelName);
 
     private static bool Deliver(EntityId player, BaseStockLists m)
     {
@@ -281,10 +308,12 @@ internal static class BaseStockNet
             _lastStep = 0;
             _looked = false;
             _current = None;
-            _key = Key(None);
+            _key = NoneKey;
         }
         ListsHook = null;
         PeersHook = null;
+        PlayersHook = null;
+        KilnPeerHook = null;
         SendHook = null;
         ApplyHook = null;
         ServerSideHook = null;
