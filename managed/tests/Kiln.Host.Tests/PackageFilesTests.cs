@@ -24,7 +24,7 @@ public sealed class PackageFilesTests : ModsFixture
     }
 
     [Fact]
-    public void Windows_open_parameters_keep_pins_strict()
+    public void Windows_open_parameters_keep_pins_strict_and_identity_opens_shared()
     {
         // follow mode is backup semantics only; strict also opens the reparse point itself (int3223 had them inverted)
         Assert.Equal(0x02000000u, ModFileDirectory.OpenFlags(followLinks: true));
@@ -32,6 +32,9 @@ public sealed class PackageFilesTests : ModsFixture
         // a real pin lists its directory and refuses delete sharing, so a lookup's directory cannot be renamed under it
         Assert.Equal(0x81u, ModFileDirectory.PinAccess);
         Assert.Equal(FileShare.Read, ModFileDirectory.PinShare);
+        // an identity-only open reads attributes alone and blocks nothing
+        Assert.Equal(0x80u, ModFileDirectory.IdentityAccess);
+        Assert.Equal(FileShare.Read | FileShare.Write | FileShare.Delete, ModFileDirectory.IdentityShare);
         Assert.Equal(0x80000000u, ModFileDirectory.FileReadAccess);
         Assert.Equal(FileShare.Read | FileShare.Write | FileShare.Delete, ModFileDirectory.FileReadShare);
     }
@@ -58,6 +61,51 @@ public sealed class PackageFilesTests : ModsFixture
         Assert.Throws<IOException>(() => ModFileDirectory.ChooseIdentity(null, 5, Legacy, "denied"));
         Assert.Throws<IOException>(() => ModFileDirectory.ChooseIdentity(null, 64, Legacy, "gone"));
         Assert.Equal(calls, legacyCalls);
+    }
+
+    [Fact]
+    public void Identity_only_lookup_agrees_with_the_pinned_identity()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(Root, "identity")).FullName;
+        File.WriteAllText(Path.Combine(dir, "file"), "x");
+        using (var pin = ModFileDirectory.Open(dir, "", followLinks: true)!)
+        {
+            Assert.Equal(pin.Identity(), ModFileDirectory.IdentityOf(dir, followLinks: true));
+            Assert.Equal(pin.Identity(), ModFileDirectory.IdentityOf(dir, followLinks: false));
+        }
+        Assert.Null(ModFileDirectory.IdentityOf(Path.Combine(dir, "missing"), followLinks: true));
+        Assert.Null(ModFileDirectory.IdentityOf(Path.Combine(dir, "file"), followLinks: true));
+        Assert.NotEqual(ModFileDirectory.IdentityOf(dir, true), ModFileDirectory.IdentityOf(Root, true));
+    }
+
+    [Fact]
+    public void An_identity_only_handle_does_not_block_a_rename()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Windows share modes");
+        var dir = Directory.CreateDirectory(Path.Combine(Root, "renamed")).FullName;
+        using (var handle = ModFileDirectory.OpenIdentityHandle(dir, followLinks: true))
+        {
+            Assert.NotNull(handle);
+            Directory.Move(dir, dir + "-moved");
+        }
+        Assert.True(Directory.Exists(dir + "-moved"));
+    }
+
+    [Fact]
+    public void A_cache_view_is_found_by_its_owner_identity_without_pinning_the_owner()
+    {
+        var owner = Directory.CreateDirectory(Path.Combine(DataDir, "cached")).FullName;
+        var physical = Directory.CreateDirectory(Path.Combine(owner, ".kiln-content", "hash")).FullName;
+        var package = new ModFiles(Path.Combine(ModsDir, "cached.kiln"), "cached", _ => Stream.Null) { PhysicalDirectory = physical };
+        package.Register();
+        var alias = Path.Combine(DataDir, "cached-alias");
+        try { Directory.CreateSymbolicLink(alias, owner); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        { Assert.Skip("this platform or account cannot create links: " + e.Message); }
+        // another spelling of the owner (a junction to the game, say) reaches the same strict cache view
+        Assert.Equal(physical, ModFiles.ContentDirectory(Path.Combine(alias, ".kiln-content", "hash"), out var follow));
+        Assert.False(follow);
+        GC.KeepAlive(package);
     }
 
     [Fact]

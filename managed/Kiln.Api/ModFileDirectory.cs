@@ -44,12 +44,43 @@ internal sealed class ModFileDirectory : IDisposable
         finally { free(p); }
     }
 
+    // The identity of a directory without pinning it: Windows opens it for its attributes only (IdentityAccess), sharing
+    // read, write and delete, so a folder whose ACL allows traversal but not listing still answers, and a rename is not
+    // blocked. Elsewhere this is Open(path).Identity(). null: missing, or not a directory.
+    internal static string? IdentityOf(string path, bool followLinks)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            using var dir = Open(path, "", followLinks);
+            return dir?.Identity();
+        }
+        if (!followLinks && new DirectoryInfo(path).LinkTarget is not null) throw new IOException("mod file root is a link: " + path);
+        using var h = OpenIdentityHandle(path, followLinks);
+        if (h is null) return null;
+        if (!GetFileInformationByHandleEx(h, 9, out TagInfo info, 8)) throw Error(Marshal.GetLastPInvokeError(), path);
+        if (!followLinks && (info.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("mod file root is a link: " + path);
+        return (info.Attributes & FileAttributes.Directory) != 0 ? HandleIdentity(h, path) : null;
+    }
+
+    // Windows only: the identity-only handle IdentityOf reads. null when the path is missing.
+    internal static SafeFileHandle? OpenIdentityHandle(string path, bool followLinks)
+    {
+        var h = CreateFileW(LongPath(Path.GetFullPath(path)), IdentityAccess, IdentityShare, 0, 3, OpenFlags(followLinks), 0);
+        if (!h.IsInvalid) return h;
+        var e = Marshal.GetLastPInvokeError();
+        h.Dispose();
+        return MissingOrThrow(e, path);
+    }
+
     // CreateFileW parameters. A pin lists its directory and refuses delete sharing (an attributes-only handle does not
-    // enforce it), so the directory cannot be renamed under a lookup; a file is read with replacement shared. Folder mods open through links (backup semantics only); strict
+    // enforce it), so the directory cannot be renamed under a lookup; an identity-only handle reads attributes and shares
+    // everything; a file is read with replacement shared. Folder mods open through links (backup semantics only); strict
     // package views also open the reparse point itself (FILE_FLAG_OPEN_REPARSE_POINT), so a link there is seen and refused.
     internal const uint PinAccess = 0x81;             // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+    internal const uint IdentityAccess = 0x80;        // FILE_READ_ATTRIBUTES
     internal const uint FileReadAccess = 0x80000000;  // GENERIC_READ
     internal const FileShare PinShare = FileShare.Read;
+    internal const FileShare IdentityShare = FileShare.ReadWrite | FileShare.Delete;
     internal const FileShare FileReadShare = FileShare.ReadWrite | FileShare.Delete;
     internal static uint OpenFlags(bool followLinks) => followLinks ? 0x02000000u : 0x02200000u;
 
