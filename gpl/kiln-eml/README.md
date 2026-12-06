@@ -596,7 +596,10 @@ Each is marked `kiln-eml:` in the source.
     `kiln/eml/backups/outdated/<stem>/<generation>/`, header backup first, and only the newest generation is kept; it was
     overwritten before. Its seal and Kiln's ShroudForge fork's record of it (`<stem>.kfc.baseline.json`) go with it
     (KR-HZYQ: a record left behind described the old pair, and ShroudForge's next start refused the new one as "replaced
-    since it was made together with" its companion; test `a_replaced_pair_takes_shroudforges_record_of_it_along`). Kiln's ShroudForge fork decides the same (`verify_working_baseline.rs` `proven`), and its prepared
+    since it was made together with" its companion; test `a_replaced_pair_takes_shroudforges_record_of_it_along`). The
+    record move is best-effort: if it cannot be inspected or moved, it is left in place with a warning, without aborting
+    the EML pass or discarding the old pair; ShroudForge may still need Steam file verification before its next pass.
+    Kiln's ShroudForge fork decides the same (`verify_working_baseline.rs` `proven`), and its prepared
     record of scheme 3 (written by a pass that proved its pair) is accepted as hosted ShroudForge output like schemes 1
     and 2. Tests: load.rs `a_backup_that_carries_a_mods_changes_is_neither_built_from_nor_restored`,
     `a_backup_steam_does_not_vouch_for_is_used_as_before_when_nothing_in_it_shows_a_mods_changes`,

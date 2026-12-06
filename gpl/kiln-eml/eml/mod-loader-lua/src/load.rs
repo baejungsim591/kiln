@@ -537,6 +537,11 @@ fn doubt_words(stem: &str, why: &str) -> String {
     )
 }
 
+#[cfg(test)]
+thread_local! {
+    static BEFORE_BACKUPS_SET_ASIDE: std::cell::Cell<Option<fn(&std::path::Path)>> = const { std::cell::Cell::new(None) };
+}
+
 /// kiln-eml (review of the stale-game-data fix): the working baseline of `stem` (`<stem>.kfc.bak`, its resource backup,
 /// its seal and ShroudForge's record of it, those of them that are there) moved out of the game folder into a generation of its own under
 /// `kiln/eml/backups/outdated/<stem>/`, before a new pair takes their names: replaced pairs are set aside, never
@@ -548,15 +553,17 @@ fn set_aside_backups(root: &std::path::Path, stem: &str) -> std::io::Result<Opti
     // KR-HZYQ: Kiln's ShroudForge fork's record of the pair (`<stem>.kfc.baseline.json`, sizes and SHA-256s) goes with it,
     // as ShroudForge moves this seal with its pair. Left behind, it describes the old pair, and ShroudForge's next start
     // refuses the new one ("was replaced since it was made together with").
-    let names = [format!("{stem}.kfc.bak"), format!("{stem}.kfc_resources.bak"), format!("{stem}.kfc.bak.integrity"),
-        format!("{stem}.kfc.baseline.json")];
+    let record = format!("{stem}.kfc.baseline.json");
+    let names = [format!("{stem}.kfc.bak"), format!("{stem}.kfc_resources.bak"), format!("{stem}.kfc.bak.integrity"), record.clone()];
     let mut found = Vec::new();
     for name in &names {
         let from = root.join(name);
         match std::fs::symlink_metadata(&from) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) if name == &record => warn!(error = %e, "ShroudForge's old record {name} cannot be inspected; left in place, the backup replacement continues"),
             Err(e) => return Err(e),
             Ok(m) if m.is_file() => found.push(name),
+            Ok(_) if name == &record => warn!("ShroudForge's old record {name} is not a regular file; left in place, the backup replacement continues"),
             Ok(_) => return Err(std::io::Error::other(format!("{name} is not a regular file"))),
         }
     }
@@ -569,8 +576,15 @@ fn set_aside_backups(root: &std::path::Path, stem: &str) -> std::io::Result<Opti
     crate::ownership::checked_path(root, &kept)?;
     std::fs::create_dir_all(&kept)?;
     crate::ownership::checked_path(root, &kept)?;
+    #[cfg(test)]
+    BEFORE_BACKUPS_SET_ASIDE.with(|check| { if let Some(check) = check.take() { check(&kept); } });
     for name in found {
-        crate::transaction::rename_retrying(&root.join(name), &kept.join(name))?;
+        if let Err(error) = crate::transaction::rename_retrying(&root.join(name), &kept.join(name)) {
+            if name != &record { return Err(error); }
+            // This metadata is not needed to make a good EML backup. Keep it last and best-effort: a locked record
+            // must not abort the pass after the old pair has already been preserved. Never ignore a pair/seal error.
+            warn!(%error, "ShroudForge's old record {name} could not be set aside; the backup replacement continues, but ShroudForge may need Steam file verification before its next pass");
+        }
     }
     crate::transaction::sync_dir(&kept)?;
     crate::transaction::sync_dir(root)?;
@@ -1161,7 +1175,8 @@ mod kiln_tests {
         let (library, dir) = library_fixture("differs");
         let kfc = dir.join("g.kfc");
         create_backup(&kfc).unwrap();
-        let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity"];
+        std::fs::write(dir.join("g.kfc.baseline.json"), b"record of the old pair").unwrap();
+        let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity", "g.kfc.baseline.json"];
         let old: Vec<Vec<u8>> = names.iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect();
         rewrite(&dir, "updated fixture", b"content of the updated game");
         let steams = steam_lists(&library, &dir, "26430625");
@@ -1208,15 +1223,106 @@ mod kiln_tests {
         let (library, dir) = library_fixture("sf-record");
         let kfc = dir.join("g.kfc");
         create_backup(&kfc).unwrap();
-        let record = br#"{"scheme":"kiln-sf-baseline 1","target":"g","files":{}}"#;
+        let parent = dir.join("kiln/eml/backups/outdated/g");
+        std::fs::create_dir_all(&parent).unwrap();
+        let existing = parent.join("g.kfc.baseline.json");
+        std::fs::write(&existing, b"an existing file, not a generation").unwrap();
+        let mut previous: Option<PathBuf> = None;
+        for version in ["updated fixture", "another update"] {
+            let record = format!(r#"{{"scheme":"kiln-sf-baseline 1","target":"g","madeAt":"{version}","files":{{}}}}"#);
+            std::fs::write(dir.join("g.kfc.baseline.json"), &record).unwrap();
+            create_backup(&kfc).unwrap();
+            assert_eq!(std::fs::read(dir.join("g.kfc.baseline.json")).unwrap(), record.as_bytes(), "a reused pair keeps its record");
+            let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity", "g.kfc.baseline.json"];
+            let old: Vec<Vec<u8>> = names.iter().map(|name| std::fs::read(dir.join(name)).unwrap()).collect();
+            rewrite(&dir, version, version.as_bytes());
+            let steams = steam_lists(&library, &dir, "27093864");
+            let bak = create_backup(&kfc).unwrap();
+            assert!(validate_backup(&kfc, &bak));
+            assert_eq!(std::fs::read(&bak).unwrap(), steams.0);
+            assert_eq!(std::fs::read(dir.join("g.kfc_resources.bak")).unwrap(), steams.1);
+            assert!(!dir.join("g.kfc.baseline.json").exists(), "ShroudForge's record of the old pair stays behind");
+            let kept: Vec<_> = set_aside_generations(&dir).into_iter().filter(|path| path.is_dir()).collect();
+            assert_eq!(kept.len(), 1, "{kept:?}");
+            for (name, bytes) in names.iter().zip(&old) {
+                assert_eq!(&std::fs::read(kept[0].join(name)).unwrap(), bytes, "{name} is set aside with its pair");
+            }
+            if let Some(previous) = previous { assert_ne!(kept[0], previous); assert!(!previous.exists()); }
+            previous = Some(kept[0].clone());
+            assert_eq!(std::fs::read(&existing).unwrap(), b"an existing file, not a generation");
+        }
+        std::fs::remove_dir_all(library).unwrap();
+    }
+    #[test]
+    fn an_unmovable_shroudforge_record_does_not_abort_a_backup_replacement() {
+        let (library, dir) = library_fixture("sf-record-refused");
+        let kfc = dir.join("g.kfc");
+        create_backup(&kfc).unwrap();
+        let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity"];
+        let old: Vec<Vec<u8>> = names.iter().map(|name| std::fs::read(dir.join(name)).unwrap()).collect();
+        let record = b"ShroudForge's record of the old pair";
         std::fs::write(dir.join("g.kfc.baseline.json"), record).unwrap();
         rewrite(&dir, "updated fixture", b"content of the updated game");
-        steam_lists(&library, &dir, "27093864");
-        create_backup(&kfc).unwrap();
-        assert!(!dir.join("g.kfc.baseline.json").exists(), "ShroudForge's record of the old pair stays behind");
+        let steams = steam_lists(&library, &dir, "27093864");
+        // A directory at the destination deterministically refuses the metadata rename on Unix and Windows.
+        BEFORE_BACKUPS_SET_ASIDE.with(|check| check.set(Some(|kept| {
+            std::fs::create_dir(kept.join("g.kfc.baseline.json")).unwrap();
+        })));
+        let result = create_backup(&kfc);
+        assert!(result.is_ok(), "the pair was moved successfully; its optional record must not abort the pass: {result:?}");
+        assert!(validate_backup(&kfc, &result.unwrap()));
+        assert_eq!(std::fs::read(dir.join("g.kfc.bak")).unwrap(), steams.0);
+        assert_eq!(std::fs::read(dir.join("g.kfc_resources.bak")).unwrap(), steams.1);
+        assert_eq!(std::fs::read(dir.join("g.kfc.baseline.json")).unwrap(), record);
         let kept = set_aside_generations(&dir);
         assert_eq!(kept.len(), 1, "{kept:?}");
-        assert_eq!(std::fs::read(kept[0].join("g.kfc.baseline.json")).unwrap(), record);
+        for (name, bytes) in names.iter().zip(&old) {
+            assert_eq!(&std::fs::read(kept[0].join(name)).unwrap(), bytes, "{name} is preserved");
+        }
+        std::fs::remove_dir_all(library).unwrap();
+    }
+    #[test]
+    fn a_failed_pair_set_aside_keeps_shroudforges_record_and_every_backup_byte() {
+        for block_parent in [true, false] {
+            let (library, dir) = library_fixture("sf-record-pair-refused");
+            let kfc = dir.join("g.kfc");
+            create_backup(&kfc).unwrap();
+            let record = b"record of the old pair";
+            std::fs::write(dir.join("g.kfc.baseline.json"), record).unwrap();
+            let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity", "g.kfc.baseline.json"];
+            let old: Vec<Vec<u8>> = names.iter().map(|name| std::fs::read(dir.join(name)).unwrap()).collect();
+            rewrite(&dir, "updated fixture", b"content of the updated game");
+            steam_lists(&library, &dir, "27093864");
+            if block_parent {
+                std::fs::create_dir_all(dir.join("kiln/eml/backups/outdated")).unwrap();
+                std::fs::write(dir.join("kiln/eml/backups/outdated/g"), b"existing file").unwrap();
+            } else {
+                BEFORE_BACKUPS_SET_ASIDE.with(|check| check.set(Some(|kept| {
+                    std::fs::create_dir(kept.join("g.kfc_resources.bak")).unwrap();
+                })));
+            }
+            assert!(create_backup(&kfc).is_err(), "pair failures must still abort before copying new backups");
+            assert_eq!(std::fs::read(dir.join("g.kfc.baseline.json")).unwrap(), record, "the record is moved last");
+            let kept = set_aside_generations(&dir);
+            for (name, bytes) in names.iter().zip(&old) {
+                let at = if dir.join(name).exists() { dir.join(name) } else { kept[0].join(name) };
+                assert_eq!(&std::fs::read(at).unwrap(), bytes, "{name} is retained, not overwritten or lost");
+            }
+            std::fs::remove_dir_all(library).unwrap();
+        }
+    }
+    #[test]
+    fn a_nonfile_shroudforge_record_does_not_abort_a_backup_replacement() {
+        let (library, dir) = library_fixture("sf-record-nonfile");
+        let kfc = dir.join("g.kfc");
+        create_backup(&kfc).unwrap();
+        std::fs::create_dir(dir.join("g.kfc.baseline.json")).unwrap();
+        rewrite(&dir, "updated fixture", b"content of the updated game");
+        steam_lists(&library, &dir, "27093864");
+        let result = create_backup(&kfc);
+        assert!(result.is_ok(), "ShroudForge ignores a nonfile record; it must not abort a good EML pass: {result:?}");
+        assert!(validate_backup(&kfc, &result.unwrap()));
+        assert!(dir.join("g.kfc.baseline.json").is_dir());
         std::fs::remove_dir_all(library).unwrap();
     }
     // kiln-eml (stale game data, HadToRegister 2026-11-26): a working baseline that an earlier start (with no Steam proof
@@ -1337,7 +1443,8 @@ mod kiln_tests {
         let (library, dir) = library_fixture("appended-update");
         let kfc = dir.join("g.kfc");
         create_backup(&kfc).unwrap();
-        let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity"];
+        std::fs::write(dir.join("g.kfc.baseline.json"), b"record of the previous build").unwrap();
+        let names = ["g.kfc.bak", "g.kfc_resources.bak", "g.kfc.bak.integrity", "g.kfc.baseline.json"];
         let old: Vec<Vec<u8>> = names.iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect();
         // the update appends to the game's own archive, and Steam lists the result
         other_loader_writes_resource(&dir, "5eed0000-0000-4000-8000-000000000001", b"a resource of the new build");
@@ -1510,6 +1617,7 @@ mod kiln_tests {
         let (kfc, bak) = (dir.join("g.kfc"), dir.join("g.kfc.bak"));
         let vanilla = std::fs::read(&bak).unwrap();
         std::fs::copy(&kfc, &bak).unwrap();
+        std::fs::write(dir.join("g.kfc.baseline.json"), b"record of the built-over header").unwrap();
         for name in ["g.kfc_resources.bak", "g.kfc.bak.integrity"] { std::fs::remove_file(dir.join(name)).unwrap(); }
         // the game files are verified: the game's own header is back, Kiln's receipt no longer names it
         std::fs::write(&kfc, &vanilla).unwrap();
@@ -1517,6 +1625,10 @@ mod kiln_tests {
         create_backup(&kfc).unwrap();
         assert_eq!(std::fs::read(&bak).unwrap(), vanilla, "a backup of the game files");
         assert!(dir.join("g.kfc_resources.bak").exists() && validate_backup(&kfc, &bak), "with its resources, sealed");
+        assert!(!dir.join("g.kfc.baseline.json").exists());
+        let kept = set_aside_generations(&dir);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(std::fs::read(kept[0].join("g.kfc.baseline.json")).unwrap(), b"record of the built-over header");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
