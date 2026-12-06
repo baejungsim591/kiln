@@ -26,7 +26,23 @@ static void timing(const char* operation, double dt = 0) {
 }
 #if TEST_bootstrap
 extern "C" __declspec(dllexport) void ShroudforgeStop() {}
-#elif TEST_runtime || TEST_runtime_feed || TEST_runtime_feed_partial
+#elif TEST_proxy
+// A proxy DLL in the game folder (OptiScaler as version.dll, ShroudForge's own loader as winmm.dll), copied there under
+// both names by run.py's game-proxies case. Loading it writes "proxy-loaded"; it exports what runtime_imports imports.
+extern "C" DWORD WINAPI proxy_version_size(LPCWSTR, LPDWORD) { return 0; }
+extern "C" DWORD WINAPI proxy_time() { return 0; }
+#pragma comment(linker, "/export:GetFileVersionInfoSizeW=proxy_version_size")
+#pragma comment(linker, "/export:timeGetTime=proxy_time")
+BOOL WINAPI DllMain(HINSTANCE, DWORD why, LPVOID) {
+    if (why == DLL_PROCESS_ATTACH) mark("proxy-loaded");
+    return TRUE;
+}
+#elif TEST_runtime || TEST_runtime_feed || TEST_runtime_feed_partial || TEST_runtime_imports
+#if TEST_runtime_imports
+// Imports version.dll and winmm.dll by name, as shroudforge-runtime.dll 1.8.2 does (the game imports neither).
+extern "C" __declspec(dllexport) void* sf_test_imports[] = {reinterpret_cast<void*>(&GetFileVersionInfoSizeW),
+                                                            reinterpret_cast<void*>(&timeGetTime)};
+#endif
 #if TEST_runtime_feed || TEST_runtime_feed_partial
 // The host key feed (the fork's kiln/abi/input_host.h): every call is written down. A call before begin, after end or
 // after shroudforge_destroy is written as "feed-out-of-turn <what>". runtime_feed_partial lacks one of the seven.
