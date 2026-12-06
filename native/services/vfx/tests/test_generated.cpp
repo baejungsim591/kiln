@@ -43,6 +43,15 @@ int main() {
     check(!path_inside(root, root), "the mod's folder itself is not below it");
     check(!path_inside(root, LR"(\\?\Z:\srv\kiln\mods\fx\blocks\..\..\other\a.json)"), "a step back out is outside");
     check(!path_inside(L"", LR"(\\?\Z:\x)"), "no root: nothing is inside");
+    // only package content asks where the mod's folder really is: a folder mod's lookup (which an SMB traverse-only
+    // ancestor can deny) is never made, and a package whose folder cannot be told is refused
+    int asked = 0;
+    const auto denied = [&] { ++asked; return std::wstring(); };
+    const auto folder = containment_root(false, denied);
+    check(folder && folder->empty() && asked == 0, "a folder mod never asks for its folder's final path");
+    check(!containment_root(true, denied) && asked == 1, "package content whose folder's final path cannot be told is refused");
+    const auto package = containment_root(true, [&] { return root; });
+    check(package && *package == root && path_inside(*package, root + L"\\blocks\\a.json"), "package content checks against its folder's final path");
     std::printf("generated-test: %s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }
