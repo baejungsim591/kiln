@@ -882,3 +882,49 @@ client world: [game-ui.md](game-ui.md) **[rt]**; Kiln lets the game's code run e
 that the menu's Remove on a Kiln row reaches the site with the row as the context target (the click picks the first
 entry at that exact position: a player's pin exactly under a Kiln marker would be the target instead); that slot 0's
 pin was really removed by the old path in a running game (static reading of the command and `pins/Remove`).
+
+## 13. Map layers (kiln#184; clients 26430625, 27054636, 27063612, 27093864, static only)
+
+Where a mod's tiles go inside the game's own world map, and the game calls Kiln makes to draw them. Disassembly of copies
+of the four exes; nothing was run. The full RE with every address is the design's `RE.md` (dev32 wave,
+out/map-layer-design); the records are `sigdb/symbols/client.d/map-layers.json` (feature `map.layers`, qualified static
+on the four builds) and the proofs `native/core/tests/map_layers_sigdb_test.py` (176 checks, all four builds).
+
+### The draw order **[dis]**
+- The UI sorts its batches by a u16 key, `(layer order << 8) | sub-layer`, then in record order. `SubLayerScope(scratch,
+  dl = sub)` (`ui/SubLayerPush`) pushes a sub-layer on the global UI's context (`[[ui/UiGlobal] + ui/owner.ctx]`; the
+  scratch is only returned) and `SubLayerPop` (`ui/SubLayerPop`, a tail jump on the same context; its argument is never
+  read) restores the key.
+- The map draws on one path for the M screen (HUD screen 5) and the in-game menu's map tab (4): the HUD menu, the map
+  menu, MapCanvas, MapCanvasDraw, each with one caller. In it: the terrain in sub-layer 0x80 (`map/layer.terrain`,
+  inside MapCanvasDraw), the fog in 0x82 (`map/layer.fog`, inside MapCanvasDraw), and, once MapCanvasDraw returned,
+  MapCanvas pushes 0x81 (`map/layer.below_fog`, `ui/MapCanvasDrawReturn`) for its under-fog markers; DrawPin draws the
+  marker icons at 0x83 (`map/layer.icons`). The four numbers are read from the code on each build; the test checks
+  `terrain < below_fog < fog < icons`.
+- The map pushes no clip rect: the visible map is the `MapCenteringFrame` node rect (kiln.map's `map.view.clip`), so Kiln
+  clips each tile on the CPU and crops its UVs to match.
+
+### What Kiln does with it
+- Kiln's existing raw link on `ui/MapCanvasDraw` (`map.view`) runs its layers after the game's draw returned, in every
+  call of the frame whose UI context records draws: `ctx = [[[scope + ui/scope.node] + ui/node.owner] + ui/owner.ctx]`,
+  not 0, `[ctx + ui/ctx.kind] == ui/ctx.kind_draw` and the draw list `[ctx + ui/ctx.draw_list]` not 0 (the gate
+  DrawImageSubUv's own prologue checks, plus the draw list it hands on unchecked). A layout pass draws nothing.
+- **BelowFog** layers: `SubLayerScope(scratch, below_fog)`, their quads, pop. They sort after the terrain and before the
+  fog; inside 0x81 they come before MapCanvas's own under-fog markers (lower record order), which stay on top.
+- **AboveFog** layers: the same in `map/layer.fog`: after the fog (recorded earlier, inside MapCanvasDraw) and before
+  every icon.
+- Each quad: `DrawImageSubUv(scope, rect {x, y, w, h}, image id, uv0, uv1, colour)` with the scope as the widget,
+  the tile projected with the map's own numbers (`ux = map_x + x * map_w / world_w`, `uy = map_y + (world_d - z) *
+  map_h / world_d`), cut at the visible map, the UVs cropped (row 0 the north edge) and white with the layer's alpha
+  (`round(255 * (1 - transparency))`). The image ids come from Kiln's native images (kiln-ui's internal
+  `kiln.ui.native_image`).
+- Every game call runs under a structured-exception guard; a fault turns `map.layers` off for the session (kiln.log
+  says which call) and a pushed sub-layer is still popped.
+
+### Not proven without a game client
+That the sub-layers sort as read with Kiln's batches in them (the order inside one sub-layer is record order on
+27093864's BatchSort; the other builds have the same layout at the same offsets); the colour's channel order and
+whether the UI image shader premultiplies (Kiln passes white plus alpha, tiles are straight-alpha RGBA8); that the
+menu tab's first frame is told apart from the M map's when the tab read runs after the map draws (Kiln uses this frame's
+tab read, else the last frame's HUD screen); a renderer change (no static evidence that one replaces the UI image
+registry; Kiln's native images treat a changed render-graph owner as one).
