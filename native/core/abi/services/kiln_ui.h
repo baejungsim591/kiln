@@ -1213,7 +1213,10 @@ typedef struct KilnUiApi {
      *   It may record and submit its own work on `queue`, waiting on wait_semaphores, leaving the image in PRESENT_SRC_KHR. Then it returns true
      *   and sets *out_semaphore, which it signals: the overlay and the present wait on that in place of the game's. Returning false says it
      *   submitted nothing and did not touch the semaphores, and the frame goes on as before. Submit last: nothing may fail after it.
-     *   A fault in fn removes the subscription, with a log line. Remove with unsubscribe.
+     *   A fault in fn removes the subscription, with a log line. Remove with unsubscribe. Since 0.2.0-dev.32.25 (bugs-1206) the
+     *   subscription also ends when the core revokes `owner` (owner_revoke: a mod unloading, a plugin whose start failed, a stopped
+     *   Greeneye generation; kiln.hooks' owner cleanup): no call of fn or gone starts after the revoke, and a revoked owner's
+     *   subscribe_pre_overlay answers KILN_ERR_REVOKED.
      * gone: see KilnUiSwapchainGoneFn. Called once the overlay's own work on that swapchain has finished.
      * set_pre_overlay_demand: 0 means no call at all, and the present costs one relaxed load. Any thread.
      * add_swapchain_usage: VkImageUsageFlags for every swapchain created from now on, as far as the surface supports them (KilnUiPreOverlay.usage

@@ -314,6 +314,7 @@ bool g_frame_covered = false;
 
 struct PreOverlaySub {
     KilnHandle handle;
+    KilnOwner owner;  // bugs-1206: its subscriptions end when the core revokes it (owner_gone)
     KilnUiPreOverlayFn fn;
     KilnUiSwapchainGoneFn gone;
     void* user;
@@ -989,10 +990,23 @@ bool guarded_gone(KilnUiSwapchainGoneFn fn, void* device, void* swapchain, void*
     }
 }
 
+// bugs-1206 (owner-retire-p2), g_mu held: a revoked owner's pre-overlay subscriptions go, checked before each subscriber
+// is called. kiln-ui's owner-retiring observer (owner_retire.cpp) only marks the owner gone: it never takes g_mu, which
+// is held while subscribers run (it must not wait for one), so none of the owner's callbacks starts after it returned.
+bool drop_retired_pre_overlay(size_t i) {
+    if (!owner_gone(g_pre_overlay[i].owner)) return false;
+    g_pre_overlay.erase(g_pre_overlay.begin() + static_cast<ptrdiff_t>(i));
+    if (g_pre_overlay.empty()) g_pre_demand = 0;
+    return true;
+}
+
 // g_mu held.
 void notify_gone(VkDevice dev, VkSwapchainKHR swapchain) {
-    for (const PreOverlaySub& s : g_pre_overlay)
+    for (size_t i = 0; i < g_pre_overlay.size();) {
+        if (drop_retired_pre_overlay(i)) continue;
+        const PreOverlaySub s = g_pre_overlay[i++];
         if (s.gone && !guarded_gone(s.gone, dev, swapchain, s.user)) logf(KILN_LOG_ERROR, "ui: a pre-overlay subscriber faulted (0x%08x) as a swapchain went", g_fault_code);
+    }
 }
 
 bool guarded_pre_overlay_fn(KilnUiPreOverlayFn fn, const KilnUiPreOverlay* p, void** out, void* user, bool* faulted) {
@@ -1055,6 +1069,7 @@ bool run_pre_overlay(VkQueue queue, const VkPresentInfoKHR* info, VkSemaphore* w
     p.usage = s->usage;
     bool submitted = false;
     for (size_t i = 0; i < g_pre_overlay.size();) {
+        if (drop_retired_pre_overlay(i)) continue;
         const PreOverlaySub sub = g_pre_overlay[i];
         void* out = nullptr;
         bool faulted = false;
@@ -2039,11 +2054,12 @@ bool vk_install() {
     return ok;
 }
 
-KilnResult vk_subscribe_pre_overlay(KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out) {
+KilnResult vk_subscribe_pre_overlay(KilnOwner owner, KilnUiPreOverlayFn fn, KilnUiSwapchainGoneFn gone, void* user, KilnHandle* out) {
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     const KilnHandle h = next_handle();
     std::lock_guard<std::mutex> lk(g_mu);
-    g_pre_overlay.push_back({h, fn, gone, user});
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206: under g_mu, where its subscriptions are dropped
+    g_pre_overlay.push_back({h, owner, fn, gone, user});
     if (out) *out = h;
     return KILN_OK;
 }
