@@ -1464,6 +1464,10 @@
           "members": 1
         },
         {
+          "name": "registry.drops.add",
+          "members": 1
+        },
+        {
           "name": "registry.impacts.add",
           "members": 1
         },
