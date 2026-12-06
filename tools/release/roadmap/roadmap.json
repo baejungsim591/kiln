@@ -5567,7 +5567,7 @@
       "version": "0.2.0-dev.32.24",
       "status": "next",
       "title": "Fixes after 32.23",
-      "summary": "ShroudForge starts again after a game update, rented G-Portal servers can be read, no false \"needs a newer Kiln\" banner, DLL mods that mention ShroudForge install and load again, and linked mod folders work on Windows. .kiln files get their own icons. Item search by your language's names, by FujiGear.",
+      "summary": "ShroudForge starts again after a game update, rented G-Portal servers can be read, no false \"needs a newer Kiln\" banner, DLL mods that mention ShroudForge install and load again, and linked mod folders work on Windows. .kiln files get their own icons. Item search by your language's names, by FujiGear. Mod API 0.2.48.",
       "patch": true,
       "features": [
         {
@@ -5617,6 +5617,11 @@
           "text": "On Windows and Linux, .kiln and .kilnpack files show a Kiln mod or modpack icon and open in the launcher on a double-click.",
           "area": "launcher",
           "kind": "improved"
+        },
+        {
+          "title": "Station fill guards",
+          "text": "Mods can make a station fill refuse when the station's selected recipe or its \"use all ingredient options\" switch changed before the fill runs.",
+          "area": "api"
         }
       ]
     },
