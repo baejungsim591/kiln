@@ -5634,6 +5634,12 @@
           "title": "Station fill guards",
           "text": "Mods can make a station fill refuse when the station's selected recipe or its \"use all ingredient options\" switch changed before the fill runs.",
           "area": "api"
+        },
+        {
+          "title": "Less stutter on busy servers",
+          "text": "When players are together, the server checks shared mod data once instead of once per player, and character mod values only re-send what changed.",
+          "area": "servers",
+          "kind": "improved"
         }
       ]
     },
