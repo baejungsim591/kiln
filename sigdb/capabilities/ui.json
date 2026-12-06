@@ -100,12 +100,12 @@
             "chatui/EditSetText",
             "chatui/TextInputState"
           ],
-          "at": "native/services/ui/chat_input_probe.cpp:1185"
+          "at": "native/services/ui/chat_input_probe.cpp:1245"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_input_probe.cpp:783",
-        "native/services/ui/chat_input_probe.cpp:1184-1185"
+        "native/services/ui/chat_input_probe.cpp:786",
+        "native/services/ui/chat_input_probe.cpp:1244-1245"
       ],
       "confidence": "guess",
       "note": "command completion writes the chat field's text"
@@ -146,7 +146,7 @@
         {
           "symbol": "chatui/TextInputProcess",
           "mode": "steer",
-          "at": "native/services/ui/chat_input_probe.cpp:1209"
+          "at": "native/services/ui/chat_input_probe.cpp:1269"
         }
       ],
       "writes": [
@@ -156,13 +156,13 @@
             "chatui/TextInputProcess",
             "chatui/EditSetText"
           ],
-          "at": "native/services/ui/chat_input_probe.cpp:1185"
+          "at": "native/services/ui/chat_input_probe.cpp:1245"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_input_probe.cpp:1167",
-        "native/services/ui/chat_input_probe.cpp:1178-1185",
-        "native/services/ui/chat_input_probe.cpp:1209"
+        "native/services/ui/chat_input_probe.cpp:1227",
+        "native/services/ui/chat_input_probe.cpp:1238-1245",
+        "native/services/ui/chat_input_probe.cpp:1269"
       ],
       "confidence": "guess",
       "note": "the chat input's text processing hooked (commands, completion)"
