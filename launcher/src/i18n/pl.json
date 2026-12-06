@@ -167,6 +167,9 @@
     "show": "Pokaż",
     "undo": "Cofnij",
     "update": "Aktualizuj",
+    "time": {
+      "justNow": "przed chwilą"
+    },
     "confirmWord": {
       "clean": "wyczyść",
       "delete": "usuń",
@@ -2161,7 +2164,8 @@
       "quitTitle": "Zamknąć Kiln?",
       "quit": "Zamknij",
       "unsavedNamed": "Twoje zmiany w {name} w edytorze zapisów nie są zapisane.",
-      "unsaved": "Twoje zmiany postaci w edytorze zapisów nie są zapisane."
+      "unsaved": "Twoje zmiany postaci w edytorze zapisów nie są zapisane.",
+      "busy": "Edytor zapisów właśnie zapisuje stan gry. Poczekaj, aż skończy, zanim wyjdziesz."
     },
     "dataFolder": {
       "title": "Folder danych",
@@ -3977,6 +3981,13 @@
       "runtime": "Środowisko",
       "noReason": "Zatrzymało się bez podania powodu.",
       "stillHas": "Gra nadal ma Kiln {version}.",
+      "behindTitle": "Zaktualizuj Kiln w grze",
+      "behind": "Ta gra ma Kiln {has}; ten launcher ma Kiln {next}.",
+      "behindRunning": "Najpierw zamknij grę.",
+      "behindStarting": "Gra się uruchamia.",
+      "behindSteam": "Steam aktualizuje grę.",
+      "behindChange": "Trwa inna zmiana środowiska.",
+      "behindFailed": "Ostatnia próba nie powiodła się:",
       "notInGame": "Kiln nie ma w grze.",
       "updating": "Aktualizacja",
       "steamUpdating": "Steam aktualizuje Enshrouded. Graj poczeka, aż skończy.",
@@ -4383,7 +4394,21 @@
       "x11Software": "Nieużywane, gdy launcher rysuje bez GPU.",
       "x11Yours": "Decyduje twoja zmienna GDK_BACKEND={value}.",
       "x11NextOn": "Launcher może sam przełączyć się na X11",
-      "x11NextOff": "Następne uruchomienie zostaje przy Wayland"
+      "x11NextOff": "Następne uruchomienie zostaje przy Wayland",
+      "force": "Wymuś rysowanie przez GPU na NVIDIA",
+      "forceIntro": "Launcher na Linuksa zawiera WebKit z Ubuntu, który na każdej karcie NVIDIA rysuje bez GPU. Ten przełącznik znosi tę blokadę (WEBKIT_FORCE_DMABUF_RENDERER=1 z pamięcią współdzieloną, WEBKIT_DMABUF_RENDERER_FORCE_SHM=1). Przy czystym starcie jest wyłączony: niektóre sterowniki NVIDIA się z nim wysypują albo pokazują czarne okno. Jeśli zwykły start na NVIDIA niczego nie narysuje, następny start może raz spróbować pamięci współdzielonej i zapamiętać ją, jeśli zadziała. Jawne wyłączenie tego przełącznika wyłącza też to odzyskiwanie. Jeśli start z pamięcią współdzieloną się nie uda, launcher sam go wyłączy. Działa od następnego uruchomienia.",
+      "forceOff": "To uruchomienie zostawia blokadę bez zmian.",
+      "forceBlocked": "To uruchomienie rysuje bez GPU z powodu tej blokady: włącz to, aby spróbować GPU.",
+      "forceOn": "To uruchomienie rysuje z pominięciem blokady.",
+      "forceFailed": "Poprzedni start z tym ustawieniem nie powiódł się, więc to uruchomienie niczego nie wymusza, a przełącznik się wyłącza.",
+      "recoveryTitle": "Odzyskano rysowanie launchera",
+      "forceRecovery": "Poprzedni zwykły start na NVIDIA nie potwierdził żadnej widocznej klatki. To uruchomienie raz próbuje rysowania przez GPU z pamięcią współdzieloną; udany widoczny start zostanie zapamiętany dla tej instalacji i tego backendu wyświetlania.",
+      "forceRecovered": "Pamięć współdzielona to ostatni działający automatyczny renderer dla tej instalacji i tego backendu wyświetlania. Wyłączenie tego przełącznika wyłącza też automatyczne odzyskiwanie.",
+      "forceUnguarded": "Nie udało się zapisać zabezpieczenia przed awarią przy starcie, więc to uruchomienie niczego nie wymusza, a przełącznik się wyłącza.",
+      "forceUnused": "Nieużywane bez NVIDIA, przy rysowaniu bez GPU albo bez renderera DMA-BUF WebKit.",
+      "forceYours": "Decyduje twoje własne WEBKIT_FORCE_DMABUF_RENDERER lub WEBKIT_DMABUF_RENDERER_FORCE_SHM.",
+      "forceNextOn": "Następne uruchomienie ominie blokadę NVIDIA w WebKit z Ubuntu",
+      "forceNextOff": "Następne uruchomienie zostawi blokadę NVIDIA w WebKit z Ubuntu"
     },
     "dev": {
       "mock": "Deweloper: zastępcze dane testowe",
@@ -4621,18 +4646,201 @@
     },
     "typeToConfirm": "Wpisz nazwę moda, aby go usunąć",
     "typeToConfirmHint": "Wyłączone: usunięcie moda to jedno kliknięcie Usuń. Odinstalowanie, profile, serwery i kopie zawsze pytają.",
+    "sections": {
+      "general": {
+        "title": "Ogólne",
+        "say": "Język launchera: {language}. Są tu też ogień, Steam Deck i pozycja w menu aplikacji."
+      },
+      "mods": {
+        "title": "Mody i profile",
+        "say": "W tej grze wczytany jest profil {name}. Są tu też ustawienia nowych modów oraz biblioteka z jej folderem danych.",
+        "sayNone": "W tej grze nie wczytano profilu: to jej folder decyduje, które mody działają."
+      },
+      "game": {
+        "title": "Gra i Kiln",
+        "say": "Kiln {version} jest w {game}.",
+        "sayNoKiln": "Kiln nie ma jeszcze w {game}: zainstaluj go w zakładce Środowisko.",
+        "sayNoGame": "Nie znaleziono jeszcze gry: użyj Wykryj albo dodaj jej folder."
+      },
+      "graphics": {
+        "title": "Grafika",
+        "say": "Limit klatek Kiln, ustawienia DLSS i skalowanie dla {game}.",
+        "sayServer": "Ustawienia grafiki dotyczą gry, a nie serwera dedykowanego."
+      },
+      "online": {
+        "title": "Aktualizacje i online",
+        "say": "Wszystko tutaj łączy się z internetem: aktualizacje launchera, Nexus Mods, strona Społeczność."
+      },
+      "advanced": {
+        "title": "Zaawansowane",
+        "say": "Rzadko potrzebne. Zmieniaj je, gdy launcher lub gra działa źle albo gdy poprosi o to wsparcie."
+      }
+    },
+    "summary": {
+      "fireOn": "ogień wł.",
+      "fireOff": "ogień wył.",
+      "deck": {
+        "auto": "Tryb Deck: auto",
+        "deck": "Tryb Deck: zawsze",
+        "desktop": "Tryb Deck: wył."
+      },
+      "loaded": "Wczytano {name}",
+      "mods": {
+        "one": "{count} mod",
+        "few": "{count} mody",
+        "many": "{count} modów",
+        "other": "{count} moda"
+      },
+      "noProfile": "Nie wczytano profilu",
+      "kiln": "Kiln {version}",
+      "noKiln": "Kiln niezainstalowany",
+      "noGame": "Nie znaleziono gry",
+      "noClient": "Brak klienta gry",
+      "upscaler": {
+        "game": "FSR 3 z gry",
+        "amd": "AMD FSR",
+        "xess": "Intel XeSS"
+      },
+      "cap": "limit {fps} fps",
+      "noCap": "bez limitu klatek",
+      "nexusBuild": "Aktualizacje na Nexus Mods",
+      "nexusOut": "Nexus: nie zalogowano",
+      "advanced": "Rysowanie, piaskownica, kiln.json"
+    },
     "rows": {
       "removeReplaced": "Gdy aktualizacja zastępuje moda, usuń starą wersję z Biblioteki.",
       "removeReplacedMore": "Tylko gdy żaden profil nie używa tej wersji i nie jest ona zachowana do przywrócenia. Ta aktualizacja usuwa też starsze kopie, które wypchnie poza wybraną liczbę. Wyłączone: stare wersje zostają do użycia Wyczyść.",
+      "languageLauncher": "Własne teksty launchera. Działa od razu.",
+      "languageGame": "Własne menu i komunikaty Kiln w grze.",
+      "fire": "Ogień na stronie Graj. Wyłączony: zwykły przycisk Graj.",
+      "fireMore": "Rysowany przez WebGL. Wyłączony jest lżejszy dla słabych GPU.",
+      "deck": "Auto otwiera tryb Deck na Steam Deck.",
+      "desktop": "Z ikoną Kiln na pasku zadań i w doku.",
+      "folderNotes": "Każda uwaga pojawia się raz, gdy jest nowa.",
+      "folderNotesMore": "O folderach, które Kiln zostawił bez zmian, zachowanych plikach modów i twoich własnych folderach. Wyłączone: tylko folder, który może nadal uruchamiać wyłączony przez ciebie mod. Wszystkie są w „Uwagi nad twoimi modami”.",
+      "dailyUpdates": "Czyta strony twoich modów. Nigdy niczego nie instaluje.",
+      "typeToConfirm": "Wyłączone: usunięcie moda to jedno kliknięcie.",
+      "keepVersions": "Dla każdego moda, do „Wróć do” w jego menu. 0 nie trzyma żadnej.",
+      "keepVersionsMore": "Przy aktualizacji Kiln zachowuje wcześniejszą wersję moda i jej ustawienia.",
+      "games": "Instalacje znane launcherowi.",
+      "addFolder": "Kopia gry, której Steam nie wyświetla.",
+      "defaultGame": "Instalacja, którą otwiera Graj.",
+      "savesKeep": "Dla każdej gry. Najstarsza jest usuwana pierwsza.",
       "steamcmd": "Instaluje i aktualizuje twoje serwery dedykowane.",
       "steamcmdMore": "Program albo folder, w którym się znajduje: steamcmd.exe w Windows, steamcmd.sh lub steamcmd w Linuksie. Launcher sprawdza go przy zapisie i nie uruchamia niczego innego. Ustawia go tylko launcher: panel webowy serwera go pokazuje, ale nie może go zmienić. Puste: steamcmd z PATH.",
+      "amd": "Auto na razie uruchamia FSR 3.1.",
+      "upscalerGroup": "Wybierz FSR 3 jako metodę skalowania w ustawieniach grafiki gry: Kiln uruchomi zamiast niego twój wybór.",
+      "upscalers": "Pliki AMD i Intel, pobierane tylko na twoją prośbę.",
+      "channel": "Wydanie albo wersje testowe (beta).",
+      "updateState": "Ten launcher",
+      "noGpu": "Na wypadek okna, które zostaje czarne.",
+      "x11": "Dużo szybciej na ekranie HiDPI, mniej ostro.",
+      "forceDmabuf": "Dla kart NVIDIA. Domyślnie wyłączone.",
+      "sandbox": "Zostaw włączoną, chyba że okno się nie otwiera.",
       "trayKeep": "Zamknięcie okna chowa Kiln w zasobniku. Zakończ z jego ikony.",
       "trayKeepMore": "Kiln dalej sprawdza aktualizacje i pilnuje twoich serwerów. Ponowne uruchomienie Kiln przywraca okno.",
       "trayNotify": "Tylko gdy Kiln jest ukryty, zminimalizowany lub za grą.",
       "trayNotifyMore": "O aktualizacji Kiln, aktualizacjach modów, modach, które się nie uruchomiły, i wersji gry, której Kiln nie zweryfikował. Każde tylko raz. Kliknij, aby otworzyć Kiln w tym miejscu."
     },
+    "tag": {
+      "nextStart": "następny start",
+      "thisGame": "ta gra"
+    },
+    "more": "Więcej",
+    "less": "Mniej",
+    "show": "Pokaż",
+    "hide": "Ukryj",
+    "for": "Dla",
+    "version": "Launcher {version}",
+    "noClient": "Nie znaleziono gry",
+    "noClientHint": "Grafika dotyczy klienta gry: dodaj go w sekcji Gra i Kiln.",
+    "noClientServer": "Brak klienta gry",
+    "noClientServerHint": "Ustawienia grafiki dotyczą samej gry: serwer dedykowany nie rysuje klatek. Dodaj grę w sekcji Gra i Kiln.",
+    "openGames": "Otwórz Gra i Kiln",
+    "failed": "Ta sekcja nie zadziałała",
+    "nav": {
+      "label": "Sekcje ustawień",
+      "groups": "Grupy w {section}",
+      "hits": {
+        "one": "{section}: {count} dopasowanie",
+        "few": "{section}: {count} dopasowania",
+        "many": "{section}: {count} dopasowań",
+        "other": "{section}: {count} dopasowania"
+      }
+    },
+    "search": {
+      "label": "Szukaj",
+      "key": "Ctrl F",
+      "clear": "Wyczyść wyszukiwanie",
+      "title": "Szukaj",
+      "found": {
+        "one": "{count} ustawienie pasuje do „{query}”.",
+        "few": "{count} ustawienia pasują do „{query}”.",
+        "many": "{count} ustawień pasuje do „{query}”.",
+        "other": "{count} ustawienia pasuje do „{query}”."
+      },
+      "allIn": "Wszystkie w {section}.",
+      "change": {
+        "one": "Zmień je tutaj albo otwórz tam, gdzie się znajduje.",
+        "few": "Zmień je tutaj albo otwórz jedno tam, gdzie się znajduje.",
+        "many": "Zmień je tutaj albo otwórz jedno tam, gdzie się znajduje.",
+        "other": "Zmień je tutaj albo otwórz jedno tam, gdzie się znajduje."
+      },
+      "none": "Nic nie pasuje do „{query}”.",
+      "foot": "Wyszukiwanie czyta nazwę każdego ustawienia, jego linię pomocy i tekst „Więcej” w języku launchera. Enter otwiera najlepsze dopasowanie; Esc czyści wyszukiwanie.",
+      "inMore": "W „Więcej”:",
+      "openIn": "Otwórz w {section}"
+    },
+    "kilnGame": {
+      "labels": {
+        "look": "Styl",
+        "theme": "Motyw",
+        "background": "Tło okien",
+        "scale": "Rozmiar interfejsu",
+        "chatHistory": "Historia czatu",
+        "chatCompletion": "Uzupełnianie czatu",
+        "offlineChat": "Czat offline",
+        "chatLinks": "Linki w czacie",
+        "chatClicks": "Klikalne linie czatu",
+        "chatLog": "Log czatu",
+        "outlines": "Obrysy modów"
+      }
+    },
+    "kilnFile": {
+      "labels": {
+        "opacity": "Krycie całego interfejsu Kiln",
+        "overlay": "Nakładka Kiln",
+        "policy": "Wersje gry do hookowania",
+        "logLevel": "Szczegółowość kiln.log",
+        "clr": ".NET i mody zarządzane",
+        "plugins": "Wtyczki Kiln",
+        "nativePolicy": "Kiedy wczytują się mody natywne",
+        "faultLimit": "Błędy, po których mod jest wyłączany",
+        "faultWindow": "Okno błędów",
+        "stopTimeout": "Czas na zatrzymanie moda",
+        "testTimeout": "Czas na test moda",
+        "crashReports": "Raporty awarii"
+      }
+    },
     "groups": {
-      "tray": "Zasobnik i powiadomienia"
+      "look": "Wygląd",
+      "computer": "Na tym komputerze",
+      "tray": "Zasobnik i powiadomienia",
+      "adding": "Dodawanie i usuwanie modów",
+      "kiln": "Kiln w grze",
+      "kilnHint": "Także w menu Kiln w grze (Insert).",
+      "graphics": "Narzędzia graficzne Kiln",
+      "graphicsHint": "Także w menu Kiln w grze (Insert), w sekcji Grafika.",
+      "graphicsMore": "Limit klatek i odczyt działają od razu, ustawienia DLSS, gdy gra następnym razem skonfiguruje DLSS, a skalowanie, gdy gra następnym razem skonfiguruje FSR.",
+      "updates": "Aktualizacje launchera",
+      "community": "Discord",
+      "sends": "Co wysyła Kiln",
+      "drawing": "Rysowanie launchera",
+      "drawingHint": "Jak WebKit rysuje to okno na Linuksie. Zmiana działa od następnego uruchomienia.",
+      "protection": "Ochrona",
+      "steam": "Foldery Steam",
+      "kilnjson": "Plik Kiln",
+      "developer": "Deweloper"
     },
     "tray": {
       "keep": "Działaj w zasobniku po zamknięciu",
@@ -4906,6 +5114,11 @@
     "sub": "Profil to zapisany zestaw modów i ich przełączników.",
     "loadFirst": "Najpierw wczytaj profil",
     "saveAs": "Zapisz obecny jako…",
+    "createEmpty": "Utwórz pusty profil lokalny…",
+    "createEmptyTitle": "Utwórz pusty profil lokalny",
+    "createEmptyHint": "Nie są kopiowane żadne mody ani ustawienia. To tylko zapisuje profil w folderze danych tego launchera; nie wczytuje go do gry.",
+    "createdLocal": "Utworzono profil lokalny {name}",
+    "createdLocalDetail": "Zapisano tylko lokalnie. Wczytany profil gry się nie zmienił.",
     "unreadable": "Nie można odczytać profili",
     "saved": "Zapisane profile",
     "line": {
@@ -5101,7 +5314,8 @@
       "auto-loot": "Własny log Auto Loot Plus",
       "optiscaler-settings": "Ustawienia OptiScalera",
       "optiscaler-log": "Własny log OptiScalera",
-      "mod-log": "Własny log innego moda"
+      "mod-log": "Własny log innego moda",
+      "mod-data-log": "Własny log moda z jego folderu danych"
     },
     "never": {
       "title": "Nigdy w raporcie",
@@ -5109,13 +5323,16 @@
       "settings": "Ustawienia modów i folder konfiguracji Kiln (mogą zawierać hasła do serwerów)",
       "admin": "Token i adres Kiln.Admin",
       "mods": "Zawartość twoich modów (wymieniane są tylko nazwy plików i folderów, rozmiary i daty oraz identyfikatory i wersje manifestów ShroudForge w ustaleniach)",
-      "steam": "Własne pliki Steama"
+      "steam": "Własne pliki Steama",
+      "mod-data": "Zapisane dane i ustawienia modów, klucze serwera Kiln i lista banów oraz pliki logowania paneli webowych (zbierane są tylko pliki logów włączonych modów)"
     }
   },
   "supportReport": {
     "dialogTitle": "Zapisz raport dla wsparcia",
     "saved": "Zapisano raport",
     "savedFile": "{file}, {size}.",
+    "savedPath": "Zapisano w {path} ({size}).",
+    "saveDownloads": "Zapisz w folderze Pobrane",
     "problems": {
       "one": "Znaleziono {count} problem.",
       "few": "Znaleziono {count} problemy.",
@@ -6119,7 +6336,9 @@
       "default": "Domyślnie {value}",
       "resetLabel": "Przywróć domyślną wartość: {name}",
       "removeItem": "Usuń {item}",
-      "addItem": "Dodaj {type}"
+      "addItem": "Dodaj {type}",
+      "more": "Więcej",
+      "less": "Mniej"
     },
     "taskProgress": {
       "titleFailed": "{title}: nie powiodło się",
@@ -6148,6 +6367,10 @@
       "keptFoldersDetail": "{detail}. Te mody mogą nadal działać przez Kiln lub inny loader. Przy zamkniętej grze przejrzyj lub przenieś wymienione foldery, aby je zatrzymać; twoje ustawienia nie zostały usunięte.",
       "showLess": "Pokaż mniej",
       "showAll": "Pokaż wszystko"
+    },
+    "banner": {
+      "hide": "Ukryj",
+      "show": "Pokaż"
     }
   },
   "api": {
