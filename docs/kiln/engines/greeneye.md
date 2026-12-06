@@ -243,8 +243,9 @@ start, the old one keeps running and keeps its owner; only the failed one's owne
   client hosting a world); on a client joined to a server, at the next client-world step on the game's main thread, as
   Kiln does for its own mods there (or at the first tick of a world the client starts to host, whichever comes first);
   in the main menu, where no world runs, at once at that UI frame, through `KilnApi.run_idle` (since 0.2.0-dev.32.24): no
-  world starts until the revoke has returned. A reload made in a world, joined or hosted, that the player leaves before
-  that world steps again (a paused game, say) is revoked at the first UI frame of the main menu. A failed first start is
+  world starts until the revoke has returned. If another idle task is running, the revoke stays queued and retries each
+  UI frame until the gate is free. A reload made in a world, joined or hosted, that the player leaves before it steps
+  again (a paused game, say) is revoked at the first free main-menu UI frame. A failed first start is
   revoked at once (it happens before the game's entry point, before the first tick). Until the revoke runs, the
   generation's other registrations (UI callbacks, render demand, ...) are still in place. Two cases still wait for the
   next world: a Kiln core older than 0.2.0-dev.32.24 (no `run_idle`), and a game build without the `world.lifecycle`

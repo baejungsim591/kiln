@@ -200,7 +200,7 @@ inline void KILN_CALL revoke_idle(void* user) { run_once(static_cast<PendingRevo
 }  // namespace detail
 
 // The revokes that wait for the main menu (greeneye-run-idle, owner pick 12-06): on a client, release keeps one more
-// reference here when KilnApi.run_idle could not run the revoke at once (a world was live), and retry hands each to
+// reference here when run_idle refuses (a world is live or another idle task is running), and retry hands each to
 // run_idle again (hot.cpp RetireDue: the top of every UI frame). Whichever of the world posts (the client world's step, a
 // server world's tick) or a main-menu UI frame comes first revokes (PendingRevoke's exactly-once flag); retry lets go of
 // one that ran elsewhere. Its lock is a leaf, never held while run_idle runs.
@@ -224,7 +224,7 @@ public:
             if (!r->done.load(std::memory_order_acquire) &&
                 r->api->run_idle(by, &detail::revoke_idle, r) == KILN_ERR_UNAVAILABLE &&
                 !r->done.load(std::memory_order_acquire)) {
-                keep.push_back(r);  // a world is live: its own queue or a later UI frame
+                keep.push_back(r);  // a live world or busy idle gate: its world queue or a later UI frame
                 continue;
             }
             detail::drop(r);
@@ -260,7 +260,7 @@ private:
 //     for managed mods there) or a server world it starts to host. A post made before the first tick waits for it.
 //  3. on a client with no world live at all (the main menu), `idle` given and the core with KilnApi.run_idle: now, on this
 //     thread (the UI frame's top), through run_idle, which no world start passes until the revoke returns. If a world was
-//     live (joined or hosted), `idle` keeps one more reference and the next UI frames try again (IdleRevokes): a reload in
+//     live or another idle task ran, `idle` keeps a reference for later UI frames (IdleRevokes): a reload in
 //     a world that the player leaves before it steps again (a paused game) is revoked in the menu, not in the next world.
 // `direct`: the caller runs before the first tick (on_ready, before the game's entry point, on the main thread), so it all
 // happens now. Kiln's tick refusing both posts with KILN_ERR_UNAVAILABLE means it never runs in this process, so it
@@ -281,7 +281,7 @@ inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner 
                 detail::drop(pending);
                 return Revoked::now;
             }
-            retry = menu == KILN_ERR_UNAVAILABLE;  // a world is live
+            retry = menu == KILN_ERR_UNAVAILABLE;  // a world is live or another idle task is running
         }
         // this call's, the server tick's, the client's, the main menu's
         pending->refs.store(2 + (client ? 1 : 0) + (retry ? 1 : 0), std::memory_order_relaxed);

@@ -61,6 +61,7 @@ struct FakeCore {
     bool server_world = false;         // a server world runs in this process (world(KILN_WORLD_SERVER) != 0)
     bool client_world = false;         // a client world is live (a joined or hosting client in game; not the main menu)
     bool idle_always = false;          // the race below: run_idle runs its fn whatever the worlds say
+    bool idle_busy = false;            // another thread's idle task holds the gate (no world need be live)
     // inside tick() / client_step() / run_idle's fn on this thread (flags, not thread ids: a joined thread's id may come back)
     inline static thread_local bool in_tick = false, in_client_step = false, in_idle = false;
     void tick() {
@@ -127,7 +128,7 @@ bool KILN_CALL core_on_tick_thread() { return FakeCore::in_tick; }
 KilnResult KILN_CALL core_run_idle(KilnOwner, KilnTaskFn fn, void* user) {
     {
         std::lock_guard l(core.mu);
-        if (!core.idle_always && (core.side != KILN_SIDE_CLIENT || core.server_world || core.client_world))
+        if (core.idle_busy || (!core.idle_always && (core.side != KILN_SIDE_CLIENT || core.server_world || core.client_world)))
             return KILN_ERR_UNAVAILABLE;
     }
     FakeCore::in_idle = true;
@@ -529,6 +530,21 @@ int main() {
                   core.calls == std::vector<std::string>{"hooks " + std::to_string(m1), "revoke " + std::to_string(m1),
                                                          "hooks " + std::to_string(m1)},
               "the main menu: revoked now inside run_idle, then kiln.hooks again; nothing posted, nothing kept");
+
+        core.idle_busy = true; // no world, but another thread's idle task is running
+        const KilnOwner busy = make_owner("find");
+        check(kgreeneye::bridge::release(&capi, &hooks, by, busy, false, &idle) == Revoked::at_tick &&
+                  alive(busy) && revokes(busy) == 0 && idle.size() == 1 && core.posted.size() == 1 && core.client_posted.size() == 1,
+              "a busy idle gate: both world posts and the menu retry keep the revoke pending");
+        check(idle.retry(by) == 0 && idle.retry(by) == 0 && idle.size() == 1 && alive(busy) && revokes(busy) == 0,
+              "...busy UI frames keep the reference and leave the exactly-once flag unset");
+        core.idle_busy = false;
+        check(idle.retry(by) == 1 && idle.size() == 0 && !alive(busy) && revokes(busy) == 1,
+              "...the first free UI frame revokes once and removes its retry entry");
+        std::thread([] { core.client_step(); }).join();
+        std::thread([] { core.tick(); }).join();
+        check(idle.retry(by) == 0 && revokes(busy) == 1 && core.posted.empty() && core.client_posted.empty(),
+              "...both world posts and later UI frames do not revoke it again");
 
         core.client_world = true;  // a joined client in game
         const KilnOwner m2 = make_owner("find");

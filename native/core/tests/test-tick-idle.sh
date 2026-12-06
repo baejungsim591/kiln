@@ -13,7 +13,18 @@ cxx=${CXX:-$(command -v clang++ || command -v g++)}
     -I"$here/../abi" -o "$out/tick_idle_test" "$here/tick_idle_test.cpp"
 "$cxx" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=thread \
     -I"$here/../abi" -o "$out/tick_idle_tsan_test" "$here/tick_idle_test.cpp"
+# Review regression: concurrent idle admission and the real Gate owner-retiring observer's callback drain.
+for sanitizer in address,undefined thread; do
+    "$cxx" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize="$sanitizer" \
+        -I"$here/../abi" -I"$here/../src" -I"$here/../../third_party" \
+        -o "$out/tick_idle_retire_$sanitizer" "$here/tick_idle_retire_test.cpp" "$here/../src/services/gate_core.cpp"
+done
 failed=0
 "$out/tick_idle_test" "$here/../src/tick.cpp" || failed=1
 "$out/tick_idle_tsan_test" "$here/../src/tick.cpp" || failed=1
+for sanitizer in address,undefined thread; do
+    for mode in concurrent retirement; do
+        "$out/tick_idle_retire_$sanitizer" "$mode" || failed=1
+    done
+done
 exit "$failed"

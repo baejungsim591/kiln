@@ -234,10 +234,12 @@ typedef struct KilnApi {
     /* ---- no world (appended: check `size` before use) ----
      * run_idle (since 0.2.0-dev.32.24): runs fn(user) now, on the calling thread, while no world of any kind is live in
      *   this process (a client in its main menu, or before its first world): no world starts until fn returns (its first
-     *   step waits). KILN_OK: fn ran. KILN_ERR_UNAVAILABLE: fn did not run (a world is live, a dedicated server, hooks off or no world tick; without
-     *   "world.lifecycle" a world never counts as gone): use post / post_world instead. KILN_ERR_REVOKED: owner is
-     *   revoked. KILN_ERR_INVALID_ARGUMENT: fn is NULL. KILN_ERR_INTERNAL: fn faulted (kiln.log names the owner). Keep fn short, and never wait in it for a game
-     *   thread or a world: a world that starts meanwhile waits for fn. A run_idle inside fn runs its fn at once. */
+     *   step waits). KILN_OK: fn ran. KILN_ERR_UNAVAILABLE: fn did not run (a world is live, another idle task is running,
+     *   a dedicated server, hooks off or no world tick; without "world.lifecycle" a world never counts as gone): retry
+     *   later, or use post / post_world. Admission never waits for another thread's idle task. KILN_ERR_REVOKED: owner is
+     *   revoked. KILN_ERR_INVALID_ARGUMENT: fn is NULL. KILN_ERR_INTERNAL: fn faulted (kiln.log names the owner). Keep fn
+     *   short, and never wait in it for a game thread or a world: a world that starts meanwhile waits for fn. A run_idle
+     *   inside fn runs its fn at once. */
     KilnResult(KILN_CALL* run_idle)(KilnOwner owner, KilnTaskFn fn, void* user);
 } KilnApi;
 

@@ -2,8 +2,8 @@
 // KilnApi.run_idle's guard (since 0.2.0-dev.32.24, greeneye-run-idle): fn runs while no world of any kind is live, and no
 // world starts until it returns. tick.cpp's begin_world publishes a new world (worldinfo::set_world) under this lock and
 // nothing else: never while that world's STARTED subscribers, kiln.tasks' session start or the window clock run. run_idle
-// takes it, checks that every kind's world is 0, and runs fn under it. A world's destroy clears it without the lock (that
-// only lets a later run_idle in). Pure: the worlds are read through a callback, so a host test drives it
+// tries it without waiting, checks every kind's world is 0, and runs fn under it. A destroy clears it without the lock
+// (that only lets a later run_idle in). Pure: the worlds are read through a callback, so a host test drives it
 // (tests/tick_idle_test.cpp).
 #pragma once
 #include <cstdint>
@@ -31,13 +31,13 @@ public:
         std::lock_guard lock(mu_);
         set();
     }
-    // run_idle: under the lock, fn runs when idle() (every world 0, the tick working); false: it did not run. A call from
-    // inside fn runs its fn at once (this thread holds the lock already, and no world can start meanwhile).
+    // run_idle: try the lock, never wait for another idle fn (it may be draining this caller's callback). False: busy or
+    // not idle (every world must be 0, the tick working). Inside fn, run at once: this thread already holds the lock.
     template <class Idle, class Fn>
     bool run(Idle&& idle, Fn&& fn) {
         if (t_depth_) return fn(), true;
-        std::lock_guard lock(mu_);
-        if (!idle()) return false;
+        std::unique_lock lock(mu_, std::try_to_lock);
+        if (!lock.owns_lock() || !idle()) return false;
         struct Depth {
             Depth() { ++t_depth_; }
             ~Depth() { --t_depth_; }

@@ -285,8 +285,9 @@ still intact) and `session(KilnSessionInfo*)`. Since 0.2.0-dev.32.24 also `run_i
 - `run_idle` runs `fn` at once on the calling thread, but only while no world of any kind is live: a client in its main
   menu, or before its first world. No world starts until `fn` returns: a world's first step waits for it (the core
   publishes a new world under the same lock, before its `KILN_WORLD_STARTED`). Otherwise it answers
-  `KILN_ERR_UNAVAILABLE` and `fn` does not run: a world is live, a dedicated server, hooks off, no world tick, or a build
-  without `world.lifecycle` after its first world (a world never counts as gone there). Use `post`/`post_world` then.
+  `KILN_ERR_UNAVAILABLE` and `fn` does not run: a world is live, another idle task is running, a dedicated server, hooks
+  off, no world tick, or a build without `world.lifecycle` after its first world (a world never counts as gone there).
+  Admission never waits for another thread's idle task: retry later when it is busy, or use `post`/`post_world`.
   Inside `fn` `owner_revoke` may be called (`kiln_api.h` lists where it may run). Keep `fn` short and never wait in it
   for a game thread or a world. A fault in `fn` is caught and answers `KILN_ERR_INTERNAL`.
 - `KilnBuildInfo.side` is now real (0 server, 1 client).
