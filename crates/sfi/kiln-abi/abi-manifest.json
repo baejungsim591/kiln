@@ -4329,7 +4329,7 @@
           "size": 16
         }
       },
-      "sha256": "0f645444fcf25656cd29d69557cf8cd065ca537658560d2b1217f331bc3aede6"
+      "sha256": "3d66398cf4ed700b371d94d0bd3f679d73deb7551557268ec0e6797074721446"
     },
     "native/core/abi/services/kiln_item_costs.h": {
       "function_macros": [],
@@ -8375,7 +8375,7 @@
           "size": 168
         }
       },
-      "sha256": "ac4a4a814e30ca0e59c30c22087aa570ed3ca6232f68f18da9a86e27efced39a"
+      "sha256": "535863630d704b8a19c4d89292b85d63fd20ebd1523fc30ae27cd90f1e36ff25"
     },
     "native/core/abi/services/kiln_repl.h": {
       "function_macros": [],
@@ -11259,7 +11259,7 @@
           "size": 24
         }
       },
-      "sha256": "b3b07a388020e3b53d099eb4bb80ca153224fb18c8296245be5e89e4468c548e"
+      "sha256": "2a931b5dd392d3d2132355a1d31b60c9f42a05c41d83d005516bf7249c241a02"
     },
     "native/core/abi/services/kiln_ui_ammo.h": {
       "function_macros": [],
@@ -11746,7 +11746,7 @@
           "size": 88
         }
       },
-      "sha256": "63af170a0da5da10677033f48fea7009172a809d0f26f694c7d08dc1967dfc7e"
+      "sha256": "addf49a0890c338001cc493f9f98be16a25d7de9653aafc15aaa0766f8b16c2e"
     },
     "native/core/abi/services/kiln_ui_inventory.h": {
       "function_macros": [],

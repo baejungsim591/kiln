@@ -12,7 +12,7 @@
  *
  * Everything is owner-scoped. revoke_owner(owner) removes every hook the owner installed (the detour stays in place
  * but the owner's handlers leave the chain atomically, so a dead mod is never called) and restores every byte patch.
- * Managed Kiln.Hooks calls revoke_owner from a mod's Retiring event. Since 0.2.0-dev.32.25 (bugs-1206) an owner the core
+ * Managed Kiln.Hooks calls revoke_owner from a mod's Retiring event. Since 0.2.0-dev.32.24 (bugs-1206) an owner the core
  * has revoked (KilnApi.owner_revoke) cannot install: detour, mid, their v2 and checked forms, the typed ones and patch
  * answer KILN_ERR_REVOKED and change nothing (an install racing the revoke either lands first and goes with the
  * revoke_owner that follows it, or is refused).
