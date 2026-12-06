@@ -43,9 +43,12 @@ public sealed class SidecarTests : IDisposable
     {
         public readonly HashSet<uint> WithFuel = [];
         public readonly Dictionary<uint, (uint, uint)[]> Maps = new();
-        public readonly List<(uint Peer, ushort Msg, byte[] Body)> Sent = [];
+        public readonly List<(uint Peer, ushort Msg, byte[] Body)> Sent = [];  // attempts, including refused sends
+        public readonly HashSet<ushort> Refused = [];
         public readonly Dictionary<uint, NetPeer> Net = new();
         public readonly List<string> Lines = [];
+        public readonly Queue<Action> ClientPosts = [];
+        public bool AutoPost = true;
         public int Posted;
         public bool Has(uint entity, string component) => component == FakeFuel.Name && WithFuel.Contains(entity);
         public (uint Entity, uint CreateTick)[]? PeerEntities(uint peer) => Maps.TryGetValue(peer, out var m) ? m : null;
@@ -53,13 +56,14 @@ public sealed class SidecarTests : IDisposable
         public bool Send(SidecarPeer peer, ushort message, byte[] body)
         {
             Sent.Add((peer.Id, message, body));
-            return true;
+            return !Refused.Contains(message);
         }
         public PeerFacts Resolve(uint peer, byte flags) => PeerFacts.Of(peer, flags, Net);
         public void PostToClient(Action work)
         {
             Posted++;
-            work();
+            if (AutoPost) work();
+            else ClientPosts.Enqueue(work);
         }
         public int MaxMessageBytes => 256 * 1024;
         public void Log(LogLevel level, string line) => Lines.Add(line);
@@ -208,6 +212,92 @@ public sealed class SidecarTests : IDisposable
         Assert.Empty(core.PeerStates[p].Queue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Refused_data_sends_still_raise_Changed_and_are_not_retried(bool clear)
+    {
+        Water? value = new Water { Charges = 5, Max = 6 };
+        var ext = Register(_ => value);
+        var changed = new List<ReplExtensionChanged<Water>>();
+        ext.Changed += changed.Add;
+        var h = new Host();
+        h.WithFuel.Add(4);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 4, 10)]);
+        core.Step(1, 1);
+        Assert.Equal(2L, core.PeerStates[p].FramesSent);
+        h.Sent.Clear();
+        changed.Clear();
+
+        value = clear ? null : new Water { Charges = 7, Max = 8 };
+        var message = clear ? SidecarWire.Clear : SidecarWire.Update;
+        h.Refused.Add(message);
+        var tokens = core.PeerStates[p].Tokens;
+        core.Step(1, 2);  // no elapsed time: measure the charge without a refill
+        Assert.Equal(tokens - (clear ? SidecarWire.ClearItemBytes : SidecarWire.UpdateItemBytes(8)), core.PeerStates[p].Tokens);
+        Assert.Equal(message, Assert.Single(h.Sent).Msg);
+        if (clear) Assert.Equal(new SidecarWire.Key(4, 10, ext.Id), Assert.Single(Clears(h, p)));
+        else Assert.Equal(7u, Units(Assert.Single(Updates(h, p, _ => 8))));
+        var c = Assert.Single(changed);
+        Assert.Equal((4u, 10u), (c.Entity.Value, c.CreateTick));
+        Assert.Equal(value, c.Value);
+        Assert.Same(h.Net[p], c.Peer);
+        Assert.Equal(2L, core.PeerStates[p].FramesSent);  // refused attempts do not count as frames
+        Assert.Empty(core.PeerStates[p].Queue);
+        if (clear) Assert.Empty(core.PeerStates[p].Sent);
+        else Assert.Equal(7u, MemoryMarshal.Read<Water>(core.PeerStates[p].Sent[(4, ext.Id)]).Charges);
+
+        h.Sent.Clear();
+        core.Step(1.2, 3);
+        h.Refused.Clear();
+        core.Step(1.3, 4);  // transport recovery alone does not resend either kind of refused data
+        Assert.Empty(h.Sent);
+        Assert.Single(changed);
+    }
+
+    [Fact]
+    public void Refused_DEFS_retry_and_hold_data_and_Changed_until_accepted()
+    {
+        var charges = 5u;
+        var ext = Register(_ => new Water { Charges = charges, Max = 10 });
+        var changed = new List<ReplExtensionChanged<Water>>();
+        ext.Changed += changed.Add;
+        var h = new Host();
+        h.Refused.Add(SidecarWire.Defs);
+        h.WithFuel.Add(4);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 4, 10)]);
+        core.Step(1, 1);
+        Assert.Equal(SidecarWire.Defs, Assert.Single(h.Sent).Msg);
+        Assert.Empty(changed);
+        Assert.Equal(0L, core.PeerStates[p].FramesSent);
+        Assert.True(ext.TryGet(new EntityId(4), out var v));
+        Assert.Equal(5u, v.Charges);  // provider publication is not blocked by DEFS refusal
+
+        h.Sent.Clear();
+        core.Step(1.1, 2);
+        Assert.Equal(SidecarWire.Defs, Assert.Single(h.Sent).Msg);
+        Assert.Empty(changed);
+        Assert.Equal(0L, core.PeerStates[p].FramesSent);
+
+        h.Sent.Clear();
+        h.Refused.Clear();
+        charges = 9;
+        core.Step(1.2, 3);
+        Assert.Equal([SidecarWire.Defs, SidecarWire.Update], h.Sent.Select(s => s.Msg).ToArray());
+        var update = Assert.Single(Updates(h, p, _ => 8));
+        Assert.Equal((4u, 10u, 9u), (update.Entity, update.CreateTick, Units(update)));
+        var c = Assert.Single(changed);
+        Assert.Same(h.Net[p], c.Peer);
+        Assert.Equal(9u, c.Value!.Value.Charges);
+        Assert.Equal(2L, core.PeerStates[p].FramesSent);
+    }
+
     [Fact]
     public void A_definition_change_sends_DEFS_and_every_value_again()
     {
@@ -290,12 +380,18 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
-    public void The_hosted_worlds_own_client_gets_no_frame_but_its_values_and_Changed()
+    public void The_hosted_worlds_own_client_gets_its_view_before_the_controlled_Changed_post()
     {
         var ext = Register(e => new Water { Charges = 42, Max = 43 });
         var changed = new List<ReplExtensionChanged<Water>>();
-        ext.Changed += changed.Add;
-        var h = new Host();
+        var callbackViews = new List<(bool Found, uint Charges)>();
+        ext.Changed += c =>
+        {
+            changed.Add(c);
+            var found = ext.TryGet(c.Entity, out var v);
+            callbackViews.Add((found, v.Charges));
+        };
+        var h = new Host { AutoPost = false };
         h.WithFuel.Add(8);
         const uint local = 0x0001_0000;
         var core = new SidecarServerCore(h);
@@ -303,18 +399,31 @@ public sealed class SidecarTests : IDisposable
         core.Step(1, 1);
         Assert.Empty(h.Sent);
         Assert.Equal(1, h.Posted);
+        Assert.Single(h.ClientPosts);
+        Assert.Empty(changed);
+        Assert.True(ext.TryGet(new EntityId(8), out var v));
+        Assert.Equal((42u, 43u), (v.Charges, v.Max));
+        Assert.False(ext.TryGet(new EntityId(9), out _));
+
+        core.Step(1.1, 2);  // an unchanged step cannot post the waiting notification a second time
+        Assert.Equal(1, h.Posted);
+        Assert.Single(h.ClientPosts);
+        h.ClientPosts.Dequeue()();
         var c = Assert.Single(changed);
         Assert.Equal((8u, 50u, 42u), (c.Entity.Value, c.CreateTick, c.Value!.Value.Charges));
         Assert.Null(c.Peer);
-        Assert.True(ext.TryGet(new EntityId(8), out var v) && v.Max == 43);  // the providers' view, from any thread
-        Assert.False(ext.TryGet(new EntityId(9), out _));
+        Assert.Equal((true, 42u), Assert.Single(callbackViews));
+        Assert.Empty(h.ClientPosts);
+        Assert.Empty(h.Sent);
     }
 
     [Fact]
-    public void A_throwing_provider_changes_nothing()
+    public void A_throwing_provider_keeps_the_remote_value_but_drops_the_server_view()
     {
         var throwNow = false;
         var ext = Register(_ => throwNow ? throw new InvalidOperationException("boom") : new Water { Charges = 5, Max = 5 });
+        var changed = new List<ReplExtensionChanged<Water>>();
+        ext.Changed += changed.Add;
         var h = new Host();
         h.WithFuel.Add(4);
         const uint p = 0x0001_0003;
@@ -322,11 +431,68 @@ public sealed class SidecarTests : IDisposable
         var core = new SidecarServerCore(h);
         core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 4, 1)]);
         core.Step(1, 1);
+        Assert.True(ext.TryGet(new EntityId(4), out var v));
+        Assert.Equal(5u, v.Charges);
+        var remote = new SidecarClientCore { Tracking = true };
+        var defs = new NetReader(Assert.Single(h.Of(p, SidecarWire.Defs)).Body);
+        remote.OnDefs(SidecarWire.ReadDefs(ref defs));
+        remote.OnTrack(ReplNetNative.TrackCreated, 4, 1);
+        remote.OnUpdate(Updates(h, p, _ => 8), 1);
+        Assert.NotNull(remote.Get(ext.Id, 4));
         h.Sent.Clear();
+        changed.Clear();
+
         throwNow = true;
         core.Step(2, 2);
-        Assert.Empty(h.Sent);  // no CLEAR: the peer keeps the value it has
+        Assert.Empty(h.Sent);  // no CLEAR: the remote reducer keeps its generation and bytes
+        var retained = remote.Get(ext.Id, 4)!.Value;
+        Assert.Equal((1u, 5u), (retained.Ct, MemoryMarshal.Read<Water>(retained.Value).Charges));
+        Assert.False(ext.TryGet(new EntityId(4), out _));
+        Assert.Empty(changed);
         Assert.Single(core.PeerStates[p].Sent);
+
+        throwNow = false;
+        core.Step(3, 3);
+        Assert.True(ext.TryGet(new EntityId(4), out v));
+        Assert.Equal(5u, v.Charges);
+        Assert.Empty(h.Sent);  // the remote still has these bytes, so recovery need not resend them
+        Assert.Empty(changed);
+    }
+
+    [Fact]
+    public void Peer_A_Changed_affects_a_first_provider_encounter_on_peer_B_in_the_same_step()
+    {
+        var charges = 1u;
+        var samples = new List<(uint Entity, uint Charges)>();
+        var ext = Register(e =>
+        {
+            samples.Add((e, charges));
+            return new Water { Charges = charges, Max = 10 };
+        });
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        var changed = new List<(uint Peer, uint Entity, uint Charges)>();
+        ext.Changed += c =>
+        {
+            changed.Add((c.Peer!.Id, c.Entity.Value, c.Value!.Value.Charges));
+            if (c.Peer?.Id == a) charges = 2;
+        };
+        var h = new Host();
+        h.WithFuel.UnionWith([1, 2]);
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 1, 10),
+            Ev(b, ReplNetNative.TrackCreated, 1, 20, 4), Ev(b, ReplNetNative.TrackCreated, 2, 21, 4)]);
+        core.Step(1, 1);
+
+        Assert.Equal([(1u, 1u), (2u, 2u)], samples);
+        var forA = Assert.Single(Updates(h, a, _ => 8));
+        Assert.Equal((1u, 10u, 1u), (forA.Entity, forA.CreateTick, Units(forA)));
+        Assert.Equal([(1u, 20u, 1u), (2u, 21u, 2u)],
+            Updates(h, b, _ => 8).Select(v => (v.Entity, v.CreateTick, Units(v))).ToList());
+        Assert.Equal([(a, 1u, 1u), (b, 1u, 1u), (b, 2u, 2u)], changed);
+        Assert.True(ext.TryGet(new EntityId(2), out var value));
+        Assert.Equal(2u, value.Charges);
     }
 
     // ---- the client ----
