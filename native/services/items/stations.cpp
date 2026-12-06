@@ -1070,6 +1070,7 @@ LogLimit g_log_dry{4}, g_log_tx{8}, g_log_craft{24};
 // t_build_pay: set by the RawHook on ApplyMaterials for the blueprint program's own call, read by craft_pay_impl.
 struct BuildSites {
     uintptr_t cursor_ret = 0, stock_fn = 0, apply = 0, blueprint_ret = 0, paid = 0, pay_fn = 0;
+    uint32_t material = 0;  // build/cursor.material: the cursor query's material reference (+0x68, +0x78 from 27054636 on)
 };
 BuildSites g_build;
 thread_local bool t_build_pay = false;
@@ -4848,10 +4849,13 @@ KilnResult KILN_CALL t_set_lock_stock(uint32_t on, const KilnStationStack* rows,
         g_lock_on.store(on != 0, std::memory_order_release);
     }
     if (on != static_cast<uint32_t>(was))
-        if (const uint32_t n = g_log_lock_snap.take())
-            LOGI(on ? "locks: the server counts lock items from linked sources: %u item row(s)%s"
-                    : "locks: lock snapshot cleared: the game's own lock checks again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_lock_snap.take()) {
+            if (on)
+                LOGI("locks: the server counts lock items from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("locks: lock snapshot cleared: the game's own lock checks again%s", n > 1 ? " (more held back)" : "");
+        }
     return KILN_OK;
 }
 KilnResult KILN_CALL t_lock_asks(KilnItemId* out, uint32_t capacity, uint32_t* out_count) {
@@ -5017,10 +5021,13 @@ KilnResult KILN_CALL t_set_respec_stock(uint32_t on, const KilnStationStack* row
     }
     if (on != static_cast<uint32_t>(was)) {
         for (auto& last : g_respec_last) last.store(0, std::memory_order_relaxed);
-        if (const uint32_t n = g_log_respec_snap.take())
-            LOGI(on ? "respec: the server counts the respec item from linked sources: %u item row(s)%s"
-                    : "respec: respec snapshot cleared: the game's own respec counts again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_respec_snap.take()) {
+            if (on)
+                LOGI("respec: the server counts the respec item from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("respec: respec snapshot cleared: the game's own respec counts again%s", n > 1 ? " (more held back)" : "");
+        }
     }
     return KILN_OK;
 }
@@ -5232,11 +5239,12 @@ uint32_t build_check(uint8_t world, uint32_t player, uint32_t item, uint32_t bas
 }
 
 // build/CursorStockRet: eax the base's stock count, ebx the bag's, ebp the blocks needed, rsi the cursor query (the
-// material item at [[rsi+0x68]]), rdi the cursor context (its first qword the program context); pinned by the pattern.
+// material item at [[rsi + build/cursor.material]], the game's own load before the call, captured per build: GitHub #189,
+// +0x68 read on 27093864 faulted), rdi the cursor context (its first qword the program context); pinned by the pattern.
 void build_cursor_impl(KilnRegisters& r) {
     const uint32_t base = static_cast<uint32_t>(r.rax), bag = static_cast<uint32_t>(r.rbx), need = static_cast<uint32_t>(r.rbp);
     if (!need || static_cast<uint64_t>(base) + bag >= need || !r.rsi || !r.rdi) return;
-    const auto* material = rd<const uint32_t*>(reinterpret_cast<const void*>(r.rsi), 0x68);
+    const auto* material = rd<const uint32_t*>(reinterpret_cast<const void*>(r.rsi), g_build.material);
     const uint32_t item = material ? *material : 0;
     if (!item) return;
     void* const ctx = rd<void*>(reinterpret_cast<const void*>(r.rdi), 0);
@@ -5418,7 +5426,7 @@ void build_stand_down(const char* what, const PreviewCodeRefusal& why) {
     lower("crafting.build_sources", KILN_CAP_REASON_FAULTED, "another module patched the code a building hook reads (see kiln.log)");
 }
 // ---- the build menu's material counts (crafting.build_ui, a Kiln client; docs/re/stations.md §13) ----
-// The material selector's gatherer (build/client.MaterialRows, C 0x40e5d0) fills seven groups of kRowGroupStride bytes at
+// The material selector's gatherer (build/client.MaterialRows, C 0x40e5d0) fills seven groups of g_build_row_group bytes at
 // its selector state, one per material pool kind: each group's rows {ptr +0, count +8, capacity +0x10, grow +0x18},
 // 24-byte rows with the item at +0 and the aggregate stock (u64) at +0x10, and its sort mode byte at +0x638 (the
 // catalogue's tabs: 0 Backpack & Magic Chests, 1 Last Used, 2 by amount, 3 All Materials / item sets, 4 Favorites). A group
@@ -5434,8 +5442,10 @@ void build_stand_down(const char* what, const PreviewCodeRefusal& why) {
 // the sum, a group the call does not rebuild is not touched (the loop skips it), and the next rebuild zeroes it again:
 // nothing to take back. build/client.MaterialRowsBody / Done (after the prologue, at the epilogue) open and close the
 // call: its snapshot and what it added.
+// GitHub #189: from client 27054636 on a group is 0xa20 bytes (mode +0xa10): its size is sigdb's capture, per build.
 constexpr uint32_t kRowGroups = 7;
-constexpr size_t kRowGroupStride = 0x648, kRowStride = 24, kRowStock = 0x10;
+constexpr size_t kRowStride = 24, kRowStock = 0x10;
+size_t g_build_row_group = 0;  // build/client.row_group_stride: the imul of the gatherer's own row add call (StockRowsRet)
 constexpr uint64_t kRowMax = 4096;
 // build/client.MaterialRowAdd(group, {item, count, 0}, container key, slot, pool row): the game's add (C 0x40c010)
 using RowAddFn = void(__fastcall*)(void* group, const uint32_t* record, uint32_t key, uint64_t slot, uint8_t pool_row);
@@ -5484,7 +5494,7 @@ void build_rows_add_impl(void* p) {
     const uint64_t key = (static_cast<uint64_t>(j.group) << 32) | item;
     if (std::find(j.call->added.begin(), j.call->added.end(), key) != j.call->added.end()) return;
     j.call->added.push_back(key);
-    uint8_t* const group = j.call->state + static_cast<size_t>(j.group) * kRowGroupStride;
+    uint8_t* const group = j.call->state + static_cast<size_t>(j.group) * g_build_row_group;
     const auto* rows = rd<const uint8_t*>(group, 0);
     const uint64_t n = rd<uint64_t>(group, 8), capacity = rd<uint64_t>(group, 0x10);
     if (n > kRowMax || (n && !rows)) return;
@@ -5676,10 +5686,13 @@ KilnResult KILN_CALL t_set_build_stock(uint32_t on, const KilnStationStack* rows
         g_build_on.store(on != 0, std::memory_order_release);
     }
     if (on != static_cast<uint32_t>(was))
-        if (const uint32_t n = g_log_build_snap.take())
-            LOGI(on ? "build: the server counts building materials from linked sources: %u item row(s)%s"
-                    : "build: building snapshot cleared: the game's own material checks again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_build_snap.take()) {
+            if (on)
+                LOGI("build: the server counts building materials from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("build: building snapshot cleared: the game's own material checks again%s", n > 1 ? " (more held back)" : "");
+        }
     return KILN_OK;
 }
 
@@ -5949,18 +5962,25 @@ void lock_resolve() {
 // GitHub #132: the building hooks' symbols (sigdb server.d/build-sources.json), each call they rely on checked. The build
 // cursor's stock-count call and the blueprint program's payment call as the exe file has them (call_matches_original):
 // Building Tools (0.34.0) redirects their live rel32 4 s after it loads, which can be before this runs; build_code_ok then
-// follows that redirect when the hooks go in, as it does for one made later.
+// follows that redirect when the hooks go in, as it does for one made later. GitHub #189: the two layouts the hooks read are
+// the build's own, captured from the code the patterns match (the cursor query's material reference, the selector's group
+// size); the 12-01 game update moved both, and a build without them keeps the game's checks.
 void build_resolve() {
     if (!feat("crafting.build_sources")) return;
     if (!g_lock_current) sym("world/CurrentEntityId", &g_lock_current);
-    g_build_feat = sym("build/CursorStockRet", &g_build.cursor_ret) && sym("build/StockCount", &g_build.stock_fn) &&
+    int64_t material = -1, row_group = -1;
+    g_build_feat = cst("build/cursor.material", &material) && material > 0 && material < 0x80 && material % 8 == 0 &&
+                   sym("build/CursorStockRet", &g_build.cursor_ret) && sym("build/StockCount", &g_build.stock_fn) &&
                    sym("rules/ApplyMaterials", &g_build.apply) && sym("build/BlueprintApplyRet", &g_build.blueprint_ret) &&
                    sym("build/ApplyMaterialsPaid", &g_build.paid) && sym("rules/InventoryPay", &g_build.pay_fn) &&
                    call_matches_original(g_build.cursor_ret, g_build.stock_fn) &&
                    call_matches_original(g_build.blueprint_ret, g_build.apply) && call_matches(g_build.paid, g_build.pay_fn) &&
                    g_lock_current && E.job_storage;
+    if (g_build_feat) g_build.material = static_cast<uint32_t>(material);
     if (g_build_feat && g_api->side() == KILN_SIDE_CLIENT && feat("crafting.build_ui")) {  // the build menu's counts
-        g_build_ui_feat = sym("build/client.MaterialRows", &g_build_rows_fn) && sym("build/client.MaterialRowsBody", &g_build_rows_body) &&
+        g_build_ui_feat = cst("build/client.row_group_stride", &row_group) && row_group >= 0x20 && row_group <= 0x10000 &&
+                          row_group % 8 == 0 &&
+                          sym("build/client.MaterialRows", &g_build_rows_fn) && sym("build/client.MaterialRowsBody", &g_build_rows_body) &&
                           sym("build/client.MaterialRowsDone", &g_build_rows_done) && g_build_rows_body > g_build_rows_fn &&
                           g_build_rows_body - g_build_rows_fn < 0x40 && g_build_rows_done > g_build_rows_body &&
                           g_build_rows_done - g_build_rows_fn < 0xb3c && sym("build/client.StockRowsRet", &g_build_stock_rows_ret) &&
@@ -5968,6 +5988,7 @@ void build_resolve() {
                           call_matches(g_build_stock_rows_ret, g_build_row_add) && g_build_row_stock > g_build_row_add &&
                           g_build_row_stock < g_build_row_add + 0x134 && g_build_stock_rows_ret > g_build_rows_body &&
                           g_build_stock_rows_ret < g_build_rows_done && sym("build/client.NoContainerKey", &g_build_no_container);
+        g_build_row_group = g_build_ui_feat ? static_cast<size_t>(row_group) : 0;
         if (!g_build_ui_feat)
             lower("crafting.build_ui", KILN_CAP_REASON_SYMBOL_MISSING, "the build menu's gatherer or row layout did not check out");
     }
@@ -5975,8 +5996,8 @@ void build_resolve() {
         g_build = {};
         LOGW("build: block placements from linked sources are unavailable: a symbol of crafting.build_sources did not check out");
         lower("crafting.build_sources", KILN_CAP_REASON_SYMBOL_MISSING,
-              "build/CursorStockRet, build/StockCount, build/BlueprintApplyRet, build/ApplyMaterialsPaid or rules/ApplyMaterials "
-              "did not check out on this build");
+              "build/CursorStockRet, build/StockCount, build/BlueprintApplyRet, build/ApplyMaterialsPaid, rules/ApplyMaterials "
+              "or build/cursor.material did not check out on this build");
     }
 }
 

@@ -101,8 +101,8 @@ using ApplyFn = bool(__fastcall*)(void*,void*,uint8_t);
 bool seen_scope = false; int apply_calls = 0;
 bool __fastcall fake_apply(void*,void*,uint8_t) { seen_scope = t_build_pay; ++apply_calls; return true; }
 // The build menu's gatherer as the game runs it (C 0x40e5d0, docs/re/stations.md section 13), with kiln-items' three mid
-// hooks where the game reaches them. Seven groups of kRowGroupStride bytes ({rows, count, capacity, grow} and the sort
-// mode at +0x638: 0 Backpack & Magic Chests, 1 Last Used, 2 by amount, 3 All Materials, 4 Favorites). A group it rebuilds
+// hooks where the game reaches them. Seven groups of game_stride bytes ({rows, count, capacity, grow} and the sort mode
+// at + game_mode_at: 0 Backpack & Magic Chests, 1 Last Used, 2 by amount, 3 All Materials, 4 Favorites). A group it rebuilds
 // has its stock zeroed (modes 1, 2 and 4 its rows dropped too); modes 1 and 4 get a zero row per listed material; then the
 // bag's stacks and, per pool material, the base's published stock through the row add, and after each material the
 // stock loop's step (build/client.StockRowsRet, where kiln-items adds the links).
@@ -112,15 +112,17 @@ struct Group { Row* rows; uint64_t count, capacity; void* grow; };
 std::vector<Row> storage[kRowGroups];
 int grow_calls = 0, row_add_calls = 0;
 uint32_t last_key = 0;
+// the game's group layout: 0x648 bytes with the mode at +0x638 on client 26430625; 0xa20 and +0xa10 from 27054636 on
+size_t game_stride = 0x648, game_mode_at = 0x638;
 bool __fastcall fake_grow(void*, int64_t, uint64_t) { return true; }  // only its presence matters here
-Group& group_at(uint8_t* state, uint32_t g) { return *reinterpret_cast<Group*>(state + static_cast<size_t>(g) * kRowGroupStride); }
-uint8_t& mode_of(uint8_t* state, uint32_t g) { return state[static_cast<size_t>(g) * kRowGroupStride + 0x638]; }
+Group& group_at(uint8_t* state, uint32_t g) { return *reinterpret_cast<Group*>(state + static_cast<size_t>(g) * game_stride); }
+uint8_t& mode_of(uint8_t* state, uint32_t g) { return state[static_cast<size_t>(g) * game_stride + game_mode_at]; }
 // the game's row add (C 0x40c010): add to the item's row; else append one, but never in modes 1 and 4 unless it is a
 // listed material's zero row; a full group grows through its callback (the test's groups have room, or none)
 void __fastcall fake_row_add(void* g, const uint32_t* record, uint32_t key, uint64_t slot, uint8_t pool_row) {
     ++row_add_calls;
     auto& group = *static_cast<Group*>(g);
-    const uint8_t mode = static_cast<uint8_t*>(g)[0x638];
+    const uint8_t mode = static_cast<uint8_t*>(g)[game_mode_at];
     const uint64_t count = record[2] ? 1 : record[1];
     for (uint64_t i = 0; i < group.count; ++i)
         if (group.rows[i].item == record[0]) { group.rows[i].stock += count; return; }
@@ -225,6 +227,15 @@ KilnResult KILN_CALL symbol(KilnStr name, uintptr_t* out) {
     return KILN_OK;
 }
 bool KILN_CALL feature(KilnStr name) { return std::string_view(name.ptr, name.len) == "crafting.build_sources"; }
+bool KILN_CALL feature_ui(KilnStr name) { return feature(name) || std::string_view(name.ptr, name.len) == "crafting.build_ui"; }
+// sigdb's constants: what it captures on client 26430625 (the layout the sections before #189's are written for)
+std::map<std::string, int64_t> constants{{"build/cursor.material", 0x68}, {"build/client.row_group_stride", 0x648}};
+KilnResult KILN_CALL constant(KilnStr name, int64_t* out) {
+    auto it = constants.find(std::string(name.ptr, name.len));
+    if (it == constants.end()) return KILN_ERR_NOT_FOUND;
+    *out = it->second;
+    return KILN_OK;
+}
 KilnResult KILN_CALL read_original(uintptr_t at, void* out, size_t n) {
     const auto base = reinterpret_cast<uintptr_t>(live);
     if (at < base || at + n > base + sizeof live) return KILN_ERR_INVALID_ARGUMENT;
@@ -247,7 +258,7 @@ int main() {
 #define CHECK(x) do {++checks;if(!(x)){++failed;std::printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
     auto logged=[&](const char* s) { for(const auto& l:logs) if(l.find(s)!=std::string::npos) return true; return false; };
     KilnApi api{}; api.size=sizeof api;api.session=&session;api.on_tick_thread=&tick_thread;api.singleton=&singleton;
-    api.service=&service;api.side=&side; g_api=&api;
+    api.service=&service;api.side=&side;api.constant=&constant; g_api=&api;
     G.read=G.craft_ok=G.registered_ok=G.outputs_ok=true;G.pay=&pay;
     E.get_component=&component;E.job_storage=&job_storage;H_FACTORY=99;
     g_lock_current=&current_entity;
@@ -256,7 +267,7 @@ int main() {
     uint8_t bases[0x400]={};wr(bases,0x10,infos);g_srv_bases.store(bases);g_bases_ptr=bases;
     constexpr uint32_t PLAYER=1, CRAFT=2100, BUILD=2200, BUILD2=2300, STONE=0x77, WOOD=0x88;
     // the symbols, at made-up addresses (the sigdb rows are checked on the exe copies by build_sources_sigdb_test.py)
-    g_build={0x140099a50,0x140209210,0x14022d480,0x1400c4b50,0x14022d562,0x140199c80};g_build_feat=true;
+    g_build={0x140099a50,0x140209210,0x14022d480,0x1400c4b50,0x14022d562,0x140199c80,0x68};g_build_feat=true;  // 26430625's
     auto add=[&](uint32_t container,uint32_t flags,uint32_t filter=0,std::vector<uint32_t> items={}) {
         KilnCraftSourceRequest r{sizeof r,PLAYER,container,0,filter,static_cast<uint32_t>(items.size()),items.data(),flags,0};
         uint64_t h=0; return t_add_source(10,&r,&h)==KILN_OK ? h : 0;
@@ -404,10 +415,10 @@ int main() {
     // amount sort, the hammer's list or under the cursor (only Last Used and Favorites list materials before the bag and the
     // base add theirs), so it showed 0 or not at all; Kiln raised the rows that existed. Now it adds where the base does.
     {
-        g_build_ui_feat=true;g_build_rows_fn=0x14040e5d0;g_build_stock_rows_ret=0x14040ee4b;
+        g_build_ui_feat=true;g_build_row_group=0x648;g_build_rows_fn=0x14040e5d0;g_build_stock_rows_ret=0x14040ee4b;
         g_build_rows_body=g_build_rows_fn+0x23;g_build_rows_done=g_build_rows_fn+0xa8a;
         g_build_row_add=reinterpret_cast<uintptr_t>(&fake_row_add);g_build_no_container=reinterpret_cast<uintptr_t>(&no_container);
-        std::vector<uint8_t> state(kRowGroups*kRowGroupStride+0x10,0);
+        std::vector<uint8_t> state(kRowGroups*game_stride+0x10,0);
         for (uint32_t g=0;g<kRowGroups;++g) {
             storage[g].assign(16,Row{});
             group_at(state.data(),g)=Group{storage[g].data(),0,16,nullptr};
@@ -547,6 +558,91 @@ int main() {
         build_resolve();
         CHECK(g_build_feat && !lowered.count("crafting.build_sources"));
         g_build = before; g_build_feat = true; api.symbol = nullptr; api.feature = nullptr;
+    }
+    // ---- GitHub #189 (bisdat, 32.23 on client 27093864, Streamlined Logistics' building links): from the 12-01 game update
+    // on (clients 27054636 on, servers 27054986 on) the cursor query holds its material reference at +0x78 (it was +0x68)
+    // and a group of the build menu's selector is 0xa20 bytes (it was 0x648; its mode +0xa10). The hooks read +0x68 and
+    // stepped 0x648: the cursor's hook faulted at the first check the bag and the base fell short of (0xc0000005, its half
+    // off for the session), and the menu's stock step read the middle of a group as a group. Both come from sigdb now,
+    // captured per build (build/cursor.material, build/client.row_group_stride; build_sources_sigdb_test.py on the exes) ----
+    {
+        static uint8_t gatherer[0x100] = {};  // the menu gatherer's sites: its stock step returns from the row add
+        const uintptr_t fn = reinterpret_cast<uintptr_t>(gatherer), row_add = reinterpret_cast<uintptr_t>(&fake_row_add);
+        const int32_t rel = static_cast<int32_t>(static_cast<intptr_t>(row_add) - static_cast<intptr_t>(fn + 0x65));
+        gatherer[0x60] = 0xe8; std::memcpy(gatherer + 0x61, &rel, 4);
+        symbols["build/client.MaterialRows"] = fn; symbols["build/client.MaterialRowsBody"] = fn + 0x23;
+        symbols["build/client.StockRowsRet"] = fn + 0x65; symbols["build/client.MaterialRowsDone"] = fn + 0xa0;
+        symbols["build/client.MaterialRowAdd"] = row_add; symbols["build/client.MaterialRowStock"] = row_add + 0x10;
+        symbols["build/client.NoContainerKey"] = reinterpret_cast<uintptr_t>(&no_container);
+        constants = {{"build/cursor.material", 0x78}, {"build/client.row_group_stride", 0xa20}};  // client 27093864's
+        api.symbol = &symbol; api.feature = &feature_ui;
+        const BuildSites before = g_build;
+        g_build = {}; g_build_feat = g_build_ui_feat = false; lowered.clear();
+        build_resolve();
+        CHECK(g_build_feat && g_build_ui_feat && lowered.empty());
+        g_build_off.store(false); g_build_rows_off.store(false); foreign.clear();
+        fixture::world_kind = 0; fixture::current = 1; g_build_dirty.store(true); build_cache_refresh(20);
+        // the cursor: where 26430625 kept the material reference, 27093864 keeps two floats (no pointer)
+        uint32_t stone = STONE; uint8_t q[0x90] = {};
+        wr<uint64_t>(q, 0x68, 0x3f8000003f800000ull); wr(q, 0x78, &stone);
+        KilnRegisters r{}; r.rax = 10; r.rbx = 5; r.rbp = 40; r.rsi = reinterpret_cast<uintptr_t>(q); r.rdi = reinterpret_cast<uintptr_t>(cursor);
+        logs.clear(); hk_build_cursor(r);
+        CHECK(r.rax == 45 && !g_build_off.load() && !logged("material hook faulted"));
+        // the menu: 0xa20-byte groups; the links' stone (blocks, group 3) and roof (group 4, All Materials) get their rows
+        g_build_off.store(false); game_stride = 0xa20; game_mode_at = 0xa10;
+        std::vector<uint8_t> state(kRowGroups * game_stride + 0x10, 0);
+        for (uint32_t g = 0; g < kRowGroups; ++g) { storage[g].assign(16, Row{}); group_at(state.data(), g) = Group{storage[g].data(), 0, 16, nullptr}; }
+        auto stock = [&](uint32_t g, uint32_t item) -> int64_t {
+            const Group& group = group_at(state.data(), g);
+            for (uint64_t i = 0; i < group.count; ++i) if (group.rows[i].item == item) return static_cast<int64_t>(group.rows[i].stock);
+            return -1;
+        };
+        pools = {make_pool(3, {STONE, WOOD}), make_pool(4, {0x55})}; mode_of(state.data(), 4) = 3;
+        KilnStationStack snap[2] = {{STONE, 35}, {0x55, 6}};
+        CHECK(t_set_build_stock(1, snap, 2) == KILN_OK);
+        logs.clear(); gather(state.data(), 0);
+        CHECK(stock(3, STONE) == 35 && stock(3, WOOD) == -1 && stock(4, 0x55) == 6);
+        CHECK(!g_build_rows_off.load() && !logged("material rows could not be read"));
+        t_set_build_stock(0, nullptr, 0); pools.clear(); game_stride = 0x648; game_mode_at = 0x638;
+        // a build whose constants did not resolve (or make no sense) keeps the game's checks: nothing is read at a guess
+        for (const auto& [name, value] : std::vector<std::pair<std::string, int64_t>>{
+                 {"build/cursor.material", 0}, {"build/cursor.material", 0x7c},
+                 {"build/cursor.material", 0x80}, {"build/cursor.material", 0xf8},  // disp8 sign bit: -0x80 / -8, not positive offsets
+                 {"build/client.row_group_stride", 0x18}}) {
+            constants = {{"build/cursor.material", 0x78}, {"build/client.row_group_stride", 0xa20}};
+            constants[name] = value;
+            g_build = {}; g_build_feat = g_build_ui_feat = false; lowered.clear();
+            build_resolve();
+            CHECK(name == "build/cursor.material" ? !g_build_feat && lowered["crafting.build_sources"] == KILN_CAP_REASON_SYMBOL_MISSING
+                                                  : g_build_feat && !g_build_ui_feat && lowered["crafting.build_ui"] == KILN_CAP_REASON_SYMBOL_MISSING);
+        }
+        constants = {{"build/cursor.material", 0x68}, {"build/client.row_group_stride", 0x648}};
+        g_build = before; g_build_feat = true; api.symbol = nullptr; api.feature = nullptr;
+    }
+    // Snapshot transitions must format the count only when enabled, and preserve the rate-limit suffix either way.
+    struct SnapshotLogCase {
+        decltype(&t_set_build_stock) set;
+        LogLimit* limit;
+        const char* enabled;
+        const char* cleared;
+    };
+    for (const auto& c : {
+             SnapshotLogCase{t_set_lock_stock, &g_log_lock_snap, "locks: the server counts lock items from linked sources: 1 item row(s)",
+                             "locks: lock snapshot cleared: the game's own lock checks again"},
+             SnapshotLogCase{t_set_respec_stock, &g_log_respec_snap, "respec: the server counts the respec item from linked sources: 1 item row(s)",
+                             "respec: respec snapshot cleared: the game's own respec counts again"},
+             SnapshotLogCase{t_set_build_stock, &g_log_build_snap, "build: the server counts building materials from linked sources: 1 item row(s)",
+                             "build: building snapshot cleared: the game's own material checks again"}}) {
+        c.set(0, nullptr, 0);
+        for (const char* suffix : {"", " (more held back)"}) {
+            KilnStationStack row{STONE, 35};
+            for (uint32_t on : {1u, 0u}) {
+                c.limit->budget.store(*suffix ? 0 : 1); c.limit->last.store(-10000); c.limit->held.store(2);
+                logs.clear();
+                CHECK(c.set(on, on ? &row : nullptr, on ? 1 : 0) == KILN_OK);
+                CHECK(logs.size() == 1 && logs[0] == std::string(on ? c.enabled : c.cleared) + suffix);
+            }
+        }
     }
     std::printf("build sources: %d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;

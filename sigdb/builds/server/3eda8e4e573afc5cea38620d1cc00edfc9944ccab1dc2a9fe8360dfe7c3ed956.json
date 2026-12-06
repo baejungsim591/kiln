@@ -46,7 +46,7 @@
   },
   "declared": {
     "symbols": 1109,
-    "constants": 1142,
+    "constants": 1143,
     "features": 269
   },
   "features": {
@@ -1076,6 +1076,7 @@
     "build/bzs.bases_data": "0x10",
     "build/bzs.dynamic": "0x60",
     "build/bzs.nobuild": "0x38",
+    "build/cursor.material": "0x78",
     "build/cursor.no_build_kinds": "0xff",
     "build/grid.interface": "0x28",
     "build/item.material_id": "0x458",
@@ -2384,7 +2385,9 @@
         "build/CursorStockRet": "static",
         "build/StockCount": "static"
       },
-      "constants": {},
+      "constants": {
+        "build/cursor.material": "static"
+      },
       "features": {
         "crafting.build_sources": "static"
       }

@@ -35,12 +35,52 @@ EXPECTED = {
     'client': {'sha': '5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77',
                'rva': [0x28ae3c, 0x4709c0, 0x2d8bb0, 0x495f20, 0x496002, 0x3f89e0], 'cursor': 0x28ab60},
 }
+UI_NAMES = ['build/client.MaterialRows', 'build/client.MaterialRowsBody', 'build/client.MaterialRowsDone', 'build/client.StockRowsRet',
+            'build/client.MaterialRowAdd', 'build/client.MaterialRowStock', 'build/client.NoContainerKey']
+# GitHub #189: the builds of the 12-01 game update on, where the cursor query's material reference moved from +0x68 to +0x78
+# and a group of the build menu's selector grew from 0x648 to 0xa20 bytes (kiln-items read the old two and faulted)
+NEW = {'server': {'d6037fd60049a7f4a596f8d5015441e27ffa8d607893ed57231d8cb1c08a3605': 27054986,
+                  '3eda8e4e573afc5cea38620d1cc00edfc9944ccab1dc2a9fe8360dfe7c3ed956': 27094742},
+       'client': {'9dc2f50dbc4e1734e75bdfc1f76cba141e5013529fa2b6b3f1af04398470253c': 27054636,
+                  '20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d': 27063612,
+                  '12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33': 27093864}}
+
+
+def composed(side):
+    symbols = {}
+    for _, part, _ in compose(side):
+        symbols.update(part.get('symbols', {}))
+    return symbols
+
+
+def check_new(side, path):
+    """GitHub #189: on a build of the 12-01 update on, the two layouts kiln-items reads are the build's own (captured)."""
+    build = NEW[side].get(hashlib.sha256(path.read_bytes()).hexdigest())
+    check(build is not None, f'{side} new: a build of the 12-01 game update on ({path})')
+    doc = {'symbols': composed(side), 'features': {'build': {'symbols': NAMES, 'constants': ['build/cursor.material']}}}
+    if side == 'client':
+        doc['features']['ui'] = {'symbols': UI_NAMES, 'constants': ['build/client.row_group_stride']}
+    image = Image(path)
+    found, consts, features = Resolver(image, doc).run()
+    raw = image.img
+    dis = lambda lo, hi: [f'{i.mnemonic} {i.op_str}' for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(bytes(raw[lo:hi]), lo)]
+    ret = found['build/CursorStockRet']['rva']
+    loads = [t for t in dis(ret - 98, ret) if t.startswith('mov r8, qword ptr [rsi')]
+    check(features['build'] and consts['build/cursor.material'].get('value') == 0x78 and loads == ['mov r8, qword ptr [rsi + 0x78]'],
+          f'{side} {build}: crafting.build_sources resolves with build/cursor.material = 0x78, the game\'s own load (mov r8,[rsi+0x78])')
+    if side == 'client':
+        step = found['build/client.StockRowsRet']['rva']
+        check(features['ui'] and consts['build/client.row_group_stride'].get('value') == 0xa20 and
+              'imul rcx, rax, 0xa20' in dis(step - 58, step),
+              f'client {build}: crafting.build_ui resolves with build/client.row_group_stride = 0xa20, the gatherer\'s own imul')
 
 
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('--client', required=True)
     args.add_argument('--server', required=True)
+    args.add_argument('--client-new', action='append', default=[], help='a client of the 12-01 game update on (GitHub #189)')
+    args.add_argument('--server-new', action='append', default=[], help='a server of the 12-01 game update on (GitHub #189)')
     args = args.parse_args()
     for side, path in [('server', Path(args.server)), ('client', Path(args.client))]:
         want = EXPECTED[side]
@@ -48,10 +88,12 @@ def main():
         symbols = {}
         for _, part, _ in compose(side):
             symbols.update(part.get('symbols', {}))
-        doc = {'symbols': symbols, 'features': {'build': {'symbols': NAMES}, 'tx': {'symbols': ['items/InventoryTxInit']}}}
+        doc = {'symbols': symbols, 'features': {'build': {'symbols': NAMES, 'constants': ['build/cursor.material']},
+                                                'tx': {'symbols': ['items/InventoryTxInit']}}}
         image = Image(path)
-        found, _, features = Resolver(image, doc).run()
+        found, consts, features = Resolver(image, doc).run()
         check(features['build'], side + ' crafting.build_sources resolves')
+        check(consts['build/cursor.material'].get('value') == 0x68, side + ' build/cursor.material = 0x68 (captured: GitHub #189)')
         for name, rva in zip(NAMES, want['rva']):
             check(found[name]['rva'] == rva, f'{side} {name} = {rva:#x}')
         raw = image.img
@@ -98,12 +140,12 @@ def main():
     symbols = {}
     for _, part, _ in compose('client'):
         symbols.update(part.get('symbols', {}))
-    ui_names = ['build/client.MaterialRows', 'build/client.MaterialRowsBody', 'build/client.MaterialRowsDone', 'build/client.StockRowsRet',
-                'build/client.MaterialRowAdd', 'build/client.MaterialRowStock', 'build/client.NoContainerKey']
-    doc = {'symbols': symbols, 'features': {'ui': {'symbols': ui_names}}}
+    ui_names = UI_NAMES
+    doc = {'symbols': symbols, 'features': {'ui': {'symbols': ui_names, 'constants': ['build/client.row_group_stride']}}}
     image = Image(client)
-    found, _, features = Resolver(image, doc).run()
+    found, consts, features = Resolver(image, doc).run()
     check(features['ui'], 'client crafting.build_ui resolves')
+    check(consts['build/client.row_group_stride'].get('value') == 0x648, 'client build/client.row_group_stride = 0x648 (captured: GitHub #189)')
     for name, rva in zip(ui_names, [0x40e5d0, 0x40e5f3, 0x40f05a, 0x40ee4b, 0x40c010, 0x40c0f4, 0x152d040]):
         check(found[name]['rva'] == rva, f'client {name} = {rva:#x}')
     raw = image.img
@@ -176,6 +218,9 @@ def main():
     b[0x40ee46] = 0x90
     altered.img = bytes(b)
     check(not Resolver(altered, doc).run()[2]['ui'], 'a changed row-add call disables crafting.build_ui')
+    for side, paths in (('server', args.server_new), ('client', args.client_new)):
+        for p in paths:
+            check_new(side, Path(p))
     print(f'build sources sigdb: {checks} passed, 0 failed')
 
 
