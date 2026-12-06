@@ -5567,7 +5567,7 @@
       "version": "0.2.0-dev.32.24",
       "status": "next",
       "title": "Fixes after 32.23",
-      "summary": "ShroudForge starts again after a game update, rented G-Portal servers can be read, no false \"needs a newer Kiln\" banner, and DLL mods that mention ShroudForge install and load again. Item search by your language's names, by FujiGear.",
+      "summary": "ShroudForge starts again after a game update, rented G-Portal servers can be read, no false \"needs a newer Kiln\" banner, DLL mods that mention ShroudForge install and load again, and linked mod folders work on Windows. .kiln files get their own icons. Item search by your language's names, by FujiGear.",
       "patch": true,
       "features": [
         {
@@ -5599,6 +5599,18 @@
           "text": "Loot Rarity Leveler, Endless Chests and Quiver & Spellbook DLLs are no longer mistaken for ShroudForge's own loader.",
           "area": "compat",
           "kind": "fix"
+        },
+        {
+          "title": "Linked mod folders on Windows",
+          "text": "Folder mods on network drives and Dev Drives (ReFS) are read correctly, and a mod's data folder can be renamed while Kiln checks it.",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": ".kiln file icons",
+          "text": "On Windows and Linux, .kiln and .kilnpack files show a Kiln mod or modpack icon and open in the launcher on a double-click.",
+          "area": "launcher",
+          "kind": "improved"
         }
       ]
     },
