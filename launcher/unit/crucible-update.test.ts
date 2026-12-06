@@ -2,7 +2,8 @@
 // and the one result line after Update (ready to play, waiting for the game to close, not loaded, or the game folder
 // catching up at the next Play).   bun test unit/crucible-update.test.ts
 import { expect, test } from "bun:test";
-import type { Activation, CrucibleUpdateResult, PackUpdateOutcome } from "../src/api/commands";
+import type { Activation, CrucibleUpdateResult, PackPreview, PackUpdateOutcome } from "../src/api/commands";
+import { fromFile } from "../src/crucible/Preview";
 import { UPDATE_STEPS, resultLine, stepAt, stepsFor, stepWord, tookWords } from "../src/crucible/Update";
 
 const updated = { instance: { version: "1.1.0" } } as unknown as CrucibleUpdateResult;
@@ -44,4 +45,14 @@ test("the result line: while the game runs the update waits for the next Play", 
   expect(r.title).toBe("Ember run 1.1.0 is downloaded");
   expect(r.text).toContain("finishes when you next press Play");
   expect(tookWords(999)).toBe("Took under a second.");
+});
+
+test("a .kilnpack of an installed pack offers Update to its version only when it is newer", () => {
+  const file = (version: string, installed: string, installedVersion = false) => fromFile({ index: { id: "ember", name: "Ember run", version, mods: [], authors: [] },
+    sha256: "", size: 1, missing: [], present: [], code: [], optional: {}, instance: "p1", installed, installedVersion } as unknown as PackPreview, "/p/ember.kilnpack", null);
+  expect(file("1.1.0", "1.0.0").fileUpdate).toBe("1.0.0");
+  expect(file("1.0.10", "1.0.9").fileUpdate).toBe("1.0.9");
+  // an older file, or the installed version itself: no Update (Load it / Download missing mods as before)
+  expect(file("0.9.0", "1.0.0").fileUpdate).toBeNull();
+  expect(file("1.0.0", "1.0.0", true).fileUpdate).toBeNull();
 });

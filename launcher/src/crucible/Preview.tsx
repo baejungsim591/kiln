@@ -19,6 +19,7 @@ import * as api from "../api/commands";
 import type { CrucibleChecks, CruciblePreview, GameInstall, LibraryRef, PackIndex, PackPreview, ProfileId, GameId } from "../api/commands";
 import { qk, useGame, useGameStatus, useProfiles } from "../api/hooks";
 import { KIND_NAME } from "../api/kinds";
+import { compareVersions } from "../api/updates";
 import { t, useT } from "../i18n";
 import { Banner, Button, Modal, Skeleton, TextInput, Toggle, fmtBytes, runTask, toast, useTasks } from "../ui";
 import { checksLine, coverFor, uniqueName } from "./code";
@@ -109,7 +110,8 @@ export function fromFile(p: PackPreview, path: string, game: GameInstall | null)
     present: p.present.length, optional: p.optional, fits: !builds.length || current === null || builds.includes(current), builds, current,
     kiln: { needs: null, ok: true }, trusted: false, uploading: null, instance: p.instance ?? null, target: null, changes: p.index.changes ?? null, checks: null,
     repair: p.instance ? p.repair ?? null : null, repairFrom: p.instance && p.installedVersion ? "file" : null, own: p.own ?? null,
-    fileUpdate: p.instance && !p.installedVersion && p.installed ? p.installed : null,
+    // a newer version only: an older file is no update (it loads or repairs as before)
+    fileUpdate: p.instance && !p.installedVersion && p.installed && compareVersions(p.index.version, p.installed) === 1 ? p.installed : null,
   };
 }
 

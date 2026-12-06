@@ -149,10 +149,13 @@ export function UpdateModal({ profileId, path }: { profileId: ProfileId; path?: 
   const running = !!status.data?.running;
   // the game runs with this profile: Update does the safe part now, the rest at the next Play
   const waits = running && active;
+  // a start is under way and the game does not run yet (its cook, the profile written, Steam asked): Update would write
+  // the profile under it, so it waits for the game (then the safe part) or for the start to end
+  const starting = ctl.busy && !running;
   const steps = stepsFor(waits, active);
   const at = stepAt(steps, task?.stage);
   const go = async () => {
-    if (!plan || !q.data || !game || open.length) return;
+    if (!plan || !q.data || !game || open.length || starting) return;
     setBusy(true);
     try {
       const keep = drop.filter((k) => overlaps.some((o) => o.key === k));
@@ -190,7 +193,8 @@ export function UpdateModal({ profileId, path }: { profileId: ProfileId; path?: 
         {done.updated && active && <Button variant="primary" disabled={!ctl.canPlay} onClick={play} data-testid="crucible-update-play">{t("crucible.update.play")}</Button>}
       </> : <>
         <Button variant="ghost" onClick={close} disabled={busy} data-testid="crucible-not-now">{t("crucible.update.notNow")}</Button>
-        <Button variant="primary" loading={busy} disabled={!plan || open.length > 0} title={open.length ? t("crucible.update.chooseFirst") : undefined}
+        <Button variant="primary" loading={busy} disabled={!plan || open.length > 0 || starting}
+          title={starting ? t("play.banner.behindStarting") : open.length ? t("crucible.update.chooseFirst") : undefined}
           onClick={() => void go()} data-testid="crucible-update-go">{t("crucible.update.update")}</Button>
       </>}>
       <div className="kcr-update" data-testid="crucible-update">
