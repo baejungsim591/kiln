@@ -1,6 +1,7 @@
 # Map (Kiln.Map)
 
 ## Map `0.2.33` — The game's world map on this client: whether it is open, its view (centre, zoom, conversions between the screen and the world) and the clicks on it.
+- `static AddLayer(MapLayerOptions options, MapLayerDrawHandler draw) -> MapLayer` `upcoming` — Adds a layer owned by the calling mod: Kiln calls `draw` each frame the map shows it.
 - `static Available { get; } -> bool` — The map view is read on this client (capability `map.view`).
 - `static CanControl(MapOperation operation) -> bool` `0.2.39` — `operation` is available on this game build and Kiln.
 - `static CanSetZoomSteps { get; } -> bool` `0.2.41` — `Map.SetZoomSteps` works here (capability `map.zoom`).
@@ -13,6 +14,8 @@
 - `static GameMarkersAvailable { get; } -> bool` `0.2.40` — This game build's map hover is read here: `MapView.GameMarker` names the game's marker under the cursor while the...
 - `static GameMarkersUnavailableReason { get; } -> string` `0.2.40` — Why `Map.GameMarkersAvailable` is false ("" when it is true).
 - `static IsOpen { get; } -> bool` — The game's world map is open now (the M screen or the in-game menu's map tab).
+- `static LayersAvailable { get; } -> bool` `upcoming` — Map layers draw on this client and game version (capability `map.layers`).
+- `static LayersUnavailableReason { get; } -> string` `upcoming` — Why `Map.LayersAvailable` is false, in plain words; "" when it is true.
 - `const MaxZoomSteps = 32 -> int` `0.2.41` — The largest number of scales `Map.SetZoomSteps` takes.
 - `static Open(MapScreenKind kind = MapScreenKind.Standalone) -> Task<MapControlResult>` `0.2.39` — Opens the map as the game's own UI asks for a screen: `MapScreenKind.Standalone` as the map key opens it...
 - `static SetZoomSteps(params float[] scales) -> IDisposable` `0.2.41` — Gives the map other zoom steps than the game's (its own are 2, 4, 8 and 16 on the measured builds, in the game's...
@@ -141,6 +144,9 @@ enum: None, Unavailable, NotOpen, StaleScreen, StaleSession, Busy, InputHeld, No
 - `ValueAt(WorldPosition position) -> byte` — The texel under a world position (0 outside this copy).
 - `Width { get; } -> int` — Columns in this copy.
 
+## MapFogPlacement `upcoming` — Where a map layer draws against the explored-map fog.
+enum: BelowFog, AboveFog
+
 ## MapFogRefusal `0.2.41` — Why a `MapFog.Reveal` did nothing.
 enum: None, Unavailable, NotInWorld, StaleSession, NotSeen, NotOnClient, WrongThread, QueueFull
 
@@ -225,6 +231,47 @@ enum: Hidden, Hint, Visible, Completed
 - `Cancelled { get; } -> bool` — A handler cancelled it (also one before this handler).
 - `CancelledBy { get; } -> string?` — The id of the mod whose handler cancelled it first, or null.
 - `Click { get; } -> MapClick` — The press: the button, the modifiers, the world position, the Kiln marker under the cursor and the view.
+
+## MapLayer `upcoming` — A mod's layer on the game's world map (`Map.AddLayer`).
+- `ClearLayer() -> void` — Forgets every key of the layer and starts its next tile generation: Supply calls made with an older generation are...
+- `DisplayName { get; set; } -> string` — The layer's name for players.
+- `Dispose() -> void` — Removes the layer.
+- `Fog { get; set; } -> MapFogPlacement` — Under the explored-map fog or over it.
+- `IsDisposed { get; } -> bool` — The layer is gone: disposed, or its mod unloaded.
+- `Opacity { get; set; } -> float` — 0 (invisible) to 1 (the pixels' own alpha); clamped to 0..1.
+- `ReleaseTile(ulong key) -> void` — Forgets one key: `MapLayerFrame.DrawTile` says Missing from now on; Kiln recycles the GPU image once the GPU is done...
+- `SortOrder { get; set; } -> int` — Lower draws under higher, within one fog placement.
+- `Stats { get; } -> MapLayerStats` — The layer's tiles now (all zero once disposed, or where map layers do not draw).
+- `Supply(ulong generation, ulong key, int width, int height, ReadOnlySpan<byte> rgba8, int stride = 0) -> MapSupplyResult` — Copies the pixels of `key` (the span may be reused at once) and queues them for upload.
+- `Visible { get; set; } -> bool` — On or off: an off layer is not drawn and its handler is not called; its tiles stay.
+
+## MapLayerDrawHandler `upcoming` — A map layer's draw handler: on the game's main thread, in its UI frame, each time the map draws while it shows the layer (the map can draw more than once a frame).
+- `Invoke(MapLayerFrame frame) -> void`
+
+## MapLayerFrame `upcoming` — What a layer's draw handler gets: the map's view in this frame and `MapLayerFrame.DrawTile`.
+- `DrawTile(ulong key, MapWorldBounds bounds) -> MapTileResult` — Draws the tile `key` over `bounds` this frame: Kiln projects it onto the map, cuts it at the edge of the visible map...
+- `Generation { get; } -> ulong` — The layer's tile generation now (from 1): pass it to `MapLayer.Supply` with the pixels painted for this frame.
+- `InMenuTab { get; } -> bool` — The in-game menu's map tab, not the M map.
+- `Layer { get; } -> MapLayer` — The layer being drawn.
+- `PixelsPerMetre { get; } -> double` — Screen pixels per world metre now (0 when not known): for choosing a level of detail.
+- `View { get; } -> MapView` — The map's view in this frame (the same type as `Map.View`).
+- `VisibleWorld { get; } -> MapWorldBounds` — The part of the world the visible map shows now, in metres.
+
+## MapLayerOptions `upcoming` — How a new map layer looks (`Map.AddLayer`).
+- `MapLayerOptions(string DisplayName)`
+- `DisplayName { get; init; } -> string` — The layer's name for players, e.g. "Roads": shown wherever a mod or Kiln lists layers.
+- `Fog { get; init; } -> MapFogPlacement` — Under the explored-map fog (the default) or over it.
+- `Opacity { get; init; } -> float` — 0 (invisible) to 1 (the default: the pixels' own alpha): multiplies every pixel's alpha.
+- `SortOrder { get; init; } -> int` — Within one fog placement, a lower number draws first (under higher numbers); equal numbers draw the older layer first.
+- `Visible { get; init; } -> bool` — On (the default) or off: an off layer is not drawn and its handler is not called; its tiles stay.
+
+## MapLayerStats `upcoming` — A layer's tiles (`MapLayer.Stats`).
+- `MapLayerStats(int Tiles, int Pending, long GpuBytes, long Uploaded, long Evicted)`
+- `Evicted { get; init; } -> long` — Tiles evicted so far.
+- `GpuBytes { get; init; } -> long` — GPU bytes the tiles hold.
+- `Pending { get; init; } -> int` — Tiles waiting for upload.
+- `Tiles { get; init; } -> int` — Tiles held (ready or pending).
+- `Uploaded { get; init; } -> long` — Tiles uploaded so far.
 
 ## MapMarkerKind `0.2.33` — What kind of map marker a `MapMarkerRef` is.
 enum: Kiln
@@ -346,6 +393,22 @@ enum: None, Standalone, MenuTab
 - `ZoomStep { get; init; } -> int?` — The map's zoom step: 0 is its widest view, `MapState.ZoomStepCount` - 1 its closest (Kiln orders the game's steps by...
 - `ZoomStepCount { get; init; } -> int?` — How many zoom steps the map has (the game's zoom buttons step through them), or null as for `MapState.ZoomStep`.
 
+## MapSupplyReason `upcoming` — Why `MapLayer.Supply` deferred or refused.
+enum: None, BadSize, BadStride, TooLarge, NotReady, OutOfMemory, LayerRemoved, BadKey, Stale, ShortBuffer, Busy
+
+## MapSupplyResult `upcoming` — `MapLayer.Supply`'s answer.
+- `MapSupplyResult()`
+- `MapSupplyResult(MapSupplyStatus Status, MapSupplyReason Reason)`
+- `Accepted { get; } -> bool` — `MapSupplyResult.Status` is `MapSupplyStatus.Accepted`.
+- `Reason { get; init; } -> MapSupplyReason` — Why it was deferred or refused (`MapSupplyReason.None` when accepted).
+- `Status { get; init; } -> MapSupplyStatus` — Accepted, Deferred or Refused.
+
+## MapSupplyStatus `upcoming` — What `MapLayer.Supply` did.
+enum: Accepted, Deferred, Refused
+
+## MapTileResult `upcoming` — What `MapLayerFrame.DrawTile` did with a tile.
+enum: Drawn, Pending, Missing
+
 ## MapTrigger `0.2.33` — When the game's own map menu opens (`MapGameMenu.Rebind`), or Kiln's in a server's players' games (`MapActions.SetMenuTrigger`, since 0.2.0-dev.32.17): the right...
 - `IsNever { get; } -> bool` — The game's map menu never opens from the mouse.
 - `Matches(MapButton button, KeyMods mods) -> bool` — A press of `button` with `mods` is this trigger.
@@ -377,3 +440,15 @@ enum: None, Standalone, MenuTab
 - `WorldToScreen(WorldPosition world) -> Vector2` — The client pixel where `world` is on the map (its height is ignored).
 - `WorldWidth { get; } -> double` — Metres the map covers from west to east (x).
 - `Zoom { get; } -> double` — The game's zoom: its UI units per metre (larger is closer).
+
+## MapWorldBounds `upcoming` — An axis-aligned rectangle of the world in metres: x grows east, z grows north (the numbers of `WorldPosition` and `MapView`).
+- `MapWorldBounds()`
+- `MapWorldBounds(double MinX, double MinZ, double MaxX, double MaxZ)`
+- `Depth { get; } -> double` — North to south, metres.
+- `Intersects(MapWorldBounds other) -> bool` — The two rectangles overlap (edges that only touch do not).
+- `IsValid { get; } -> bool` — All four edges are finite and the rectangle has an area.
+- `MaxX { get; init; } -> double` — The east edge.
+- `MaxZ { get; init; } -> double` — The north edge.
+- `MinX { get; init; } -> double` — The west edge.
+- `MinZ { get; init; } -> double` — The south edge.
+- `Width { get; } -> double` — East to west, metres.
