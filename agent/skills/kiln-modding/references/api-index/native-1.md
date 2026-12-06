@@ -3,14 +3,14 @@
 One line per row: header, `Table.row`, @offset, mod API, comment (native.md says more).
 
 ## kiln_api.h
-### KilnApi — 216 bytes
+### KilnApi — 224 bytes
 - kiln_api.h `KilnApi.version` @8
 - kiln_api.h `KilnApi.log` @16
 - kiln_api.h `KilnApi.build_info` @24
 - kiln_api.h `KilnApi.feature` @32
 - kiln_api.h `KilnApi.path` @40 — The folder of 'kind' (KILN_PATH_*) as an absolute Windows-form path in UTF-8 (not NUL-terminated).
 - kiln_api.h `KilnApi.owner_create` @48
-- kiln_api.h `KilnApi.owner_revoke` @56 — call on the tick thread, or before the first tick
+- kiln_api.h `KilnApi.owner_revoke` @56 — call on the tick thread, on a client with no server world on the client world's thread, inside a run_idle...
 - kiln_api.h `KilnApi.subscribe_tick` @64
 - kiln_api.h `KilnApi.unsubscribe` @72
 - kiln_api.h `KilnApi.post` @80
@@ -30,6 +30,7 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_api.h `KilnApi.post_world` @192
 - kiln_api.h `KilnApi.subscribe_world` @200
 - kiln_api.h `KilnApi.session` @208
+- kiln_api.h `KilnApi.run_idle` @216 `upcoming` — run_idle (since 0.2.0-dev.32.24): runs fn(user) now, on the calling thread, while no world of any kind is...
 
 ## services/kiln_abilities.h — service `kiln.abilities`
 ### KilnAbilitiesApi — 328 bytes

@@ -22,6 +22,7 @@
             "post": 80,
             "post_world": 192,
             "register_service": 136,
+            "run_idle": 216,
             "server_world": 144,
             "service": 128,
             "session": 208,
@@ -38,7 +39,7 @@
             "version": 8,
             "world": 168
           },
-          "size": 216
+          "size": 224
         },
         "KilnBootInfo": {
           "align": 8,
@@ -168,7 +169,7 @@
           "size": 24
         }
       },
-      "sha256": "b79543be3d44df68ea61309a3e96caf2090f6d7f777ecd2905d3c9d1dc908cbd"
+      "sha256": "654ab32f6d031b84d50a8deb8bfb34ce4a18d3059914f037bce88332d9083264"
     },
     "native/core/abi/services/kiln_abilities.h": {
       "function_macros": [],
@@ -13938,8 +13939,8 @@
     ]
   },
   "outputs": {
-    "src/bindings.rs": "3fe0fba7a8a906f56219d758365fff33d232e60dfd6a0b3e516fcad68feaaa59",
-    "src/layout.rs": "25a185923474fbbcf8a3b5d42460051e12d4fba1d2e94509b2a8b80f9ce5b33f",
+    "src/bindings.rs": "2e02272c81ca9711cd2b3e90ce3d23c5f88aa8ec30b7c8adb460fc61b44f316f",
+    "src/layout.rs": "793ff8eb72963f24c994835d177e40d31653132ce9a2494bb37528d148f1a2ce",
     "src/services/kiln_abilities.rs": "c3da9af67f24ca6cda6df041b818c75a8f9e4f4f3a09d731ae8901f116cf01db",
     "src/services/kiln_action_speed.rs": "a06289a6762a788439d26ef4beb86f3918103f0db1492a41f3e1441dfef246b2",
     "src/services/kiln_assets.rs": "4bdaf9fca201118cf90cf8b8c93d0db7f7e46e855bf2ee08829c28057e3ea426",

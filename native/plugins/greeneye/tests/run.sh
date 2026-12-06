@@ -14,9 +14,16 @@ mkdir -p "$out"
     -I"$here/../../../core/abi" "$here/bridge_test.cpp" -o "$out/bridge_test"
 "${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=thread \
     -I"$here/../../../core/abi" "$here/bridge_test.cpp" -o "$out/bridge_tsan_test"
+# greeneye-run-idle (since 0.2.0-dev.32.24): a hot reload in the main menu revokes the old generation's owner at that UI
+# frame (src/bridge.h IdleRevokes, KilnApi.run_idle), checked against kiln.ui's real after_frame (services/ui/game.cpp)
+ui=$here/../../../services/ui
+"${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -ffunction-sections -fdata-sections -fsanitize=address,undefined \
+    -iquote "$ui" -I"$ui/tests/game_host" -I"$ui/tests/stubs" -I"$here/../../../core/abi" -I"$here/../src" \
+    "$here/menu_revoke_test.cpp" -Wl,--gc-sections -o "$out/menu_revoke_test"
 failed=0
 "$out/bridge_test" || failed=1
 "$out/bridge_tsan_test" || failed=1
+"$out/menu_revoke_test" || failed=1
 for scenario in plain short-hook r11-hook rel32-hook indirect-hook indirect-slot unreadable-slot inside-image-slot inside-pattern mixed-patches duplicate unreadable mismatch truncated fallback-hook changed-file live-patch read-fault allocation-failure zero-tail raw-tail relocations read-plain read-hooked read-later read-first read-dense read-notes kiln-view kiln-view-none; do
     "$out/find_code_test" "$scenario" || failed=1
 done

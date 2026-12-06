@@ -28,12 +28,20 @@ const char* revoke(KilnOwner o, const void* successor, bool direct) {
     return "revoked (test)";
 }
 void next_ui(void*) {}
+// plugin.cpp retry_idle (greeneye-run-idle): the revokes a live world held back, tried again (KilnApi.run_idle) at every
+// lock-free safe point after its retirements
+int retries = 0, revokes_at_retry = -1;
+void retry() {
+    ++retries;
+    revokes_at_retry = revokes;
+}
 }  // namespace
 
 int main() {
     hot::g_starting = false;
     hot::g_hotReload = true;
     hot::SetRevoke(&revoke);
+    hot::SetRetry(&retry);
     hot::g_uiLoopNext = &next_ui;
     hot::Mod mod;
     mod.info.id = "retire-test";
@@ -66,9 +74,11 @@ int main() {
     hot::PollFromKiln();
     hot::UiLoopHook(nullptr);
     check(revokes == 0, "all runtime safe points defer retirement inside a mod lease");
+    check(retries == 0, "...and the main-menu revokes a live world held back (run_idle must not run under a lease)");
     hot::Leave();
     hot::RetireDue();
     check(revokes == 1, "the first lock-free safe point revokes the queued owner once");
+    check(retries == 1 && revokes_at_retry == 1, "...then tries the held-back main-menu revokes, after its retirements");
     check(!last_direct, "...handing the revoke to Kiln's tick (a safe point after on_ready is not the tick thread)");
     hot::RetireDue();
     check(revokes == 1, "a later safe point does not revoke it twice");
@@ -136,10 +146,12 @@ int main() {
 
     queue();
     hot::Stop();
+    const int retried = retries;
     hot::RetireDue();
     hot::PollFromKiln();
     hot::UiLoopHook(nullptr);
     check(revokes == 6, "no runtime safe point restores code or revokes owners after Stop");
+    check(retries == retried, "...nor tries the main-menu revokes");
     std::printf("retire_test: %d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

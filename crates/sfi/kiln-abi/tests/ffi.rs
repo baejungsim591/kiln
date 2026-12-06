@@ -58,7 +58,8 @@ fn colliding_c_tags_remain_distinct_service_types() {
 #[test]
 fn all_generated_record_layout_assertions_compile() {
     // Every field, including inline-union members, is asserted in src/layout.rs.
-    assert_eq!(core::mem::size_of::<KilnApi>(), 216);
+    assert_eq!(core::mem::size_of::<KilnApi>(), 224);
     assert_eq!(core::mem::offset_of!(KilnApi, post_world), 192);
+    assert_eq!(core::mem::offset_of!(KilnApi, run_idle), 216); // since 0.2.0-dev.32.24
     assert_eq!(core::mem::size_of::<KilnPluginInfo>(), 64);
 }

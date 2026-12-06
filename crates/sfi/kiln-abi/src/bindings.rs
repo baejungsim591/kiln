@@ -168,6 +168,7 @@ pub struct KilnApi {
     pub post_world: Option<unsafe extern "C" fn(KilnOwner, u32, KilnTaskFn, *mut core::ffi::c_void) -> KilnResult>,
     pub subscribe_world: Option<unsafe extern "C" fn(KilnOwner, KilnWorldEventFn, *mut core::ffi::c_void, *mut KilnHandle) -> KilnResult>,
     pub session: Option<unsafe extern "C" fn(*mut KilnSessionInfo) -> KilnResult>,
+    pub run_idle: Option<unsafe extern "C" fn(KilnOwner, KilnTaskFn, *mut core::ffi::c_void) -> KilnResult>,
 }
 
 #[repr(C)]

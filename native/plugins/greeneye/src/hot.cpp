@@ -163,6 +163,7 @@ std::unique_ptr<Mod> g_loaderMod;               // the loader's own safe-point h
 kgreeneye::bridge::Tokens g_tokens;             // every mod generation's GreeneyeHost.token (kiln_greeneye_bridge)
 kgreeneye::bridge::Retiring g_retiring;         // generations whose own Kiln owner goes at the next safe point (RetireDue)
 RevokeFn g_revoke = nullptr;                    // SetRevoke: how plugin.cpp revokes a retired generation's owner
+RetryFn g_retry = nullptr;                      // SetRetry: plugin.cpp's main-menu revokes (greeneye-run-idle)
 
 // --- leases ---------------------------------------------------------------------------------
 
@@ -1155,6 +1156,7 @@ void RetireDue()
         Log("%s: generation %u stopped; %s", g->mod->info.name.c_str(), g->number,
             how ? how : "its Kiln owner stays (no revoker)");
     });
+    if (g_retry) g_retry(); // the revokes a live world held back: now, if the player is in the main menu
 }
 
 // --- the loader's own safe point in the game: the top of each UI frame -------------------------
@@ -1321,6 +1323,8 @@ void PollFromKiln()
 void SetNote(NoteFn fn) { g_note = fn; }
 
 void SetRevoke(RevokeFn fn) { g_revoke = fn; }
+
+void SetRetry(RetryFn fn) { g_retry = fn; }
 
 void Stop()
 {

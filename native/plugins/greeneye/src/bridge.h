@@ -141,12 +141,14 @@ private:
 enum class Revoked {
     none,     // owner 0 or no Kiln API: nothing to do
     now,      // revoked right away (before the first tick, or no tick in this process)
-    at_tick,  // its kiln.hooks hooks went now; the owner itself goes at Kiln's next tick (where Kiln runs mods: below)
+    at_tick,  // its kiln.hooks hooks went now; the owner itself goes at Kiln's next tick (where Kiln runs mods: below), or in
+              // the main menu at the next UI frame (IdleRevokes)
     kept,     // its kiln.hooks hooks went; the revoke could not be handed to the tick: the owner stays (never seen)
 };
 
 namespace detail {
-// One revoke handed to up to two of Kiln's threads (release below): the first that runs it revokes, the last frees it.
+// One revoke handed to up to two of Kiln's threads and the main menu's UI frames (release below): the first that runs it
+// revokes, the last frees it.
 struct PendingRevoke {
     const KilnApi* api;
     const KilnHooksApi* hooks;
@@ -189,11 +191,66 @@ inline void KILN_CALL revoke_on_client(void* user) {
     if (on_tick || !r->server_posted || !server_world_runs(r->api)) run_once(r);
     drop(r);
 }
+// KilnApi.run_idle (since 0.2.0-dev.32.24): fn now while no world is live, a world's first step waits for it
+inline bool idle_runs(const KilnApi* api) {
+    return has(api, offsetof(KilnApi, run_idle) + sizeof(api->run_idle)) && api->run_idle;
+}
+// run_idle's fn (the main menu, the main thread): the caller keeps its reference
+inline void KILN_CALL revoke_idle(void* user) { run_once(static_cast<PendingRevoke*>(user)); }
 }  // namespace detail
 
+// The revokes that wait for the main menu (greeneye-run-idle, owner pick 12-06): on a client, release keeps one more
+// reference here when run_idle refuses (a world is live or another idle task is running), and retry hands each to
+// run_idle again (hot.cpp RetireDue: the top of every UI frame). Whichever of the world posts (the client world's step, a
+// server world's tick) or a main-menu UI frame comes first revokes (PendingRevoke's exactly-once flag); retry lets go of
+// one that ran elsewhere. Its lock is a leaf, never held while run_idle runs.
+class IdleRevokes {
+public:
+    void add(detail::PendingRevoke* r) {  // takes over one reference of r
+        std::lock_guard lock(mu_);
+        due_.push_back(r);
+        any_.store(true, std::memory_order_release);
+    }
+    // Any thread (run_idle runs the revoke on it): how many it let go of (revoked here or elsewhere, or refused for good).
+    size_t retry(KilnOwner by) {
+        if (!any_.load(std::memory_order_acquire)) return 0;
+        std::vector<detail::PendingRevoke*> due, keep;
+        {
+            std::lock_guard lock(mu_);
+            due.swap(due_);
+            any_.store(false, std::memory_order_relaxed);
+        }
+        for (detail::PendingRevoke* r : due) {
+            if (!r->done.load(std::memory_order_acquire) &&
+                r->api->run_idle(by, &detail::revoke_idle, r) == KILN_ERR_UNAVAILABLE &&
+                !r->done.load(std::memory_order_acquire)) {
+                keep.push_back(r);  // a live world or busy idle gate: its world queue or a later UI frame
+                continue;
+            }
+            detail::drop(r);
+        }
+        if (!keep.empty()) {
+            std::lock_guard lock(mu_);
+            due_.insert(due_.end(), keep.begin(), keep.end());
+            any_.store(true, std::memory_order_release);
+        }
+        return due.size() - keep.size();
+    }
+    size_t size() const {
+        std::lock_guard lock(mu_);
+        return due_.size();
+    }
+
+private:
+    mutable std::mutex mu_;
+    std::atomic<bool> any_{false};
+    std::vector<detail::PendingRevoke*> due_;
+};
+
 // What revoking a generation's owner takes back, and on which thread (bugs-1206 review). kiln_api.h: owner_revoke runs on
-// the tick thread or before the first tick, and the loader's safe points are neither (the UI frame and the client-world
-// step run on the game's main thread, a dedicated server's reload watcher on its own thread). So, at the safe point:
+// the tick thread, on a client without a server world on the client world's thread, inside a KilnApi.run_idle fn, or before
+// the first tick; the loader's safe points are none of these by themselves (the UI frame and the client-world step run on
+// the game's main thread, a dedicated server's reload watcher on its own thread). So, at the safe point:
 //  1. kiln.hooks revoke_owner: the hooks and byte patches the generation installed through kiln.hooks go now (their
 //     handlers leave their chains, so its code is never called from them again; kiln.hooks takes this on any thread);
 //  2. the rest is handed to Kiln's tick, where Kiln runs mods (posted under `by`, kiln-greeneye's own owner), and
@@ -201,10 +258,15 @@ inline void KILN_CALL revoke_on_client(void* user) {
 //     at its next Pre on the tick thread (KilnApi.post); on a client without one (joined to a server, in the main menu),
 //     at the next step of whichever comes first, the client world (KilnApi.post_world: the main thread, as Kiln.Host does
 //     for managed mods there) or a server world it starts to host. A post made before the first tick waits for it.
+//  3. on a client with no world live at all (the main menu), `idle` given and the core with KilnApi.run_idle: now, on this
+//     thread (the UI frame's top), through run_idle, which no world start passes until the revoke returns. If a world was
+//     live or another idle task ran, `idle` keeps a reference for later UI frames (IdleRevokes): a reload in
+//     a world that the player leaves before it steps again (a paused game) is revoked in the menu, not in the next world.
 // `direct`: the caller runs before the first tick (on_ready, before the game's entry point, on the main thread), so it all
 // happens now. Kiln's tick refusing both posts with KILN_ERR_UNAVAILABLE means it never runs in this process, so it
 // happens now too. `hooks` may be NULL (no kiln.hooks). Never owner 0.
-inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner by, KilnOwner owner, bool direct) {
+inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner by, KilnOwner owner, bool direct,
+                       IdleRevokes* idle = nullptr) {
     if (!owner || !api) return Revoked::none;
     if (hooks && hooks->revoke_owner) hooks->revoke_owner(owner);
     if (!direct && api->post) {
@@ -212,7 +274,17 @@ inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner 
         if (!pending) return Revoked::kept;
         const bool client = detail::has(api, offsetof(KilnApi, post_world) + sizeof(api->post_world)) && api->post_world &&
                             api->side && api->side() == KILN_SIDE_CLIENT && !detail::server_world_runs(api);
-        pending->refs.store(client ? 3 : 2, std::memory_order_relaxed);  // this call's, the server tick's, the client's
+        bool retry = false;
+        if (idle && detail::idle_runs(api) && api->side && api->side() == KILN_SIDE_CLIENT) {
+            const KilnResult menu = api->run_idle(by, &detail::revoke_idle, pending);
+            if (pending->done.load(std::memory_order_acquire)) {
+                detail::drop(pending);
+                return Revoked::now;
+            }
+            retry = menu == KILN_ERR_UNAVAILABLE;  // a world is live or another idle task is running
+        }
+        // this call's, the server tick's, the client's, the main menu's
+        pending->refs.store(2 + (client ? 1 : 0) + (retry ? 1 : 0), std::memory_order_relaxed);
         const KilnResult server = api->post(by, &detail::revoke_on_tick, pending);
         if (server != KILN_OK) detail::drop(pending);
         KilnResult other = KILN_ERR_UNAVAILABLE;
@@ -221,9 +293,16 @@ inline Revoked release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner 
             other = api->post_world(by, KILN_WORLD_CLIENT, &detail::revoke_on_client, pending);
             if (other != KILN_OK) detail::drop(pending);
         }
-        detail::drop(pending);  // this call's: `pending` is the posted tasks' from here on
-        if (server == KILN_OK || other == KILN_OK) return Revoked::at_tick;
-        if (server != KILN_ERR_UNAVAILABLE || (client && other != KILN_ERR_UNAVAILABLE)) return Revoked::kept;
+        if (retry) idle->add(pending);
+        Revoked how = Revoked::at_tick;
+        if (server != KILN_OK && other != KILN_OK) {
+            if (server == KILN_ERR_UNAVAILABLE && (!client || other == KILN_ERR_UNAVAILABLE))
+                detail::run_once(pending), how = Revoked::now;  // no tick in this process
+            else if (!retry)
+                how = Revoked::kept;
+        }
+        detail::drop(pending);  // this call's: `pending` is the posted tasks' (and the menu's) from here on
+        return how;
     }
     detail::revoke_now(api, hooks, owner);
     return Revoked::now;

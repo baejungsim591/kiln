@@ -584,7 +584,7 @@
       ],
       "evidence": [
         "native/services/abilities/impact_watch.cpp:829-848",
-        "native/core/src/tick.cpp:228-230"
+        "native/core/src/tick.cpp:230-232"
       ],
       "confidence": "checked",
       "note": "the impact pool's usage and blocks read for the watch and the tick's counters"

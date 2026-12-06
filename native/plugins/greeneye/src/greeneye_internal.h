@@ -87,6 +87,11 @@ KilnResult OwnerOfToken(const void* token, KilnOwner* out, KilnOwner (*make)(con
 using RevokeFn = const char* (*)(KilnOwner owner, const void* successor, bool direct);
 void SetRevoke(RevokeFn fn);
 
+// At each of the loader's safe points, after the retirements (greeneye-run-idle): plugin.cpp hands the revokes that wait for
+// the main menu to KilnApi.run_idle again (bridge.h IdleRevokes). Set before the first StartMod.
+using RetryFn = void (*)();
+void SetRetry(RetryFn fn);
+
 // Test hooks for the conformance host: the GreeneyeHost functions, reachable without a mod.
 uint8_t* FindForTest(const char* pattern);
 void ReadForTest(const void* p, void* out, size_t n);
