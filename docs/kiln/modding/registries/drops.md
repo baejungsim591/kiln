@@ -33,8 +33,9 @@ Groups of fields:
 
 ## Entries
 
-- Add (stage add, id `<your mod id>:<name>`): no.
-- Remove: no.
+- Add (stage add, id `<your mod id>:<name>`): yes. GameStart only. A drop table of the mod's own: a copy of a game table (its stacks, with their counts and chances) under the mod's id, served to the game as a table of its own, so the game's table never changes. Its stacks are edited like any table's (counts, chances, weights; appended stacks). A crop's growth stage the mod clones through kiln.gamedata names it by its id (docs/kiln/services/gamedata.md, drop tables). A copy of another added table is refused (kiln#198).
+- Add requires GameStart and an explicit present Kiln `like` id; clone chains end at a game entry. Kiln retains the stable identity and pins the structural base install-wide. Use a new id for an incompatible base.
+- Remove: no. Drop tables are never removed: templates name them by GUID. Set a stack's chance to 0 instead.
 - Raw game paths in edits (the Advanced tier): allowed.
 
 ## Edit it from a data pack

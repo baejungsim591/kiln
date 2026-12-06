@@ -1035,6 +1035,79 @@
             "raw": {
               "type": "object",
               "description": "Advanced tier: raw game paths; refused per entry where the game's names changed."
+            },
+            "entry": {
+              "enum": [
+                "add"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^(?!(game|kiln):)[a-z0-9][a-z0-9_.-]*:[a-z0-9_.-]+$"
+            },
+            "like": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/drops/$defs/field"
+              },
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "pattern": ":"
+                      },
+                      "count": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "min": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          },
+                          "max": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        }
+                      },
+                      "count.min": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000000,
+                        "description": "The older, dotted spelling of count: {...}'s leaf."
+                      },
+                      "count.max": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000000,
+                        "description": "The older, dotted spelling of count: {...}'s leaf."
+                      },
+                      "chance": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "weight": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    },
+                    "description": "An element: its fields by name; a struct of the element as a nested object."
+                  }
+                }
+              }
             }
           },
           "allOf": [
