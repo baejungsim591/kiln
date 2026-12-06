@@ -1436,6 +1436,95 @@ fn a_failed_update_download_leaves_the_old_version() {
     assert_eq!(done.updated.unwrap().instance.version, "1.0.1");
 }
 
+/// While the game runs, a loaded mod whose Library folder changed (a mod wrote into it; on Windows the game runs mods
+/// from the Library) is left alone: the waiting part writes only entries new to the Library, and the apply at Play, with
+/// the game closed, puts the rest right. Whether the game runs is asked after the download (it may be started meanwhile).
+#[test]
+fn an_update_while_the_game_runs_writes_only_new_library_entries() {
+    let t = tmp("upheld");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let (b, cb, pid, g, vid) = loaded_friend(&t, &fake, &ep, &[]);
+    let alpha = crate::profile::get(&b, &pid).unwrap().mods.kiln.iter().find(|m| m.id == "alpha").cloned().unwrap();
+    let manifest = b.library_entry(ModKind::Kiln, "alpha", &alpha.version, &alpha.hash).unwrap().join("kiln.mod.json");
+    let mut text = std::fs::read_to_string(&manifest).unwrap();
+    text.push('\n');
+    std::fs::write(&manifest, &text).unwrap();
+    std::fs::File::options().write(true).open(&manifest).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60)).unwrap();
+    assert!(pack::lacking_of(&b, &pid).unwrap().ids().contains("alpha"), "alpha reads as changed in its Library folder");
+    let before = mod_downloads(&fake).len();
+    let gid = g.id.clone();
+    let mut runs = |x: &GameInstall| {
+        assert!(mod_downloads(&fake).len() > before, "asked whether the game runs only after the download");
+        Ok(x.id == gid)
+    };
+    let done = update_now(&b, &cb, &UpdateRequest { profile: pid.clone(), version_id: vid, consent: true, ..Default::default() }, &mut runs, &mut NoProgress).unwrap();
+    let w = done.waiting.expect("waiting");
+    assert!(w.imported.iter().any(|r| r.id == "gamma"), "{:?}", w.imported);
+    assert!(w.imported.iter().all(|r| r.id != "alpha"), "{:?}", w.imported);
+    assert_eq!(std::fs::read_to_string(&manifest).unwrap(), text, "the folder the game runs alpha from is not written");
+    assert!(!b.library().join(crate::library::CHANGED_DIR).exists(), "nothing of alpha was put aside either");
+    // the game closed: Play applies it, alpha's own files back from the update's pack
+    let applied = pack::apply_queued(&b, &pid, &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(applied.updated.unwrap().instance.version, "1.0.1");
+    assert!(!pack::lacking_of(&b, &pid).unwrap().ids().contains("alpha"));
+}
+
+/// A waiting update that can never apply (its pack file gone, or no longer the one pinned) stops waiting with a plain
+/// word instead of failing every Play, and the version the player had stays; a later update replaces a waiting one and
+/// takes its thin pack along.
+#[test]
+fn a_waiting_update_that_can_never_apply_stops_waiting() {
+    let t = tmp("upstale");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let (b, cb, pid, g, v2) = loaded_friend(&t, &fake, &ep, &[]);
+    let gid = g.id.clone();
+    let game_file = game_profile(&g);
+    let req = |v: &str| UpdateRequest { profile: pid.clone(), version_id: v.into(), consent: true, ..Default::default() };
+    let thin = |b: &DataDirs| match pack::queued_of(b, &pid).expect("waiting").source {
+        ModpackSource::Path { path, .. } => path,
+        other => panic!("{other:?}"),
+    };
+    update_now(&b, &cb, &req(&v2), &mut |x: &GameInstall| Ok(x.id == gid), &mut NoProgress).unwrap();
+    let first = thin(&b);
+    assert!(first.is_file());
+    // the creator's next version while the game still runs: it replaces the waiting one, whose thin pack goes
+    let a = DataDirs::at(t.0.join("creator"));
+    let apid = crate::profile::list(&a).unwrap().into_iter().find(|p| p.name == "Ember run").unwrap().id;
+    add_mods(&a, &apid, &t.0, &["delta"]);
+    let ca = Crucible::new(&ep, &fake, "0.2.0-dev").with_session(Some(KEY.into()));
+    let v3 = share(&a, &ca, &ShareRequest { profile: apid, ..Default::default() }, None, &mut NoProgress).unwrap().version;
+    let (v3, v3_version) = (v3.id, v3.version);
+    update_now(&b, &cb, &req(&v3), &mut |x: &GameInstall| Ok(x.id == gid), &mut NoProgress).unwrap();
+    let second = thin(&b);
+    assert_ne!(first, second);
+    assert!(!first.exists() && second.is_file(), "the replaced update's thin pack goes");
+    // the same version again: the new thin pack is kept (it has the same name)
+    update_now(&b, &cb, &req(&v3), &mut |x: &GameInstall| Ok(x.id == gid), &mut NoProgress).unwrap();
+    assert_eq!(thin(&b), second);
+    assert!(second.is_file());
+    // its file changed since: Play says so once, the update stops waiting, the old version stays as it was
+    std::fs::write(&second, b"not that pack").unwrap();
+    let e = pack::apply_queued(&b, &pid, &mut |_| Ok(false), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::HashMismatch, "{e:?}");
+    assert!(e.message.contains("stopped waiting") && e.message.contains("press Update again"), "{}", e.message);
+    assert!(pack::queued_of(&b, &pid).is_none());
+    assert!(!second.exists());
+    assert_eq!(pack::instance(&b, &pid).unwrap().unwrap().version, "1.0.0");
+    assert_eq!(game_profile(&g), game_file);
+    // its file gone: the same
+    update_now(&b, &cb, &req(&v3), &mut |x: &GameInstall| Ok(x.id == gid), &mut NoProgress).unwrap();
+    std::fs::remove_file(thin(&b)).unwrap();
+    let e = pack::apply_queued(&b, &pid, &mut |_| Ok(false), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound, "{e:?}");
+    assert!(pack::queued(&b).unwrap().is_empty());
+    assert_eq!(pack::apply_queued(&b, &pid, &mut |_| Ok(false), &mut NoProgress).unwrap_err().code, ErrorCode::NotFound, "nothing waits any more");
+    // Update with the game closed still takes the newest version
+    let done = update_now(&b, &cb, &req(&v3), &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(done.updated.unwrap().instance.version, v3_version);
+}
+
 /// A .kilnpack file of a newer version, updated from the launcher with the game closed and while it runs.
 #[test]
 fn a_newer_pack_file_updates_now_or_waits_for_the_game() {
@@ -1556,8 +1645,9 @@ impl Progress for Clock {
 }
 
 /// Where an update of a big pack spends its time (owner 12-06: "crucible pack updates need to be quicker"). Not a gate:
-/// `cargo test -p kiln-manage --features full --lib crucible::tests::timing -- --ignored --nocapture`, numbers in
-/// /mnt/Dongus/kiln-wave/dev32/out/crucible-update/FINDINGS.md. A friend has version 1 of an 18-mod, ~118 MB pack; the
+/// `cargo test -p kiln-manage --features full --lib crucible::tests::timing -- --ignored --nocapture` prints where the
+/// time goes (0.2.0-dev.32.26 on win1: screen + Update 34 s before, 2.4 s after; a file's plan + update 23 s before,
+/// 8.6 s after). A friend has version 1 of an 18-mod, ~118 MB pack; the
 /// creator's version 2 updates two mods, adds one and removes one. Downloads over a modelled network: 60 ms a request,
 /// 30 MB/s a connection.
 #[test]

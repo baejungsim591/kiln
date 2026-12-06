@@ -1878,6 +1878,8 @@ struct Staged {
     dir: PathBuf,
     /// The client mods unpacked here (the Library lacks them): (kind, id).
     unpacked: BTreeSet<(ModKind, String)>,
+    /// The layer goes into the Library ([`stage_import`]); not while a game runs and the Library has its folder.
+    layer: bool,
 }
 
 impl Drop for Staged {
@@ -1892,15 +1894,24 @@ pub(crate) fn library_has_mod(dirs: &DataDirs, m: &PackMod) -> bool {
     library_has(dirs, &m.library_ref())
 }
 
+/// Whether the Library has a folder for this entry at all, whatever is in it now.
+fn library_entry_there(dirs: &DataDirs, r: &LibraryRef) -> bool {
+    dirs.library_entry(r.kind, &r.id, &r.version, &r.hash).is_ok_and(|f| f.exists())
+}
+
 /// Reads a pack for an update or its staging: every check of [`read`] over what the file carries; only the client mods
 /// the Library lacks are unpacked (an unchanged mod is hashed in the zip, never written out or imported again). A client
 /// mod the file leaves out is accepted when `may_lack` allows it AND the Library has it (a thin pack Crucible's update
-/// puts together carries only what changed); otherwise refused.
-fn stage_read(dirs: &DataDirs, zip_file: &Path, sha256: Option<&str>, may_lack: &dyn Fn(&PackMod) -> bool) -> Result<Staged> {
+/// puts together carries only what changed); otherwise refused. `game_runs` (the safe part while the game runs,
+/// [`stage_update`]): only entries new to the Library are unpacked and imported. An entry whose folder is there but reads
+/// as changed (a mod wrote into it; on Windows the game runs mods from the Library) is left for the apply with the game
+/// closed: an import would put its files back, and the game holds them.
+fn stage_read(dirs: &DataDirs, zip_file: &Path, sha256: Option<&str>, may_lack: &dyn Fn(&PackMod) -> bool, game_runs: bool) -> Result<Staged> {
     let dir = dirs.root.join("modpacks").join("staging").join(crate::hash::hex(&crate::util::random_bytes::<6>()?));
     let unpacked = std::cell::RefCell::new(BTreeSet::new());
+    let held = |r: &LibraryRef| game_runs && library_entry_there(dirs, r);
     let want = |m: &PackMod| {
-        let w = m.env().client != Need::Unsupported && !library_has_mod(dirs, m);
+        let w = m.env().client != Need::Unsupported && !library_has_mod(dirs, m) && !held(&m.library_ref());
         if w {
             unpacked.borrow_mut().insert((m.kind, m.id.clone()));
         }
@@ -1921,7 +1932,8 @@ fn stage_read(dirs: &DataDirs, zip_file: &Path, sha256: Option<&str>, may_lack: 
         return Err(err(ErrorCode::NotFound, format!("{} {} is not in your Library any more and this pack file leaves it out: try the update again",
             m.name.as_deref().unwrap_or(&m.id), m.version)));
     }
-    Ok(Staged { read, dir, unpacked })
+    let layer = read.index.layer.as_ref().is_some_and(|l| !held(&LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() }));
+    Ok(Staged { read, dir, unpacked, layer })
 }
 
 /// Imports what [`stage_read`] unpacked (the mods the Library lacked, and the layer) into the Library: the entries new
@@ -1934,7 +1946,7 @@ fn stage_import(dirs: &DataDirs, st: &Staged, progress: &mut dyn Progress) -> Re
         paths.push(crate::mod_package::pack_import_path(m.kind, &m.id, &st.dir.join(&m.path), m.content_hash.as_deref())?);
         want.push(m.library_ref());
     }
-    if let Some(l) = &ix.layer {
+    if let Some(l) = ix.layer.as_ref().filter(|_| st.layer) {
         paths.push(st.dir.join(&l.path));
         want.push(LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() });
     }
@@ -2744,7 +2756,7 @@ pub(crate) fn update_with(dirs: &DataDirs, req: &UpdateRequest, may_lack: &dyn F
     let (zip_file, sha, url) = fetch(dirs, &req.source, req.allow_http, progress)?;
     progress.stage("check");
     progress.report(Some(0.5), "checking the pack");
-    let staged = stage_read(dirs, &zip_file, sha.as_deref(), may_lack)?;
+    let staged = stage_read(dirs, &zip_file, sha.as_deref(), may_lack, false)?;
     let r = &staged.read;
     same_pack(&inst, &r.index)?;
     let c = compute(dirs, &profile, &inst, r, &zip_file, &req.optional)?;
@@ -2979,10 +2991,21 @@ pub struct Queued {
     pub queued: String,
 }
 
-/// Remembers an update for when the game is closed (one per instance: a later one replaces it).
+/// Remembers an update for when the game is closed (one per instance: a later one replaces it, and the thin pack the
+/// one it replaces had goes).
 pub fn queue(dirs: &DataDirs, pid: &str, q: &Queued) -> Result<()> {
     instance(dirs, pid)?.ok_or_else(|| Error::not_found(format!("profile {pid} is not a Crucible instance")))?;
-    crate::util::write_json_atomic(&pack_dir(dirs, pid).join(QUEUED_FILE), q)
+    let before = queued_of(dirs, pid);
+    crate::util::write_json_atomic(&pack_dir(dirs, pid).join(QUEUED_FILE), q)?;
+    // (the same version again is put together under the same name: that file is the new one's)
+    let path = |q: &Queued| match &q.source {
+        ModpackSource::Path { path, .. } => Some(path.clone()),
+        ModpackSource::Url { .. } => None,
+    };
+    if let Some(b) = before.filter(|b| path(b) != path(q)) {
+        drop_thin(dirs, &b);
+    }
+    Ok(())
 }
 
 /// The update waiting for a profile, if any.
@@ -2995,15 +3018,23 @@ pub fn queued(dirs: &DataDirs) -> Result<Vec<(String, Queued)>> {
     Ok(instances(dirs)?.into_iter().filter_map(|(pid, _)| queued_of(dirs, &pid).map(|q| (pid, q))).collect())
 }
 
-/// Forgets the update waiting for a profile (applied, or replaced by an update that went through).
+/// Forgets the update waiting for a profile (applied, replaced by an update that went through, one that can never apply,
+/// or the instance uninstalled).
 pub fn unqueue(dirs: &DataDirs, pid: &str) {
-    // a thin pack Crucible's update put together for it goes too (a dropped file stays where the player has it)
-    if let Some(Queued { source: ModpackSource::Path { path, .. }, .. }) = queued_of(dirs, pid)
+    if let Some(q) = queued_of(dirs, pid) {
+        drop_thin(dirs, &q);
+    }
+    let _ = std::fs::remove_file(pack_dir(dirs, pid).join(QUEUED_FILE));
+}
+
+/// Removes the thin pack Crucible's update put together for a queued update (a dropped file stays where the player has
+/// it).
+fn drop_thin(dirs: &DataDirs, q: &Queued) {
+    if let ModpackSource::Path { path, .. } = &q.source
         && path.starts_with(dirs.root.join("crucible").join("packs"))
     {
         let _ = std::fs::remove_file(path);
     }
-    let _ = std::fs::remove_file(pack_dir(dirs, pid).join(QUEUED_FILE));
 }
 
 /// What [`stage_update`] did: the version's parts are in the Library; the profile waits.
@@ -3026,7 +3057,7 @@ pub fn stage_update(dirs: &DataDirs, pid: &str, zip_file: &Path, sha256: Option<
     let inst = instance(dirs, pid)?.ok_or_else(|| Error::not_found(format!("profile {pid} is not a Crucible instance")))?;
     progress.stage("check");
     progress.report(Some(0.5), "checking the pack");
-    let staged = stage_read(dirs, zip_file, sha256, may_lack)?;
+    let staged = stage_read(dirs, zip_file, sha256, may_lack, true)?;
     same_pack(&inst, &staged.read.index)?;
     progress.stage("import");
     let imported = stage_import(dirs, &staged, progress)?;
@@ -3120,7 +3151,7 @@ pub fn update_now(dirs: &DataDirs, req: &UpdateRequest, running: &mut dyn FnMut(
             drop: req.drop.clone(),
             queued: crate::util::now_rfc3339(),
         })?;
-        progress.report(Some(1.0), &format!("{} {} is ready: it is applied when the game is closed", ix.name, ix.version));
+        progress.report(Some(1.0), &format!("{} {} is downloaded: it finishes at your next Play", ix.name, ix.version));
         return Ok(UpdateOutcome { waiting: Some(Waiting { game: g.id, version: ix.version, imported }), took_ms: t0.elapsed().as_millis() as u64, ..empty_outcome() });
     }
     let r = update(dirs, req, progress)?;
@@ -3135,16 +3166,32 @@ pub(crate) fn empty_outcome() -> UpdateOutcome {
 /// Applies the update waiting for a profile ([`Queued`]): from its pinned file, with the player's choices, nothing
 /// downloaded (its parts are in the Library), then the profile written into each game it is loaded on. Refused while
 /// one of them runs. A conflict new since it was asked (the player changed a setting meanwhile) is refused with the plan,
-/// as any update is, and the update keeps waiting.
+/// as any update is, and the update keeps waiting. One that can never apply (its file is gone or no longer the one
+/// pinned, or a mod it leaves out left the Library) stops waiting, so Play does not fail on it each time: the pack's
+/// Update fetches it again.
 pub fn apply_queued(dirs: &DataDirs, pid: &str, running: &mut dyn FnMut(&GameInstall) -> Result<bool>, progress: &mut dyn Progress) -> Result<UpdateOutcome> {
     let q = queued_of(dirs, pid).ok_or_else(|| Error::not_found(format!("profile {pid} has no update waiting")))?;
     if running_game(dirs, pid, running)?.is_some() {
         return Err(Error::new(ErrorCode::GameRunning, "Close the game first."));
     }
+    let stale = |e: &Error| err(e.code, format!("Version {} can no longer be applied, so it stopped waiting: open the pack's update and press Update again. ({})",
+        q.version, e.message));
+    if let ModpackSource::Path { path, .. } = &q.source && !path.is_file() {
+        unqueue(dirs, pid);
+        return Err(stale(&Error::not_found(format!("{} is gone", path.display()))));
+    }
     let t0 = std::time::Instant::now();
-    let req = UpdateRequest { profile: pid.into(), source: q.source.clone(), consent: true, allow_http: false, optional: q.optional, resolve: q.resolve, all: q.all, drop: q.drop };
+    let req = UpdateRequest { profile: pid.into(), source: q.source.clone(), consent: true, allow_http: false, optional: q.optional.clone(), resolve: q.resolve.clone(),
+        all: q.all, drop: q.drop.clone() };
     // (update_with forgets the queued update and its thin pack once it stands)
-    let r = update_with(dirs, &req, &|_| true, progress)?;
+    let r = match update_with(dirs, &req, &|_| true, progress) {
+        Ok(r) => r,
+        Err(e) if matches!(e.code, ErrorCode::HashMismatch | ErrorCode::NotFound) => {
+            unqueue(dirs, pid);
+            return Err(stale(&e));
+        }
+        Err(e) => return Err(e),
+    };
     let (activated, not_activated) = activate_loaded(dirs, pid, progress);
     Ok(UpdateOutcome { updated: Some(r), activated, not_activated, took_ms: t0.elapsed().as_millis() as u64, ..empty_outcome() })
 }
@@ -3169,6 +3216,7 @@ pub fn uninstall(dirs: &DataDirs, pid: &str) -> Result<UninstallResult> {
         authors: Vec::new(), description: None, game: None, kiln: None, api: None, crucible: None, mods: Vec::new(), layer: None,
         order: PackOrder::default(), dropins: Vec::new(), overrides: Vec::new(), server: None, changes: None,
     }, BTreeMap::new()));
+    unqueue(dirs, pid);
     crate::profile::delete(dirs, pid)?;
     let ours: BTreeSet<(ModKind, String)> = base.mods.iter().map(|m| (m.kind, m.id.clone()))
         .chain(base.layer.iter().map(|l| (ModKind::Kiln, l.id.clone()))).collect();

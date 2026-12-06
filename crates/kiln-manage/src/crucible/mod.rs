@@ -982,7 +982,8 @@ fn download_parts(dirs: &DataDirs, c: &Crucible, ix: &PackIndex, raw: &Value, pa
         let role = if ix.layer.as_ref().is_some_and(|l| &l.id == id) { "layer" } else { "mod" };
         let dest = root(dirs).join("cache").join(if role == "layer" { "l" } else { "f" }).join(format!("{}.zip", f.sha256));
         archives.insert(f.sha256.clone(), dest.clone());
-        if dest.is_file() && crate::hash::sha256_file(&dest).is_ok_and(|(h, n)| h == f.sha256 && n == f.size) {
+        // one download per stored file: two parts with the same archive would write the same .part at once
+        if jobs.iter().any(|j: &Job| j.dest == dest) || dest.is_file() && crate::hash::sha256_file(&dest).is_ok_and(|(h, n)| h == f.sha256 && n == f.size) {
             *got += f.size;
             continue;
         }
@@ -1342,13 +1343,21 @@ pub fn update_now(dirs: &DataDirs, c: &Crucible, req: &UpdateRequest, running: &
     }
     let t0 = std::time::Instant::now();
     let inst = pack::instance(dirs, &req.profile)?.ok_or_else(|| Error::not_found(format!("profile {} is no Crucible pack", req.profile)))?;
-    let held = pack::running_game(dirs, &req.profile, running)?;
     let thin = fetch_update(dirs, c, &req.version_id, true, &mut Scaled { inner: progress, from: 0.0, to: 0.6 })?;
     let file = thin.file.file.clone();
     if let Err(e) = same_crucible_pack(&inst, &thin.index) {
         let _ = std::fs::remove_file(&file);
         return Err(e);
     }
+    // asked after the download (it may take minutes, and the game may be started from Steam meanwhile): what follows
+    // writes the profile only when no game runs with it now
+    let held = match pack::running_game(dirs, &req.profile, running) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = std::fs::remove_file(&file);
+            return Err(e);
+        }
+    };
     let source = ModpackSource::Path { path: file.clone(), sha256: Some(thin.file.sha256.clone()) };
     let mut rest = Scaled { inner: progress, from: 0.6, to: 1.0 };
     if let Some(g) = held {
@@ -1365,7 +1374,7 @@ pub fn update_now(dirs: &DataDirs, c: &Crucible, req: &UpdateRequest, running: &
             version: ix.version.clone(), source, version_id: Some(req.version_id.clone()), optional: req.optional.clone(), resolve: req.resolve.clone(),
             all: req.all, drop: req.drop.clone(), queued: crate::util::now_rfc3339(),
         })?;
-        rest.report(Some(1.0), &format!("{} {} is ready: it is applied when the game is closed", ix.name, ix.version));
+        rest.report(Some(1.0), &format!("{} {} is downloaded: it finishes at your next Play", ix.name, ix.version));
         return Ok(pack::UpdateOutcome { waiting: Some(pack::Waiting { game: g.id, version: ix.version, imported }), downloaded: thin.downloaded,
             took_ms: t0.elapsed().as_millis() as u64, ..pack::empty_outcome() });
     }
