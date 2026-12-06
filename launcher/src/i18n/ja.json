@@ -4936,7 +4936,7 @@
     },
     "files": "セーブファイル",
     "steamUser": "Steam ユーザー {id}",
-    "openFolder": "フォルダーを開く",
+    "openFolder": "セーブフォルダーを開く",
     "unavailable": "セーブデータを利用できません",
     "none": "セーブデータが見つかりません"
   },

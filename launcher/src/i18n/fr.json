@@ -5038,7 +5038,7 @@
     },
     "files": "Fichiers de sauvegarde",
     "steamUser": "Utilisateur Steam {id}",
-    "openFolder": "Ouvrir le dossier",
+    "openFolder": "Ouvrir le dossier des sauvegardes",
     "unavailable": "Sauvegardes indisponibles",
     "none": "Aucune sauvegarde trouvée"
   },

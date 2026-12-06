@@ -6,7 +6,7 @@ import type { SaveSlot } from "../api/commands";
 import { qk, useGame } from "../api/hooks";
 import { SaveBackups } from "../components/SaveBackups";
 import { useT, type TFunction } from "../i18n";
-import { Badge, Card, EmptyState, IconButton, Page, PageHeader, Table, errorText, fmtAgo, fmtBytes, toast, type Column } from "../ui";
+import { Badge, Button, Card, EmptyState, Page, PageHeader, Table, errorText, fmtAgo, fmtBytes, toast, type Column } from "../ui";
 
 /** A slot's kind as a word (lower case: the Badge capitalizes it). */
 function kindWord(t: TFunction, kind: SaveSlot["kind"]): string {
@@ -34,7 +34,7 @@ export default function SavesPage() {
     <Page>
       <PageHeader title={t("saves.title")} sub={t("saves.sub", { count: slots.data?.length ?? 0 })} />
       <Card flush title={t("saves.files")} sub={slots.data?.[0]?.steamId ? t("saves.steamUser", { id: slots.data[0].steamId }) : undefined}
-        actions={dir && <IconButton label={t("saves.openFolder")} icon={<FolderOpen />} onClick={() => api.appOpenPath(dir).catch((e) => toast.error(e))} />}>
+        actions={dir && <Button size="s" icon={<FolderOpen size={14} />} onClick={() => api.appOpenPath(dir).catch((e) => toast.error(e))}>{t("saves.openFolder")}</Button>}>
         {slots.error ? <EmptyState title={t("saves.unavailable")} hint={errorText(slots.error)} /> : (
           <Table aria-label={t("saves.files")} columns={cols} rows={slots.data ?? []} rowKey={(s) => s.path} rowHeight={42} empty={<EmptyState title={t("saves.none")} />} />
         )}

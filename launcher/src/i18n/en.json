@@ -6339,7 +6339,7 @@
     },
     "files": "Save files",
     "steamUser": "Steam user {id}",
-    "openFolder": "Open folder",
+    "openFolder": "Open saves folder",
     "unavailable": "Saves unavailable",
     "none": "No saves found"
   },
