@@ -10,12 +10,12 @@ import subprocess
 import tempfile
 import zipfile
 
-RELEASE = "0.6.22"
+RELEASE = "0.6.23"
 LUA = "1.43.0"
 ARCHIVE_NAME = f"EMF-{RELEASE}.zip"
 UPSTREAM = "https://github.com/matenm/emf-enshrouded"
 URL = f"{UPSTREAM}/releases/download/v{RELEASE}/{ARCHIVE_NAME}"
-ARCHIVE_SHA256 = "fb25c4fdb8f65929e0908587de5a8d62c580623ff9f6e59428896a4d63d3a76f"
+ARCHIVE_SHA256 = "ff84aee790a404bd474ab00d10828c2ffb0a761f5b0dd8a0c3a3a7c6d087fbd5"
 MEMBERS = {
     "lua.dll": f"EMF-{RELEASE}/game/emf/mods/lua/lua.dll",
     "mod.json": f"EMF-{RELEASE}/game/emf/mods/lua/mod.json",
@@ -24,7 +24,8 @@ MEMBERS = {
 }
 SOURCE = (f"EMF's unmodified Lua host {LUA}, from EMF {RELEASE} (MIT).\n"
           f"Artifact: {URL}\nArchive SHA-256: {ARCHIVE_SHA256}\n"
-          f"Source: {UPSTREAM}/tree/v{RELEASE}/mods/lua and src/lua_host.\n")
+          f"Source: {UPSTREAM}/tree/v{RELEASE}/mods/lua and src/lua_host.\n"
+          f"EMF {RELEASE}'s host has the game's type layouts from the 2026-12-02 game update.\n")
 
 
 def verified_files(archive):
