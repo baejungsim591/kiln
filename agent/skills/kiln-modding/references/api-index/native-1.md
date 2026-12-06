@@ -1,4 +1,4 @@
-# Native ABI rows (mod API 0.2.47): part 1 of 4
+# Native ABI rows (mod API 0.2.48): part 1 of 4
 
 One line per row: header, `Table.row`, @offset, mod API, comment (native.md says more).
 
@@ -30,7 +30,7 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_api.h `KilnApi.post_world` @192
 - kiln_api.h `KilnApi.subscribe_world` @200
 - kiln_api.h `KilnApi.session` @208
-- kiln_api.h `KilnApi.run_idle` @216 `upcoming` — run_idle (since 0.2.0-dev.32.24): runs fn(user) now, on the calling thread, while no world of any kind is...
+- kiln_api.h `KilnApi.run_idle` @216 `0.2.48` — run_idle (since 0.2.0-dev.32.24): runs fn(user) now, on the calling thread, while no world of any kind is...
 
 ## services/kiln_abilities.h — service `kiln.abilities`
 ### KilnAbilitiesApi — 328 bytes

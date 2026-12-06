@@ -303,8 +303,8 @@ enum: UpTo, Add
 - `Exact { get; init; } -> bool` — All of it or nothing; default false: as many crafts as the base's stock and the station's room cover.
 - `Keep { get; init; } -> IReadOnlyDictionary<ItemId, long>?` — Reserves: at least this many of each item stay in the base's stock containers (up to 64 items).
 - `Mode { get; init; } -> FillMode` — `FillMode.UpTo` (default) or `FillMode.Add`.
-- `OnlyIfSelected { get; init; } -> bool` `upcoming` — Refuse unless `FillOptions.Recipe` is still the station's selected recipe when the fill runs.
-- `OnlyIfUseAllOptions { get; init; } -> bool` `upcoming` — Refuse unless the station's "use all ingredient options" switch (`StationInfo.UseAllOptions`) is on when the fill...
+- `OnlyIfSelected { get; init; } -> bool` `0.2.48` — Refuse unless `FillOptions.Recipe` is still the station's selected recipe when the fill runs.
+- `OnlyIfUseAllOptions { get; init; } -> bool` `0.2.48` — Refuse unless the station's "use all ingredient options" switch (`StationInfo.UseAllOptions`) is on when the fill...
 - `Player { get; init; } -> EntityId` — Also take from this player's inventories first, as the game's own button does.
 - `Recipe { get; init; } -> uint?` — The recipe to fill for; null: the station's selected recipe.
 - `UseLinkedSources { get; init; } -> bool` `0.2.21` — Also take from `FillOptions.Player`'s linked crafting sources registered with `CraftSourceOptions.Fills`, in any...
