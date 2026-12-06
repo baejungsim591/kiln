@@ -1062,9 +1062,9 @@
     "area": "{area}  (zaliczone {done}/{count})",
     "cheats_note": "Testy oznaczone cheats zmieniają postać na stałe: użyj postaci na jeden raz i usuń ją potem.",
     "verdict": {
-      "pass": "ZALICZ.",
-      "fail": "BŁĄD",
-      "skip": "POMIŃ"
+      "pass": "ZALICZONY",
+      "fail": "NIEZALICZONY",
+      "skip": "POMINIĘTY"
     },
     "run": "Uruchom",
     "item": {
