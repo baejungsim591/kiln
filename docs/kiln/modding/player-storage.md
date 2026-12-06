@@ -120,8 +120,10 @@ Log.Info(_ammo.ToString());   // "... shown", or why not here (a dedicated serve
   inventories, so it moves the stack out of the storage into the backpack (the cell that slot's selection names, or the
   first free one) and selects it there. Nothing moves it back.
 - `PlayerStorageAmmoOptions.Activate` uses `PlayerStorage.Activate` instead: Kiln moves the stack into the backpack and
-  equips it there, and the one it activated before goes back into the storage (if the equip fails, the stack goes back
-  instead). Use it to keep the backpack tidy. Your own commands can call `Activate(player, index)` too.
+  equips it there, then tries to return the different stack this storage last activated for that ammunition slot, if
+  the remembered backpack cell still holds that item. If the equip fails, Kiln instead tries to return what it
+  moved. Items that cannot go back (storage full or filter) stay in the backpack. Use it to keep the backpack tidy.
+  Your own commands can call `Activate(player, index)` too.
 
 A client half that reads `PlayerStorage.Client.Rows` itself on a game that joined another's world cannot ask
 `Items.Get` what an item is (that game has no item catalog): `PlayerStorageRow.Flags` carries the item's `AmmoKinds` as

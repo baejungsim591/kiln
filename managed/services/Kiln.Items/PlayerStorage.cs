@@ -397,8 +397,9 @@ public sealed class PlayerStorage
 
     /// <summary>
     /// Makes the arrows or spell in slot <paramref name="index"/> the player's active ammunition through the backpack: the
-    /// stack moves into the backpack (<see cref="Items.Move"/>) and is equipped there (<see cref="Items.Equip"/>), and the
-    /// stack this storage activated before for that slot goes back into the storage. Equipping the storage slot itself
+    /// stack moves into the backpack (<see cref="Items.Move"/>) and is equipped there (<see cref="Items.Equip"/>). Kiln then
+    /// tries to return the different stack this storage last activated for that slot, if the remembered backpack cell
+    /// still holds that item. Equipping the storage slot itself
     /// (<see cref="Items.Equip"/> with <see cref="Slot"/>) does not equip in place either: the game selects arrows and
     /// spells where they lie only in the player's own inventories, so it moves the stack into the backpack and selects it
     /// there, and nothing moves it back. <see cref="PlayerStorageAmmoOptions.Activate"/> makes the HUD's picks use this.
@@ -498,8 +499,8 @@ public sealed class PlayerStorage
         /// lists (<c>Ui.AmmoList</c>, GitHub issue 127), and takes the player's pick of such a row on the server: it equips
         /// its storage slot (<see cref="Items.Equip"/>), which makes the game move the stack into the backpack and select it
         /// there (the game selects ammunition in place only in the player's own inventories), or with
-        /// <see cref="PlayerStorageAmmoOptions.Activate"/> moves it into the backpack itself and puts the stack it activated
-        /// before back (<see cref="PlayerStorage.Activate"/>). Both halves of the common case in one call: make it on both
+        /// <see cref="PlayerStorageAmmoOptions.Activate"/> moves it into the backpack itself and tries to return the stack it
+        /// activated before (<see cref="PlayerStorage.Activate"/>). Both halves of the common case in one call: make it on both
         /// sides, in <c>OnLoad</c> of a mod with side <c>both</c>.
         /// </summary>
         /// <remarks>
