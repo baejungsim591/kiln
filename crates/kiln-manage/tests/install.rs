@@ -2663,9 +2663,9 @@ mod emf_content {
             // a value: UTF-8 BOM, a comment, other sections, a key in another case, spaces and a comment after the value
             (b"\xef\xbb\xbf; EMF settings\r\n[backup]\r\non_start=1\r\n\r\n[Content]\r\nlog_opens=0\r\n  Mode = auto ; default\r\n[chat]\nadmins=Steam_1\n",
              b"\xef\xbb\xbf; EMF settings\r\n[backup]\r\non_start=1\r\n\r\n[Content]\r\nlog_opens=0\r\n  Mode = off ; default\r\n[chat]\nadmins=Steam_1\n",
-             Prior::Value { value: "auto".into() }),
+             Prior::Value { value: "auto".into(), bytes: None }),
             // an empty value (EMF reads it as auto)
-            (b"[content]\r\nmode=\r\n", b"[content]\r\nmode=off\r\n", Prior::Value { value: String::new() }),
+            (b"[content]\r\nmode=\r\n", b"[content]\r\nmode=off\r\n", Prior::Value { value: String::new(), bytes: None }),
             // no mode in [content] (LF line endings): added right after the section line
             (b"[content]\nlog_opens=1\n[chat]\nadmins=x\n", b"[content]\nmode=off\nlog_opens=1\n[chat]\nadmins=x\n", Prior::KeyAbsent),
             // no [content] at all, last line without a line ending: the section goes at the end
@@ -2688,7 +2688,7 @@ mod emf_content {
         let utf16 = |s: &str| [b"\xff\xfe".as_slice(), &s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>()].concat();
         let (dirs, game, inst, _, r) = installed(&t, "utf16", Some(&utf16("[content]\r\nmode=on\r\n[chat]\r\nadmins=Zoë\r\n")));
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), utf16("[content]\r\nmode=off\r\n[chat]\r\nadmins=Zoë\r\n"));
-        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into(), bytes: None }));
         install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), utf16("[content]\r\nmode=on\r\n[chat]\r\nadmins=Zoë\r\n"));
     }
@@ -2697,22 +2697,22 @@ mod emf_content {
     fn repair_is_idempotent_and_keeps_the_first_record() {
         let t = tmp("emf-ini-repair");
         let (dirs, game, inst, b, r) = installed(&t, "g", Some(b"[content]\r\nmode=on\r\n"));
-        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into(), bytes: None }));
         let off = b"[content]\r\nmode=off\r\n";
         // Repair: nothing to change, the record of what was there before Kiln stays
         let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), off);
-        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into(), bytes: None }));
         // EMF.exe set it back to auto: Repair switches it off again and still remembers "on"
         put(&game, INI, b"[content]\r\nmode=auto\r\n");
         let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), off);
-        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into(), bytes: None }));
         // the file is gone: Repair writes it again, the record stays the first one
         std::fs::remove_file(game.join(INI)).unwrap();
         let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\nmode=off\r\n");
-        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into(), bytes: None }));
         install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
         assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\nmode=on\r\n");
     }

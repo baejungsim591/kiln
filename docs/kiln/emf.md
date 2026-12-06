@@ -276,7 +276,11 @@ shows one note: **"EMF's own loader is not needed: Kiln runs EMF mods itself"**.
   `emf\` folder: `[content] mode=off` in `emf\emf_core.ini` (the file is created with just that when it is missing).
   Only that one value changes; other lines, comments, line endings and the encoding stay. The install receipt records
   what was there before (the value, no `mode`, or no file), and a later Repair keeps that first record. Uninstall puts
-  it back while the value is still Kiln's `off`; a value you changed since stays as you set it.
+  it back while the value is still Kiln's `off`; a value you changed since stays as you set it. Section/key case,
+  padded section names and duplicate keys follow Windows' profile lookup: only the first matching section and its
+  first key count. ANSI values that are not UTF-8 carry their original bytes in the receipt; if you change such a file to
+  UTF-16 afterwards, uninstall leaves it alone rather than guessing its old code page. Older launchers can read the
+  receipt, but cannot restore this setting, and an older launcher's Repair loses the optional record.
 
 This fixes kiln#187's tick loss caused by EMF's foreign trampoline. It does not fill missing API functions: see
 [the parity report](emf-parity.md). A foreign hook's entry jump alone cannot prove that its trampoline reaches

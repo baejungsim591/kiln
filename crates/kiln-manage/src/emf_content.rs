@@ -7,7 +7,8 @@
 //! (other lines, comments, line endings, a UTF-8 or UTF-16 byte order mark) stays as it was.
 //!
 //! The file is read as Windows' profile functions read it: the first `[content]` section only (case ignored), its first
-//! `mode` key (case and spaces around the name ignored). A UTF-16 file (with its byte order mark) is edited in UTF-16;
+//! `mode` key (case and profile whitespace around section/key names ignored). A bare key has no value and shadows
+//! later keys, so Kiln inserts ahead of it. A UTF-16 file (with its byte order mark) is edited in UTF-16;
 //! any other file byte by byte, which keeps ANSI and UTF-8 text alike (the edit is ASCII).
 
 use serde::{Deserialize, Serialize};
@@ -32,7 +33,12 @@ pub enum Prior {
     /// The file had no `mode` in `[content]` (or no `[content]`): Kiln added the line.
     KeyAbsent,
     /// `mode` had this value, as written (without spaces around it or a comment after it).
-    Value { value: String },
+    Value {
+        value: String,
+        /// Lossless original bytes when an ANSI value is not UTF-8. `value` is then for display only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bytes: Option<Vec<u8>>,
+    },
 }
 
 /// What Uninstall does with the file.
@@ -56,24 +62,27 @@ pub fn switch_off(before: Option<&[u8]>) -> (Option<Vec<u8>>, Prior) {
     let found = find(&t.units);
     if let Some((_, value)) = found.key {
         let was = t.string(value.clone());
+        let raw: Vec<u8> = t.units[value.clone()].iter().map(|&u| u as u8).collect();
+        let bytes = (t.wide.is_none() && std::str::from_utf8(&raw).is_err()).then_some(raw);
+        let prior = Prior::Value { value: was.clone(), bytes };
         if was.eq_ignore_ascii_case(OFF) {
-            return (None, Prior::Value { value: was });
+            return (None, prior);
         }
         let off = t.units_of(OFF);
         t.units.splice(value, off);
-        return (Some(t.encode()), Prior::Value { value: was });
+        return (Some(t.encode()), prior);
     }
     let eol = t.eol();
     let line = [t.units_of("mode=off"), eol.clone()].concat();
     match found.section_end {
         // right after the [content] line (one that ends the file gets its line ending first)
         Some(end) => {
-            let insert = if t.units[..end].ends_with(&[NL]) { line } else { [eol, line].concat() };
+            let insert = if t.units[..end].last().is_some_and(|&c| c == NL || c == CR) { line } else { [eol, line].concat() };
             t.units.splice(end..end, insert);
         }
         // no [content]: the section goes at the end
         None => {
-            if t.units.last().is_some_and(|&c| c != NL) {
+            if t.units.last().is_some_and(|&c| c != NL && c != CR) {
                 t.units.extend_from_slice(&eol);
             }
             let section = [t.units_of("[content]"), eol].concat();
@@ -99,8 +108,11 @@ pub fn put_back(now: Option<&[u8]>, prior: &Prior) -> PutBack {
     let mut t = Text::decode(bytes);
     let found = find(&t.units);
     let now = found.key.as_ref().map(|(_, value)| t.string(value.clone()));
-    if let (Prior::Value { value }, Some(now)) = (prior, &now)
-        && now == value
+    if let (Prior::Value { value, bytes: original }, Some(now)) = (prior, &now)
+        && original.as_ref().map_or_else(|| now == value, |original| {
+            t.wide.is_none() && found.key.as_ref().is_some_and(|(_, r)|
+                t.units[r.clone()].iter().copied().eq(original.iter().map(|&b| u16::from(b))))
+        })
     {
         return PutBack::Nothing;
     }
@@ -110,8 +122,12 @@ pub fn put_back(now: Option<&[u8]>, prior: &Prior) -> PutBack {
             content building off (before Kiln: {})", describe(prior)));
     };
     match prior {
-        Prior::Value { value: was } => {
-            let was = t.units_of(was);
+        Prior::Value { value: was, bytes: raw } => {
+            let was = match raw {
+                Some(bytes) if t.wide.is_none() => bytes.iter().map(|&b| u16::from(b)).collect(),
+                Some(_) => return PutBack::Keep(format!("Left {INI} as it is: its encoding changed since Kiln recorded an ANSI mode value")),
+                None => t.units_of(was),
+            };
             t.units.splice(value, was);
         }
         Prior::KeyAbsent | Prior::FileAbsent => {
@@ -126,7 +142,7 @@ pub fn describe(prior: &Prior) -> String {
     match prior {
         Prior::FileAbsent => format!("no {INI}"),
         Prior::KeyAbsent => "no mode in [content]".into(),
-        Prior::Value { value } => format!("mode={value}"),
+        Prior::Value { value, .. } => format!("mode={value}"),
     }
 }
 
@@ -185,8 +201,9 @@ impl Text {
 
     /// The file's line ending: that of its first line, else CRLF (Windows').
     fn eol(&self) -> Vec<u16> {
-        match self.units.iter().position(|&c| c == NL) {
-            Some(n) if n == 0 || self.units[n - 1] != CR => vec![NL],
+        match self.units.iter().position(|&c| c == NL || c == CR) {
+            Some(n) if self.units[n] == NL => vec![NL],
+            Some(n) if self.units.get(n + 1) != Some(&NL) => vec![CR],
             _ => vec![CR, NL],
         }
     }
@@ -200,45 +217,44 @@ struct Found {
     key: Option<(Range<usize>, Range<usize>)>,
 }
 
+// Windows' profile whitespace (including the DOS EOF character), distinct from EMF's value trimming.
+fn profile_space(c: u16) -> bool {
+    (0x09..=0x0d).contains(&c) || c == 0x1a || c == 0x20
+}
+
+fn trim_profile(u: &[u16], mut r: Range<usize>) -> Range<usize> {
+    while r.start < r.end && profile_space(u[r.start]) { r.start += 1; }
+    while r.end > r.start && profile_space(u[r.end - 1]) { r.end -= 1; }
+    r
+}
+
 fn find(u: &[u16]) -> Found {
-    let space = |c: u16| c == u16::from(b' ') || c == u16::from(b'\t');
     let mut found = Found { section_end: None, key: None };
     let mut at = 0;
     while at < u.len() {
-        let end = u[at..].iter().position(|&c| c == NL).map_or(u.len(), |n| at + n + 1);
-        let mut stop = end;
-        while stop > at && (u[stop - 1] == NL || u[stop - 1] == CR) {
-            stop -= 1;
-        }
-        let mut first = at;
-        while first < stop && space(u[first]) {
-            first += 1;
-        }
-        if first < stop && u[first] == u16::from(b'[') {
+        let stop = u[at..].iter().position(|&c| c == NL || c == CR).map_or(u.len(), |n| at + n);
+        let end = if u.get(stop) == Some(&CR) && u.get(stop + 1) == Some(&NL) { stop + 2 }
+            else if stop < u.len() { stop + 1 } else { stop };
+        let r = trim_profile(u, at..stop);
+        let first = r.start;
+        if first < r.end && u[first] == u16::from(b'[')
+            && let Some(close) = u[first..r.end].iter().rposition(|&c| c == u16::from(b']')).map(|n| first + n)
+        {
             if found.section_end.is_some() {
-                break; // the first [content] is the one Windows reads
+                break; // only the first matching section is read, even if it has no mode
             }
-            let close = u[first..stop].iter().rposition(|&c| c == u16::from(b']')).map(|n| first + n);
-            if close.is_some_and(|close| ascii_eq(&u[first + 1..close], "content")) {
+            if ascii_eq(&u[trim_profile(u, first + 1..close)], "content") {
                 found.section_end = Some(end);
             }
-        } else if found.section_end.is_some()
-            && let Some(eq) = u[first..stop].iter().position(|&c| c == u16::from(b'=')).map(|n| first + n)
-        {
-            let mut name_end = eq;
-            while name_end > first && space(u[name_end - 1]) {
-                name_end -= 1;
-            }
-            if ascii_eq(&u[first..name_end], "mode") {
-                let mut value = eq + 1;
-                while value < stop && space(u[value]) {
-                    value += 1;
-                }
-                let mut value_end = u[value..stop].iter().position(|&c| c == u16::from(b';')).map_or(stop, |n| value + n);
-                while value_end > value && space(u[value_end - 1]) {
-                    value_end -= 1;
-                }
-                found.key = Some((at..end, value..value_end));
+        } else if found.section_end.is_some() {
+            let eq = u[first..r.end].iter().position(|&c| c == u16::from(b'=')).map(|n| first + n);
+            if ascii_eq(&u[trim_profile(u, first..eq.unwrap_or(r.end))], "mode") {
+                // A bare mode is the first key too, but has no value. Insert ahead of it; do not edit a shadowed key.
+                let Some(eq) = eq else { break };
+                let value = trim_profile(u, eq + 1..r.end);
+                let value_end = u[value.clone()].iter().position(|&c| c == u16::from(b';')).map_or(value.end, |n| value.start + n);
+                let value = trim_profile(u, value.start..value_end);
+                found.key = Some((at..end, value));
                 break;
             }
         }
@@ -265,20 +281,76 @@ mod tests {
         // quotes are part of what is written; a later [content] and a later mode are not read
         let (after, prior) = off(b"[content]\nmode=\"on\"\nmode=auto\n[content]\nmode=on\n");
         assert_eq!(after, b"[content]\nmode=off\nmode=auto\n[content]\nmode=on\n");
-        assert_eq!(prior, Prior::Value { value: "\"on\"".into() });
+        assert_eq!(prior, Prior::Value { value: "\"on\"".into(), bytes: None });
         // `;mode=on` is no key named mode; a mode in another section is not [content]'s
         let (after, prior) = off(b"[chat]\nmode=x\n[content]\n;mode=on\n");
         assert_eq!(after, b"[chat]\nmode=x\n[content]\nmode=off\n;mode=on\n");
         assert_eq!(prior, Prior::KeyAbsent);
         // off in any case is off already: the file stays as it is
-        assert_eq!(switch_off(Some(b"[CONTENT]\r\n\tMODE\t=\tOFF\t;x\r\n")), (None, Prior::Value { value: "OFF".into() }));
+        assert_eq!(switch_off(Some(b"[CONTENT]\r\n\tMODE\t=\tOFF\t;x\r\n")), (None, Prior::Value { value: "OFF".into(), bytes: None }));
         // a [content] line that ends the file
         assert_eq!(off(b"[content]").0, b"[content]\r\nmode=off\r\n");
     }
 
     #[test]
+    fn profile_section_whitespace_and_bare_keys_keep_windows_precedence() {
+        let (after, prior) = off(b"[ content \t]\rmode=on\r[content]\rmode=auto\r");
+        assert_eq!(after, b"[ content \t]\rmode=off\r[content]\rmode=auto\r");
+        assert_eq!(prior, Prior::Value { value: "on".into(), bytes: None });
+        let before = b"[content]\nmode\nmode=on\n";
+        let (after, prior) = off(before);
+        assert_eq!(after, b"[content]\nmode=off\nmode\nmode=on\n");
+        assert_eq!(put_back(Some(&after), &prior), PutBack::Write(before.to_vec()));
+        // A bracket without a closing bracket is a key, not a new section.
+        assert_eq!(off(b"[content]\n[broken\nmode=on\n").0, b"[content]\n[broken\nmode=off\n");
+        // Windows trims profile whitespace, not just spaces and tabs.
+        assert_eq!(off(b"\x0b[\x0cCONTENT\x1a]\n\x0bMODE\x0c=on\n").0,
+            b"\x0b[\x0cCONTENT\x1a]\n\x0bMODE\x0c=off\n");
+    }
+
+    #[test]
+    fn ansi_values_survive_the_receipt_and_restore_byte_for_byte() {
+        let before = b"[content]\nmode=personnalis\xe9 ; comment\n[chat]\nname=\x80\n";
+        let (after, prior) = off(before);
+        let prior: Prior = serde_json::from_slice(&serde_json::to_vec(&prior).unwrap()).unwrap();
+        assert_eq!(put_back(Some(&after), &prior), PutBack::Write(before.to_vec()));
+    }
+
+    #[test]
+    fn encodings_and_duplicate_sections_round_trip_without_touching_other_bytes() {
+        let text = "; café\r\n[ content ]\r\n mode = on ; keep\r\n[content]\nmode=auto\n";
+        let off_text = text.replacen("= on", "= off", 1);
+        let encodings = |s: &str| vec![
+            s.as_bytes().to_vec(),
+            [b"\xef\xbb\xbf".as_slice(), s.as_bytes()].concat(),
+            [b"\xff\xfe".as_slice(), &s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()].concat(),
+            [b"\xfe\xff".as_slice(), &s.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>()].concat(),
+        ];
+        for (before, expected) in encodings(text).into_iter().zip(encodings(&off_text)) {
+            let (after, prior) = off(&before);
+            assert_eq!(after, expected);
+            assert_eq!(switch_off(Some(&after)).0, None, "Repair is a no-op");
+            assert_eq!(put_back(Some(&after), &prior), PutBack::Write(before));
+        }
+        let (after, prior) = off(b"[content]\nx=1\n[CONTENT]\nmode=on\n");
+        assert_eq!(after, b"[content]\nmode=off\nx=1\n[CONTENT]\nmode=on\n");
+        assert_eq!(prior, Prior::KeyAbsent);
+        assert_eq!(put_back(Some(&after), &prior), PutBack::Write(b"[content]\nx=1\n[CONTENT]\nmode=on\n".to_vec()));
+        // Old receipts' value records remain readable, and extra fields are ignorable by an older reader.
+        assert_eq!(serde_json::from_str::<Prior>(r#"{"was":"value","value":"on"}"#).unwrap(),
+            Prior::Value { value: "on".into(), bytes: None });
+        #[derive(Deserialize)]
+        #[serde(tag = "was", rename_all = "kebab-case")]
+        enum OldPrior { Value { value: String } }
+        let (_, ansi) = off(b"[content]\nmode=\xe9\n");
+        let OldPrior::Value { value } = serde_json::from_value(serde_json::to_value(&ansi).unwrap()).unwrap();
+        assert!(!value.is_empty());
+        assert!(matches!(put_back(Some(&encodings("[content]\nmode=off\n")[2]), &ansi), PutBack::Keep(_)));
+    }
+
+    #[test]
     fn put_back_needs_kilns_off() {
-        let v = Prior::Value { value: "auto".into() };
+        let v = Prior::Value { value: "auto".into(), bytes: None };
         assert_eq!(put_back(Some(b"[content]\r\nmode = off ; x\r\n"), &v), PutBack::Write(b"[content]\r\nmode = auto ; x\r\n".to_vec()));
         assert_eq!(put_back(Some(b"[content]\r\nmode=auto\r\n"), &v), PutBack::Nothing);
         assert!(matches!(put_back(Some(b"[content]\r\nmode=Off\r\n"), &v), PutBack::Keep(why) if why.contains("mode=Off") && why.contains("before Kiln: mode=auto")));
