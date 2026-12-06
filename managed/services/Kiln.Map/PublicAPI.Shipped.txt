@@ -181,6 +181,10 @@ Kiln.MapGameMarkerAction
 Kiln.MapGameMarkerAction.Hide = 1 -> Kiln.MapGameMarkerAction
 Kiln.MapGameMarkerAction.Retype = 3 -> Kiln.MapGameMarkerAction
 Kiln.MapGameMarkerAction.Show = 2 -> Kiln.MapGameMarkerAction
+Kiln.MapGameMarkerDetail
+Kiln.MapGameMarkerDetail.DisplayName.get -> string!
+Kiln.MapGameMarkerDetail.Entity.get -> Kiln.EntityId
+Kiln.MapGameMarkerDetail.Marker.get -> Kiln.MapGameMarkerRow!
 Kiln.MapGameMarkerRow
 Kiln.MapGameMarkerRow.<Clone>$() -> Kiln.MapGameMarkerRow!
 Kiln.MapGameMarkerRow.Deconstruct(out Kiln.MarkerIcon Type, out Kiln.MarkerIcon ShownAs, out Kiln.MapGameMarkerVisibility Visibility, out Kiln.WorldPosition Position, out uint LocaId) -> void
@@ -496,6 +500,7 @@ static Kiln.Map.Clicked -> System.Action<Kiln.MapClick!>?
 static Kiln.Map.Close() -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!
 static Kiln.Map.Close(Kiln.MapScreen screen) -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!
 static Kiln.Map.ControlUnavailableReason(Kiln.MapOperation operation) -> string!
+static Kiln.Map.CursorPosition.get -> Kiln.WorldPosition?
 static Kiln.Map.GameMarkersAvailable.get -> bool
 static Kiln.Map.GameMarkersUnavailableReason.get -> string!
 static Kiln.Map.IsOpen.get -> bool
@@ -538,6 +543,7 @@ static Kiln.MapFog.Read(int column, int row, int width, int height) -> Kiln.MapF
 static Kiln.MapFog.Reveal(Kiln.WorldPosition center, double radius) -> System.Threading.Tasks.Task<Kiln.MapFogRevealResult!>!
 static Kiln.MapFog.ScaleDiscoveryRange(float scale) -> System.IDisposable!
 static Kiln.MapFog.UnavailableReason.get -> string!
+static Kiln.MapFog.WorldExtent.get -> System.Numerics.Vector2?
 static Kiln.MapFogGrid.operator !=(Kiln.MapFogGrid? left, Kiln.MapFogGrid? right) -> bool
 static Kiln.MapFogGrid.operator ==(Kiln.MapFogGrid? left, Kiln.MapFogGrid? right) -> bool
 static Kiln.MapFogRevealResult.operator !=(Kiln.MapFogRevealResult? left, Kiln.MapFogRevealResult? right) -> bool
@@ -555,6 +561,7 @@ static Kiln.MapGameMarkers.Available.get -> bool
 static Kiln.MapGameMarkers.CanShowHidden.get -> bool
 static Kiln.MapGameMarkers.ClearRules() -> void
 static Kiln.MapGameMarkers.Current.get -> System.Collections.Generic.IReadOnlyList<Kiln.MapGameMarkerRow!>!
+static Kiln.MapGameMarkers.Details.get -> System.Collections.Generic.IReadOnlyList<Kiln.MapGameMarkerDetail!>!
 static Kiln.MapGameMarkers.RulesAvailable.get -> bool
 static Kiln.MapGameMarkers.RulesUnavailableReason.get -> string!
 static Kiln.MapGameMarkers.SetRules(System.Collections.Generic.IEnumerable<Kiln.MapGameMarkerRule!>! rules) -> System.IDisposable!

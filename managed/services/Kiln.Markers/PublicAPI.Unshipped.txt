@@ -1,12 +1,1 @@
 #nullable enable
-Kiln.MarkerShape
-Kiln.MarkerShape.Circle = 1 -> Kiln.MarkerShape
-Kiln.MarkerShape.Diamond = 0 -> Kiln.MarkerShape
-Kiln.MarkerShape.None = 3 -> Kiln.MarkerShape
-Kiln.MarkerShape.Square = 2 -> Kiln.MarkerShape
-Kiln.MarkerSpec.Bar.get -> float?
-Kiln.MarkerSpec.Bar.init -> void
-Kiln.MarkerSpec.Shape.get -> Kiln.MarkerShape?
-Kiln.MarkerSpec.Shape.init -> void
-Kiln.MarkerSpec.ShowDistance.get -> bool
-Kiln.MarkerSpec.ShowDistance.init -> void

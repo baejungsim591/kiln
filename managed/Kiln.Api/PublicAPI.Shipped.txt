@@ -975,6 +975,7 @@ Kiln.ModConfig<T>
 Kiln.ModConfig<T>.Value.get -> T!
 Kiln.ModContext
 Kiln.ModContext.DataDirectory.get -> string!
+Kiln.ModContext.Files.get -> Kiln.ModFiles!
 Kiln.ModContext.GameLog.get -> Kiln.GameLogEvents!
 Kiln.ModContext.Info.get -> Kiln.ModInfo!
 Kiln.ModContext.Locale.get -> Kiln.ModLocale!
@@ -1012,6 +1013,12 @@ Kiln.ModEntry.Side.get -> Kiln.ModSide
 Kiln.ModEntry.State.get -> Kiln.ModState
 Kiln.ModEntry.Stats.get -> Kiln.ModStats
 Kiln.ModEntry.Version.get -> string!
+Kiln.ModFiles
+Kiln.ModFiles.DisplayName.get -> string!
+Kiln.ModFiles.Enumerate(string! directory = "") -> System.Collections.Generic.IReadOnlyList<string!>!
+Kiln.ModFiles.Exists(string! path) -> bool
+Kiln.ModFiles.Open(string! path) -> System.IO.Stream!
+Kiln.ModFiles.ReadAllBytes(string! path) -> byte[]!
 Kiln.ModInfo
 Kiln.ModInfo.<Clone>$() -> Kiln.ModInfo!
 Kiln.ModInfo.Advanced.get -> bool

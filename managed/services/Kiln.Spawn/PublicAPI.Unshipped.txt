@@ -1,2 +1,1 @@
 #nullable enable
-static Kiln.Spawn.ItemWithRarity(uint itemId, int amount, Kiln.WorldPosition position, byte rarity, int level = 0, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<Kiln.EntityId>!

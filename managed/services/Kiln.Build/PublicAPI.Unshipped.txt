@@ -1,2 +1,1 @@
 #nullable enable
-Kiln.BlockRefusal.DropFailed = 25 -> Kiln.BlockRefusal

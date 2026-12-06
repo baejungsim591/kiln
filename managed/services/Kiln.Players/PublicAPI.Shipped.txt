@@ -1501,6 +1501,7 @@ static Kiln.PlayerStates.SourceOf(Kiln.PlayerStateId state) -> Kiln.PlayerStateS
 static Kiln.PlayerStates.Status.get -> Kiln.PlayerStateServiceStatus?
 static Kiln.Players.All.get -> System.Collections.Generic.IReadOnlyList<Kiln.Player!>!
 static Kiln.Players.Available.get -> bool
+static Kiln.Players.CharacterName(Kiln.EntityId player) -> string?
 static Kiln.Players.Connected.get -> System.Collections.Generic.IReadOnlyList<Kiln.Player!>!
 static Kiln.Players.Count.get -> int
 static Kiln.Players.Diagnostics.ProbePosition(Kiln.EntityId entity) -> Kiln.WorldPosition?

@@ -95,6 +95,11 @@ Kiln.MarkerResult.Reason.get -> string?
 Kiln.MarkerResult.Reason.init -> void
 Kiln.MarkerResult.Refused.get -> int
 Kiln.MarkerResult.Refused.init -> void
+Kiln.MarkerShape
+Kiln.MarkerShape.Circle = 1 -> Kiln.MarkerShape
+Kiln.MarkerShape.Diamond = 0 -> Kiln.MarkerShape
+Kiln.MarkerShape.None = 3 -> Kiln.MarkerShape
+Kiln.MarkerShape.Square = 2 -> Kiln.MarkerShape
 Kiln.MarkerSource
 Kiln.MarkerSource.Local = 0 -> Kiln.MarkerSource
 Kiln.MarkerSource.Received = 3 -> Kiln.MarkerSource
@@ -102,6 +107,8 @@ Kiln.MarkerSource.ServerBroadcast = 1 -> Kiln.MarkerSource
 Kiln.MarkerSource.ServerTarget = 2 -> Kiln.MarkerSource
 Kiln.MarkerSpec
 Kiln.MarkerSpec.<Clone>$() -> Kiln.MarkerSpec!
+Kiln.MarkerSpec.Bar.get -> float?
+Kiln.MarkerSpec.Bar.init -> void
 Kiln.MarkerSpec.Deconstruct(out string! Id, out Kiln.WorldPosition Position, out string! Text, out Kiln.MarkerIcon Icon, out Kiln.MarkerSurface Surfaces, out Kiln.MarkerAnchor? Follow, out float Height, out float MaxDistance, out int Priority, out uint Rgba, out Kiln.MarkerMapLabel MapLabel) -> void
 Kiln.MarkerSpec.Equals(Kiln.MarkerSpec? other) -> bool
 Kiln.MarkerSpec.Follow.get -> Kiln.MarkerAnchor?
@@ -123,6 +130,10 @@ Kiln.MarkerSpec.Priority.get -> int
 Kiln.MarkerSpec.Priority.init -> void
 Kiln.MarkerSpec.Rgba.get -> uint
 Kiln.MarkerSpec.Rgba.init -> void
+Kiln.MarkerSpec.Shape.get -> Kiln.MarkerShape?
+Kiln.MarkerSpec.Shape.init -> void
+Kiln.MarkerSpec.ShowDistance.get -> bool
+Kiln.MarkerSpec.ShowDistance.init -> void
 Kiln.MarkerSpec.ShowIcon.get -> bool
 Kiln.MarkerSpec.ShowIcon.init -> void
 Kiln.MarkerSpec.Surfaces.get -> Kiln.MarkerSurface

@@ -191,6 +191,7 @@ static Kiln.Spawn.FindByName(string! nameContains, Kiln.WorldPosition? near = nu
 static Kiln.Spawn.Group(string! template, Kiln.WorldPosition center, int count, double spread = 4, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kiln.EntityId>!>!
 static Kiln.Spawn.Inspect(Kiln.EntityId entity) -> Kiln.EntityInfo?
 static Kiln.Spawn.Item(uint itemId, int amount, Kiln.WorldPosition position, int level = 0, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<Kiln.EntityId>!
+static Kiln.Spawn.ItemWithRarity(uint itemId, int amount, Kiln.WorldPosition position, byte rarity, int level = 0, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<Kiln.EntityId>!
 static Kiln.Spawn.Lookup(string! name) -> Kiln.TemplateInfo?
 static Kiln.Spawn.Refresh() -> int
 static Kiln.Spawn.SupportsComponents.get -> bool

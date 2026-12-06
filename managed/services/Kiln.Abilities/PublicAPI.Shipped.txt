@@ -1347,6 +1347,7 @@ override Kiln.SpellTargetProfile.GetHashCode() -> int
 override Kiln.SpellTargetProfile.ToString() -> string!
 static Kiln.Abilities.ApplyBuff(Kiln.EntityId target, System.Guid buff, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!
 static Kiln.Abilities.ApplyBuffById(Kiln.EntityId target, uint buffId, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!
+static Kiln.Abilities.ApplyBuffWithItem(Kiln.EntityId target, System.Guid buff, uint itemId, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!
 static Kiln.Abilities.Attributes.Add(Kiln.EntityId entity, Kiln.AbilityResource resource, int delta) -> bool
 static Kiln.Abilities.Attributes.Get(Kiln.EntityId entity, Kiln.AbilityResource resource) -> int?
 static Kiln.Abilities.Attributes.Get(Kiln.EntityId entity, string! component, uint attribute) -> int?

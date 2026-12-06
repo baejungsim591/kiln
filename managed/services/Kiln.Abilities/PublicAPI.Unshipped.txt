@@ -1,2 +1,1 @@
 #nullable enable
-static Kiln.Abilities.ApplyBuffWithItem(Kiln.EntityId target, System.Guid buff, uint itemId, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!

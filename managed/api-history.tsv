@@ -1347,6 +1347,7 @@ managed	Kiln.Abilities	override Kiln.SpellTargetProfile.GetHashCode() -> int	0.2
 managed	Kiln.Abilities	override Kiln.SpellTargetProfile.ToString() -> string!	0.2.0-dev.32.1	0.2.34
 managed	Kiln.Abilities	static Kiln.Abilities.ApplyBuff(Kiln.EntityId target, System.Guid buff, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Abilities	static Kiln.Abilities.ApplyBuffById(Kiln.EntityId target, uint buffId, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!	0.2.0-dev.31.33	0.2.30
+managed	Kiln.Abilities	static Kiln.Abilities.ApplyBuffWithItem(Kiln.EntityId target, System.Guid buff, uint itemId, System.TimeSpan? duration = null, Kiln.EntityId source = default(Kiln.EntityId)) -> System.Threading.Tasks.Task<Kiln.EntityId>!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Abilities	static Kiln.Abilities.Attributes.Add(Kiln.EntityId entity, Kiln.AbilityResource resource, int delta) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Abilities	static Kiln.Abilities.Attributes.Get(Kiln.EntityId entity, Kiln.AbilityResource resource) -> int?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Abilities	static Kiln.Abilities.Attributes.Get(Kiln.EntityId entity, string! component, uint attribute) -> int?	<=0.2.0-dev.26	<=0.2.1
@@ -2520,6 +2521,7 @@ managed	Kiln.Api	Kiln.ModConfig<T>	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModConfig<T>.Value.get -> T!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModContext	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModContext.DataDirectory.get -> string!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	Kiln.ModContext.Files.get -> Kiln.ModFiles!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Api	Kiln.ModContext.GameLog.get -> Kiln.GameLogEvents!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModContext.Info.get -> Kiln.ModInfo!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModContext.Locale.get -> Kiln.ModLocale!	<=0.2.0-dev.26	<=0.2.1
@@ -2557,6 +2559,12 @@ managed	Kiln.Api	Kiln.ModEntry.Side.get -> Kiln.ModSide	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModEntry.State.get -> Kiln.ModState	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModEntry.Stats.get -> Kiln.ModStats	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModEntry.Version.get -> string!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	Kiln.ModFiles	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Api	Kiln.ModFiles.DisplayName.get -> string!	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Api	Kiln.ModFiles.Enumerate(string! directory = "") -> System.Collections.Generic.IReadOnlyList<string!>!	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Api	Kiln.ModFiles.Exists(string! path) -> bool	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Api	Kiln.ModFiles.Open(string! path) -> System.IO.Stream!	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Api	Kiln.ModFiles.ReadAllBytes(string! path) -> byte[]!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Api	Kiln.ModInfo	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.<Clone>$() -> Kiln.ModInfo!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.Advanced.get -> bool	<=0.2.0-dev.26	<=0.2.1
@@ -12965,6 +12973,7 @@ managed	Kiln.Build	Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
 managed	Kiln.Build	Kiln.BlockRefusal.Base = 20 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
 managed	Kiln.Build	Kiln.BlockRefusal.Canceled = 23 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
 managed	Kiln.Build	Kiln.BlockRefusal.DamageMapFull = 24 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
+managed	Kiln.Build	Kiln.BlockRefusal.DropFailed = 25 -> Kiln.BlockRefusal	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Build	Kiln.BlockRefusal.Faulted = 21 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
 managed	Kiln.Build	Kiln.BlockRefusal.InvalidArgument = 16 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
 managed	Kiln.Build	Kiln.BlockRefusal.NoSession = 9 -> Kiln.BlockRefusal	0.2.0-dev.30.6	0.2.15
@@ -22714,6 +22723,10 @@ managed	Kiln.Map	Kiln.MapGameMarkerAction	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapGameMarkerAction.Hide = 1 -> Kiln.MapGameMarkerAction	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapGameMarkerAction.Retype = 3 -> Kiln.MapGameMarkerAction	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapGameMarkerAction.Show = 2 -> Kiln.MapGameMarkerAction	0.2.0-dev.32.13	0.2.41
+managed	Kiln.Map	Kiln.MapGameMarkerDetail	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Map	Kiln.MapGameMarkerDetail.DisplayName.get -> string!	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Map	Kiln.MapGameMarkerDetail.Entity.get -> Kiln.EntityId	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Map	Kiln.MapGameMarkerDetail.Marker.get -> Kiln.MapGameMarkerRow!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Map	Kiln.MapGameMarkerRow	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapGameMarkerRow.<Clone>$() -> Kiln.MapGameMarkerRow!	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapGameMarkerRow.Deconstruct(out Kiln.MarkerIcon Type, out Kiln.MarkerIcon ShownAs, out Kiln.MapGameMarkerVisibility Visibility, out Kiln.WorldPosition Position, out uint LocaId) -> void	0.2.0-dev.32.13	0.2.41
@@ -23029,6 +23042,7 @@ managed	Kiln.Map	static Kiln.Map.Clicked -> System.Action<Kiln.MapClick!>?	0.2.0
 managed	Kiln.Map	static Kiln.Map.Close() -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.Map.Close(Kiln.MapScreen screen) -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.Map.ControlUnavailableReason(Kiln.MapOperation operation) -> string!	0.2.0-dev.32.11	0.2.39
+managed	Kiln.Map	static Kiln.Map.CursorPosition.get -> Kiln.WorldPosition?	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Map	static Kiln.Map.GameMarkersAvailable.get -> bool	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Map	static Kiln.Map.GameMarkersUnavailableReason.get -> string!	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Map	static Kiln.Map.IsOpen.get -> bool	0.2.0-dev.32	0.2.33
@@ -23071,6 +23085,7 @@ managed	Kiln.Map	static Kiln.MapFog.Read(int column, int row, int width, int hei
 managed	Kiln.Map	static Kiln.MapFog.Reveal(Kiln.WorldPosition center, double radius) -> System.Threading.Tasks.Task<Kiln.MapFogRevealResult!>!	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapFog.ScaleDiscoveryRange(float scale) -> System.IDisposable!	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapFog.UnavailableReason.get -> string!	0.2.0-dev.32.13	0.2.41
+managed	Kiln.Map	static Kiln.MapFog.WorldExtent.get -> System.Numerics.Vector2?	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Map	static Kiln.MapFogGrid.operator !=(Kiln.MapFogGrid? left, Kiln.MapFogGrid? right) -> bool	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapFogGrid.operator ==(Kiln.MapFogGrid? left, Kiln.MapFogGrid? right) -> bool	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapFogRevealResult.operator !=(Kiln.MapFogRevealResult? left, Kiln.MapFogRevealResult? right) -> bool	0.2.0-dev.32.13	0.2.41
@@ -23088,6 +23103,7 @@ managed	Kiln.Map	static Kiln.MapGameMarkers.Available.get -> bool	0.2.0-dev.32.1
 managed	Kiln.Map	static Kiln.MapGameMarkers.CanShowHidden.get -> bool	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapGameMarkers.ClearRules() -> void	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapGameMarkers.Current.get -> System.Collections.Generic.IReadOnlyList<Kiln.MapGameMarkerRow!>!	0.2.0-dev.32.13	0.2.41
+managed	Kiln.Map	static Kiln.MapGameMarkers.Details.get -> System.Collections.Generic.IReadOnlyList<Kiln.MapGameMarkerDetail!>!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Map	static Kiln.MapGameMarkers.RulesAvailable.get -> bool	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapGameMarkers.RulesUnavailableReason.get -> string!	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.MapGameMarkers.SetRules(System.Collections.Generic.IEnumerable<Kiln.MapGameMarkerRule!>! rules) -> System.IDisposable!	0.2.0-dev.32.13	0.2.41
@@ -23244,6 +23260,11 @@ managed	Kiln.Markers	Kiln.MarkerResult.Reason.get -> string?	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerResult.Reason.init -> void	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerResult.Refused.get -> int	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerResult.Refused.init -> void	0.2.0-dev.31	0.2.17
+managed	Kiln.Markers	Kiln.MarkerShape	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerShape.Circle = 1 -> Kiln.MarkerShape	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerShape.Diamond = 0 -> Kiln.MarkerShape	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerShape.None = 3 -> Kiln.MarkerShape	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerShape.Square = 2 -> Kiln.MarkerShape	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Markers	Kiln.MarkerSource	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSource.Local = 0 -> Kiln.MarkerSource	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSource.Received = 3 -> Kiln.MarkerSource	0.2.0-dev.31	0.2.17
@@ -23251,6 +23272,8 @@ managed	Kiln.Markers	Kiln.MarkerSource.ServerBroadcast = 1 -> Kiln.MarkerSource	
 managed	Kiln.Markers	Kiln.MarkerSource.ServerTarget = 2 -> Kiln.MarkerSource	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.<Clone>$() -> Kiln.MarkerSpec!	0.2.0-dev.31	0.2.17
+managed	Kiln.Markers	Kiln.MarkerSpec.Bar.get -> float?	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerSpec.Bar.init -> void	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Markers	Kiln.MarkerSpec.Deconstruct(out string! Id, out Kiln.WorldPosition Position, out string! Text, out Kiln.MarkerIcon Icon, out Kiln.MarkerSurface Surfaces, out Kiln.MarkerAnchor? Follow, out float Height, out float MaxDistance, out int Priority, out uint Rgba, out Kiln.MarkerMapLabel MapLabel) -> void	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.Equals(Kiln.MarkerSpec? other) -> bool	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.Follow.get -> Kiln.MarkerAnchor?	0.2.0-dev.31	0.2.17
@@ -23272,6 +23295,10 @@ managed	Kiln.Markers	Kiln.MarkerSpec.Priority.get -> int	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.Priority.init -> void	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.Rgba.get -> uint	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerSpec.Rgba.init -> void	0.2.0-dev.31	0.2.17
+managed	Kiln.Markers	Kiln.MarkerSpec.Shape.get -> Kiln.MarkerShape?	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerSpec.Shape.init -> void	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerSpec.ShowDistance.get -> bool	0.2.0-dev.32.23	0.2.47
+managed	Kiln.Markers	Kiln.MarkerSpec.ShowDistance.init -> void	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Markers	Kiln.MarkerSpec.ShowIcon.get -> bool	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Markers	Kiln.MarkerSpec.ShowIcon.init -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Markers	Kiln.MarkerSpec.Surfaces.get -> Kiln.MarkerSurface	0.2.0-dev.31	0.2.17
@@ -26862,6 +26889,7 @@ managed	Kiln.Players	static Kiln.PlayerStates.SourceOf(Kiln.PlayerStateId state)
 managed	Kiln.Players	static Kiln.PlayerStates.Status.get -> Kiln.PlayerStateServiceStatus?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	static Kiln.Players.All.get -> System.Collections.Generic.IReadOnlyList<Kiln.Player!>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	static Kiln.Players.Available.get -> bool	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Players	static Kiln.Players.CharacterName(Kiln.EntityId player) -> string?	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Players	static Kiln.Players.Connected.get -> System.Collections.Generic.IReadOnlyList<Kiln.Player!>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	static Kiln.Players.Count.get -> int	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	static Kiln.Players.Diagnostics.ProbePosition(Kiln.EntityId entity) -> Kiln.WorldPosition?	<=0.2.0-dev.26	<=0.2.1
@@ -35121,6 +35149,7 @@ managed	Kiln.Spawn	static Kiln.Spawn.FindByName(string! nameContains, Kiln.World
 managed	Kiln.Spawn	static Kiln.Spawn.Group(string! template, Kiln.WorldPosition center, int count, double spread = 4, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kiln.EntityId>!>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Spawn	static Kiln.Spawn.Inspect(Kiln.EntityId entity) -> Kiln.EntityInfo?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Spawn	static Kiln.Spawn.Item(uint itemId, int amount, Kiln.WorldPosition position, int level = 0, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<Kiln.EntityId>!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Spawn	static Kiln.Spawn.ItemWithRarity(uint itemId, int amount, Kiln.WorldPosition position, byte rarity, int level = 0, Kiln.SpawnOptions? options = null) -> System.Threading.Tasks.Task<Kiln.EntityId>!	0.2.0-dev.32.23	0.2.47
 managed	Kiln.Spawn	static Kiln.Spawn.Lookup(string! name) -> Kiln.TemplateInfo?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Spawn	static Kiln.Spawn.Refresh() -> int	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Spawn	static Kiln.Spawn.SupportsComponents.get -> bool	<=0.2.0-dev.26	<=0.2.1
@@ -43301,6 +43330,7 @@ native	kiln_api.h	kiln_api.h:KilnApi:version	<=0.2.0-dev.10	<=0.2.0
 native	kiln_api.h	kiln_api.h:KilnApi:world	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:attr_add	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:attr_get	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:buff_apply_item	0.2.0-dev.32.23	0.2.47
 native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:call_original	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:entity_overrides	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_abilities.h	services/kiln_abilities.h:KilnAbilitiesApi:hold_filter	<=0.2.0-dev.10	<=0.2.0
@@ -43502,10 +43532,15 @@ native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:attribute_ids
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:attribute_set	0.2.0-dev.20	0.2.0
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:attribute_set_by	0.2.0-dev.32	0.2.33
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:damage	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:environment_status	0.2.0-dev.32.23	0.2.47
+native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:environment_subscribe	0.2.0-dev.32.23	0.2.47
+native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:environment_unsubscribe	0.2.0-dev.32.23	0.2.47
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:heal	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:heal_by	0.2.0-dev.32	0.2.33
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:health	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:hit_status	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:hit_subscribe	0.2.0-dev.32.23	0.2.47
+native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:hit_unsubscribe	0.2.0-dev.32.23	0.2.47
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:hold_filter	0.2.0-dev.27	0.2.2
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:invulnerable	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_combat.h	services/kiln_combat.h:KilnCombatApi:max_health_get	0.2.0-dev.32.11	0.2.39
@@ -43614,12 +43649,17 @@ native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:arse
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:arsenal_selftest	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:attack_override	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:attack_pick_arsenal	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:calm	0.2.0-dev.32.23	0.2.47
+native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:calm_ready	0.2.0-dev.32.23	0.2.47
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:command	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:gate_below	0.2.0-dev.32	0.2.33
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:gate_set	0.2.0-dev.32	0.2.33
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:get	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:inspect	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:npc_command	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:npc_go_to	0.2.0-dev.32.23	0.2.47
+native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:npc_go_to_drop	0.2.0-dev.32.23	0.2.47
+native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:npc_motion	0.2.0-dev.32.23	0.2.47
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:release_owner	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:reset	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_creatures.h	services/kiln_creatures.h:KilnCreaturesApi:rules_condition_clear	<=0.2.0-dev.10	<=0.2.0
@@ -43951,7 +43991,9 @@ native	services/kiln_log.h	services/kiln_log.h:KilnLogApi:line_time	0.2.0-dev.29
 native	services/kiln_loot.h	services/kiln_loot.h:KilnLootApi:listen	0.2.0-dev.32.2	0.2.35
 native	services/kiln_loot.h	services/kiln_loot.h:KilnLootApi:status	0.2.0-dev.32.2	0.2.35
 native	services/kiln_loot.h	services/kiln_loot.h:KilnLootApi:unlisten	0.2.0-dev.32.2	0.2.35
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:cursor	0.2.0-dev.32.23	0.2.47
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog	0.2.0-dev.32.13	0.2.41
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_extent	0.2.0-dev.32.23	0.2.47
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_range	0.2.0-dev.32.13	0.2.41
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_read	0.2.0-dev.32.13	0.2.41
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_reveal	0.2.0-dev.32.13	0.2.41
@@ -43960,6 +44002,10 @@ native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:request	0.2.0-dev.32.1
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:state	0.2.0-dev.32.11	0.2.39
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:view	0.2.0-dev.32	0.2.33
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:zoom_steps	0.2.0-dev.32.13	0.2.41
+native	services/kiln_map_actions.h	services/kiln_map_actions.h:KilnMapActionsApi:dispatch	0.2.0-dev.32.23	0.2.47
+native	services/kiln_map_actions.h	services/kiln_map_actions.h:KilnMapActionsApi:remove	0.2.0-dev.32.23	0.2.47
+native	services/kiln_map_actions.h	services/kiln_map_actions.h:KilnMapActionsApi:set	0.2.0-dev.32.23	0.2.47
+native	services/kiln_map_actions.h	services/kiln_map_actions.h:KilnMapActionsApi:visit	0.2.0-dev.32.23	0.2.47
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:bind_owner	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:capture_anchor	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:catalog_at	0.2.0-dev.31	0.2.17
@@ -43971,7 +44017,9 @@ native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:release_an
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:release_owner	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:remove_local	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:send	0.2.0-dev.31	0.2.17
+native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:send_ex	0.2.0-dev.32.23	0.2.47
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:set_local	0.2.0-dev.31	0.2.17
+native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:set_local_ex	0.2.0-dev.32.23	0.2.47
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:subscribe	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:suppress_sent	0.2.0-dev.31	0.2.17
 native	services/kiln_markers.h	services/kiln_markers.h:KilnMarkersApi:unsend	0.2.0-dev.31	0.2.17
@@ -43986,6 +44034,7 @@ native	services/kiln_markers_lab.h	services/kiln_markers_lab.h:KilnMarkersLabApi
 native	services/kiln_markers_lab.h	services/kiln_markers_lab.h:KilnMarkersLabApi:follow_now	0.2.0-dev.31	0.2.17
 native	services/kiln_markers_lab.h	services/kiln_markers_lab.h:KilnMarkersLabApi:stats	0.2.0-dev.31	0.2.17
 native	services/kiln_markers_map.h	services/kiln_markers_map.h:KilnMarkersMapApi:game_rows	0.2.0-dev.32.13	0.2.41
+native	services/kiln_markers_map.h	services/kiln_markers_map.h:KilnMarkersMapApi:game_rows_detail	0.2.0-dev.32.23	0.2.47
 native	services/kiln_markers_map.h	services/kiln_markers_map.h:KilnMarkersMapApi:rows	0.2.0-dev.32	0.2.33
 native	services/kiln_markers_map.h	services/kiln_markers_map.h:KilnMarkersMapApi:set_game_rules	0.2.0-dev.32.13	0.2.41
 native	services/kiln_mod_values.h	services/kiln_mod_values.h:KilnModValuesApi:change	0.2.0-dev.31	0.2.17
@@ -44083,6 +44132,7 @@ native	services/kiln_playeranim.h	services/kiln_playeranim.h:KilnPlayerAnimApi:s
 native	services/kiln_playeranim.h	services/kiln_playeranim.h:KilnPlayerAnimApi:villager_enters	0.2.0-dev.31.33	0.2.30
 native	services/kiln_playeranim.h	services/kiln_playeranim.h:KilnPlayerAnimApi:villager_graph_hash	0.2.0-dev.31.33	0.2.30
 native	services/kiln_playeranim.h	services/kiln_playeranim.h:KilnPlayerAnimApi:villager_state	0.2.0-dev.31.33	0.2.30
+native	services/kiln_players.h	services/kiln_players.h:KilnPlayersApi:character_name	0.2.0-dev.32.23	0.2.47
 native	services/kiln_players.h	services/kiln_players.h:KilnPlayersApi:events	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_players.h	services/kiln_players.h:KilnPlayersApi:find_name	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_players.h	services/kiln_players.h:KilnPlayersApi:find_steam_id	<=0.2.0-dev.10	<=0.2.0
@@ -44138,12 +44188,19 @@ native	services/kiln_progress.h	services/kiln_progress.h:KilnProgressApi:end	0.2
 native	services/kiln_progress.h	services/kiln_progress.h:KilnProgressApi:mark	0.2.0-dev.27	0.2.2
 native	services/kiln_progress.h	services/kiln_progress.h:KilnProgressApi:step	0.2.0-dev.27	0.2.2
 native	services/kiln_progress.h	services/kiln_progress.h:KilnProgressApi:update	0.2.0-dev.22	0.2.0
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:door_bind	0.2.0-dev.32.23	0.2.47
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:door_lock	0.2.0-dev.32.23	0.2.47
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:door_release_owner	0.2.0-dev.32.23	0.2.47
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:door_set	0.2.0-dev.32.23	0.2.47
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:door_state	0.2.0-dev.32.23	0.2.47
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:entities	0.2.0-dev.28	0.2.3
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:entities_by	0.2.0-dev.32	0.2.33
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_cancel	0.2.0-dev.28	0.2.3
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_poll	0.2.0-dev.28	0.2.3
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_poll_ex	0.2.0-dev.32.23	0.2.47
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_retire	0.2.0-dev.28	0.2.3
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_submit	0.2.0-dev.28	0.2.3
+native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:path_submit_ex	0.2.0-dev.32.23	0.2.47
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:ray_voxels	0.2.0-dev.28	0.2.3
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:ray_voxels_by	0.2.0-dev.32	0.2.33
 native	services/kiln_queries.h	services/kiln_queries.h:KilnQueriesApi:water	0.2.0-dev.32.14	0.2.42
@@ -44321,6 +44378,7 @@ native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:refresh	<=0.2.0-
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:spawn	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:spawn_by	0.2.0-dev.32	0.2.33
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:spawn_item	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:spawn_item_ex	0.2.0-dev.32.23	0.2.47
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:template_at	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:template_count	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_spawn.h	services/kiln_spawn.h:KilnSpawnApi:template_find	<=0.2.0-dev.10	<=0.2.0

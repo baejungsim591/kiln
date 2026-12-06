@@ -1,8 +1,1 @@
 #nullable enable
-Kiln.ModFiles
-Kiln.ModFiles.DisplayName.get -> string!
-Kiln.ModFiles.Open(string! path) -> System.IO.Stream!
-Kiln.ModFiles.ReadAllBytes(string! path) -> byte[]!
-Kiln.ModFiles.Exists(string! path) -> bool
-Kiln.ModFiles.Enumerate(string! directory = "") -> System.Collections.Generic.IReadOnlyList<string!>!
-Kiln.ModContext.Files.get -> Kiln.ModFiles!
