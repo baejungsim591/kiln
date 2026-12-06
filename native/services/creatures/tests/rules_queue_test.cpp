@@ -46,7 +46,11 @@ bool entity_exists(KilnEntity e) { return e < 4 && test_exists[e]; }
 void* component(KilnEntity, uint32_t, uint32_t*) { return nullptr; }
 bool seh_read(const void*, void*, size_t) { return false; }
 bool seh_write(void*, const void*, size_t) { return false; }
-bool seh_current_entity(void*, uint32_t* out) { return *out = 0, false; }
+void (*g_on_current_entity)() = nullptr;  // review-owner-retire-p2: runs inside a job dispatch (ctx_entity)
+bool seh_current_entity(void*, uint32_t* out) {
+    if (g_on_current_entity) g_on_current_entity();
+    return *out = 0, false;
+}
 RuleUses arsenal_uses() { return {}; }
 }
 
@@ -202,6 +206,36 @@ int main() {
     int live = 0;
     for (const Handler& h : g_handlers) live += h.fn.load() != nullptr;
     check(live == 1, "one handler left");
+
+    // review-owner-retire-p2: the observer frees an id on the revoking thread while job threads run, and the next
+    // generation may take it at once. A dispatch that loaded the revoked generation's function before that must never
+    // call it with the next generation's user. Here the close and the new registration land inside the dispatch, in
+    // ctx_entity (a compiler that evaluates the call's arguments left to right reads the user after it).
+    static int old_tag = 11, new_tag = 22;
+    static int got = 0, calls = 0;
+    const KilnRuleJobFn tagged_old = [](KilnEntity, uint32_t, uint32_t, void* user) -> uint32_t {
+        ++calls;
+        got = *static_cast<int*>(user);
+        return 1;
+    };
+    const KilnRuleJobFn tagged_new = [](KilnEntity, uint32_t, uint32_t, void*) -> uint32_t { return 1; };
+    check(rules_job_handler_api(90, 9, tagged_old, &old_tag) == KILN_OK, "owner 90 takes id 9");
+    static KilnRuleJobFn s_new = nullptr;
+    s_new = tagged_new;
+    g_on_current_entity = [] {
+        g_on_current_entity = nullptr;
+        kiln::retire::mark(90);
+        rules_close_owner(90);
+        rules_job_handler_api(91, 9, s_new, &new_tag);
+    };
+    uint8_t job_ctx[16]{};
+    RuleCond job_cond{};
+    job_cond.kind = KILN_RC_JOB;
+    job_cond.id = 9;
+    eval_kiln(job_ctx, &job_cond);
+    g_on_current_entity = nullptr;
+    check(!calls || got == old_tag, "a revoked generation's handler never gets the next generation's user");
+    check(g_handlers[9].fn.load() == tagged_new && g_handlers[9].owner == 91, "id 9 is the next generation's");
     if (retire_failures) {
         std::cerr << "creatures rule queue owner-retire: " << retire_failures << " failure(s)\n";
         return 1;
