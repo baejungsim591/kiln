@@ -161,10 +161,9 @@ std::string game_dir_problem(const std::filesystem::path& p) {
     return {};
 }
 
-// The libraries a runtime DLL imports come from its own folder or System32 (Kiln's rule, as vendor_file.h's
-// load_verified and dllmod), never from the game's folder: shroudforge-runtime.dll imports version.dll and winmm.dll,
-// which the game does not, and a game-folder proxy by those names (OptiScaler, ShroudForge's own loader) would be loaded
-// early through it. Somamint 12-06: OptiScaler as version.dll died in its GPU check during Kiln's boot.
+// Search for runtime import dependencies in the runtime's folder and System32, not the game's folder: imports such
+// as version.dll and winmm.dll must not start a game-folder proxy early through ShroudForge. API-set/redirection and
+// already-loaded-module resolution still apply. These per-call flags do not change the runtime's later explicit loads.
 HMODULE load_runtime_dll(const std::filesystem::path& p) {
     if (!safe_path(p, p.parent_path())) return nullptr;
     HMODULE h = LoadLibraryExW(p.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);

@@ -548,10 +548,11 @@ runtime that is missing, unsafe, fails to load, has an unsupported version or la
 the other one with a warning. Supported unversioned bootstrap contracts are SF 1.7.8, 1.7.9, 1.8.0, 1.8.1 and 1.8.2; the native DLL must
 provide all five required exports and ABI 12. Missing `version.json` is incompatible. The runtime directory and its
 children cannot be reparse points; ancestors above that authorized root are the player's Steam/Wine layout and are
-not judged. Resolved paths must stay inside the root; Wine file links are excluded by the installer. DLL loads take
-their dependencies from the runtime's own folder and System32 only, never the game folder (since 0.2.0-dev.32.24: the
-runtime imports version.dll and winmm.dll, and a game-folder proxy by those names, such as OptiScaler, was loaded early
-through it; `run.py` `game-proxies`), and verify the loaded file identity. In bundled mode
+not judged. Resolved paths must stay inside the root; Wine file links are excluded by the installer. When loading either
+runtime DLL, Kiln searches for import dependencies in that DLL's folder and System32, not the game folder (since
+0.2.0-dev.32.24; `run.py` `game-proxies`). This avoids starting a game-folder `version.dll` or `winmm.dll` proxy early
+through ShroudForge. Windows API-set/redirection rules and already-loaded modules still apply; these per-call flags do
+not change later explicit DLL loads made by the runtime. Kiln also verifies the loaded runtime DLL's file identity. In bundled mode
 it copies the bundled game profiles that are missing into SF's runtime folder and never overwrites a file. The data
 folder is SF's own `<game>/shroudforge/` (config, logs, state, cache, profiles). Mods come from SF's mods folder.
 `kiln/state/shroudforge.json` gains `source` (bundled|installed), `runtimeDir`, `bundled`, `installed` and
