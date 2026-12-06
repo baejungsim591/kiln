@@ -871,11 +871,15 @@ std::vector<ModDir> mod_dirs(std::string* signature) {
     return out;
 }
 thread_local std::string t_pack_dir;  // the mod folder of the pack being applied (relative icon files)
+thread_local uint64_t t_pack_scans = 0;  // pack_scans_here
 }  // namespace
+
+uint64_t pack_scans_here() { return t_pack_scans; }
 
 const std::string& current_pack_dir() { return t_pack_dir; }
 
 std::vector<PackFile> discover_packs(std::string* signature) {
+    ++t_pack_scans;
     std::vector<PackFile> out;
     signature->clear();
     std::error_code ec;

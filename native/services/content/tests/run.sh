@@ -113,6 +113,8 @@ bash "$here/export_revision_test.sh"  # the real combiner, including change-and-
 bash "$here/registry_live_reauthor_tsan_test.sh"
 bash "$here/registry_stage_review_test.sh"
 bash "$here/registry_live_review_test.sh"
+echo "== pre-parts-test (host)"
+bash "$here/pre_parts_test.sh"  # kiln.content's Pre timed part by part (dev.32.25)
 echo "== recipe-water-test (host)"
 bash "$here/recipe_water_test.sh"
 echo "== near-test (host)"

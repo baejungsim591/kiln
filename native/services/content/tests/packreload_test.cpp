@@ -10,6 +10,8 @@
 //  - a reload whose new files cannot all be read keeps the mod's previous packs whole (old layer, never half)
 //  - unload reverts, an unload and a load before the next Pre apply the current files, as before
 //  - a reload of a mod without data packs, or before the world is ready, applies nothing
+//  - the 2-s pack-file scan runs on its own thread (0.2.0-dev.32.25): a Pre makes no file-system call for it, and a scan
+//    posted before an application (it may have read older files) is dropped
 //  - kiln.mod.json changing without a reload (a hot edit) is a pack change too: the scan re-applies
 //  - a pack that throws while it applies: its mod's layers of that application come off, its packs from before apply
 //    again whole (also when they had ordinary field errors), with their registry sections, else none of its packs apply
@@ -513,6 +515,7 @@ void step() {
     t.size = sizeof t;
     t.step = g_steps;
     pre(&t, KILN_WORLD_SERVER, 0x5000);
+    pack_scan_wait();  // a 2-s scan this Pre handed to its thread has published before the next one compares it
 }
 uint64_t generation() { return g_generation.load(); }
 bool pending() {
@@ -636,13 +639,38 @@ void run() {
     check(generation() == g3, "a reload of a mod that has no data packs re-applies nothing");
     check(reloaded("", "was reloaded") == KILN_ERR_INVALID_ARGUMENT, "an empty mod id is refused");
 
+    // ---- the 2-s scan runs off the world's thread (0.2.0-dev.32.25, HTR's hosted world: kiln-content's server Pre stalled
+    // for seconds, and its one file-system work there was this scan): Pres with a scan due make no file-system call
+    {
+        const uint64_t scans = pack_scans_here(), g = generation();
+        for (int i = 0; i < 5; ++i) {
+            g_now_ms += 2500;
+            step();
+        }
+        check(pack_scans_here() == scans, "the 2-s pack-file scan makes no file-system call on the world's thread (" +
+                                              std::to_string(pack_scans_here() - scans) + " scan(s) there)");
+        check(generation() == g, "nothing changed: the scans re-apply nothing");
+        // a scan posted before an application read older files than it: dropped, not compared with what it read
+        pack("skilltest", "skills.json", R"({"format": 1, "items": {"Wood": {"maxStackSize": 910}}})");
+        g_now_ms += 2500;
+        step();  // the scan reads Wood 910
+        pack("skilltest", "skills.json", R"({"format": 1, "items": {"Wood": {"maxStackSize": 92}}})");
+        reloaded("skilltest", "was reloaded");
+        step();  // the reload applies Wood 92
+        const uint64_t g2 = generation();
+        step();
+        check(fake::read32(kWood) == 92 && generation() == g2,
+              "a scan posted before an application is dropped: no second re-application (Wood 92)");
+    }
+
     // ---- kiln.mod.json changing without a reload (a hot edit): the scan re-applies
     step();  // the first scan (records the signature)
     const uint64_t g4 = generation();
     manifest("skilltest", "skilltest", "1.0.3");
     g_now_ms += 2500;
     fake::lines.clear();
-    step();
+    step();  // the scan, on its thread
+    step();  // the Pre after it compares what the scan published
     check(generation() == g4 + 1 && logged("data pack files changed: re-applying"),
           "a kiln.mod.json edit (version) is a pack change: the 2-s scan re-applies");
 

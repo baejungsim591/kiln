@@ -118,7 +118,12 @@ handler's (the name it was added with), `kiln queued event <type>` for a queued 
 (`kiln mod requests`, `kiln registry dispatch`, `kiln control folder`, `kiln gc pacing`, ...) or `mod <id>` for a mod's
 Pre. Kiln.Host prepares timing labels and their UTF-8 names before dispatch, then times each with Stopwatch timestamps
 (`PreTiming.cs`; timing bookkeeping and passing the slow note allocate nothing) and names the slowest
-to the core through the Kiln-internal `kiln.internal.tickstats.host` table, which only the managed host's view resolves.
+to the core through the Kiln-internal `kiln.internal.tickstats.host` table, which the managed host's view resolves.
+Since 0.2.0-dev.32.25 kiln.content times the parts of its own Pre the same way (`native/services/content/pre_parts.h`,
+through the services' view of the same table): a part of 50 ms or more is noted with a name such as
+`kiln.content: data packs` or `kiln.content: content-ready callbacks` (the core keeps the step's slowest, Kiln.Host's or
+kiln.content's), and one of 250 ms or more logs `<name> took N ms in the world's Pre (M ms of it waiting for
+kiln.content's store lock)` at Warn, at most once a minute per part.
 A call over 250 ms also logs `<name> took N ms in Pre` at Warn, once per handler per session (a dedicated server's run; on
 a game client, each hosted world). Formatting that one warning can allocate; its output time is not charged to the next
 handler. One-time loading (the mods' load, the services' first start) is not timed. Without

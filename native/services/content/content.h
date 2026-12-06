@@ -576,6 +576,9 @@ struct PackFile {
     uint64_t size = 0, mtime = 0;
 };
 std::vector<PackFile> discover_packs(std::string* signature);  // kiln.profile's mods when there is one (A6), else kiln/mods
+// The discover_packs scans made on the calling thread (each is file-system work: the host's mod-files index or kiln.profile,
+// every mod folder's stat, each kiln.mod.json read). Host tests: the world's tick makes none for the 2 s change scan.
+uint64_t pack_scans_here();
 const std::string& current_pack_dir();  // while a pack file applies: its mod's folder
 // Keeps the files of the mods in `order` (load order) and sorts them by it; *skipped = mods with packs left out.
 std::vector<PackFile> order_packs(const std::vector<PackFile>& files, const std::vector<std::string>& order,

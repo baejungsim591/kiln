@@ -53,6 +53,7 @@
 #include "content.h"
 #include "menulayout.h"  // kiln.stationmenus: station menu layouts and the own workshops' trees (own_build)
 #include "nlohmann/json.hpp"
+#include "pre_parts.h"
 #include "recipe_knowledge.h"  // the recipes a mod registered, for kiln.knowledge's boot build
 #include "recipe_water.h"
 #include "registry_entries.h"
@@ -2870,17 +2871,28 @@ bool templates_changed(uint32_t kind) {
 
 // Every step until the definitions are in (a registry becomes usable inside a step; the sooner the insert, the less
 // can run before it), then a cheap version check.
+// Its parts are timed (pre_parts.h, 0.2.0-dev.32.25): a slow one goes to tick-stats.jsonl and, from 250 ms, kiln.log.
+pre_parts::Part g_part_sync{"kiln.content: new content world sync"}, g_part_owners{"kiln.content: new content owner probe"},
+    g_part_kitbash{"kiln.content: kitbash retry"}, g_part_recipes{"kiln.content: recipe record"};
 void world_tick(uint32_t kind, uintptr_t world, uint64_t step) {
     if (!world) return;
+    pre_parts::Laps laps;
     sync_world(kind, world);
+    laps.lap(g_part_sync);
     if (step % 25 == 0) probe_owners(kind);
+    laps.lap(g_part_owners);
     const bool fresh = templates_changed(kind);
     if ((fresh || step % 50 == 7) && g_ws[kind].world == world && g_ws[kind].ireg) retry_kitbash(kind, g_ws[kind]);
+    laps.lap(g_part_kitbash);
 }
 
 void KILN_CALL on_server_pre(const KilnTickInfo* t, void*) {
     world_tick(KILN_WORLD_SERVER, g_api->server_world(), t->step);
-    if (t->step % 256 == 31) flush_recipe_record_soon();
+    if (t->step % 256 == 31) {
+        pre_parts::Laps laps;
+        flush_recipe_record_soon();
+        laps.lap(g_part_recipes);
+    }
 }
 // Diagnostics on a client, only with <kiln>/data/content/debug-ui (every ~10 s while a client world runs): loca hook
 // traffic, the crafting UI's hand list (G38UiPlayData offsets of build 26404966: debugging aid only) and, with
