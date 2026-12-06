@@ -163,6 +163,9 @@
     "show": "Mostra",
     "undo": "Annulla",
     "update": "Aggiorna",
+    "time": {
+      "justNow": "proprio ora"
+    },
     "confirmWord": {
       "clean": "pulisci",
       "delete": "elimina",
@@ -2125,7 +2128,8 @@
       "quitTitle": "Uscire da Kiln?",
       "quit": "Esci",
       "unsavedNamed": "Le tue modifiche a {name} nell'editor dei salvataggi non sono salvate.",
-      "unsaved": "Le tue modifiche al personaggio nell'editor dei salvataggi non sono salvate."
+      "unsaved": "Le tue modifiche al personaggio nell'editor dei salvataggi non sono salvate.",
+      "busy": "L'editor dei salvataggi sta scrivendo un salvataggio proprio ora. Aspetta che finisca prima di uscire."
     },
     "dataFolder": {
       "title": "Cartella dati",
@@ -3859,6 +3863,13 @@
       "runtime": "Runtime",
       "noReason": "Si è fermato senza un motivo.",
       "stillHas": "Il gioco ha ancora Kiln {version}.",
+      "behindTitle": "Aggiorna il Kiln del gioco",
+      "behind": "Questo gioco ha Kiln {has}; questo launcher ha Kiln {next}.",
+      "behindRunning": "Prima chiudi il gioco.",
+      "behindStarting": "Il gioco si sta avviando.",
+      "behindSteam": "Steam sta aggiornando il gioco.",
+      "behindChange": "È in corso un'altra modifica del runtime.",
+      "behindFailed": "L'ultimo tentativo non è riuscito:",
       "notInGame": "Kiln non è nel gioco.",
       "updating": "Aggiornamento",
       "steamUpdating": "Steam sta aggiornando Enshrouded. Gioca aspetta che finisca.",
@@ -4233,7 +4244,21 @@
       "x11Software": "Non usato mentre il launcher disegna senza GPU.",
       "x11Yours": "Decide il tuo GDK_BACKEND={value}.",
       "x11NextOn": "Il launcher può passare a X11 da solo",
-      "x11NextOff": "Il prossimo avvio resta su Wayland"
+      "x11NextOff": "Il prossimo avvio resta su Wayland",
+      "force": "Forza il disegno con GPU su NVIDIA",
+      "forceIntro": "Il launcher per Linux include il WebKit di Ubuntu, che disegna senza GPU su ogni scheda NVIDIA. Questo interruttore toglie quel blocco (WEBKIT_FORCE_DMABUF_RENDERER=1 con memoria condivisa, WEBKIT_DMABUF_RENDERER_FORCE_SHM=1). È spento negli avvii puliti: con esso alcuni driver NVIDIA vanno in crash o mostrano una finestra nera. Se un normale avvio NVIDIA non riesce a disegnare, l'avvio successivo può provare una volta la memoria condivisa e ricordarla se funziona. Spegnere esplicitamente questo interruttore disattiva anche questo recupero. Se un avvio con memoria condivisa non riesce, il launcher lo spegne da solo. Vale dal prossimo avvio.",
+      "forceOff": "Questo avvio lascia il blocco com'è.",
+      "forceBlocked": "Questo avvio disegna senza GPU a causa di quel blocco: attiva questo per provare la GPU.",
+      "forceOn": "Questo avvio disegna aggirando il blocco.",
+      "forceFailed": "L'avvio precedente con esso non è riuscito, quindi questo avvio non forza nulla e l'interruttore si spegne.",
+      "recoveryTitle": "Disegno del launcher recuperato",
+      "forceRecovery": "Il precedente avvio NVIDIA normale non ha mai confermato un fotogramma visibile. Questo avvio prova una volta il disegno con GPU in memoria condivisa; un avvio visibile riuscito viene ricordato per questa installazione e questo backend grafico.",
+      "forceRecovered": "La memoria condivisa è l'ultimo renderer automatico funzionante per questa installazione e questo backend grafico. Spegnere questo interruttore disattiva anche il recupero automatico.",
+      "forceUnguarded": "Non è stato possibile scrivere la protezione contro i crash all'avvio, quindi questo avvio non forza nulla e l'interruttore si spegne.",
+      "forceUnused": "Non usato senza NVIDIA, mentre si disegna senza GPU, o senza il renderer DMA-BUF di WebKit.",
+      "forceYours": "Decidono i tuoi WEBKIT_FORCE_DMABUF_RENDERER o WEBKIT_DMABUF_RENDERER_FORCE_SHM.",
+      "forceNextOn": "Il prossimo avvio disegna aggirando il blocco NVIDIA del WebKit di Ubuntu",
+      "forceNextOff": "Il prossimo avvio lascia stare il blocco NVIDIA del WebKit di Ubuntu"
     },
     "dev": {
       "mock": "Sviluppatore: dati fittizi di riserva",
@@ -4469,18 +4494,193 @@
     },
     "typeToConfirm": "Scrivi il nome di una mod per rimuoverla",
     "typeToConfirmHint": "Spento: rimuovere una mod è un clic su Rimuovi. Disinstallazione, profili, server e backup chiedono sempre conferma.",
+    "sections": {
+      "general": {
+        "title": "Generali",
+        "say": "Lingua del launcher: {language}. Qui ci sono anche il fuoco, lo Steam Deck e la voce del menu app."
+      },
+      "mods": {
+        "title": "Mod e profili",
+        "say": "{name} è caricato in questo gioco. Qui ci sono anche il comportamento delle nuove mod e la libreria con la sua cartella dati.",
+        "sayNone": "Nessun profilo è caricato in questo gioco: la sua cartella decide quali mod vengono eseguite."
+      },
+      "game": {
+        "title": "Gioco e Kiln",
+        "say": "Kiln {version} è in {game}.",
+        "sayNoKiln": "Kiln non è ancora in {game}: installalo in Runtime.",
+        "sayNoGame": "Ancora nessun gioco trovato: rilevalo o aggiungi la sua cartella."
+      },
+      "graphics": {
+        "title": "Grafica",
+        "say": "Limite fotogrammi, impostazioni DLSS e upscaler di Kiln per {game}.",
+        "sayServer": "Le impostazioni grafiche sono per il gioco, non per un server dedicato."
+      },
+      "online": {
+        "title": "Aggiornamenti e online",
+        "say": "Tutto qui comunica con internet: aggiornamenti del launcher, Nexus Mods, la pagina Community."
+      },
+      "advanced": {
+        "title": "Avanzate",
+        "say": "Servono di rado. Cambiale quando il launcher o il gioco si comportano male, o quando te lo chiede il supporto."
+      }
+    },
+    "summary": {
+      "fireOn": "fuoco attivo",
+      "fireOff": "fuoco spento",
+      "deck": {
+        "auto": "Modalità Deck: auto",
+        "deck": "Modalità Deck: sempre",
+        "desktop": "Modalità Deck: spenta"
+      },
+      "loaded": "{name} caricato",
+      "mods": {
+        "one": "{count} mod",
+        "other": "{count} mod"
+      },
+      "noProfile": "Nessun profilo caricato",
+      "kiln": "Kiln {version}",
+      "noKiln": "Kiln non installato",
+      "noGame": "Nessun gioco trovato",
+      "noClient": "Nessun client di gioco",
+      "upscaler": {
+        "game": "L'FSR 3 del gioco",
+        "amd": "AMD FSR",
+        "xess": "Intel XeSS"
+      },
+      "cap": "limite {fps} fps",
+      "noCap": "nessun limite fotogrammi",
+      "nexusBuild": "Aggiornamenti su Nexus Mods",
+      "nexusOut": "Nexus: accesso non effettuato",
+      "advanced": "Disegno, sandbox, kiln.json"
+    },
     "groups": {
-      "tray": "Area di notifica e notifiche"
+      "look": "Aspetto",
+      "computer": "Su questo computer",
+      "tray": "Area di notifica e notifiche",
+      "adding": "Aggiungere e rimuovere mod",
+      "kiln": "Kiln nel gioco",
+      "kilnHint": "Anche nel menu Kiln del gioco (Ins).",
+      "graphics": "Strumenti grafici di Kiln",
+      "graphicsHint": "Anche nel menu Kiln del gioco (Ins), sotto Grafica.",
+      "graphicsMore": "Il limite fotogrammi e l'indicatore valgono subito, le impostazioni DLSS quando il gioco configura di nuovo il DLSS, l'upscaler quando il gioco configura di nuovo l'FSR.",
+      "updates": "Aggiornamenti del launcher",
+      "community": "Discord",
+      "sends": "Cosa invia Kiln",
+      "drawing": "Disegno del launcher",
+      "drawingHint": "Come WebKit disegna questa finestra su Linux. Una modifica vale dal prossimo avvio.",
+      "protection": "Protezione",
+      "steam": "Cartelle di Steam",
+      "kilnjson": "Il file di Kiln",
+      "developer": "Sviluppatore"
     },
     "rows": {
       "removeReplaced": "Quando un aggiornamento sostituisce una mod, rimuovi la versione vecchia dalla Libreria.",
       "removeReplacedMore": "Solo se nessun profilo usa quella versione e non è conservata per il ripristino. Questo aggiornamento rimuove anche le copie precedenti che porta oltre il numero da conservare. Disattivato: le vecchie versioni restano fino a Pulisci.",
+      "languageLauncher": "I testi del launcher. Vale subito.",
+      "languageGame": "I menu e i messaggi di Kiln nel gioco.",
+      "fire": "Il fuoco su Gioca. Spento: un semplice pulsante Gioca.",
+      "fireMore": "Disegna con WebGL. Spento è più leggero per le GPU deboli.",
+      "deck": "Auto apre la modalità Deck su uno Steam Deck.",
+      "desktop": "Con l'icona di Kiln nella barra delle applicazioni e nel dock.",
+      "folderNotes": "Ogni nota appare una volta, quando è nuova.",
+      "folderNotesMore": "Sulle cartelle che Kiln ha lasciato come sono, i file delle mod che ha tenuto e le tue cartelle. Spento: solo una cartella che potrebbe ancora eseguire una mod che hai spento. Note sopra le tue mod le ha tutte.",
+      "dailyUpdates": "Legge le pagine delle tue mod. Non installa mai nulla.",
+      "typeToConfirm": "Spento: rimuovere una mod richiede un solo clic.",
+      "keepVersions": "Per mod, per Torna indietro nel suo menu. 0 non ne tiene nessuna.",
+      "keepVersionsMore": "A ogni aggiornamento, Kiln tiene la versione precedente della mod e le impostazioni che aveva.",
+      "games": "Le installazioni che il launcher conosce.",
+      "addFolder": "Una copia del gioco che Steam non elenca.",
+      "defaultGame": "L'installazione che apre Gioca.",
+      "savesKeep": "Per gioco. Il più vecchio va via per primo.",
       "steamcmd": "Installa e aggiorna i tuoi server dedicati.",
       "steamcmdMore": "Il programma, o la cartella che lo contiene: steamcmd.exe su Windows, steamcmd.sh o steamcmd su Linux. Il launcher lo controlla al salvataggio e non avvia nient'altro. Solo il launcher lo imposta: il pannello web di un server lo mostra ma non può cambiarlo. Vuoto: steamcmd dal PATH.",
+      "amd": "Per ora Auto usa FSR 3.1.",
+      "upscalerGroup": "Scegli FSR 3 come upscaler nelle impostazioni grafiche del gioco: Kiln esegue al suo posto la tua scelta.",
+      "upscalers": "I file di AMD e Intel, scaricati solo quando lo chiedi.",
+      "channel": "Release, o le build di prova (beta).",
+      "updateState": "Questo launcher",
+      "noGpu": "Per una finestra che resta nera.",
+      "x11": "Molto più veloce su uno schermo HiDPI, meno nitido.",
+      "forceDmabuf": "Per le schede NVIDIA. Spento in modo predefinito.",
+      "sandbox": "Lasciala attiva a meno che la finestra non si apra.",
       "trayKeep": "Chiudere la finestra nasconde Kiln nell'area di notifica. Esci dalla sua icona.",
       "trayKeepMore": "Kiln continua a cercare aggiornamenti e a sorvegliare i tuoi server. Riaprendo Kiln torna la finestra.",
       "trayNotify": "Solo mentre Kiln è nascosto, ridotto a icona o dietro il gioco.",
       "trayNotifyMore": "Per un aggiornamento di Kiln, aggiornamenti delle mod, mod che non si sono avviate e una versione del gioco che Kiln non ha verificato. Ognuna una volta sola. Fai clic su una per aprire Kiln in quel punto."
+    },
+    "tag": {
+      "nextStart": "prossimo avvio",
+      "thisGame": "questo gioco"
+    },
+    "more": "Altro",
+    "less": "Meno",
+    "show": "Mostra",
+    "hide": "Nascondi",
+    "for": "Per",
+    "version": "Launcher {version}",
+    "noClient": "Nessun gioco trovato",
+    "noClientHint": "La grafica è di un client di gioco: aggiungine uno in Gioco e Kiln.",
+    "noClientServer": "Nessun client di gioco",
+    "noClientServerHint": "Le impostazioni grafiche valgono per il gioco stesso: un server dedicato non disegna fotogrammi. Aggiungi il gioco in Gioco e Kiln.",
+    "openGames": "Apri Gioco e Kiln",
+    "failed": "Questa sezione non è riuscita a caricarsi",
+    "nav": {
+      "label": "Sezioni delle impostazioni",
+      "groups": "Gruppi di {section}",
+      "hits": {
+        "one": "{section}: {count} risultato",
+        "other": "{section}: {count} risultati"
+      }
+    },
+    "search": {
+      "label": "Cerca",
+      "key": "Ctrl F",
+      "clear": "Cancella la ricerca",
+      "title": "Cerca",
+      "found": {
+        "one": "{count} impostazione corrisponde a «{query}».",
+        "other": "{count} impostazioni corrispondono a «{query}»."
+      },
+      "allIn": "Tutto in {section}.",
+      "change": {
+        "one": "Cambiala qui, oppure aprila dove si trova.",
+        "other": "Cambiale qui, oppure aprine una dove si trova."
+      },
+      "none": "Niente corrisponde a «{query}».",
+      "foot": "La ricerca legge il nome di ogni impostazione, la sua riga di aiuto e il testo Altro, nella lingua del launcher. Invio apre il risultato migliore; Esc cancella la ricerca.",
+      "inMore": "In Altro:",
+      "openIn": "Apri in {section}"
+    },
+    "kilnGame": {
+      "labels": {
+        "look": "Aspetto",
+        "theme": "Tema",
+        "background": "Sfondo delle finestre",
+        "scale": "Dimensione dell'interfaccia",
+        "chatHistory": "Cronologia della chat",
+        "chatCompletion": "Completamento nella chat",
+        "offlineChat": "Chat offline",
+        "chatLinks": "Link nella chat",
+        "chatClicks": "Righe della chat cliccabili",
+        "chatLog": "Registro della chat",
+        "outlines": "Contorni delle mod"
+      }
+    },
+    "kilnFile": {
+      "labels": {
+        "opacity": "Opacità di tutta l'interfaccia di Kiln",
+        "overlay": "Overlay di Kiln",
+        "policy": "Build del gioco da agganciare",
+        "logLevel": "Dettaglio di kiln.log",
+        "clr": ".NET e mod gestite",
+        "plugins": "Plugin di Kiln",
+        "nativePolicy": "Quando si caricano le mod native",
+        "faultLimit": "Errori prima che una mod venga spenta",
+        "faultWindow": "Finestra degli errori",
+        "stopTimeout": "Tempo concesso a una mod per fermarsi",
+        "testTimeout": "Tempo concesso a un test di una mod",
+        "crashReports": "Rapporti di crash"
+      }
     },
     "tray": {
       "keep": "Resta nell'area di notifica alla chiusura",
@@ -4554,7 +4754,43 @@
     "notInGame": "Il {file} usato da ShroudForge non è ancora nella cartella mods del gioco: ci sarà quando questo profilo sarà attivo nel gioco.",
     "titleOf": "Impostazioni di {name}",
     "title": "Impostazioni",
-    "modalHint": "Mod {kind}. Le modifiche vengono scritte subito; il gioco le legge al prossimo avvio."
+    "modalHint": "Mod {kind}. Le modifiche vengono scritte subito; il gioco le legge al prossimo avvio.",
+    "live": {
+      "heading": "File delle impostazioni in uso",
+      "title": "File delle impostazioni in uso {file}",
+      "whereKiln": "Cartella del gioco, nella copia di Kiln",
+      "whereOwn": "Cartella del gioco, nella tua cartella",
+      "whereLibrary": "Libreria di Kiln (il gioco legge questa copia)",
+      "differs": "Diverso dal pacchetto",
+      "same": "Uguale al pacchetto",
+      "noDefault": "Il pacchetto non ha un valore predefinito",
+      "changedAgo": "Modificato {ago}",
+      "missing": "Nella copia del gioco non c'è {file}, quindi la mod usa i suoi valori integrati.",
+      "ownHint": "Hai installato tu questa cartella, quindi prevale su una copia che Kiln metterebbe. Kiln la cambia solo quando glielo chiedi.",
+      "keysLabel": "Cosa è diverso in {file}",
+      "key": "Impostazione",
+      "yours": "Tuo",
+      "packageDefault": "Predefinito del pacchetto",
+      "unset": "non impostato",
+      "unkeyed": "{file} non è scritto come righe chiave = valore, quindi Kiln non può elencare le differenze. Aprilo per confrontare.",
+      "libraryHint": "Kiln esegue questa mod direttamente dalla tua libreria e mantiene quella copia esattamente com'è arrivata, quindi non c'è un altro file da ripristinare.",
+      "useDefault": "Usa il predefinito del pacchetto",
+      "prepAgain": "Se questa mod è eseguita da ShroudForge, il primo avvio dopo una modifica richiede una volta più tempo, mentre prepara di nuovo i dati di gioco.",
+      "usingDefault": "In uso il {file} del pacchetto",
+      "usingDefaultHint": "Kiln ha prima conservato il tuo {file}. Il gioco legge i nuovi valori al prossimo avvio.",
+      "alreadyDefault": "{file} è già quello del pacchetto",
+      "undo": "Annulla",
+      "resetFailed": "Il predefinito del pacchetto non è stato messo al suo posto",
+      "keptCopy": "Kiln ha conservato il tuo file precedente {ago}.",
+      "restore": "Rimetti il mio",
+      "restored": "Il tuo {file} è tornato",
+      "restoreFailed": "Il tuo file non è stato rimesso al suo posto",
+      "ownTitle": "Sostituire {file} nella tua cartella?",
+      "ownText": "Hai installato tu questa cartella, non tramite Kiln. Kiln conserva prima il tuo {file}, e puoi rimetterlo qui in qualsiasi momento.",
+      "ownConfirm": "Usa il predefinito del pacchetto",
+      "activate": "Carica questo profilo nel gioco per cambiarne i file delle impostazioni.",
+      "none": "Questa mod non ha un config.txt o config.ini che Kiln possa mostrare, oppure il gioco non ne ha ancora una copia."
+    }
   },
   "engineStatus": {
     "steppedAside": "si è fatto da parte",
@@ -4708,6 +4944,11 @@
     "sub": "Un profilo è un insieme salvato di mod e dei loro interruttori.",
     "loadFirst": "Prima carica un profilo",
     "saveAs": "Salva attuale come…",
+    "createEmpty": "Crea un profilo locale vuoto…",
+    "createEmptyTitle": "Crea un profilo locale vuoto",
+    "createEmptyHint": "Non vengono copiate né mod né impostazioni. Questo salva solo un profilo nella cartella dati di questo launcher; non lo carica nel gioco.",
+    "createdLocal": "Profilo locale {name} creato",
+    "createdLocalDetail": "Salvato solo in locale. Il profilo caricato nel gioco non è cambiato.",
     "unreadable": "I profili non sono leggibili",
     "saved": "Profili salvati",
     "line": {
@@ -4791,9 +5032,21 @@
     "title": "È installato il loader di ShroudForge",
     "manage": "Fai gestire ShroudForge a Kiln"
   },
+  "emlRNotice": {
+    "title": "Kiln ha trovato il loader di EML-R ({file})",
+    "text": "EML-R carica le mod del proprio elenco all'avvio, indipendentemente da Kiln e dai suoi interruttori dei profili.",
+    "interpreter": "L'interprete ShroudForge di Kiln si fa da parte mentre il loader di EML-R è nella cartella del gioco, perché EML-R potrebbe eseguire quelle mod da sé."
+  },
   "shroudlinkNotice": {
     "title": "Addon client di shroudlink",
     "switchOn": "Attiva l'addon"
+  },
+  "foreignClashNotice": {
+    "title.one": "Due mod modificano lo stesso codice del gioco",
+    "title.other": "{count} coppie di mod modificano lo stesso codice del gioco",
+    "lastStart": "Rilevato all'ultimo avvio del gioco ({when}).",
+    "fix": "Kiln non ferma nessuna delle due. Per essere sicuro che funzionino entrambe, spegnine una.",
+    "switchOff": "Spegni {name}"
   },
   "reportContents": {
     "title": "Cosa c'è in questo report",
@@ -4877,7 +5130,8 @@
       "auto-loot": "Il log di Auto Loot Plus",
       "optiscaler-settings": "Le impostazioni di OptiScaler",
       "optiscaler-log": "Il log di OptiScaler",
-      "mod-log": "Il log di un'altra mod"
+      "mod-log": "Il log di un'altra mod",
+      "mod-data-log": "Il log di una mod dalla sua cartella dati"
     },
     "never": {
       "title": "Mai in un report",
@@ -4885,13 +5139,16 @@
       "settings": "Le impostazioni delle mod e la cartella di configurazione di Kiln (possono contenere password dei server)",
       "admin": "Token e indirizzo di Kiln.Admin",
       "mods": "Il contenuto delle tue mod (sono elencati solo nomi di file e cartelle, dimensioni e date, più ID e versioni dei manifest ShroudForge nelle segnalazioni)",
-      "steam": "I file di Steam stesso"
+      "steam": "I file di Steam stesso",
+      "mod-data": "Dati salvati e impostazioni delle mod, chiavi dei server e lista dei ban di Kiln, e i file di accesso dei pannelli web (vengono raccolti solo i file di log delle mod accese)"
     }
   },
   "supportReport": {
     "dialogTitle": "Salva un report di supporto",
     "saved": "Report salvato",
     "savedFile": "{file}, {size}.",
+    "savedPath": "Salvato in {path} ({size}).",
+    "saveDownloads": "Salva in Download",
     "problems": {
       "one": "Ha trovato {count} problema.",
       "other": "Ha trovato {count} problemi."
@@ -5841,7 +6098,9 @@
       "default": "Predefinito {value}",
       "resetLabel": "Riporta {name} al predefinito",
       "removeItem": "Rimuovi {item}",
-      "addItem": "Aggiungi {type}"
+      "addItem": "Aggiungi {type}",
+      "more": "Altro",
+      "less": "Meno"
     },
     "taskProgress": {
       "titleFailed": "{title} fallito",
@@ -5868,6 +6127,10 @@
       "keptFoldersDetail": "{detail}. Queste mod potrebbero ancora funzionare tramite Kiln o un altro loader. A gioco chiuso, controlla o sposta le cartelle elencate per fermarle; le tue impostazioni non sono state cancellate.",
       "showLess": "Mostra meno",
       "showAll": "Mostra tutto"
+    },
+    "banner": {
+      "hide": "Nascondi",
+      "show": "Mostra"
     }
   },
   "api": {
@@ -5991,7 +6254,22 @@
       "sessionClosed": "La sessione admin si è chiusa ({reason}).",
       "sessionClosedReconnecting": "La sessione admin si è chiusa ({reason}); riconnessione…",
       "notConnected": "Non connesso al Kiln.Admin del server.",
-      "needsNewer": "Serve un Kiln.Admin più recente sul server (non ha ancora l'operazione '{op}')."
+      "needsNewer": "Serve un Kiln.Admin più recente sul server (non ha ancora l'operazione '{op}').",
+      "noTransport": "Questa app non ha una connessione a Kiln.Admin configurata."
+    },
+    "adminWs": {
+      "unreachable": "Non è stato possibile aprire la connessione del pannello admin al server ({reason}).",
+      "handshake": "Il server non ha finito di aprire la connessione admin entro {seconds} s.",
+      "closedEarly": "Il server ha chiuso la connessione admin prima che fosse pronta ({reason}).",
+      "reconnecting": "Riconnessione al server…",
+      "noSession": "Nessuna sessione admin {session}.",
+      "connectionClosed": "La connessione admin si è chiusa.",
+      "timeout": "Nessuna risposta entro {seconds} s.",
+      "tooLarge": "La richiesta è troppo grande per il server ({bytes} byte, al massimo {max}).",
+      "noTopic": "Il server non offre l'argomento '{topic}'.",
+      "silent": "il server non ha risposto per {seconds} s",
+      "closedBy": "la connessione si è chiusa ({code})",
+      "opFailed": "L'operazione non è riuscita."
     }
   },
   "logs": {
@@ -6814,6 +7092,29 @@
       "noShared": "Ancora niente di condiviso. «Condividi su Crucible» in Gioca trasforma le tue mod in un link.",
       "sharedVersion": "versione {number}"
     },
+    "repair": {
+      "button.one": "Scarica la mod mancante ({size})",
+      "button.other": "Scarica le mod mancanti ({count}, {size})",
+      "fromFile.one": "Aggiungi la mod mancante da questo file",
+      "fromFile.other": "Aggiungi le {count} mod mancanti da questo file",
+      "title.one": "Manca una mod di questo pack",
+      "title.other": "Mancano {count} mod di questo pack",
+      "missing.one": "{names} (versione del pack {version}) non è più nella tua libreria. Caricarlo avvierebbe il gioco senza.",
+      "missing.other": "{names} (versione del pack {version}) non sono più nella tua libreria. Caricarlo avvierebbe il gioco senza.",
+      "missingLayer": "Le impostazioni proprie del pack (versione del pack {version}) non sono più nella tua libreria. Caricarlo avvierebbe il gioco senza.",
+      "andLayer": "Mancano anche le impostazioni proprie del pack.",
+      "needFile": "Apri il file della versione {version} per rimetterle.",
+      "running": "Download delle mod mancanti…",
+      "done.one": "{name}: la mod mancante è tornata nella tua libreria",
+      "done.other": "{name}: {count} mod sono tornate nella tua libreria",
+      "doneDetail": "Scaricati {size}. Nient'altro è cambiato: carica il profilo quando vuoi giocare.",
+      "doneLocal": "Nient'altro è cambiato: carica il profilo quando vuoi giocare.",
+      "nothing": "{name}: non manca nulla",
+      "partly": "{name}: {count} tornate nella tua libreria, alcune mancano ancora",
+      "left.one": "{names} è nella tua libreria ma i suoi file sono stati modificati: la Libreria mostra come accettare la modifica o rimettere i file vecchi.",
+      "left.other": "{names} sono nella tua libreria ma i loro file sono stati modificati: la Libreria mostra come accettare la modifica o rimettere i file vecchi.",
+      "failed": "Le mod mancanti di {name} non sono state scaricate"
+    },
     "save": {
       "button": "Salva come file",
       "pick": "Dove salvare il file del pack",
@@ -6830,6 +7131,7 @@
       "uploadingShort": "Caricamento…",
       "changedPill": "Pack modificato",
       "signInText": "Accedi con Discord per aggiornare questa condivisione legata al tuo account. I tuoi amici non ne hanno bisogno.",
+      "noAccount": "Non serve un accesso Discord per condividere un link non elencato o per installarlo. Chiunque abbia il link o il codice può installare. Conserva i dati del launcher di questo dispositivo per aggiornare lo stesso link.",
       "signIn": "Accedi con Discord",
       "saveInstead": "Salva come file invece",
       "uploadingTitle": "Condivisione di {name}",
@@ -6914,6 +7216,15 @@
     },
     "deck": {
       "shareTitle": "Condividi {name}",
+      "exportTitle": "Salva {name} come file",
+      "exportLocal": "Salva un file .kilnpack locale. Non viene caricato nulla, e non servono un account o internet.",
+      "exportDestination": "Salvare in questa cartella?",
+      "exportFinding": "Ricerca di Download o della cartella home…",
+      "exportNoFolder": "Kiln non ha trovato una cartella Download o home sicura. Non è stato scritto nulla. Controlla la cartella e riprova.",
+      "exportReplace": "Il salvataggio sostituisce qualsiasi file di questo pack alla versione 1.0.0 in questa cartella.",
+      "exportSaving": "Salvataggio e controllo del pack…",
+      "exportLocation": "Posizione del file salvato:",
+      "exportCanceled": "Esportazione annullata.",
       "scan": "I tuoi amici inquadrano il codice con il telefono, o lo scrivono in Kiln.",
       "enterCode": "Inserisci un codice",
       "codeHint": "8 lettere e numeri, come H7QK-3MZP.",
@@ -7035,6 +7346,31 @@
       },
       "saveFailed": "Le impostazioni non sono state prese",
       "none": "Questo profilo non ha ancora file di impostazioni. Giocalo una volta, cambia ciò che vuoi, poi prendile.",
+      "from": "Cattura legge le impostazioni del profilo «{name}»: il pack viene creato da quello.",
+      "playingCopyTitle": "Stai giocando con una copia di questo pack",
+      "playingCopy": "Il tuo gioco ha caricato «{copy}», una copia installata di questo pack. Le impostazioni che cambi mentre giochi finiscono in quella copia, non in «{name}». Prendile dalla copia qui sotto, oppure carica «{name}» e gioca con quello.",
+      "copy": {
+        "one": "«{copy}», una copia installata di questo pack, ha {count} file di impostazioni.",
+        "other": "«{copy}», una copia installata di questo pack, ha {count} file di impostazioni."
+      },
+      "copyTest": {
+        "one": "L'istanza di prova «{copy}» ha {count} file di impostazioni.",
+        "other": "L'istanza di prova «{copy}» ha {count} file di impostazioni."
+      },
+      "takeHint": "Prenderle le copia in «{name}»; i file lì che differiscono vengono conservati nella cartella dei backup di Kiln.",
+      "take": "Prendi le sue impostazioni",
+      "takeFailed": "Le impostazioni non sono state prese dalla copia",
+      "taken": {
+        "one": "Preso {count} file di impostazioni da «{copy}» in «{name}»",
+        "other": "Presi {count} file di impostazioni da «{copy}» in «{name}»"
+      },
+      "kept": "I file sostituiti sono conservati in {path}",
+      "read": {
+        "one": "Letto {count} file di impostazioni da «{name}»",
+        "other": "Letti {count} file di impostazioni da «{name}»"
+      },
+      "readNone": "«{name}» non ha ancora file di impostazioni",
+      "readNoneCopy": "Una copia installata di questo pack ne ha alcuni: prendili da lì qui sotto.",
       "refused": "non può viaggiare: {why}",
       "wholeOnly": "viaggia come file intero",
       "differs": {
