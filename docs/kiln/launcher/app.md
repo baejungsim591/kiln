@@ -1335,14 +1335,23 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   with the other entry's file (`DesktopInfo.integrator`). `launcher.log` says so once, when Kiln's entry went. The
   deb, the rpm, the Steam Deck and a plain AppImage without an integrator work as before.
 - **`.kiln` and `.kilnpack` files** (`branding/filetypes`, shipped in `icons/filetypes/`): the deb ships the
-  shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, fallback
-  `package-x-generic`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` / `application-vnd.kiln.pack+zip`
-  (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
+  shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, and the
+  type's own icon name as its `generic-icon`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` /
+  `application-vnd.kiln.pack+zip` (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches.
+  The fallback name matters on GNOME: GIO gives a type's icon as its own name, then its generic name (`<media>-x-generic`
+  without one), then their `-symbolic` forms, and GTK tries all of them in the player's theme before hicolor, so in
+  0.2.0-dev.32.24 Adwaita's `package-x-generic` won over Kiln's hicolor icon (Nautilus; KDE tries the own name in the
+  whole theme chain first and drew Kiln's). The AppImage writes the same
   into `$XDG_DATA_HOME` at each start with its menu entry (an older launcher's XML is replaced, changed icons rewritten)
   and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
   no default (including desktop-specific, legacy and system mimeapps.list choices; never through linked registration
   folders or mimeapps.list). Added defaults have `# X-Kiln-Package-Default=` markers: switching the menu entry off removes
-  only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. Cache tools resolve
+  only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. A start of the deb or
+  the rpm removes that XML from `$XDG_DATA_HOME/mime/packages` when it is byte for byte one Kiln wrote (0.2.0-dev.32.23's,
+  32.24's or the current one) and the package's own copy is in an `$XDG_DATA_DIRS` folder, then rebuilds the user's MIME
+  database: that database comes first, so an AppImage's 32.24 XML kept Adwaita's icon after the package was updated. A
+  changed file stays, and without a package's copy (a portable or development build) nothing goes. A player who starts
+  both sees the AppImage write the file and the package remove it in turn; the types are the same either way. Cache tools resolve
   through the host's cleaned PATH; missing or failing tools are non-fatal. Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
   `kiln-pack.ico` beside the launcher, points the ProgIDs' `DefaultIcon` at them and tells Explorer
   (SHChangeNotify). The hooks override Tauri's association macros: existing default programs are kept, updates do not
@@ -1351,7 +1360,9 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   (commands/mod_files.rs): a second process waits until an inbox reader atomically claims the file, or reclaims it for
   its own window if the running launcher exits first. Inbox errors do not discard a file held for this start.
   Registry-model tests: `python -I launcher/src-tauri/nsis/test_associations.py` (no Windows
-  executable is run); a compile-only makensis harness also checks the expanded installer/uninstaller macros.
+  executable is run); a compile-only makensis harness also checks the expanded installer/uninstaller macros. Icon
+  lookup: `python -I launcher/src-tauri/linux/test_icon_lookup.py` lays out the deb's and the AppImage's files under a
+  temporary home and asks GTK 4 (Adwaita) and Qt (Breeze) which icon they draw for both types.
 - **Windows**: `icons/icon.ico` (16, 24, 32, 48, 64, 256 px) is the exe's icon resource (Tauri), the window's icon,
   the NSIS setup's and uninstaller's icon, and the Start menu and desktop shortcuts' (they point at the exe). The
   shortcuts carry the AppUserModelID `io.frostdev.kiln.launcher` (Tauri's NSIS template); main.rs gives the process

@@ -53,6 +53,7 @@ pub const SCALABLE: &[u8] = include_bytes!("../icons/icon.svg");
 
 /// A package type's file icons (branding/filetypes; read by file name only, so new art under the same names needs no
 /// code change): hicolor `mimetypes` icons named after the shared-mime-info type (`application/vnd.kiln.mod+zip` -> `application-vnd.kiln.mod+zip`), the name file managers look up.
+/// The XML's `<generic-icon>` is that name too: GTK would draw a theme's generic package icon first ([`is_our_types`]).
 pub struct FileType {
     pub mime: &'static str,
     pub pngs: &'static [(u32, &'static [u8])],
@@ -166,7 +167,7 @@ impl Places {
         }
         // Check from HOME, not data_home: data_home itself may be a link. Preflight every
         // destination before any write or removal, including the cache tools' output folders.
-        for path in [self.desktop_file(), self.data_home.join("mime/packages/io.frostdev.kiln.packages.xml"), self.hicolor().join("icon-theme.cache")]
+        for path in [self.desktop_file(), self.data_home.join(PACKAGE_TYPES_XML), self.hicolor().join("icon-theme.cache")]
             .into_iter().chain(self.icons().into_iter().map(|(path, _)| path))
         {
             kiln_manage::engine_mods::refuse_symlink_path(&self.home, &path)?;
@@ -261,21 +262,57 @@ fn refresh_database(tool: &str, dir: &Path) {
     let _ = database_command(tool, dir).arg(dir).output();
 }
 
-/// An XML that defines Kiln's package types: this launcher's or an older one's (up to 0.2.0-dev.32.23 it had no
-/// comments and no fallback icon), replaced by the current one.
+/// Where the package types' XML goes, under `$XDG_DATA_HOME` (the AppImage) or a `$XDG_DATA_DIRS` folder (the packages).
+const PACKAGE_TYPES_XML: &str = "mime/packages/io.frostdev.kiln.packages.xml";
+
+/// The XML older launchers wrote, byte for byte. 0.2.0-dev.32.23's had no comments and no fallback icon.
+/// 0.2.0-dev.32.24's fallback was `package-x-generic`: GTK tries every name of a type's icon in the player's theme
+/// before hicolor, so Adwaita's package icon won over Kiln's. Each type's fallback is now its own icon name
+/// (linux/test_icon_lookup.py).
+const SHIPPED_PACKAGE_TYPES: [&str; 2] = [
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n",
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <comment>Kiln mod</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <comment>Crucible modpack</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n",
+];
+
+/// An XML that defines Kiln's package types: this launcher's or an older one's ([`SHIPPED_PACKAGE_TYPES`]), spacing
+/// aside; the AppImage replaces it with the current one.
 fn is_our_types(b: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(b) else { return false };
     let current = std::str::from_utf8(PACKAGE_TYPES).expect("embedded XML");
     let lines = |s: &str| s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-    let legacy = current.lines().filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
     // A matching MIME name is not ownership: a player may have customized the definition.
-    lines(text) == lines(current) || lines(text) == lines(&legacy)
+    std::iter::once(current).chain(SHIPPED_PACKAGE_TYPES).any(|v| lines(text) == lines(v))
+}
+
+/// A start of the deb or the rpm (not an AppImage). The package's XML in a `$XDG_DATA_DIRS` folder defines the types,
+/// but one an AppImage of Kiln's wrote into `$XDG_DATA_HOME` comes first (the user's MIME database wins), and 32.23's and
+/// 32.24's keep Adwaita's icon. It goes only when it is byte for byte a file Kiln wrote (this launcher's or an older
+/// one's), and the user's database is rebuilt; a changed file stays. Without a package's copy (a portable or
+/// development build) nothing goes: the home folder's would be the only definition. True: it went.
+fn package_types_left_behind(p: &Places, data_dirs: &[PathBuf]) -> Result<bool> {
+    let path = p.data_home.join(PACKAGE_TYPES_XML);
+    if std::fs::symlink_metadata(&path).is_err() {
+        return Ok(false);
+    }
+    // the home folder's own file, also through a data dir that is (or links to) the data home, is not a package's
+    let own = resolved(&path);
+    if !data_dirs.iter().map(|d| d.join(PACKAGE_TYPES_XML)).any(|f| f.is_file() && resolved(&f) != own) {
+        return Ok(false);
+    }
+    p.check()?;
+    let Ok(b) = std::fs::read(&path) else { return Ok(false) };
+    if b != PACKAGE_TYPES && !SHIPPED_PACKAGE_TYPES.iter().any(|v| v.as_bytes() == b) {
+        return Ok(false);
+    }
+    std::fs::remove_file(&path).map_err(kiln_manage::util::io_at(&path, "removing"))?;
+    refresh_database("update-mime-database", &p.data_home.join("mime"));
+    Ok(true)
 }
 
 // The desktop file says which types we open; shared-mime-info maps their filename extensions to those types.
 fn package_types(p: &Places, install: bool) -> Result<bool> {
     let dir = p.data_home.join("mime");
-    let path = dir.join("packages/io.frostdev.kiln.packages.xml");
+    let path = p.data_home.join(PACKAGE_TYPES_XML);
     kiln_manage::engine_mods::refuse_symlink_path(&p.data_home, &path)?;
     match std::fs::read(&path) {
         Ok(b) if install && b == PACKAGE_TYPES => return Ok(false),
@@ -546,10 +583,9 @@ impl Integration {
     /// `<data home>/applications`, then `<each XDG_DATA_DIRS entry>/applications` (absolute ones only; unset or empty:
     /// /usr/local/share:/usr/share, per the Base Directory spec).
     pub fn dirs_for(data_home: &Path, data_dirs: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
-        let list = data_dirs.filter(|v| !v.is_empty()).unwrap_or(std::ffi::OsStr::new("/usr/local/share:/usr/share"));
         let mut v = vec![data_home.join("applications")];
-        for d in std::env::split_paths(list).filter(|d| d.is_absolute()) {
-            let a = kiln_manage::util::clean(&d).join("applications");
+        for d in xdg_data_dirs(data_dirs) {
+            let a = d.join("applications");
             if !v.contains(&a) {
                 v.push(a);
             }
@@ -593,6 +629,13 @@ impl Integration {
         }
         None
     }
+}
+
+/// `$XDG_DATA_DIRS`'s folders, cleaned (absolute ones only; unset or empty: /usr/local/share:/usr/share, per the Base
+/// Directory spec).
+fn xdg_data_dirs(list: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
+    let list = list.filter(|v| !v.is_empty()).unwrap_or(std::ffi::OsStr::new("/usr/local/share:/usr/share"));
+    std::env::split_paths(list).filter(|d| d.is_absolute()).map(|d| kiln_manage::util::clean(&d)).collect()
 }
 
 /// A path with its links resolved; a missing file: lexically cleaned.
@@ -795,9 +838,15 @@ pub fn info() -> Option<DesktopInfo> {
 }
 
 /// Every start (after the data folder is found): the entry is written or brought up to date, unless the player
-/// turned it off. A start outside an AppImage does nothing.
+/// turned it off. A start of the deb or the rpm (Linux, not an AppImage) only removes the package types' XML an
+/// AppImage of Kiln's left in the home folder ([`package_types_left_behind`]); elsewhere a start does nothing.
 pub fn start() {
-    let Some(a) = appimage() else { return };
+    let Some(a) = appimage() else {
+        if cfg!(target_os = "linux") {
+            package_start();
+        }
+        return;
+    };
     let Ok(d) = crate::state::dirs() else { return };
     if !wanted(&d) {
         return;
@@ -814,6 +863,17 @@ pub fn start() {
             p.desktop_file().display()
         ),
         Err(e) => format!("app menu entry not written: {}", e.message),
+    };
+    crate::commands::app::launcher_log("desktop", &line);
+}
+
+fn package_start() {
+    let p = Places::from_env();
+    let path = p.data_home.join(PACKAGE_TYPES_XML);
+    let line = match package_types_left_behind(&p, &xdg_data_dirs(std::env::var_os("XDG_DATA_DIRS").as_deref())) {
+        Ok(false) => return,
+        Ok(true) => format!("{}: an AppImage's file types removed, the package's apply", path.display()),
+        Err(e) => format!("{}: an AppImage's file types left as they are: {}", path.display(), e.message),
     };
     crate::commands::app::launcher_log("desktop", &line);
 }
@@ -839,6 +899,12 @@ pub fn set(on: bool) -> Result<DesktopInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The package-types XML 0.2.0-dev.32.23 wrote, byte for byte (`git show v0.2.0-dev.32.23:launcher/src-tauri/linux/
+    /// io.frostdev.kiln.packages.xml`): no comment, no fallback icon. A copy of its own, not derived from today's XML.
+    const SHIPPED_DEV32_23: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
+    /// 0.2.0-dev.32.24's, byte for byte: package-x-generic, which GTK drew from Adwaita instead of Kiln's icon.
+    const SHIPPED_DEV32_24: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <comment>Kiln mod</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <comment>Crucible modpack</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
 
     /// A temporary home with its ~/.local/share (never the real one).
     fn places(name: &str) -> (PathBuf, Places) {
@@ -917,8 +983,11 @@ mod tests {
         if kiln_manage::util::which("update-mime-database").is_some() {
             let globs = std::fs::read_to_string(p.data_home.join("mime/globs2")).unwrap();
             assert!(globs.contains("application/vnd.kiln.mod+zip:*.kiln\n") && globs.contains("application/vnd.kiln.pack+zip:*.kilnpack\n"), "{globs}");
+            // each type's fallback icon is its own: no generic name a theme (Adwaita) has can win over Kiln's icon
             let icons = std::fs::read_to_string(p.data_home.join("mime/generic-icons")).unwrap();
-            assert!(icons.contains("application/vnd.kiln.mod+zip:package-x-generic"), "{icons}");
+            for t in FILE_TYPES {
+                assert!(icons.contains(&format!("{}:{}\n", t.mime, t.icon_name())), "{icons}");
+            }
         }
         assert_eq!(info_at(&p, a, true, None), DesktopInfo { on: true, installed: true, foreign: false, file: p.desktop_file().display().to_string(), integrator: None });
         // a second start: nothing to write
@@ -942,14 +1011,19 @@ mod tests {
     fn an_older_launchers_package_types_are_brought_up_to_date_and_icons_follow_new_bytes() {
         let (root, p) = places("types-update");
         let a = Path::new("/home/player/Kiln.AppImage");
-        // 0.2.0-dev.32.23's XML: no comment, no fallback icon
-        let old = std::str::from_utf8(PACKAGE_TYPES).unwrap().lines()
-            .filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
         let xml = p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml");
-        write(&xml, &old);
+        write(&xml, SHIPPED_DEV32_23);
         assert_eq!(install(&p, a, false).unwrap(), Done::Written);
         assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
         assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
+        let dev32_24 = SHIPPED_DEV32_24;
+        std::fs::write(&xml, dev32_24).unwrap();
+        assert_eq!(install(&p, a, false).unwrap(), Done::Updated);
+        assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
+        std::fs::write(&xml, dev32_24).unwrap();
+        remove(&p).unwrap();
+        assert!(!xml.exists(), "switching the entry off removes an older launcher's XML too");
+        assert_eq!(install(&p, a, false).unwrap(), Done::Written);
         // an older icon (another version's drawing) is replaced: the start after an update shows the new one
         let icon = p.data_home.join("icons/hicolor/48x48/mimetypes/application-vnd.kiln.pack+zip.png");
         std::fs::write(&icon, b"older drawing").unwrap();
@@ -960,6 +1034,65 @@ mod tests {
         assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
         remove(&p).unwrap();
         assert_eq!(std::fs::read_to_string(&xml).unwrap(), "<mime-info/>");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)] // Unix paths and the Linux desktop (XDG folders): no such paths on Windows
+    #[test]
+    fn a_package_start_removes_only_the_types_xml_a_kiln_appimage_left_in_home() {
+        let (root, p) = places("package-start");
+        let system = root.join("usr/share");
+        let dirs = [root.join("usr/local/share"), system.clone()];
+        let xml = p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml");
+        let package_xml = system.join("mime/packages/io.frostdev.kiln.packages.xml");
+        let current = std::str::from_utf8(PACKAGE_TYPES).unwrap();
+        // no package's copy (a portable or development build): the home folder's is the only one, so it stays
+        write(&xml, SHIPPED_DEV32_24);
+        assert!(!package_types_left_behind(&p, &dirs).unwrap());
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), SHIPPED_DEV32_24);
+        // the deb's or rpm's copy is there: each version an AppImage of Kiln's wrote goes, and the user's MIME
+        // database is rebuilt without it (it came first, so 32.24's package-x-generic kept Adwaita's icon)
+        write(&package_xml, current);
+        let tool = kiln_manage::util::which("update-mime-database").is_some();
+        for v in [SHIPPED_DEV32_23, SHIPPED_DEV32_24, current] {
+            write(&xml, v);
+            if tool {
+                refresh_database("update-mime-database", &p.data_home.join("mime"));
+                assert!(std::fs::read_to_string(p.data_home.join("mime/globs2")).unwrap().contains("vnd.kiln.mod+zip"));
+            }
+            assert!(package_types_left_behind(&p, &dirs).unwrap(), "{v}");
+            assert!(!xml.exists(), "{v}");
+            if tool {
+                assert!(!std::fs::read_to_string(p.data_home.join("mime/globs2")).unwrap().contains("vnd.kiln"), "{v}");
+            }
+        }
+        // nothing there: nothing to do
+        assert!(!package_types_left_behind(&p, &dirs).unwrap());
+        // a player's own file under that name stays, even one that differs from Kiln's only in spacing
+        for own in [SHIPPED_DEV32_24.replace("    ", "\t"), SHIPPED_DEV32_24.replace("package-x-generic", "my-icon"), "<mime-info/>".to_string()] {
+            write(&xml, &own);
+            assert!(!package_types_left_behind(&p, &dirs).unwrap(), "{own}");
+            assert_eq!(std::fs::read_to_string(&xml).unwrap(), own);
+        }
+        // the data home listed in XDG_DATA_DIRS is not a package's copy
+        std::fs::remove_file(&package_xml).unwrap();
+        write(&xml, SHIPPED_DEV32_24);
+        std::os::unix::fs::symlink(&p.data_home, root.join("alias")).unwrap();
+        assert!(!package_types_left_behind(&p, &[p.data_home.clone(), root.join(".local/share/"), root.join("alias"), system.clone()]).unwrap());
+        assert!(xml.exists());
+        write(&package_xml, current);
+        // never through a link: a linked mime folder is refused and the file it leads to stays
+        let outside = root.join("outside");
+        write(&outside.join("packages/io.frostdev.kiln.packages.xml"), SHIPPED_DEV32_24);
+        std::fs::remove_dir_all(p.data_home.join("mime")).unwrap();
+        std::os::unix::fs::symlink(&outside, p.data_home.join("mime")).unwrap();
+        assert!(package_types_left_behind(&p, &dirs).is_err());
+        assert_eq!(std::fs::read_to_string(outside.join("packages/io.frostdev.kiln.packages.xml")).unwrap(), SHIPPED_DEV32_24);
+        // nor outside the home folder (an odd XDG_DATA_HOME)
+        let odd = Places { home: root.join("home"), data_home: root.join("elsewhere"), config_home: root.join("home/.config") };
+        write(&odd.data_home.join("mime/packages/io.frostdev.kiln.packages.xml"), SHIPPED_DEV32_24);
+        assert!(package_types_left_behind(&odd, &dirs).is_err());
+        assert!(odd.data_home.join("mime/packages/io.frostdev.kiln.packages.xml").exists());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1368,7 +1501,9 @@ mod tests {
             let mime = a["mimeType"].as_str().unwrap();
             assert_eq!(a["description"], comment, "the Windows file type's name");
             let block = xml.split("<mime-type ").find(|b| b.starts_with(&format!("type=\"{mime}\""))).unwrap();
-            for want in [format!("<glob pattern=\"*.{ext}\"/>"), format!("<comment>{comment}</comment>"), "<sub-class-of type=\"application/zip\"/>".into(), "<generic-icon name=\"package-x-generic\"/>".into()] {
+            // the fallback icon is the type's own icon (linux/test_icon_lookup.py: GTK draws Adwaita's otherwise)
+            let own = format!("<generic-icon name=\"{}\"/>", mime.replace('/', "-"));
+            for want in [format!("<glob pattern=\"*.{ext}\"/>"), format!("<comment>{comment}</comment>"), "<sub-class-of type=\"application/zip\"/>".into(), own] {
                 assert!(block.contains(&want), "{want} in {block}");
             }
         }
