@@ -67,7 +67,7 @@ PendingEdit g_pending_edit;
 bool g_pending_valid = false;
 '''
 for signature in ('uint32_t codepoints(', 'bool safe_line(', 'void completion_before(',
-                  'KilnResult chat_completion_io(', 'bool on_text(', 'bool on_key('):
+                  'KilnResult chat_completion_io(', 'bool on_text(', 'bool on_key(', 'void on_ime('):
     code += function(signature) + '\n'
 code += function('void invalidate_completion_snapshot(') + '\n'
 if 'void chat_input_log_reset() {' in source:
@@ -125,6 +125,21 @@ int main(int argc, char** argv) {
         assert(put() == KILN_OK);
         completion_before(&native_cursor, true);
         assert(applied == "chosen");
+    } else if (test == "ime-release") {
+        assert(on_key(0x21, 0, true, false, 0));
+        on_ime(true);
+        assert(!g_keys.log_open());
+        assert(!on_key(0x21, 0, false, false, 0)); // release during composition must clear the binding latch
+        on_ime(false);
+        assert(on_key(0x21, 0, true, false, 0));
+        assert(g_keys.log_open());
+        g_keys.focus(false);
+        assert(!on_key(0x21, 0, true, false, 0)); // binding enabled, but the game keeps PageUp outside chat
+    } else if (test == "ime-character") {
+        g_keys.log_key('L', 0);
+        assert(on_key('L', 0, true, false, 0));
+        on_ime(true);
+        assert(!on_text(0x4f60)); // the IME's committed text is the field's, not the old binding's WM_CHAR
     } else if (test == "session") {
         assert(on_key(0x21, 0, true, false, 0));
         assert(put() == KILN_OK);
@@ -170,7 +185,7 @@ subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                 '-I' + str(here.parent), '-I' + str(here.parents[2] / 'core' / 'abi'),
                 '-fsanitize=address,undefined', '-fno-sanitize-recover=all', str(cpp), '-o', str(exe)], check=True)
 failed = []
-for case in ('demand', 'cursor', 'swallowed-edit', 'safety', 'session'):
+for case in ('demand', 'cursor', 'swallowed-edit', 'safety', 'session', 'ime-release', 'ime-character'):
     if subprocess.run([str(exe), case]).returncode:
         failed.append(case)
 assert not failed, f'failed: {failed}'

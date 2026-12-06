@@ -112,6 +112,7 @@ public:
     // IME owns the keyboard once a composition starts; native search fails closed.
     void ime_started() {
         std::lock_guard lock(mu_);
+        log_char_guard_.store(false, std::memory_order_release);  // committed IME text is no longer the binding's character
         if (log_open_.exchange(false, std::memory_order_acq_rel)) {  // the IME types into the field: the panel closes
             log_pending_.clear();
             log_pending_.push_back({Action::LogClose, 0});

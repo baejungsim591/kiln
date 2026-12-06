@@ -843,7 +843,8 @@ bool on_key(uint32_t vk, uint32_t mods, bool down, bool captured, uint32_t scan)
         !g_diagnose_on.load(std::memory_order_acquire)) return false;
     // While an IME composes, Up/Down pick its candidates and Backspace edits the composition: none of it is ours.
     const bool composing = g_ime_composing.load(std::memory_order_acquire);
-    const bool kept = !captured && !composing &&
+    // Releases only clear router latches and always pass through, including while an IME or another panel has the keys.
+    const bool kept = (!down || (!captured && !composing)) &&
         (g_history_on.load(std::memory_order_acquire) || g_completion_on.load(std::memory_order_acquire)) &&
         g_keys.key(vk, mods, down, scan);
     // Only edits that reach the field end a browse or invalidate a queued replacement. The log panel's Backspace,
