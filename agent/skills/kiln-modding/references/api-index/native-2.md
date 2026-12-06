@@ -360,7 +360,7 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_loot.h `KilnLootApi.status` @24 `0.2.35`
 
 ## services/kiln_map.h — service `kiln.map`
-### KilnMapApi — 96 bytes
+### KilnMapApi — 160 bytes
 - kiln_map.h `KilnMapApi.view` @8 `0.2.33` — The view of the last completed UI frame (out->size set first).
 - kiln_map.h `KilnMapApi.state` @16 `0.2.39` — v2 (0.2.0-dev.32.11): check header.size >= offsetof(KilnMapApi, request) + sizeof(void*) ---- The screen...
 - kiln_map.h `KilnMapApi.request` @24 `0.2.39` — Asks for 'req' (above).
@@ -372,6 +372,14 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_map.h `KilnMapApi.invalidate_markers` @72 `0.2.41` — v3 optional tail (since 0.2.0-dev.32.13): header.size must cover this member.
 - kiln_map.h `KilnMapApi.cursor` @80 `0.2.47` — Optional tail (0.2.0-dev.32.23): current OS pointer projected through the last map frame.
 - kiln_map.h `KilnMapApi.fog_extent` @88 `0.2.47` — Optional tail (0.2.0-dev.32.23): unrounded FogOfWar float2 extent, captured with fog() under map.fog's...
+- kiln_map.h `KilnMapApi.layer_create` @96 `upcoming` — v4 (kiln#184): world-map layers; check header.size >= KILN_MAP_V4_SIZE ---- Every call answers...
+- kiln_map.h `KilnMapApi.layer_update` @104 `upcoming` — Changes everything in desc, from the next frame on.
+- kiln_map.h `KilnMapApi.layer_destroy` @112 `upcoming` — Never blocks.
+- kiln_map.h `KilnMapApi.layer_draw_tile` @120 `upcoming` — Inside the draw callback only, on the game's main thread: draws the tile 'key' over 'bounds' this frame...
+- kiln_map.h `KilnMapApi.layer_supply` @128 `upcoming` — Copies the pixels of 'key' for the layer's tile generation 'generation' (a draw frame's) and queues them...
+- kiln_map.h `KilnMapApi.layer_release_tile` @136 `upcoming` — Forgets one key (MISSING from now on; the GPU image is recycled once the GPU is done with it) / every key...
+- kiln_map.h `KilnMapApi.layer_clear` @144 `upcoming`
+- kiln_map.h `KilnMapApi.layer_info` @152 `upcoming` — The layer as set and its tiles; layer 0: the service as a whole (available, reason, totals over every layer).
 
 ## services/kiln_map_actions.h — service `kiln.map.actions`
 ### KilnMapActionsApi — 40 bytes
@@ -431,6 +439,17 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_mod_values.h `KilnModValuesApi.read_synced` @48 `0.2.17` — Client, any thread (stats.sync): this player's copy of a value as the server last sent it, read with the...
 - kiln_mod_values.h `KilnModValuesApi.subscribe` @56 `0.2.17` — fn(change, user) for each event of event_scope whose key passes qualified_filter: "namespace:id" (one...
 - kiln_mod_values.h `KilnModValuesApi.unsubscribe` @64 `0.2.17` — Any thread.
+
+## services/kiln_native_image.h — service `kiln.ui.native_image`
+### KilnNativeImageApi — 72 bytes
+- kiln_native_image.h `KilnNativeImageApi.pool_create` @8 `upcoming` — 8 any thread
+- kiln_native_image.h `KilnNativeImageApi.pool_destroy` @16 `upcoming` — 16 any thread
+- kiln_native_image.h `KilnNativeImageApi.supply` @24 `upcoming` — 24 any thread
+- kiln_native_image.h `KilnNativeImageApi.release` @32 `upcoming` — 32 any thread
+- kiln_native_image.h `KilnNativeImageApi.clear` @40 `upcoming` — 40 any thread
+- kiln_native_image.h `KilnNativeImageApi.resolve` @48 `upcoming` — 48 main thread, draw pass
+- kiln_native_image.h `KilnNativeImageApi.set_idle` @56 `upcoming` — 56 hint: hidden layer, evict first
+- kiln_native_image.h `KilnNativeImageApi.status` @64 `upcoming` — 64 any thread
 
 ## services/kiln_net.h — service `kiln.net`
 ### KilnNetApi — 184 bytes
@@ -499,19 +518,3 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_pacing.h `KilnPacingApi.arm` @24 `0.2.0` — Which places deliver now (KILN_PACING_LOOP_WAIT | MESSAGE_WAIT | SERVER_WAIT).
 - kiln_pacing.h `KilnPacingApi.cap_task_workers` @32 `0.2.0` — Caps the worker threads each task group starts with (0: leave a group).
 - kiln_pacing.h `KilnPacingApi.status` @40 `0.2.0`
-
-## services/kiln_pets.h — service `kiln.pets`
-### KilnPetsApi — 112 bytes
-- kiln_pets.h `KilnPetsApi.bind` @8 `0.2.33` — A guard row for a body the owner bound in kiln.creature_control.
-- kiln_pets.h `KilnPetsApi.activate` @16 `0.2.33` — A staging row becomes a pet's guarded body (its final lease is Active).
-- kiln_pets.h `KilnPetsApi.inspect_body` @24 `0.2.33` — The row now.
-- kiln_pets.h `KilnPetsApi.collect_dirty` @32 `0.2.33` — Up to 'capacity' rows with DownPending or ProtectionLost, oldest latch first; *needs_rescan = 1 when more...
-- kiln_pets.h `KilnPetsApi.retire_binding` @40 `0.2.33` — The owner destroyed the body: its row goes (the broker keeps its root denied for the world epoch).
-- kiln_pets.h `KilnPetsApi.death_policy` @48 `0.2.33` — kiln.decisions' native death guard: KILN_DEATH_GUARD_SKIP (1) for a guarded body (latching DownPending...
-- kiln_pets.h `KilnPetsApi.hit_policy` @56 `0.2.33` — The pet target rule for one hit: KILN_PET_HIT_DENY (1) denies the whole hit before ApplyHit (no health...
-- kiln_pets.h `KilnPetsApi.involved` @64 `0.2.33` — 1 when the entity is a guarded pet body of this world epoch (kiln.combat asks before it reads anything).
-- kiln_pets.h `KilnPetsApi.set_owner_entity` @72 `0.2.33` — The owner's player entity changed (a login): owner heals and hostile pairs follow it.
-- kiln_pets.h `KilnPetsApi.set_hostile` @80 `0.2.33` — Declares (on 1) or ends (on 0) a consensual hostility between two player entities, for pets of the...
-- kiln_pets.h `KilnPetsApi.withdraw` @88 `0.2.33` — Two-phase protection loss, phase 1: every row is marked ProtectionLost at once (and stays guarded); new...
-- kiln_pets.h `KilnPetsApi.state_publish` @96 `0.2.33` — since 0.2.0-dev.32 round 3, the Gate (appended; check header.size >= offsetof(KilnPetsApi, state_noted) +...
-- kiln_pets.h `KilnPetsApi.state_noted` @104 `0.2.33`

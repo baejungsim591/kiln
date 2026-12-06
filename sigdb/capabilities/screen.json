@@ -23,7 +23,7 @@
       ],
       "evidence": [
         "native/core/abi/services/kiln_screen.h:23",
-        "native/services/ui/ui.cpp:249"
+        "native/services/ui/ui.cpp:250"
       ],
       "confidence": "guess",
       "note": "screen effects (backdrop dim and blur, fades) drawn over the game"

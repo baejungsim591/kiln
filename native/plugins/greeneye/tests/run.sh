@@ -20,10 +20,16 @@ ui=$here/../../../services/ui
 "${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -ffunction-sections -fdata-sections -fsanitize=address,undefined \
     -iquote "$ui" -I"$ui/tests/game_host" -I"$ui/tests/stubs" -I"$here/../../../core/abi" -I"$here/../src" \
     "$here/menu_revoke_test.cpp" -Wl,--gc-sections -o "$out/menu_revoke_test"
+# a Greeneye mod's map layer through the bridge (kiln.map v4, kiln#184): made under its generation's owner, gone with
+# that owner at a hot reload's revoke, the next generation's own layer drawn (kiln.map's real layer table, a fake core)
+"${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined \
+    -I"$here/../../../core/abi" -I"$here/../../../core/src/services" "$here/map_layers_bridge_test.cpp" \
+    -o "$out/map_layers_bridge_test"
 failed=0
 "$out/bridge_test" || failed=1
 "$out/bridge_tsan_test" || failed=1
 "$out/menu_revoke_test" || failed=1
+"$out/map_layers_bridge_test" || failed=1
 for scenario in plain short-hook r11-hook rel32-hook indirect-hook indirect-slot unreadable-slot inside-image-slot inside-pattern mixed-patches duplicate unreadable mismatch truncated fallback-hook changed-file live-patch read-fault allocation-failure zero-tail raw-tail relocations read-plain read-hooked read-later read-first read-dense read-notes kiln-view kiln-view-none; do
     "$out/find_code_test" "$scenario" || failed=1
 done

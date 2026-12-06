@@ -33,6 +33,7 @@
 #include "render_texture.h"
 #include "faces.h"
 #include "gpu_frames.h"
+#include "native_images.h"
 #include "load_hook.h"
 #include "slider.h"
 #include "overlay_guard_runtime.h"
@@ -986,7 +987,7 @@ void start_drawn(const char* what) {
 extern "C" KILN_EXPORT const char* KILN_CALL kiln_service_manifest(void) {
     return "{\"format\":1,\"sides\":[\"client\"],\"services\":[\"" KILN_UI_SERVICE "\",\"" KILN_UI_TICK_SERVICE "\",\""
         KILN_RENDER_SERVICE "\",\"" KILN_PREVIEW_SERVICE "\",\"" KILN_UI_BLOCKS_SERVICE "\",\"" KILN_UI_INPUT_SERVICE "\",\""
-        KILN_UI_THEME_SERVICE "\",\"" KILN_UI_CHROME_SERVICE "\",\"" KILN_UI_WIDGETS_SERVICE "\"]}";
+        KILN_UI_THEME_SERVICE "\",\"" KILN_UI_CHROME_SERVICE "\",\"" KILN_UI_WIDGETS_SERVICE "\",\"" KILN_NATIVE_IMAGE_SERVICE "\"]}";
 }
 
 extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api, KilnOwner owner, KilnPluginInfo* info) {
@@ -1042,6 +1043,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
         game_ready();
         preview_ready(g_api, g_owner);
         gpu_frames::ready(g_api, g_owner);  // after preview_ready: the frame clock reaches the device through its link
+        native_images::ready(g_api, g_owner);  // after gpu_frames::ready: its clock, and the preview's frame link
         rtex::ready(g_api, g_owner);
         faces::ready(g_api, g_owner);
     };
@@ -1079,6 +1081,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     api->register_service(owner, KilnStr{KILN_UI_CHROME_SERVICE, sizeof(KILN_UI_CHROME_SERVICE) - 1}, chrome_table());
     // the game-look widget set: controls and lists in the design's states (kiln_ui_widgets.h, widgets_core.cpp)
     api->register_service(owner, KilnStr{KILN_UI_WIDGETS_SERVICE, sizeof(KILN_UI_WIDGETS_SERVICE) - 1}, widgets_table());
+    // Kiln-owned native game images for kiln.map's layers (kiln#184; Kiln-internal, kiln_native_image.h, native_images.cpp)
+    api->register_service(owner, KilnStr{KILN_NATIVE_IMAGE_SERVICE, sizeof(KILN_NATIVE_IMAGE_SERVICE) - 1}, native_images::table());
     const auto result = api->register_service(owner, KilnStr{KILN_UI_SERVICE, sizeof(KILN_UI_SERVICE) - 1}, &kTable);
     if (!overlay_drawing_on()) report_drawing_off(g_overlay_reason);
     return result;

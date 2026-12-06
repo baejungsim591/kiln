@@ -98,7 +98,8 @@
       "7": { "wrap": "method", "stubs": ["WorldPosition home"] },
       "8": { "wrap": "method", "stubs": ["WorldPosition here", "WorldPosition fragmentCenter"] },
       "9": { "wrap": "method" },
-      "10": { "wrap": "method", "stubs": ["MarkerIcon chestType", "MarkerIcon wellType", "MarkerIcon shrineType"] }
+      "10": { "wrap": "method", "stubs": ["MarkerIcon chestType", "MarkerIcon wellType", "MarkerIcon shrineType"] },
+      "11": { "wrap": "members", "types": ["public static class MyTiles { public static IEnumerable<(ulong Key, MapWorldBounds Bounds)> Visible(MapWorldBounds visible, double pixelsPerMetre) => []; public static void PaintLater(ulong generation, ulong key) { } }"] }
     } },
     "docs/kiln/services/pins.md": { "cover": "all", "fences": {
       "1": { "wrap": "method", "stubs": ["uint chestIcon"] }

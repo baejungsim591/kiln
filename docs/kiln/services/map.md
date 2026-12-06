@@ -12,10 +12,11 @@ mod writes networking for it. Kiln provides the framework for map mods: players 
 | `kiln.map` v1 | the core (`native/core/abi/services/kiln_map.h`, `src/services/ui_map.cpp`) | the view of each UI frame, read only |
 | `kiln.map` v2 | the same table's tail (since 0.2.0-dev.32.11, GitHub issue 178) | the map's screen state; close, open, the menu's tab |
 | `kiln.map` v3 | the same table's tail (since 0.2.0-dev.32.13, lane gel-native-map) | the explored map (fog of war): read, reveal, discovery range; the map's zoom steps |
+| `kiln.map` v4 | the same table's tail (kiln#184, since 0.2.0-dev.32.25; `src/services/ui_map_layers*.cpp`) | map layers: a mod's tiles drawn inside the game's map, under its icons, below or above the fog |
 | `kiln.markers.map` v1 | kiln-markers.dll (`kiln_markers_map.h`) | the Kiln markers a client step put on the map (for the hit test) |
 | `kiln.markers.map` v3 | appended `game_rows_detail` (upcoming native API) | the same game rows with entity identity and never-empty display names; v1/v2 prefixes unchanged |
 | `kiln.markers.map` v2 | the same table's tail (since 0.2.0-dev.32.13) | rules on the game's own map markers (hide, show hidden, re-type) and their rows |
-| `Kiln.Map` | `managed/services/Kiln.Map` | `Map`, `MapView`, `MapClick`, `MapMenu`, `MapActions`, `MapPermission`, the map control (`Map.State`, `Map.Close`, ...), `MapFog`, `Map.SetZoomSteps`, `MapGameMarkers` |
+| `Kiln.Map` | `managed/services/Kiln.Map` | `Map`, `MapView`, `MapClick`, `MapMenu`, `MapActions`, `MapPermission`, the map control (`Map.State`, `Map.Close`, ...), `MapFog`, `Map.SetZoomSteps`, `MapGameMarkers`, map layers (`Map.AddLayer`, `MapLayer`) |
 
 The explored map, the zoom steps and the game's own markers (since 0.2.0-dev.32.13) are guided by **Worst Map** by
 GreeneyeDS (`worst-map-mod-enshrouded`, MIT): its fog reader and reveal, its discovery range, its sliding zoom window, its
@@ -603,10 +604,79 @@ kiln.map checks its game sites at the first use, on any thread, and puts its hoo
   async deadline. These are managed fake-world tests, not new in-game evidence. `MapOfferTests` (since 0.2.0-dev.32.17):
   who is sent which offers and when, parts, the trigger, a provider's submenu (joined and hosted), the wire, no caps.
 
+## Map layers (`Map.AddLayer`, kiln#184)
+
+Since 0.2.0-dev.32.25. A mod draws its own pictures **inside the game's world map**: over the terrain, under every
+marker icon, and under the explored-map fog (the default) or over it. Roads, regions, a route, a heat map: the mod
+paints tiles, Kiln places them. It works on the M map and on the in-game menu's map tab. Players see nothing new until
+they run a mod that uses it.
+
+```csharp
+MapLayer? roads;
+public override void OnLoad()
+{
+    // at load, also while no world is loaded yet: the layer starts drawing by itself once map layers work
+    roads = Map.AddLayer(new MapLayerOptions("Roads") { SortOrder = 10 }, Draw);
+}
+// the game's main thread, each map frame: draw what is ready, ask for what is not
+void Draw(MapLayerFrame f)
+{
+    foreach (var (key, bounds) in MyTiles.Visible(f.VisibleWorld, f.PixelsPerMetre))
+        if (f.DrawTile(key, bounds) == MapTileResult.Missing)
+            MyTiles.PaintLater(f.Generation, key);   // a worker paints, then roads!.Supply(generation, key, 256, 256, rgba)
+}
+```
+
+- **A layer** has a display name (never empty; for a list a mod shows), a fog placement (`MapFogPlacement.BelowFog`, the
+  default, or `AboveFog`), a sort order (lower draws under higher within one placement; equal orders draw the older layer
+  first), `Visible` and `Opacity` (0..1, times the pixels' own alpha). All can change at any time, from any thread; the
+  next frame shows the change. Kiln does not list or switch mods' layers itself: that is left to mods.
+- **Draw order on the map**, bottom to top: terrain, BelowFog layers, the game's under-fog markers, the fog, AboveFog
+  layers, every marker icon and hovered markers.
+- **The draw handler** runs on the game's main thread in its UI frame, each time the map draws while it shows the layer
+  (not while the map is closed or the layer is off). `MapLayerFrame` has the map's `View`, the `VisibleWorld` (metres),
+  `PixelsPerMetre` (for a level of detail), `InMenuTab` and the layer's tile `Generation`. The frame is valid only during
+  the call; `DrawTile` throws outside it. Keep the handler short. An exception is logged under the mod and skips that
+  call; after three in a row the layer stops drawing until the next world.
+- **`DrawTile(key, bounds)`** places the pixels of `key` over a world rectangle (x east, z north, metres). Kiln projects it
+  with the map's own numbers, cuts it at the visible map's edge and crops the picture to match. It answers `Drawn`,
+  `Pending` (supplied, still uploading: it shows by itself) or `Missing` (Kiln holds nothing for the key: supply it).
+- **`Supply(generation, key, width, height, rgba8, stride)`** (any thread) copies 8-bit RGBA, straight alpha, row 0 at
+  the tile's north edge, and queues it for upload; the span can be reused at once. 256 x 256 tiles are a good default.
+  - **Keys are immutable.** A key is one version of some pixels: supplying a key the layer holds again is accepted and
+    copies nothing. New pixels take a new key (or `ReleaseTile` the old one first).
+  - **Generations.** Each layer counts tile generations from 1. `ClearLayer` starts the layer's next one; leaving or
+    changing world, a renderer change (a graphics change that rebuilds it) and anything else that drops Kiln's images
+    start every layer's next one and drop the tiles. `Supply` takes the generation of the frame the pixels were painted
+    for; an older one is refused (`Stale`) before any byte is read, so pixels painted for the last world never show in
+    this one.
+  - **Answers.** `Accepted`; `Deferred` with `NotReady` (no world, the renderer not ready, layers still starting),
+    `OutOfMemory` (the game is out of image room and nothing could be evicted, or Kiln could not hold the copy) or
+    `Busy` (the pixels waiting for upload are over Kiln's pending budget): supply again later; `Refused` with `BadKey`, `BadSize`, `BadStride`, `ShortBuffer`,
+    `TooLarge` or `Stale` (the call can never work as given; checked before any byte is read) or `LayerRemoved`. An
+    accepted tile whose upload fails later reads `Missing` again.
+- **GPU images are Kiln's.** It uploads a few tiles a frame below the game's own upload limit (tiles drawn in the last
+  frame first), never reuses an image the GPU may still read, and evicts (least recently drawn first, hidden layers
+  first) only when the game cannot make another image; an evicted tile reads `Missing`. Kiln sets no cap on how many
+  tiles or bytes a mod holds: the limits are the game's.
+- **Lifetimes.** `Dispose` never blocks: once it returns no draw call starts (one running then, also the handler disposing
+  its own layer, finishes first). A mod's unload or hot reload removes its layers the same way. `Stats` reads the
+  layer's tiles, pending uploads, GPU bytes, uploads and evictions.
+- **Availability.** `Map.LayersAvailable` / `Map.LayersUnavailableReason` (capability `map.layers`: a game client, kiln.map
+  v4 and this build's map draw pass in sigdb). A layer added where they are off is still made and never draws; one added
+  before the first map frame of a session starts drawing then.
+- **Native mods and Greeneye mods** use kiln.map v4 (`native/core/abi/services/kiln_map.h`): `layer_create`,
+  `layer_update`, `layer_destroy`, `layer_draw_tile`, `layer_supply`, `layer_release_tile`, `layer_clear` and
+  `layer_info` (layer 0: the service as a whole), with an optional `release(user)` callback that runs once after a
+  layer's last draw callback. Check `header.size >= KILN_MAP_V4_SIZE` (160) first. A Greeneye mod reaches it through
+  Kiln's Greeneye bridge: [greeneye.md](../engines/greeneye.md).
+- Evidence for the game's side: [docs/re/map.md](../../re/map.md) section 13.
+
 ## Not covered yet, later without an API break
 
-Drawing inside the map's own layer (under its icons), a minimap on the map's renderer, the map's texture budget at
-closer zooms, a pan clamp, and the explored map's colour and alpha: Worst Map shows how on some builds, but their
+A minimap on the map's renderer, map layers in other game screens, rotated or non-rectangular tiles and formats other
+than RGBA8, the map's texture budget at closer zooms, a pan clamp, and the explored map's colour and alpha: Worst Map
+shows how on some builds, but their
 sites are not measured on the three clients Kiln supports yet (or need code Worst Map does not show), so they are not
 in 0.2.0-dev.32.13. They read more of the same view block; `MapView`, `MapClick` and `MapFog` gain members, nothing
 changes.

@@ -449,8 +449,9 @@ if (clock.Available && tile.LastUse != 0 ? clock.IsFinished(tile.LastUse) : tile
 - **When the game runs out of upload memory.** If the game cannot get staging memory for an upload (its log says
   `allocateDynamicUploadMemory ... failed`), the copy is queued anyway, with no source buffer, and the game reads that
   buffer at the end of the frame with no check that Kiln found; expect a crash then (read from the game's code, not seen
-  at run time). Keep uploads whole and few per frame (a few tiles, not hundreds at once). Kiln itself never calls the
-  game's image upload: its own images go through its overlay's Vulkan code, so nothing of Kiln's can hit this.
+  at run time). Keep uploads whole and few per frame (a few tiles, not hundreds at once). Kiln's overlay images go
+  through its own Vulkan code; only Kiln's internal native images (below) call the game's image upload, at most a quarter
+  of the upload heap's limit a frame.
 - `Available` false: the numbers are 0 (so `Next` is no stamp then) and `Detail` says why: the sigdb feature
   `render.gpu_frames` off on this game build (all four supported client builds have it), the character preview's frame
   link not in (the clock reaches the game's graphics device through the application that link sees; it adds no link of
@@ -469,3 +470,37 @@ if (clock.Available && tile.LastUse != 0 ? clock.IsFinished(tile.LastUse) : tile
   `tools/sigport/tests/test_gpu_frames.py` checks them on all four clients). Tests: `native/services/ui/tests/
   gpu_frames_test.cpp` (the reads' order under a moving writer, every refusal), `managed/tests/Kiln.Ui.Tests/
   GpuFramesTests.cs`. Not yet tried in a real game.
+
+## Kiln-owned native images (internal, kiln#184)
+Kiln's map layers (kiln.map v4) draw their tiles as the game's own UI images. kiln-ui keeps those
+images for them through `kiln.ui.native_image`, a Kiln-internal table (`native/core/abi/services/kiln_native_image.h`):
+it is not in the SDK's headers or these API pages, and no mod calls it. What it does, for anyone reading a log or a
+capability row:
+
+- **Supply** (any thread) copies a tile's RGBA8 pixels. Keys are immutable: a key already held (waiting, uploading or
+  shown) takes no new copy. The copies waiting may hold up to the largest upload heap limit seen; past that a supply
+  is deferred (`Busy`), and while the game can make no image and none of Kiln's can go it is deferred (`OutOfMemory`);
+  the layer supplies the tile again later.
+- **Upload** (the game's render thread, from the character preview's frame link): at most a quarter of the game's
+  upload heap's limit a frame, at least one tile up to half of it; a tile larger than half the largest limit seen is
+  refused (`TooLarge`). Each tile goes into one of the game's images (a kept one of its size, or a new one) with the
+  game's own upload, and shows from the next frame. When the game's upload gives no memory the tile goes back to
+  Missing and its layer supplies it again.
+- **Draw** (the game's main thread, inside the map's draw): the image is registered in the game's UI image registry once,
+  bound again on every use, and its last use stamped with the GPU frame clock's next frame plus one (a UI frame may be
+  built ahead of the render thread), read again after the bind (the render thread may move on meanwhile).
+- **Give back**: an image is reused, its UI id freed (on the UI thread) or the image released (on the render thread)
+  only once the GPU frame clock's completed frame reached its last use. A free image no tile took for 600 frames goes
+  back to the game. When the game makes no image, Kiln gives back its kept images, then the least recently drawn tile's
+  (hidden layers first, never one a frame in flight draws).
+- **Ends**: a world change, the game's render-graph owner changing (no game call is made on the old images), a layer
+  removed or its mod unloaded. A fault in any game call turns native images off for the session (one log line,
+  capability `ui.native_images` unavailable with the reason; the layers then answer Missing). Each draw answer carries
+  an epoch that moves at a world change, a render-graph owner change, the game ending a UI image registry and that
+  fault; the map layers see it move and supply their tiles again.
+- Sources: `native/services/ui/native_images.cpp` (game side), `native_images_core.h/.cpp` (pure logic); sigdb
+  `client.d/native-images.json` (feature `ui.native_images`, qualified on all four client builds); the game's code:
+  [re/map.md](../re/map.md#14-kiln-owned-native-images-kiln184-clients-26430625-27054636-27063612-27093864-static-only).
+  Tests: `native/services/ui/tests/native_images_test.cpp` (state machine, clock rule, pacing, eviction, threads),
+  `native_images_map_test.cpp` (kiln.map's layers over these real images: a layer's tiles, ready or pending),
+  `native_images_sigdb_test.py`. Not yet tried in a real game.

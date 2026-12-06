@@ -1,0 +1,244 @@
+{
+  "format": 1,
+  "side": "client",
+  "comment": "kiln.ui.native_image v1 (kiln#184, Kiln-internal; native/services/ui/native_images.cpp, docs/re/map.md \"Kiln-owned native images\"): Kiln uploads keyed RGBA8 tiles into the game's own GPU images and hands out the game's UI image ids for them. Images: preview/ImageAllocate with the stock target description at Kiln's size, format ui/image.format_rgba8 and usage ui/image.usage_tile (transfer dst + sampled + storage), ui/ImageUpload(result, owner, &ref, 7, &0x400) -> {mapped, bytes, pitch} (its staging memory comes from render/UploadHeapAlloc, the device's upload heap [device + render/device.upload_heap], whose size limit is [heap + render/heap.limit]), preview/ImageRelease. UI ids: a widget's UI context is [[[widget + ui/scope.node] + ui/node.ui] + ui/ui.ctx], a drawing one when its dword [ctx + ui/ctx.kind] is ui/ctx.kind_draw; its draw list is [ctx + ui/ctx.draw_list] and the UI image registry is the draw list's first qword. ui/UiImageRegister(registry, &ref, origin, size, bind) -> id ((generation << 20) | index; 0 when its pool at +ui/registry.pool is full); its own bind (@ui/UiImageBind) is ui/BindImage([registry + ui/registry.owner], [registry + ui/registry.bind_base] + (id & 0xfffff), &ref) while [registry + ui/registry.bind_count] is not 0; ui/UiImageUnregister(registry, id); ui/UiRegistryDestroy(registry) (the app's teardown only; Kiln observes it, never calls it). Found on clients 26430625, 27054636, 27063612 and 27093864 (research-184, map-layer-design RE.md sections 5, 8 and 10; static reads, nothing run).",
+  "symbols": {
+    "ui/ImageUpload": {
+      "comment": "Upload(result, owner, &ref, 7, &access 0x400): queues a whole-image copy for the frame being built and answers where to write it ({u8* mapped, u64 bytes, u64 pitch}); a null mapped when the upload heap had no room (the copy is still queued). Called, never hooked",
+      "find": [
+        {
+          "pattern": "48 8B C4 48 89 58 18 48 89 70 20 55 57 41 54 41 56 41 57 48 8D 68 A9 48 81 EC F0 00 00 00 0F 29 70 C8 4C 8B FA 0F 29 78 B8 48 8B F1 41 0F B7 40 08"
+        }
+      ]
+    },
+    "render/UploadHeapAlloc": {
+      "comment": "allocateDynamicUploadMemory(device, size, ...): Upload+0xaf calls it; it reads the device's upload heap [device + render/device.upload_heap]. Read only (the heap's limit), never called or hooked",
+      "find": [
+        {
+          "pattern": "4C 89 44 24 18 53 48 81 EC A0 00 00 00 48 8B 92 {render/device.upload_heap:d32} 48 8D 44 24 30"
+        }
+      ]
+    },
+    "@render/UploadHeapLimit": {
+      "comment": "the upload heap's allocator compares a request with [heap + render/heap.limit] (lea rcx, [rdx + limit]; ...; cmp r9, [rcx]; jbe) and logs \"[graphics] cannot allocate\" past it",
+      "find": [
+        {
+          "pattern": "48 8D 4A {render/heap.limit:d8} 45 33 F6 4C 3B 09 0F 86"
+        }
+      ]
+    },
+    "ui/UiImageRegister": {
+      "comment": "UiImageRegister(registry, &ref, u64 origin, u64 size, u8 bind) -> u32 id, 0 when the pool at +ui/registry.pool is full. origin and size pack x/width in the low dword and y/height in the high one. Called (bind 0), never hooked",
+      "find": [
+        {
+          "pattern": "48 89 5C 24 08 48 89 6C 24 10 4C 89 4C 24 20 4C 89 44 24 18 56 57 41 56 48 83 EC 50 4C 8B F2 48 8B F1 48 81 C1 {ui/registry.pool:d32}"
+        }
+      ]
+    },
+    "@ui/UiImageBind": {
+      "comment": "UiImageRegister's own bind (rsi = the registry, ebx = the id, r14 = &ref): cmp [rsi + bind_count], 0; jbe; mov rcx, [rsi + owner]; mov edx, ebx; and edx, 0xfffff; mov r8, r14; add edx, [rsi + bind_base]; call BindImage. Kiln binds the same way on every use",
+      "find": [
+        {
+          "pattern": "83 BE {ui/registry.bind_count:d32} 00 76 ?? 48 8B 4E {ui/registry.owner:d8} 8B D3 81 E2 FF FF 0F 00 4D 8B C6 03 96 {ui/registry.bind_base:d32} E8 {ui/BindImage:rel32}"
+        }
+      ]
+    },
+    "ui/BindImage": {
+      "comment": "BindImage(owner, u32 slot, &ref): writes the image's texture ([owner + preview/owner.textures][ref.index]) into the bindless table at slot, takes no reference. Called, never hooked",
+      "find": [
+        {
+          "pattern": "41 0F B7 40 08 4C 8B 81 78 01 00 00 48 8B 49 08 4D 8B 04 C0"
+        }
+      ]
+    },
+    "ui/UiImageUnregister": {
+      "comment": "UiImageUnregister(registry, id): frees the id and clears its bindless slot. Called, never hooked",
+      "find": [
+        {
+          "pattern": "85 D2 0F 84 ?? ?? ?? ?? 48 89 5C 24 08 57 48 83 EC 20 83 B9 {ui/registry.bind_count:d32} 00 8B DA 48 8B F9 76 ?? 81 E2 FF FF 0F 00"
+        }
+      ]
+    },
+    "ui/UiRegistryDestroy": {
+      "comment": "UiRegistryDestroy(registry): only in the app's teardown (one caller chain to \"[app] start destruction step\"). Kiln's entry link forgets the registry's ids; never called",
+      "find": [
+        {
+          "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 45 33 FF 48 8B D9 41 8B FF 4C 39 B9 ?? ?? 03 00"
+        }
+      ]
+    },
+    "ui/GetUiDrawList": {
+      "comment": "GetUiDrawList(ctx): the draw list of a drawing UI context: test rcx; jz; cmp dword [rcx + kind], draw; jne; mov rax, [rcx + draw_list]; ret. Read only (Kiln reads the same fields), never called",
+      "find": [
+        {
+          "pattern": "48 85 C9 74 0E 83 79 {ui/ctx.kind:d8} {ui/ctx.kind_draw:d8} 75 08 48 8B 81 {ui/ctx.draw_list:d32} C3 33 C0 C3"
+        }
+      ]
+    },
+    "@ui/DrawImageSubUv.path": {
+      "comment": "the head of the game's DrawImageSubUv(widget, ...): mov rax, [rcx + scope.node]; mov rcx, [rax + node.ui]; mov rcx, [rcx + ui.ctx]; test; jz; cmp dword [rcx + ctx.kind], draw: the widget's UI context, as kiln.ui.native_image's resolve reads it. Never hooked or called",
+      "find": [
+        {
+          "pattern": "48 83 EC 48 48 8B 41 {ui/scope.node:d8} 48 8B 48 {ui/node.ui:d8} 48 8B 49 {ui/ui.ctx:d8} 48 85 C9 74 36 83 79 {ui/ctx.kind:d8} {ui/ctx.kind_draw:d8}"
+        }
+      ]
+    }
+  },
+  "constants": {
+    "render/device.upload_heap": {
+      "min_votes": 1
+    },
+    "render/heap.limit": {
+      "min_votes": 1
+    },
+    "ui/registry.pool": {
+      "min_votes": 1
+    },
+    "ui/registry.bind_count": {
+      "min_votes": 2
+    },
+    "ui/registry.bind_base": {
+      "min_votes": 1
+    },
+    "ui/registry.owner": {
+      "min_votes": 1
+    },
+    "ui/ctx.kind": {
+      "min_votes": 2
+    },
+    "ui/ctx.kind_draw": {
+      "min_votes": 2
+    },
+    "ui/ctx.draw_list": {
+      "min_votes": 1
+    },
+    "ui/node.ui": {
+      "min_votes": 1
+    },
+    "ui/ui.ctx": {
+      "min_votes": 1
+    },
+    "ui/image.format_rgba8": {
+      "value": 37,
+      "comment": "VK_FORMAT_R8G8B8A8_UNORM in the image description's format byte (Worst Map's working choice; the game's own format table maps it 1:1)"
+    },
+    "ui/image.usage_tile": {
+      "value": 70,
+      "comment": "the description's usage byte 0x46: transfer dst (0x02, so Upload can write it) + sampled (0x04) + storage (0x40). native_images_sigdb_test.py checks the bit translation inside preview/VulkanCreateTexture"
+    }
+  },
+  "features": {
+    "ui.native_images": {
+      "symbols": [
+        "preview/RecordFrame",
+        "preview/RecordHook",
+        "preview/ImageAllocate",
+        "preview/ImageRelease",
+        "ui/ImageUpload",
+        "render/UploadHeapAlloc",
+        "@render/UploadHeapLimit",
+        "ui/UiImageRegister",
+        "@ui/UiImageBind",
+        "ui/BindImage",
+        "ui/UiImageUnregister",
+        "ui/UiRegistryDestroy",
+        "ui/GetUiDrawList",
+        "@ui/DrawImageSubUv.path"
+      ],
+      "constants": [
+        "preview/app.target_renderer",
+        "render/renderer.graph_owner",
+        "preview/owner.device",
+        "render/device.upload_heap",
+        "render/heap.limit",
+        "ui/scope.node",
+        "ui/node.ui",
+        "ui/ui.ctx",
+        "ui/ctx.kind",
+        "ui/ctx.kind_draw",
+        "ui/ctx.draw_list",
+        "ui/registry.pool",
+        "ui/registry.bind_count",
+        "ui/registry.bind_base",
+        "ui/registry.owner",
+        "ui/image.format_rgba8",
+        "ui/image.usage_tile"
+      ],
+      "qualification": {
+        "side": "client",
+        "level": "static",
+        "builds": [
+          {
+            "exe_sha256": "5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77",
+            "steam_build": 26430625,
+            "constants": {
+              "render/device.upload_heap": 1488,
+              "render/heap.limit": 16,
+              "ui/node.ui": 80,
+              "ui/ui.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872,
+              "ui/registry.pool": 217952,
+              "ui/registry.bind_count": 217860,
+              "ui/registry.bind_base": 217856,
+              "ui/registry.owner": 16
+            }
+          },
+          {
+            "exe_sha256": "9dc2f50dbc4e1734e75bdfc1f76cba141e5013529fa2b6b3f1af04398470253c",
+            "steam_build": 27054636,
+            "constants": {
+              "render/device.upload_heap": 1496,
+              "render/heap.limit": 16,
+              "ui/node.ui": 80,
+              "ui/ui.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872,
+              "ui/registry.pool": 217952,
+              "ui/registry.bind_count": 217860,
+              "ui/registry.bind_base": 217856,
+              "ui/registry.owner": 16
+            }
+          },
+          {
+            "exe_sha256": "20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d",
+            "steam_build": 27063612,
+            "constants": {
+              "render/device.upload_heap": 1496,
+              "render/heap.limit": 16,
+              "ui/node.ui": 80,
+              "ui/ui.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872,
+              "ui/registry.pool": 217952,
+              "ui/registry.bind_count": 217860,
+              "ui/registry.bind_base": 217856,
+              "ui/registry.owner": 16
+            }
+          },
+          {
+            "exe_sha256": "12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33",
+            "steam_build": 27093864,
+            "constants": {
+              "render/device.upload_heap": 1496,
+              "render/heap.limit": 16,
+              "ui/node.ui": 80,
+              "ui/ui.ctx": 24,
+              "ui/ctx.kind": 8,
+              "ui/ctx.kind_draw": 4,
+              "ui/ctx.draw_list": 27872,
+              "ui/registry.pool": 217952,
+              "ui/registry.bind_count": 217860,
+              "ui/registry.bind_base": 217856,
+              "ui/registry.owner": 16
+            }
+          }
+        ],
+        "runtime_requirement": "kiln.ui.native_image (native_images.cpp) requires one of these client SHAs (sigdb::qualified) as well as its anchors and these constants, render.gpu_frames (its clock) and the character preview's RecordFrame link (its pump); native_images_sigdb_test.py checks each pattern's uniqueness, these values, the UiImageBind pin's call target, the usage translation inside preview/VulkanCreateTexture and Upload's call of UploadHeapAlloc at +0xaf."
+      }
+    }
+  }
+}

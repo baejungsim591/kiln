@@ -34,6 +34,16 @@ if [[ $("$cc" --version) == *clang* ]]; then
   "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -x c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
       "$here/abi_headers/items_storage.c"; n=$((n + 1))
 fi
+# kiln.map v4 (kiln#184): the layer slots and structs, and the internal seam kiln.ui.native_image v1, as C11 and C++20 and
+# for Windows x64 (clang)
+"$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" "$here/abi_headers/map_layers.c"; n=$((n + 1))
+"$cxx" -std=c++20 -x c++ -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" "$here/abi_headers/map_layers.c"; n=$((n + 1))
+if [[ $("$cc" --version) == *clang* ]]; then
+  "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
+      "$here/abi_headers/map_layers.c"; n=$((n + 1))
+  "$cc" --target=x86_64-pc-windows-msvc -ffreestanding -x c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" \
+      "$here/abi_headers/map_layers.c"; n=$((n + 1))
+fi
 # kiln.launch v1 (Kiln-internal, not in the SDK's headers): its layout asserts as C11 and C++20
 "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_launch.h -x c /dev/null; n=$((n + 1))
 "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_launch.h -x c++ /dev/null; n=$((n + 1))
@@ -47,6 +57,22 @@ fi
 # kiln.build: grid_for_session appended at 152 (160 bytes) and KilnBuildGridSpec's layout, as C11 and C++20
 "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_build.h -x c /dev/null; n=$((n + 1))
 "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -include services/kiln_build.h -x c++ /dev/null; n=$((n + 1))
+# kiln.ui.native_image v1 (Kiln-internal, not in the SDK's headers: kiln.map's layers read kiln-ui's native images, kiln#184):
+# its static_asserts (24-byte use, 216-byte status with tiles appended at 208, 72-byte table) as C11 and C++20, and the
+# same layout from a probe
+ni_probe='#include <stddef.h>
+#include "services/kiln_native_image.h"
+#ifdef __cplusplus
+#define NI_ASSERT static_assert
+#else
+#define NI_ASSERT _Static_assert
+#endif
+NI_ASSERT(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, state) == 4 && offsetof(KilnNativeImageUse, height) == 16, "use");
+NI_ASSERT(sizeof(KilnNativeImageStatus) == 216 && offsetof(KilnNativeImageStatus, available) == 4 && offsetof(KilnNativeImageStatus, pending) == 12 && offsetof(KilnNativeImageStatus, uploaded) == 24 && offsetof(KilnNativeImageStatus, evicted) == 32 && offsetof(KilnNativeImageStatus, tiles) == 208 && offsetof(KilnNativeImageStatus, reserved) == 212 && KILN_NATIVE_IMAGE_STATUS_V1_SIZE == 208, "status");
+NI_ASSERT(offsetof(KilnNativeImageApi, pool_destroy) == 16 && offsetof(KilnNativeImageApi, release) == 32 && offsetof(KilnNativeImageApi, clear) == 40 && offsetof(KilnNativeImageApi, set_idle) == 56 && sizeof(KilnNativeImageApi) == 72, "table");
+NI_ASSERT(KILN_NIMG_MISSING == 0 && KILN_NIMG_PENDING == 1 && KILN_NIMG_READY == 2 && KILN_NATIVE_IMAGE_VERSION == 1, "numbers");'
+printf '%s\n' "$ni_probe" | "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c -; n=$((n + 1))
+printf '%s\n' "$ni_probe" | "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c++ -; n=$((n + 1))
 # ...and kiln.internal.hooks (src/hooks_protect_internal.h, C++ only: Kiln-internal, like launch_internal.h)
 "$cxx" -std=c++20 -x c++ -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -I"$here/../src" -include hooks_protect_internal.h /dev/null; n=$((n + 1))
 # kiln.eml.startup v1 (Kiln-internal, not in the SDK's headers): the probe's size, offset, width, enum and signature
@@ -112,4 +138,4 @@ if grep -l -E 'kiln-internal (begin|end)' "$here/../abi"/*.h "$here/../abi"/serv
 fi
 n=$((n + 1))
 rm -rf "$pub"
-echo "abi headers: PASS $n checks (kiln_world.h and kiln_abilities.h together in both orders, C and C++; each alone; kiln_tasks.h, tasks_host.h; kiln_registry.h, kiln_registry_host.h; kiln_items_storage.h as C and C++, Windows x64; kiln_launch.h, launch_internal.h; kiln_hooks.h, hooks_protect_internal.h; kiln_eml_startup.h run as C and C++, Windows x64 layout; kiln_build.h as C11 and C++20; kiln_client.h and kiln_net.h whole in the core's view and the SDK's)"
+echo "abi headers: PASS $n checks (kiln_world.h and kiln_abilities.h together in both orders, C and C++; each alone; kiln_tasks.h, tasks_host.h; kiln_registry.h, kiln_registry_host.h; kiln_items_storage.h as C and C++, Windows x64; kiln_launch.h, launch_internal.h; kiln_hooks.h, hooks_protect_internal.h; kiln_eml_startup.h run as C and C++, Windows x64 layout; kiln_build.h as C11 and C++20; kiln_native_image.h as C11 and C++20; kiln_client.h and kiln_net.h whole in the core's view and the SDK's)"

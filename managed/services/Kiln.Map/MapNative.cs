@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Mirrors of native/core/abi/services/kiln_map.h (kiln.map v1 to v3, the core) and kiln_markers_map.h (kiln.markers.map
+// Mirrors of native/core/abi/services/kiln_map.h (kiln.map v1 to v4, the core; v4's structs: MapLayersNative) and kiln_markers_map.h (kiln.markers.map
 // v1 and v2, kiln-markers.dll). Sizes are checked by Kiln.Map.Tests (AbiTests, MapControlTests) against the headers' layouts.
 using System.Runtime.InteropServices;
 
@@ -51,6 +51,16 @@ internal static unsafe class MapNative
         public delegate* unmanaged[Cdecl]<uint, int> InvalidateMarkers;
         public delegate* unmanaged[Cdecl]<double*, double*, int> Cursor;
         public delegate* unmanaged[Cdecl]<FogExtent*, int> ReadFogExtent;
+        // v4 (kiln#184, since 0.2.0-dev.32.25): map layers; check Header.Size first (MapLayersNative.T4)
+        public delegate* unmanaged[Cdecl]<ulong, MapLayersNative.Desc*, delegate* unmanaged[Cdecl]<MapLayersNative.Frame*, void*, void>,
+            delegate* unmanaged[Cdecl]<void*, void>, void*, ulong*, int> LayerCreate;
+        public delegate* unmanaged[Cdecl]<ulong, MapLayersNative.Desc*, int> LayerUpdate;
+        public delegate* unmanaged[Cdecl]<ulong, int> LayerDestroy;
+        public delegate* unmanaged[Cdecl]<MapLayersNative.Frame*, ulong, MapLayersNative.Bounds*, uint*, int> LayerDrawTile;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, ulong, uint, uint, byte*, ulong, uint, uint*, uint*, int> LayerSupply;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, int> LayerReleaseTile;
+        public delegate* unmanaged[Cdecl]<ulong, int> LayerClear;
+        public delegate* unmanaged[Cdecl]<ulong, MapLayersNative.Info*, int> LayerInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -312,6 +322,12 @@ internal static unsafe class MapNative
         View v = default;
         v.Size = (uint)sizeof(View);
         if (t->ReadView(&v) != Ok) return null;
+        return DataOf(in v);
+    }
+
+    /// <summary>kiln.map's view as Kiln.Map's numbers (also a map layer frame's view).</summary>
+    internal static MapViewData DataOf(in View v)
+    {
         return new MapViewData(v.Flags, v.Frame, v.Session, v.AgeMs,
             new MapRect(v.MapX, v.MapY, v.MapWidth, v.MapHeight), new MapRect(v.ClipX, v.ClipY, v.ClipWidth, v.ClipHeight),
             v.WorldWidth, v.WorldDepth, v.Zoom, v.CursorX, v.CursorZ,

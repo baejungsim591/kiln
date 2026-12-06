@@ -4,6 +4,6 @@
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/screen.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
     "native/core/abi/services/kiln_screen.h:23": "#define KILN_SCREEN_SERVICE",
-    "native/services/ui/ui.cpp:249": "for (const char* name"
+    "native/services/ui/ui.cpp:250": "for (const char* name"
   }
 }

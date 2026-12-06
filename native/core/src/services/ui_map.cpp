@@ -50,6 +50,9 @@
 // generation) and ends requests; their done() runs there, after the game's frame. Requests are made on the UI thread
 // only; owner_retired may come from another (ctl_mu). Game values: HudScreenType by name (kiln.types), the tab numbers
 // and sites from sigdb (per build).
+// v4 (kiln#184 lane b; ui_map_layers.cpp, sigdb/symbols/client.d/map-layers.json): map layers draw from the same
+// MapCanvasDraw link, after the game drew the map, in every call whose UI context records draws; the frame link gives
+// them the UI thread and the client session.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -98,8 +101,11 @@ struct MapCollect {
     uint32_t zoom_steps = 0;
     KilnMapView hover{};      // map.hover: only copied numbers, never a borrowed screen or entry pointer
     uint64_t hover_session = 0;
+    KilnMapView layer_view{};  // v4: the view map layers get in this frame (built at their first drawing call)
+    bool layer_view_built = false;
 };
 thread_local MapCollect* t_map = nullptr;
+void layers_after_draw(void* scope, MapCollect& c);  // v4 map layers (below view_of)
 
 std::mutex& map_mu() {
     static std::mutex* m = new std::mutex;  // never destroyed: the UI thread may publish while the process ends
@@ -206,10 +212,13 @@ void hk_map_draw(void* scope, const void* view) {
     g_map_draw_next(scope, view);
     // v2 (map-178-center): after the game drew the map, still inside MapCanvas: the zoom step, a CENTER
     if (first && first->ok) map_draw_after(reinterpret_cast<uintptr_t>(view), *first);
+    // v4: map layers, in every call of the frame whose UI context records draws (map_layers_draw checks the gate)
+    if (MapCollect* c = t_map) layers_after_draw(scope, *c);
 }
 
-void publish_map(const MapCollect& c, uintptr_t sys10) {
-    KilnMapView v{};
+// The view a frame's collector shows (view() publishes it after the frame; map layers get it during the frame).
+void view_of(const MapCollect& c, uintptr_t sys10, KilnMapView& v) {
+    v = KilnMapView{};
     v.size = sizeof v;
     KilnUiScreen screen{};
     if (env().screen && env().screen(&screen)) {
@@ -254,8 +263,32 @@ void publish_map(const MapCollect& c, uintptr_t sys10) {
             v.pixels_per_unit = ppu, v.canvas_width = cw, v.canvas_height = ch;
         }
     }
+}
+
+void publish_map(const MapCollect& c, uintptr_t sys10) {
+    KilnMapView v;
+    view_of(c, sys10, v);
     std::lock_guard lk(map_mu());
     g_map_latest = v;
+}
+
+uint32_t layer_screen(const MapCollect& c, uint32_t hud);  // the control section below: the map screen drawn now
+
+// v4: after the game drew the map (every drawing call of the frame): map layers, with the view of this frame. Its frame
+// number is the frame being drawn (kiln.ui's last completed one + 1; provisional until kiln.ui says the frame it builds).
+void layers_after_draw(void* scope, MapCollect& c) {
+    if (!c.ok || !c.clip || !map_layers_drawing()) return;
+    if (!c.layer_view_built) {
+        view_of(c, c.sys10, c.layer_view);
+        c.layer_view.frame += 1;
+        c.layer_view.capture_ms = env().tick_ms ? env().tick_ms() : 0;
+        c.layer_view_built = true;
+    }
+    MapLayerDraw d;
+    d.scope = reinterpret_cast<uintptr_t>(scope);
+    d.view = &c.layer_view;
+    d.screen = layer_screen(c, c.layer_view.hud_screen);
+    map_layers_draw(d);
 }
 
 // ---- v2: the screen state and the control (GitHub issue 178) ----
@@ -357,6 +390,15 @@ bool huds_known() {
     g_ctl.hud_map = env().hud_value("Map");
     g_ctl.hud_menu = env().hud_value("InGameMenu");
     return g_ctl.hud_ingame.load() >= 0 && g_ctl.hud_map.load() >= 0 && g_ctl.hud_menu.load() >= 0;
+}
+
+// v4: the map screen a drawing call of this frame is on: the menu's tab when the tabbed menu drew (its tab read ran),
+// else the map key's map when the HUD screen (kiln.ui's last completed one) is Map or not known, else the menu's tab.
+// The menu's tab read ran in this frame, or the last completed frame's HUD screen was the in-game menu: the menu tab;
+// else the M map (the HUD screen is the last frame's: on the M map's first frame it still says InGame).
+uint32_t layer_screen(const MapCollect& c, uint32_t hud) {
+    if (c.menu || (huds_known() && static_cast<int64_t>(hud) == g_ctl.hud_menu.load())) return KILN_MAP_SCREEN_MENU_TAB;
+    return KILN_MAP_SCREEN_STANDALONE;
 }
 
 // The ops request() takes now and why the others are missing.
@@ -1027,6 +1069,7 @@ void hk_map_frame(void* sys10, void* p2) {
     MapCollect c;
     c.sys10 = reinterpret_cast<uintptr_t>(sys10);
     t_map = &c;
+    map_layers_frame();  // v4: the UI thread, a world change (the layers' next tile generation)
     map_native_frame_begin();
     g_map_frame_next(sys10, p2);
     map_native_frame_end();
@@ -1105,6 +1148,7 @@ bool plan_map() {
     g_sites = sites;
     plan_control();
     map_native_plan();  // v3: the explored map and the zoom steps (ui_map_native.cpp)
+    map_layers_plan(l.clip);  // v4: map layers (ui_map_layers.cpp)
     return true;
 }
 
@@ -1151,6 +1195,7 @@ bool install_map(uint32_t list) {
     logf(KILN_LOG_INFO, "kiln.map: the world map's view is read in each UI frame (clip %s)", g_ml.clip ? "on" : "off");
     hook_control();
     map_native_hook();  // v3: the link on the game's discover (map.fog.reveal)
+    map_layers_hook(g_ml.clip);  // v4: map layers draw from the MapCanvasDraw link from now on
     return true;
 }
 
@@ -1366,17 +1411,23 @@ KilnResult KILN_CALL map_request(KilnOwner owner, const KilnMapRequest* req, Kil
 
 const KilnMapApi g_map_api = {{sizeof(KilnMapApi), KILN_MAP_VERSION}, &map_view, &map_state, &map_request,
                                &map_fog, &map_fog_read, &map_fog_reveal, &map_fog_range, &map_zoom_steps,
-                               &map_invalidate_markers, &map_cursor, &map_fog_extent};
+                               &map_invalidate_markers, &map_cursor, &map_fog_extent,
+                               // v4: map layers (ui_map_layers.cpp)
+                               &map_layer_create, &map_layer_update, &map_layer_destroy, &map_layer_draw_tile,
+                               &map_layer_supply, &map_layer_release_tile, &map_layer_clear, &map_layer_info};
+static_assert(sizeof(KilnMapApi) == KILN_MAP_V4_SIZE, "every v4 slot is filled above");
 
 }  // namespace
 
 const KilnMapApi* map_table() { return &g_map_api; }
 bool map_native_ensure() { return map_ensure(); }
 bool map_installed() { return g_inst.load(std::memory_order_acquire) == 2; }
+bool map_refused() { return g_inst.load(std::memory_order_acquire) == -1; }
 uint32_t map_zoom_room() { return g_ctl.zoom.load() ? g_ctl.zl.max_steps : 0; }
 
 void map_owner_retired(KilnOwner owner) {
     map_native_owner_retired(owner);  // v3: its reveals, discovery range and zoom steps
+    map_layers_owner_retired(owner);  // v4: its layers end (their release runs once their last callback returned)
     std::lock_guard lk(ctl_mu());
     for (Req& q : g_reqs)
         if (q.owner == owner) q.ended = true;  // without a call
@@ -1389,6 +1440,7 @@ void map_owner_retired(KilnOwner owner) {
 void map_reset_for_tests() {
     reset_for_tests();
     map_native_reset_for_tests();
+    map_layers_reset_for_tests();
     g_ml = MapLayout{};
     g_map_frame_next = nullptr;
     g_map_draw_next = nullptr;

@@ -37,6 +37,7 @@
 #include "services/kiln_ui_tints.h"
 #include "services/kiln_ui_chest.h"
 #include "services/kiln_map.h"
+#include "services/kiln_native_image.h"
 #include "services/kiln_ui_hudline.h"
 #include "services/kiln_ui_gamehud.h"
 #include "services/kiln_ui_screenrows.h"
@@ -212,6 +213,19 @@ struct Env {
     // One of Kiln's action rows: the game's menu entry fn(label, 1, 0) under a structured-exception guard, *pressed its
     // activation; false = it faulted.
     bool (*draw_screen_action)(uintptr_t entry, const text::GameText* label, bool* pressed) = nullptr;
+    // ---- kiln.map v4 (ui_map_layers.cpp, kiln#184): map layers ----
+    // The game's sub-layer push fn(scratch, sub) or pop fn(scratch) (sub ignored) under a structured-exception guard;
+    // false = it faulted.
+    bool (*call_map_sublayer)(uintptr_t fn, void* scratch, uint8_t sub, bool push) = nullptr;
+    // The game's DrawImageSubUv fn(widget, rect, id, uv0, uv1, colour) under a structured-exception guard; false = it
+    // faulted.
+    bool (*call_map_image)(uintptr_t fn, const void* widget, const float* rect, uint32_t id, uint64_t uv0, uint64_t uv1,
+                           uint64_t colour) = nullptr;
+    // A map layer's draw callback / its release callback under a structured-exception guard: false = it faulted.
+    bool (*call_map_layer)(KilnMapLayerDrawFn fn, const KilnMapLayerFrame* frame, void* user) = nullptr;
+    bool (*call_map_layer_release)(KilnMapLayerReleaseFn fn, void* user) = nullptr;
+    // kiln-ui's native images (kiln.ui.native_image v1, Kiln-internal): null until kiln-ui published its table.
+    const KilnNativeImageApi* (*native_image)() = nullptr;
 };
 const KilnUiTintsApi* tints_table();
 const KilnUiChestApi* chest_table();
@@ -236,6 +250,33 @@ void map_native_tick(bool installed);  // every post-frame UI tick after the ins
 void map_native_draw(uintptr_t view, const MapZoomFields& f);  // MapCanvasDraw after the game drew the map
 void map_native_owner_retired(KilnOwner owner);
 void map_native_reset_for_tests();
+// kiln.map v4 (ui_map_layers.cpp, kiln#184 lane b): map layers. ui_map.cpp calls these from its plan, its install, its
+// frame link and its MapCanvasDraw link; the slots fill the v4 part of the table.
+struct MapLayerDraw {           // one drawing call of the map (MapCanvasDraw's link, after the game drew the map)
+    uintptr_t scope = 0;        // MapCanvasDraw's mapScaled scope: the widget Kiln draws with
+    const KilnMapView* view = nullptr;  // this frame's view (OPEN | CLIP; PIXELS when known)
+    uint32_t screen = 0;        // KILN_MAP_SCREEN_*
+};
+void map_layers_plan(bool clip);   // plan_map: map.layers' sites and values (inst_mu; nothing patched)
+void map_layers_hook(bool clip);   // install_map, after the view's links went in: layers draw from now on
+void map_layers_frame();           // GameUiFrame's link (the UI thread): the thread, a world change
+bool map_layers_drawing();         // the service is on and a layer is visible (the draw link's early out)
+void map_layers_draw(const MapLayerDraw& d);
+void map_layers_owner_retired(KilnOwner owner);
+void map_layers_reset_for_tests();
+bool map_refused();                // kiln.map's hooks are off for the process (map_ensure refused them)
+KilnResult KILN_CALL map_layer_create(KilnOwner owner, const KilnMapLayerDesc* desc, KilnMapLayerDrawFn draw,
+                                      KilnMapLayerReleaseFn release, void* user, KilnHandle* out);
+KilnResult KILN_CALL map_layer_update(KilnHandle layer, const KilnMapLayerDesc* desc);
+KilnResult KILN_CALL map_layer_destroy(KilnHandle layer);
+KilnResult KILN_CALL map_layer_draw_tile(const KilnMapLayerFrame* frame, uint64_t key, const KilnMapWorldBounds* bounds,
+                                         uint32_t* tile);
+KilnResult KILN_CALL map_layer_supply(KilnHandle layer, uint64_t generation, uint64_t key, uint32_t width,
+                                      uint32_t height, const uint8_t* rgba8, uint64_t bytes, uint32_t stride,
+                                      uint32_t* status, uint32_t* why);
+KilnResult KILN_CALL map_layer_release_tile(KilnHandle layer, uint64_t key);
+KilnResult KILN_CALL map_layer_clear(KilnHandle layer);
+KilnResult KILN_CALL map_layer_info(KilnHandle layer, KilnMapLayerInfo* out);
 KilnResult KILN_CALL map_fog(KilnMapFog* out);
 KilnResult KILN_CALL map_fog_extent(KilnMapFogExtent* out);
 KilnResult KILN_CALL map_fog_read(uint32_t column, uint32_t row, uint32_t width, uint32_t height, uint8_t* out,

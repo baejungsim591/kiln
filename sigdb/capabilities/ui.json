@@ -721,6 +721,25 @@
       "confidence": "guess",
       "note": "item detail lines added to the game's tooltip"
     },
+    "kiln.ui.native_image": {
+      "kind": "service",
+      "sides": [
+        "client"
+      ],
+      "producer": "kiln.ui.native_image",
+      "class": 1,
+      "inputs": {
+        "capabilities": [
+          "kiln.ui",
+          "ui.native_images"
+        ]
+      },
+      "evidence": [
+        "native/core/abi/services/kiln_native_image.h:39"
+      ],
+      "confidence": "guess",
+      "note": "Kiln-internal native images for kiln.map's layers (no mod API: not in the SDK's headers or the docs' API pages)"
+    },
     "kiln.ui.screenrows": {
       "kind": "service",
       "sides": [
@@ -749,7 +768,7 @@
       ],
       "evidence": [
         "native/core/abi/services/kiln_ui_screenrows.h:85-105",
-        "native/core/src/services/ui_values_service.cpp:948"
+        "native/core/src/services/ui_values_service.cpp:1012"
       ],
       "confidence": "checked",
       "note": "Kiln.Ui's Ui.GameScreenRows calls it; a native plugin may call it with its own owner. The table itself only keeps rows; every screen's own row decides whether anything is drawn."
@@ -949,7 +968,7 @@
       "evidence": [
         "native/services/ui/gpu_frames_core.h:122-156",
         "native/services/ui/gpu_frames.cpp:158-175",
-        "native/services/ui/character_preview.cpp:668-669",
+        "native/services/ui/character_preview.cpp:669-670",
         "managed/services/Kiln.Ui/UiCapabilities.cs:107-127"
       ],
       "confidence": "checked",
@@ -969,7 +988,7 @@
         ]
       },
       "evidence": [
-        "native/services/ui/ui.cpp:247-251"
+        "native/services/ui/ui.cpp:248-252"
       ],
       "confidence": "guess",
       "note": "kiln.ui's overlay parts (windows, draw lists); reported unavailable with the policy reason in safe idle; draws in Kiln's own overlay"
@@ -1064,11 +1083,11 @@
       "writes": [
         {
           "what": "see ui.character_preview_backend",
-          "at": "native/services/ui/character_preview.cpp:616"
+          "at": "native/services/ui/character_preview.cpp:617"
         }
       ],
       "evidence": [
-        "native/services/ui/character_preview.cpp:616",
+        "native/services/ui/character_preview.cpp:617",
         "managed/services/Kiln.Ui/UiCharacterPreview.cs:136"
       ],
       "confidence": "guess",
@@ -1085,12 +1104,12 @@
         {
           "symbol": "preview/RecordHook",
           "mode": "steer",
-          "at": "native/services/ui/character_preview.cpp:810"
+          "at": "native/services/ui/character_preview.cpp:815"
         },
         {
           "symbol": "preview/TeardownHook",
           "mode": "steer",
-          "at": "native/services/ui/character_preview.cpp:803"
+          "at": "native/services/ui/character_preview.cpp:808"
         }
       ],
       "writes": [
@@ -1103,13 +1122,13 @@
             "preview/ImageAllocate",
             "preview/Destroy"
           ],
-          "at": "native/services/ui/character_preview.cpp:699-704"
+          "at": "native/services/ui/character_preview.cpp:704-709"
         }
       ],
       "evidence": [
-        "native/services/ui/character_preview.cpp:175-177",
-        "native/services/ui/character_preview.cpp:699-704",
-        "native/services/ui/character_preview.cpp:803-810"
+        "native/services/ui/character_preview.cpp:176-178",
+        "native/services/ui/character_preview.cpp:704-709",
+        "native/services/ui/character_preview.cpp:808-815"
       ],
       "confidence": "guess",
       "note": "a local-character preview rendered with the game's preview factory; its record and teardown hooks steer the frame"
@@ -1125,7 +1144,7 @@
         {
           "symbol": "ui/CraftingMenu",
           "mode": "steer",
-          "at": "native/services/ui/game.cpp:639"
+          "at": "native/services/ui/game.cpp:641"
         }
       ],
       "writes": [
@@ -1134,12 +1153,12 @@
           "via": [
             "ui/CraftingMenu"
           ],
-          "at": "native/services/ui/game.cpp:639"
+          "at": "native/services/ui/game.cpp:641"
         }
       ],
       "evidence": [
-        "native/services/ui/game.cpp:617",
-        "native/services/ui/game.cpp:639"
+        "native/services/ui/game.cpp:619",
+        "native/services/ui/game.cpp:641"
       ],
       "confidence": "guess",
       "note": "the crafting menu hooked (Kiln's crafting extensions); the handler was not read"
@@ -1158,7 +1177,7 @@
         ]
       },
       "evidence": [
-        "native/services/ui/ui.cpp:247-251"
+        "native/services/ui/ui.cpp:248-252"
       ],
       "confidence": "guess",
       "note": "kiln.ui's overlay parts (windows, draw lists); reported unavailable with the policy reason in safe idle; draws in Kiln's own overlay"
@@ -1299,7 +1318,7 @@
         "Ui.Language"
       ],
       "evidence": [
-        "native/services/ui/game.cpp:602"
+        "native/services/ui/game.cpp:604"
       ],
       "confidence": "checked",
       "note": "the UI's current language read from the loca pool"
@@ -1315,7 +1334,7 @@
         {
           "symbol": "ui/MainMenuEntry",
           "mode": "steer",
-          "at": "native/services/ui/game.cpp:627"
+          "at": "native/services/ui/game.cpp:629"
         }
       ],
       "writes": [
@@ -1326,15 +1345,15 @@
             "ui/MainMenuSettingsA",
             "ui/MainMenuSettingsB"
           ],
-          "at": "native/services/ui/game.cpp:627"
+          "at": "native/services/ui/game.cpp:629"
         }
       ],
       "api": [
         "PageTools"
       ],
       "evidence": [
-        "native/services/ui/game.cpp:603-604",
-        "native/services/ui/game.cpp:627"
+        "native/services/ui/game.cpp:605-606",
+        "native/services/ui/game.cpp:629"
       ],
       "confidence": "guess",
       "note": "Kiln's entry inserted into the game's main menu (the hook on MainMenuEntry steers the menu build)"
@@ -1414,6 +1433,58 @@
       ],
       "confidence": "guess",
       "note": "a game UI element Kiln draws or drives inside the game's UI frame (ui/GameUiFrame); the call path was not walked, class 3 by default"
+    },
+    "ui.native_images": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "client"
+      ],
+      "producer": "core",
+      "class": 3,
+      "inputs": {
+        "capabilities": [
+          "kiln.render",
+          "ui.character_preview_backend",
+          "render.gpu_frames"
+        ]
+      },
+      "hooks": [
+        {
+          "symbol": "ui/UiRegistryDestroy",
+          "mode": "observe",
+          "at": "native/services/ui/native_images.cpp:399"
+        }
+      ],
+      "writes": [
+        {
+          "what": "Kiln's own game images: made at a tile's size, filled through the game's upload, given back once the GPU frame clock says no frame draws them (on the render thread, from the character preview's RecordHook link)",
+          "via": [
+            "preview/ImageAllocate",
+            "ui/ImageUpload",
+            "preview/ImageRelease"
+          ],
+          "at": "native/services/ui/native_images.cpp:163-171"
+        },
+        {
+          "what": "entries of the game's UI image registry for those images: registered once, bound on every use, unregistered after the GPU is done (on the UI thread)",
+          "via": [
+            "ui/UiImageRegister",
+            "ui/BindImage",
+            "ui/UiImageUnregister"
+          ],
+          "at": "native/services/ui/native_images.cpp:198-212"
+        }
+      ],
+      "api": [
+        "kiln_native_image.h (Kiln-internal: kiln.map's layers)"
+      ],
+      "evidence": [
+        "native/services/ui/native_images.cpp:347-359",
+        "native/services/ui/character_preview.cpp:672-680",
+        "native/services/ui/game.cpp:542"
+      ],
+      "confidence": "guess",
+      "note": "kiln.ui.native_image v1 (kiln#184, Kiln-internal): keyed RGBA8 tiles kiln.map's layers supply, uploaded into the game's own GPU images at a pace the game's upload heap takes, handed out as the game's UI image ids, recycled only once the GPU frame clock is past their last use; a fault in a game call turns it off for the session and kiln-ui lowers this row. Not run in a game yet (the lab check and bisdat's roads test cover it)"
     },
     "ui.popups": {
       "kind": "sigdb-feature",
@@ -1678,7 +1749,7 @@
         ]
       },
       "evidence": [
-        "native/services/ui/ui.cpp:247-251"
+        "native/services/ui/ui.cpp:248-252"
       ],
       "confidence": "guess",
       "note": "kiln.ui's overlay parts (windows, draw lists); reported unavailable with the policy reason in safe idle; draws in Kiln's own overlay"

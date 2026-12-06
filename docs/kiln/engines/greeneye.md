@@ -280,6 +280,38 @@ Wine) exercises the production Swap/Decline and safe-point code, real mod leases
 safe points after Stop, with a fake revoker. These Windows paths are not run under TSan; end-to-end registration and
 cleanup through a real core are not covered by these tests. Not yet called by a real Greeneye mod.
 
+### Map layers through the bridge (kiln.map v4, kiln#184)
+
+A Greeneye mod draws inside the game's world map with the same C calls as a native Kiln mod
+([map.md "Map layers"](../services/map.md#map-layers-mapaddlayer-kiln184)). Nothing new is added to the bridge, which
+stays version 1 at 24 bytes:
+
+```c
+const KilnMapApi* map = NULL;
+if (bridge && bridge(host->token, &kiln) == KILN_OK)
+    map = (const KilnMapApi*)kiln.api->service((KilnStr){KILN_MAP_SERVICE, sizeof KILN_MAP_SERVICE - 1}, 4);
+if (map && map->header.size >= KILN_MAP_V4_SIZE) {
+    KilnMapLayerDesc d = {sizeof d, KILN_MAP_LAYER_BELOW_FOG, {"Roads", 5}};
+    map->layer_create(kiln.owner, &d, my_draw, my_release, my_state, &my_layer);  /* kiln.owner: this generation's */
+}
+```
+
+- **Under Greeneye's own loader** there is no `kiln-greeneye.dll`: the lookup finds nothing and the mod keeps its own path.
+- **The layer's owner** is the generation's own owner (`greeneye:<mod id>`), so its layers live as long as that
+  generation.
+- **On a hot reload or a failed start**, Kiln revokes the old generation's owner at its next tick, and kiln.map ends its
+  layers there: no draw callback starts after the revoke, each layer's `release(user)` runs once (after a callback that
+  was running then returned), its tiles are freed once the GPU is done, and calls with the old handles answer
+  `KILN_ERR_NOT_FOUND`. Until that tick the old layers still draw. Do not keep the handles in `host->keep`.
+- **The new generation** asks the bridge again with its own token and makes its layers again.
+- The `KilnApi` and `kiln.map` table pointers stay valid for the life of the process.
+
+Tests: `native/plugins/greeneye/tests/map_layers_bridge_test.cpp` (in `tests/run.sh`): a mod's layer made through the
+bridge under its generation's owner, drawn and supplied; a reload's retirement and release, the old layer drawing until
+the tick, then released once, no callback after the revoke, its handle NOT_FOUND and its token REVOKED; the next
+generation's own layer drawn. It runs kiln.map's real layer table (`ui_map_layers_core.cpp`) with a fake core and a fake
+native-image seam; the core's owner-retiring observer is simulated.
+
 ## Manual test (real client)
 
 Greeneye mods are client mods. The Worst Map Mod (Nexus mod 220) is the first one to check, on native Windows:
