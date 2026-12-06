@@ -1741,7 +1741,16 @@
   },
   "widgets": {
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "stepper": {
+      "hint": "Shift or a trigger held: 10 steps · Ctrl or both triggers: 100"
+    },
+    "items": {
+      "search": "Search items",
+      "loading": "Reading the game's items…",
+      "none": "No items match",
+      "other": "Other"
+    }
   },
   "talents": {
     "key": {

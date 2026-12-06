@@ -29,7 +29,10 @@ internal enum KeyDevice
 /// <param name="Default">The key it was registered with.</param>
 /// <param name="Menu">The Kiln menu's own key: keyboard only, never unbound.</param>
 /// <param name="Enabled">The binding fires (a mod may switch it off).</param>
-internal sealed record KeyAction(string Id, string Name, string Group, KeyChord Key, KeyChord Default, bool Menu, bool Enabled)
+/// <param name="Window">A window key's mod (<see cref="KeyBinding.WindowOnly"/>); null for every other binding. Window
+/// keys accept only keyboard keys, since mouse and controller inputs navigate their windows.</param>
+internal sealed record KeyAction(string Id, string Name, string Group, KeyChord Key, KeyChord Default, bool Menu, bool Enabled,
+    string? Window = null)
 {
     /// <summary>The key differs from the default.</summary>
     public bool Changed => Key != Default;
@@ -38,7 +41,7 @@ internal sealed record KeyAction(string Id, string Name, string Group, KeyChord 
     public KeyChord On(KeyDevice d) => d == KeyDevice.Controller == Key.IsPad ? Key : KeyChord.None;
 
     /// <summary>The column may be captured into (the menu's key is never a controller button).</summary>
-    public bool Accepts(KeyDevice d) => !(Menu && d == KeyDevice.Controller);
+    public bool Accepts(KeyDevice d) => !((Menu || Window is not null) && d == KeyDevice.Controller);
 }
 
 /// <summary>A group of the Keys page: one owner's actions.</summary>
@@ -48,12 +51,15 @@ internal sealed record KeyGroup(string Name, IReadOnlyList<KeyAction> Actions)
 }
 
 /// <summary>The Keys page's model.</summary>
-internal static class KeysModel
+internal static partial class KeysModel
 {
     /// <summary>The page's groups: Kiln's first with the menu's key on top, then the other owners by name; each owner's actions
     /// in the order they were registered.</summary>
-    public static IReadOnlyList<KeyGroup> Build(IEnumerable<KeyBinding> bindings, KeyChord menuKey, string kiln, string menuName) =>
-        Build(bindings.Select(b => (b.Id, b.Description, b.Category, b.Key, b.Default, b.Enabled)), menuKey, kiln, menuName);
+    public static IReadOnlyList<KeyGroup> Build(IEnumerable<KeyBinding> bindings, KeyChord menuKey, string kiln, string menuName)
+    {
+        var all = bindings.ToArray();
+        return WithWindows(Build(all.Select(b => (b.Id, b.Description, b.Category, b.Key, b.Default, b.Enabled)), menuKey, kiln, menuName), all);
+    }
 
     /// <summary><see cref="Build(IEnumerable{KeyBinding}, KeyChord, string, string)"/> over plain rows (the tests').</summary>
     public static IReadOnlyList<KeyGroup> Build(IEnumerable<(string Id, string Description, string Category, KeyChord Key, KeyChord Default, bool Enabled)> rows,
@@ -118,7 +124,7 @@ internal static class KeysModel
             if (!by.TryGetValue(a.Key, out var list)) by[a.Key] = list = [];
             list.Add(a);
         }
-        return by.Where(kv => kv.Value.Count > 1).ToDictionary(kv => kv.Key, kv => (IReadOnlyList<KeyAction>)kv.Value);
+        return by.Where(pair => pair.Value.Count > 1).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<KeyAction>)pair.Value);
     }
 
     /// <summary>The other actions on the same key as <paramref name="a"/> (empty: no clash).</summary>

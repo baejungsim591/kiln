@@ -4,6 +4,7 @@
 // the drag's inverse, a press on the rail), the cut fades, the selection-follow rule, revealing a row, key steps, the
 // right stick, positions kept per id, and the meter and hint bar's small rules.
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -367,8 +368,35 @@ static void pad_glyphs() {
     CHECK(L::kHintPadFamily == KILN_UI_PAD_CURRENT);
 }
 
+// section captions (0.2.0-dev.32.23): rows 0, 4 and 9 of 10 are captions; the selection steps over them
+static void captions() {
+    const uint32_t rows[] = {0, 4, 9};
+    const L::Captions c{rows, 3};
+    CHECK(L::is_caption(c, 0) && L::is_caption(c, 4) && L::is_caption(c, 9));
+    CHECK(!L::is_caption(c, 1) && !L::is_caption(c, 8) && !L::is_caption(c, -1) && !L::is_caption(c, 10));
+    CHECK(!L::is_caption(L::Captions{}, 0) && !L::is_caption(L::Captions{nullptr, 3}, 0));
+    CHECK(L::past_captions(c, 3, 1, 10) == 3);   // not a caption: kept
+    CHECK(L::past_captions(c, 4, 1, 10) == 5);   // down over a caption
+    CHECK(L::past_captions(c, 4, -1, 10) == 3);  // up over it
+    CHECK(L::past_captions(c, 0, -1, 10) == 1);  // up at the top: the nearest row the other way
+    CHECK(L::past_captions(c, 9, 1, 10) == 8);   // down at the end: back
+    CHECK(L::past_captions(c, 12, 1, 10) == 8);  // past the end: the last row that is no caption
+    CHECK(L::past_captions(c, -1, 1, 10) == -1 && L::past_captions(c, 3, 1, 0) == 3);
+    const uint32_t all[] = {0, 1, 2};
+    CHECK(L::past_captions(L::Captions{all, 3}, 1, 1, 3) == -1);  // only captions: nothing to select
+    // with the list's moves: Down from 3 lands on the caption 4, then on 5; Home from 6 lands on 1, End on 8
+    const L::Range r = L::visible(kLibrary, 0);
+    CHECK(L::past_captions(c, L::moved(3, L::Move::down, 10, r), 1, 10) == 5);
+    CHECK(L::past_captions(c, L::moved(6, L::Move::home, 10, r), -1, 10) == 1);
+    CHECK(L::past_captions(c, L::moved(6, L::Move::end, 10, r), 1, 10) == 8);
+    // the ABI: the captions in what was reserved, the struct's size unchanged
+    CHECK(sizeof(KilnUiListState) == 72 && offsetof(KilnUiListState, captions) == 48 && offsetof(KilnUiListState, caption_count) == 56);
+    CHECK(KILN_UI_ROW_CAPTION == 4u);
+}
+
 int main() {
     pad_glyphs();
+    captions();
     geometry();
     range();
     rail();

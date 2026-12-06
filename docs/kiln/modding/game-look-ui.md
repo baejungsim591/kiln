@@ -303,6 +303,31 @@ if (ui.ValueSlider("Radius", ref _radius, 4, 64, 1, "%.0f m")) Preview(_radius);
 if (ui.LastWidget.GestureEnd) Save();   // the drag ended: one save, one Undo step
 ```
 
+**When to send (since 0.2.0-dev.32.23).** `ui.LastWidget.Committed` is true in the one frame the slider's value is the
+one to act on: a drag let go, a held arrow key, d-pad or trigger let go, a typed value entered, or a single wheel notch
+or press. It is never true in the middle of a drag or a held key, so a value sent to the server or saved from there goes
+once per change, and the same for mouse, keyboard and controller. Read it straight after the slider, like `GestureEnd`.
+
+```csharp
+ui.ValueSlider("Workers", ref _workers, 0, 20, 1);
+if (ui.LastWidget.Committed) Server.Send(new SetWorkers((int)_workers));   // once, when the player is done
+```
+
+**A non-linear track (since 0.2.0-dev.32.23).** Pass a `UiSliderScale` instead of `min` and `max` when equal steps of the
+track should not be equal steps of the value: `UiSliderScale.Log(1, 10000)` gives every tenfold the same length of track
+(1 to 10 as much as 1000 to 10000), and `UiSliderScale.Piecewise([(0, 0), (0.5f, 100), (1, 5000)])` runs through the
+points you give (a position on the track from 0 to 1, and its value; positions rising from 0 to 1, values never falling,
+at most 64 points). `UiSliderScale.Linear(min, max)` is the plain slider. The value text, a typed value, `step` and
+`format` are all in the value: `step` snaps the value (1: whole numbers), and the keys and the d-pad move the knob one
+hundredth of the track, at least one step. `ToPosition` and `ToValue` convert for your own drawing. On a Kiln before
+0.2.0-dev.32.23 the slider is linear between the scale's ends.
+
+```csharp
+private static readonly UiSliderScale Range = UiSliderScale.Log(1, 10000);
+ui.ValueSlider("Search range", ref _range, Range, 1, "%.0f m");
+if (ui.LastWidget.Committed) Save();
+```
+
 ### Dropdown
 
 The chosen entry of `choices` in a sunken box; a click, A or Enter opens the list in the game's pop-up box. True on the
@@ -359,6 +384,16 @@ surface in the layout at the cursor, for a line that explains a form.
 ui.ActionButton("Relight", UiButtonKind.Secondary);
 _ = ui.InfoTip("Lights every lantern near you again with your chosen light.");
 _ = ui.InfoLine("Changes apply as you make them.");
+```
+
+`InfoTip` is no widget of its own: `ui.LastWidget` (and Dear ImGui's last item) still answer for the widget it is the tip
+of, before and after the tip alike, so a tip between a slider and its `LastWidget.GestureEnd` check changes nothing.
+`InfoLine` is a widget in the layout: after it `LastWidget` is the line's, so read the widget before's state first.
+
+```csharp
+ui.ValueSlider("Radius", ref _radius, 4, 64, 1, "%.0f m");
+_ = ui.InfoTip("How far the lanterns reach.");
+if (ui.LastWidget.Committed) Save();        // still the slider's
 ```
 
 ### KeyHint and HintBar
@@ -455,6 +490,25 @@ private void DrawList(UiDraw ui, IReadOnlyList<Lantern> lanterns)
 }
 ```
 
+**Section captions (since 0.2.0-dev.32.23).** A list can carry group headers that scroll with its rows ("WEAPONS" over
+the weapons, "ARMOUR" over the armour): build one list of captions and items, name the caption rows with
+`SetCaptions`, and draw them with `ui.ListCaption(caption, trailing)` in their row's place. A caption has the section
+divider's look (the gold capitals, the diamond-tipped rule, a muted count at its right end); the arrows, the d-pad, free
+scrolling and `ScrollToTop` step over it, and a `Selected` set on one moves to the row after it. Captions count as rows
+(`Count`, `Visible`), and every row has the list's one height. Call `SetCaptions` again whenever the rows change (null:
+none). On a Kiln before 0.2.0-dev.32.23 a caption is a plain row the selection can land on.
+
+```csharp
+_list.SetCaptions(rows.Select((r, i) => (r, i)).Where(x => x.r.Group is not null).Select(x => x.i));
+if (_list.Begin(ui, "stock", rows.Count, 60))
+{
+    foreach (var i in _list.Visible)
+        if (_list.IsCaption(i)) ui.ListCaption(rows[i].Group!, rows[i].Count.ToString());
+        else if (ui.ListRow("stock" + i, rows[i].Content, new() { Selected = i == _list.Selected })) _list.Selected = i;
+    _list.End();
+}
+```
+
 ### Card, ItemSlotTile and Meter
 
 `Card` is a picture with a small capitals caption, a title and a second line (`UiCardContent`). `ItemSlotTile` is the
@@ -540,8 +594,14 @@ Kiln's widgets, and the plain ImGui in your windows, work with the mouse, the ke
   thing per press: a confirmation, then the page's own layer, then up one level, then the menu. Where the focus is never
   counts: with nothing open the first press closes the menu (since 0.2.0-dev.32.14; it moved the focus to the section
   list first before). Since 0.2.0-dev.32.14 an Esc or B that closed a `Combo`'s list is that press's only effect:
-  `KeyPressed` answers false for it that frame, claimed or not. Esc still closes a `Ui.Screen` of yours as before.
+  `KeyPressed` answers false for it that frame, claimed or not. Esc still closes a `Ui.Screen` of yours as before,
+  except over an open letter board, which closes first (since 0.2.0-dev.32.23).
 - **Texts.** On a controller, use the letter board.
+- **Panels beside the game's crafting screens.** There the game keeps the keyboard and the controller; a panel of
+  `Ui.Crafting.AddPanel` takes them on request: `Ui.Crafting.FocusPanel(panel)` from a key or button of yours, and Esc
+  or B, or a click outside the panel, gives them back (since 0.2.0-dev.32.23, [UI docs](../ui.md#crafting-menus)).
+- **Showing the focus.** Dear ImGui shows the outline only after a d-pad or arrow press; `ui.ShowFocus()` shows it now,
+  for a window that takes the focus on a press of your own (since 0.2.0-dev.32.23).
 
 ### The letter board
 
@@ -550,6 +610,14 @@ then Capitals, Space, Delete, Clear and your main action. X / Square deletes, Y 
 capitals, Start / Options submits, B cancels. A keyboard types into its text too. It keeps its own copy of the text
 until it answers `Submitted`. Open it when a controller player activates your text field (`UiWidgets.Input.Device` is
 `UiInputDevice.Gamepad`).
+
+**B and Escape close the board first (since 0.2.0-dev.32.23).** While the board is open (`IsOpen`: opened or drawn, and
+not yet answered `Submitted` or `Cancelled`) and you draw it each frame, the press of B or Escape is the board's alone:
+`ui.KeyPressed(UiKey.GamepadB)` and `ui.KeyPressed(UiKey.Escape)` answer false everywhere else in your window, before
+the board draws and after it, in the frame it cancels too; Escape does not close the `Ui.Screen` it is on; and Kiln's
+menu takes no Back for that press. So the usual "B closes my window" check needs no change: the first press closes the
+board, the next one your window. If your window closes the board another way, call `Close()`, and the keys are your
+window's again at once (a board you stop drawing lets them go after a frame on its own).
 
 ```csharp
 private readonly UiLetterBoard _board = new(80);
@@ -577,6 +645,9 @@ private void DrawGreeting(UiDraw ui)
         case UiLetterBoardResult.Cancelled: _typing = false; break;
     }
 }
+
+// elsewhere in the window: B or Escape closes it, but never while the board above is open
+if (ui.KeyPressed(UiKey.GamepadB) || ui.KeyPressed(UiKey.Escape)) _window.Open = false;
 ```
 
 ## Your mod in Kiln's menu
@@ -757,6 +828,30 @@ Every `KeyBindings.Register` binding is on the **Keys** page, under its category
 when you give none), with a Keyboard and a Controller column. The player rebinds by press, resets one binding or all of
 an owner's, or unbinds; actions that share a key are marked "Shared binding". Give each binding a description: it is
 the action's name there (without one, the id in words).
+
+**Window keys (since 0.2.0-dev.32.23).** A shortcut that belongs inside your windows ("R: refresh", "P: pause the
+queue") is `KeyBindings.RegisterWindowKey(id, "R", "Refresh the ledger")`. It is on the Keys page with your other keys,
+so the player can move it, reset it or unbind it, and it fires only while one of your screens is on top, or, with no
+Kiln screen open, while one of your interactive windows is open: never in play, on the game's screens, in Kiln's menu
+or while a text field has the keyboard. Multiple mods' windows can be open together and receive their keys at once,
+so window keys sharing a key are clashes on the Keys page too. Read it in your draw
+callback with `ui.KeyPressed(binding)` (or give it an `OnPress`), and show it in your hint bar with
+`KeyBindings.HintKey(binding)`, which follows the player's choice (null when it is unbound).
+Window shortcuts accept keyboard keys only. Mouse and controller inputs navigate the window, so the Keys page and
+`KeyBindings.Rebind` do not bind them to a window shortcut. An old saved mouse/controller binding falls back to its default.
+
+```csharp
+_refresh = KeyBindings.RegisterWindowKey("ledger.refresh", "R", "Refresh the ledger");
+...
+if (ui.KeyPressed(_refresh)) Refresh();
+ui.HintBar([new UiHint(UiHintAction.Alt, "Refresh", KeyBindings.HintKey(_refresh)), ...]);
+```
+
+For a letter the player is not meant to change, `ui.KeyPressed(UiKey.R)` reads it straight from Dear ImGui (since
+0.2.0-dev.32.23, `UiKey.A` to `UiKey.Z`; `UiKey.F` is older and is the same physical key). The new letter keys do not
+answer true while a text field has the keyboard (it is typing then). `UiKey.F` retains its older raw-query behavior:
+check `UiWidgets.Input.TextActive` before treating plain F as a shortcut. These keys are not on the Keys page and do
+not take part in its clash marks, so prefer a window key for anything a player could want elsewhere.
 
 ### Confirmations
 

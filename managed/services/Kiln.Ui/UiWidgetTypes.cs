@@ -244,6 +244,14 @@ public readonly record struct UiWidgetState(UiWidgetResult Result, float MinX, f
     public bool Submitted => (Result & UiWidgetResult.Submitted) != 0;
     /// <summary>Esc / B dropped an edit or closed a drop-down.</summary>
     public bool Cancelled => (Result & UiWidgetResult.Cancelled) != 0;
+
+    /// <summary>A slider's value is the one to send now (<see cref="UiDraw.ValueSlider(string, ref float, float, float, float,
+    /// string, UiWidgetOptions)"/>, either overload): a drag let go, a key or the d-pad let go after it stepped (however long
+    /// it was held), a typed value committed, or a wheel notch; never in the middle of a drag or a held key. Kiln follows
+    /// each slider's gesture for this (kiln.ui says only when one begins and ends), so <c>if (ui.LastWidget.Committed)
+    /// Send(value);</c> after the slider sends once per change, with the mouse, the keyboard and a controller alike. False
+    /// for every other widget. Since 0.2.0-dev.32.23.</summary>
+    public bool Committed { get; init; }
 }
 
 /// <summary>The device the player used last (<see cref="UiWidgetInput.Device"/>).</summary>
@@ -349,7 +357,7 @@ public readonly struct UiListRange
 [ClientOnly]
 [RenderThread]
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
-public sealed unsafe class UiScrollList
+public sealed unsafe partial class UiScrollList
 {
     // pinned for the list's life: kiln.ui reads and writes it between list_begin and list_end
     private readonly WidgetsNative.ListState[] _state = GC.AllocateArray<WidgetsNative.ListState>(1, pinned: true);

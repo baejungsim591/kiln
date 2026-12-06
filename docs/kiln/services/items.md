@@ -228,6 +228,15 @@ match, `KILN_ERR_BUFFER_TOO_SMALL` past `capacity` (the first `capacity` rows wr
   `DisplayName`, else its base item's name). On a dedicated server (no texts in its data), and until the game's texts are read
   (the first call starts that in the background), the English name Kiln ships. Null for an id Kiln knows no name of
   (`ItemInfo.DisplayName` is never null: it ends with a name made from the debug name). Icons: `Ui.ItemImage` ([ui.md](../ui.md#item-icons-and-names)).
+- **Every client's catalog: `GameItemCatalog`** (since 0.2.0-dev.32.23, experimental KILNX033, any side, any thread, never
+  waits): the items this game knows from its own data, on a joined client and in the main menu too, where `Items.All` is
+  empty: `All` (sorted by category, then name), `Named` (the items with a real name: what a picker offers), `Get(id)`,
+  `Search(text, category)` (every word in the name, the English name or the debug name; case and accents ignored),
+  `Ready`, `Revision`. Each `GameItemEntry` has `Id`, `DisplayName` (the player's language, never null), `EnglishName`,
+  `Category` (the world's where there is one, else Kiln's shipped catalog's; null for a mod's new item on a joined client),
+  `DebugName` and `Named`. It is made on a worker once the game's data is read, and again when the player's text language
+  changes or its text table finishes loading. A failed text read keeps the fallback names only until a successful retry.
+  UiKit's `UiItemPicker` draws a searchable picker over it ([ui-kit.md](../modding/ui-kit.md#picking-an-item-since-020-dev3223)).
 - **The item itself, or what a slot shows** (since 0.2.0-dev.32.1): `DisplayName` names the item itself; for what a player sees
   in a slot use `InventorySlot.DisplayName` / `InventorySlot.ShownItem`. A building tool's slot holds the shape or brush last
   picked with it (the Construction Hammer's slot holds e.g. `Blueprint_Terrain_05m`), and the game names and draws that slot

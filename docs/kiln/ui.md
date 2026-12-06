@@ -383,6 +383,22 @@ var now = Ui.Crafting.Current;   // CraftingScreen?: AtStation, Workshop (keen::
 - Panels are Kiln overlay windows in the game's look, first placed along the screen's right edge (or `Left` / `Bottom`), stacked; the player can drag them (the spot is kept);
   their buttons take the mouse while it is over the panel, the keyboard stays the game's. They draw on the render
   thread every frame while a crafting menu is open.
+- **Keyboard and controller in a panel** (since 0.2.0-dev.32.23, experimental `KILNX033`): `Ui.Crafting.FocusPanel(panel)`
+  (what `AddPanel` returned) gives the panel the keyboard and the controller while the game's screen stays open behind
+  it: its window takes the focus with the gold outline shown, the d-pad and the arrows move through its widgets, A and
+  Enter use them, and the game's screen gets no key or button. Esc or B gives the focus back (a drop-down, a field or a
+  slider's typed number of the panel takes that press first), as do a click outside the panel, the panel not drawn
+  (`When` said no), the screen closing and the panel disposed; `Ui.Crafting.ReturnFocus()` does it from code and
+  `Ui.Crafting.PanelFocused(panel)` tells. False when the panel is not shown now or is not `Interactive`. Call it from a
+  key of yours registered with `OnGameScreens = true` (a key works on the game's screens only with it) or from a
+  controller button:
+  ```csharp
+  var panel = Ui.Crafting.AddPanel("Recipe info", Draw, new CraftingPanelOptions { AtFactories = true });
+  var key = KeyBindings.Register("mymod.panel", "F7", () => Ui.Crafting.FocusPanel(panel), "Use the recipe panel");
+  key.OnGameScreens = true;
+  ```
+  While the panel has the focus, the game's own keys and your other bindings do not fire on a controller (Kiln has the
+  pad); B is the way back there. Panels beside the inventory screens (`UiInventoryScreens`) are not covered yet.
 - Workshop ids: `Ui.Crafting.Current.Workshop` while a station's menu is open (MenuButtons' panel shows it; the
   Workbench is 0x4da88f73), or the recipes' own workshop (kiln.content). 0 = the player's own crafting menu.
 - **Production stations** (since 0.2.0-dev.29.15): a kiln's, smelter's, loom's or seed bed's screen (`HudScreen.FactoryCrafting`)

@@ -76,7 +76,7 @@ internal static class UiModCalls
     }
 }
 
-internal static unsafe class UiEngine
+internal static unsafe partial class UiEngine
 {
     private static readonly object Lock = new();
     private static int _started;
@@ -389,7 +389,9 @@ internal static unsafe class UiEngine
     /// (Recount; tests).</summary>
     internal static uint CaptureWanted()
     {
-        lock (Lock) return (uint)(_windows.Count(w => w.Open && w.Options.Interactive) + _screens.Count(s => s.IsOpen && !s.Disposed));
+        uint n;
+        lock (Lock) n = (uint)(_windows.Count(w => w.Open && w.Options.Interactive) + _screens.Count(s => s.IsOpen && !s.Disposed));
+        return n + Ui.Crafting.FocusCapture;  // a crafting panel given the keyboard and the controller (UiPanelFocus.cs)
     }
 
     /// <summary>Drops every toast (the UI preview between its plates).</summary>
@@ -1048,6 +1050,7 @@ internal static unsafe class UiEngine
         }
         if (_remapping is { } id && down && k.Repeat == 0)
         {
+            if (KeyBindings.Find(id) is { WindowOnly: true } && !KeyBindings.WindowKeySupports(new KeyChord(k.Vk, mods))) return true;
             if (k.Vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5) return true;  // wait for a non-modifier
             if (pad && PadKeys.ModOf(k.Vk) != KeyMods.None)
             {
@@ -1089,6 +1092,7 @@ internal static unsafe class UiEngine
         if (k.TextInput != 0 && down) return false;
         if (KilnShell.Key(k.Vk, mods, down, k.Repeat != 0, pad)) return true;  // the Kiln shell: Q / E, letters for its pages
         if (k.Vk == 0x1B && down && k.Repeat == 0 && ConfirmPanel.KeyBack()) return true;  // a confirmation over a screen first
+        if (k.Vk == 0x1B && down && k.Repeat == 0 && UiLetterBoard.KeyBack()) return true;  // an open letter board before its screen
         // Escape closes the top Kiln screen (the game does not see it: Kiln has the keyboard while a screen is open)
         if (k.Vk == 0x1B && down && k.Repeat == 0 && !Ui.MenuOpen)
         {
@@ -1126,6 +1130,7 @@ internal static unsafe class UiEngine
                 continue;
             }
             if (b.Key.Mods != mods) continue;
+            if (b.WindowOnly && !WindowKeyFires(b.Owner, k.Captured != 0)) continue;  // a mod's window key: in its window only
             // bindings keep working while a mod's own window has the input (its toggle key must close it); only the
             // Kiln menu takes the keys for itself
             if (k.Captured != 0 && !b.WhileCapturing && Ui.MenuOpen) continue;

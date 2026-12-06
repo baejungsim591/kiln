@@ -157,6 +157,9 @@ void tone_glyph(ImDrawList* d, uint32_t tone, float cx, float cy, float size, ui
 void sound(const Item& it, uint32_t sound);
 // One hint (the last-used device's key cap or pad glyph, then its words) at the cursor: the hint bar's piece.
 uint32_t hint_one(const KilnUiHint& h);
+// The divider's line height and the divider drawn across (x0, x1) around cy (t_divider; a list's caption row).
+float divider_line_height(const Env& e, KilnStr caption, KilnStr trailing);
+void divider_line(ImDrawList* d, const Env& e, float x0, float x1, float cy, KilnStr caption, KilnStr trailing, float alpha);
 
 }  // namespace w
 

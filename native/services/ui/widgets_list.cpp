@@ -468,14 +468,16 @@ bool KILN_CALL w_list_begin(KilnStr id, uint32_t count, float row_units, KilnUiL
     const float prev = mem.fresh ? 0.0f : mem.scroll_units * s;
     float scroll = prev;
     const int32_t sel_in = st->selected;
-    int32_t sel = L::clamp_selected(sel_in, count);
+    // section captions (0.2.0-dev.32.23): never selected; a page that names one selects the row after it
+    const L::Captions caps{st->captions, st->captions ? st->caption_count : 0u};
+    int32_t sel = L::past_captions(caps, L::clamp_selected(sel_in, count), 1, count);
     bool want = mem.fresh, key_moved = false, free_scroll = false;
 
     // the page's requests: a new search or filter starts at the first row; reveal the selection
     const bool requested = (st->request & (KILN_UI_LIST_REQ_TOP | KILN_UI_LIST_REQ_REVEAL)) != 0;
     if (st->request & KILN_UI_LIST_REQ_TOP) {
         scroll = 0;
-        sel = count ? 0 : -1;
+        sel = count ? L::past_captions(caps, 0, 1, count) : -1;
         want = true;
     }
     if (st->request & KILN_UI_LIST_REQ_REVEAL) {
@@ -492,7 +494,8 @@ bool KILN_CALL w_list_begin(KilnStr id, uint32_t count, float row_units, KilnUiL
         const L::Move m = key_move();
         if (m != L::Move::none) {
             const int32_t from = mem.focus_row >= 0 ? L::clamp_selected(mem.focus_row, count) : sel;
-            const int32_t to = L::moved(from, m, count, L::visible(geom, scroll));
+            int32_t to = L::moved(from, m, count, L::visible(geom, scroll));
+            if (to != from) to = L::past_captions(caps, to, to > from ? 1 : -1, count);  // over a caption
             if (to != from) {  // the list's key (at an end it is not: ImGui's nav may leave the list)
                 ImGui::NavMoveRequestCancel();
                 sel = to;
@@ -594,7 +597,8 @@ bool KILN_CALL w_list_begin(KilnStr id, uint32_t count, float row_units, KilnUiL
     // free scrolling that carried the selection over a cut edge selects the nearest fully visible row
     const L::Range rg = L::visible(geom, shown);
     if (free_scroll && !key_moved && !requested && std::fabs(shown - prev) >= 0.5f) {
-        const int32_t f = L::follow(sel, rg);
+        int32_t f = L::follow(sel, rg);
+        if (f != sel) f = L::past_captions(caps, f, f > sel ? 1 : -1, count);  // a caption at the cut edge: the row inside
         if (f != sel) {
             sel = f;
             if (had_focus) c.pending_focus = f;
@@ -699,12 +703,31 @@ void lists_end_to(int depth) {
 
 // ---- a row ----
 
+namespace {
+// A section caption row (KILN_UI_ROW_CAPTION, 0.2.0-dev.32.23): the divider at the foot of the list's next row, no item
+// (never focused, selected or clicked); outside a list, the divider at the cursor.
+uint32_t caption_row(ListCtx* c, const w::Env& e, const KilnUiRow& row) {
+    if (!c) {
+        widgets_table()->divider(row.title, row.trailing);
+        return 0;
+    }
+    const int32_t index = c->next++;
+    const float y = c->view.Min.y + L::row_top(c->g, index) - c->shown;
+    const float pad = std::round(w::px(e, geo::kListPadX));
+    const float line = w::divider_line_height(e, row.title, row.trailing);
+    const float cy = y + c->g.row - std::round(w::px(e, ws::geo::kDividerBottom)) - line * 0.5f;
+    w::divider_line(ImGui::GetWindowDrawList(), e, c->view.Min.x + pad, c->view.Max.x - pad, cy, row.title, row.trailing, e.alpha);
+    return 0;
+}
+}  // namespace
+
 uint32_t KILN_CALL w_list_row(KilnStr id, const KilnUiRow* row, uint32_t flags) {
     if (!row || row->size < sizeof(KilnUiRow) || !str_ok(id) || !in_frame() || !ImGui::GetCurrentContext()) return 0;
     for (KilnStr s : {row->title, row->subtitle, row->trailing, row->badge, row->error})
         if (!str_ok(s)) return 0;
     const w::Env e = w::env();
     ListCtx* c = current_list();
+    if (row->row_flags & KILN_UI_ROW_CAPTION) return caption_row(c, e, *row);
     int32_t index = -1;
     char row_id[24];
     KilnStr rid = id;

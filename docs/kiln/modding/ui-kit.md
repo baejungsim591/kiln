@@ -81,10 +81,42 @@ a screen sized for 1080p (1560 x 860, say) still fits at the player's largest Ki
 | A caption with the diamond-tipped rule | `k.Divider(x0, x1, y, caption, trailing)` (at the cursor: `ui.SectionDivider`) |
 | A key and value over a hairline | `k.Pair(x0, x1, y, key, value)` (at the cursor: `ui.ValueRow`) |
 | The inspector's foot buttons | `k.InspectorFootBottom(info)` (`UiKit.InspectorFootUnits` is its distance from the inspector's bottom edge, in units), then `ui.PlaceNextWidget` and `ui.ActionButton` |
+| The inspector's body that scrolls, with the thin rail (since 0.2.0-dev.32.23) | `k.BeginBody(id, x0, x1, top, bottom)` → `(X0, X1, Top)`, then `k.EndBody(end)` |
+| A button's own size, and a button at a point in it (since 0.2.0-dev.32.23) | `k.ButtonSize(label, compact, minUnits)`, `k.ButtonAt(x, y, label, kind, options)` (its rectangle: `k.LastButton`) |
 | Nothing to list | `k.EmptyState(list, title, hint, action)` |
 
 The inspector's text starts 35 units in from its sides: `info.X + k.U(35)` to `info.X + info.Width - k.U(35)`. Leave
 `UiKit.SectionGapUnits` under a paragraph before the next divider.
+
+### The inspector's body and its buttons (since 0.2.0-dev.32.23)
+
+An inspector whose text can be longer than its panel scrolls between its head and its foot, the way Kiln's Commands
+detail does: `k.BeginBody` opens the region with the text column you give and the game's thin rail and gold thumb in the
+14 units right of it, and answers where the first line goes (`Top`, scrolled). Lay the text and widgets out down from
+there, then `k.EndBody` with the bottom of what you drew so the body scrolls that far; the rail shows only when there is
+more than fits. The wheel scrolls it under the pointer and the right stick under the focus, and the d-pad and the arrows
+move into its buttons like any other in the window. Always pair the two calls.
+
+`k.ButtonSize(label)` is the size `ui.ActionButton` gives that label (the words in the button's type with the game's
+padding, at least 170 units wide, 120 compact; the theme's button height, 40 units compact), for laying out a row before
+drawing it: right-aligned buttons, two side by side, a field that stops before a button. `k.ButtonAt(x, y, label, kind,
+options)` draws the button there in that size (`options.Width` in units for a fixed width, `maxWidth` pixels at most).
+
+```csharp
+var top = k.InspectorTop(info, picture, "Station", station.Name);
+var foot = k.InspectorFootBottom(info);
+var x0 = info.X + k.U(35);
+var x1 = info.X + info.Width - k.U(35);
+var (runW, runH) = k.ButtonSize("Run", compact: true);
+
+var body = k.BeginBody("bh.station", x0, x1 - k.U(14), top, foot - runH - k.U(16));
+var y = body.Top;
+y += k.Paragraph(body.X0, y, body.Width, station.Notes, GameTextStyle.UiBody, 21, UiToken.Sub, lineGap: 1.3f) + k.U(8);
+foreach (var line in station.Queue) { y = k.Pair(body.X0, body.X1, y, line.Name, line.Count.ToString()); }
+k.EndBody(y);
+
+if (k.ButtonAt(x1 - runW, foot - runH, "Run", UiButtonKind.Primary, new() { Compact = true })) Run(station);
+```
 
 ### The list
 
@@ -129,6 +161,10 @@ take its colours from `k.RowInk(ui.LastWidget, UiToken.Sub)`: on the cream focus
 (`UiToken.FocusInk`, `UiToken.FocusSub`), elsewhere it keeps the token you give. `k.FillShown(state)` says whether the
 fill shows. Kiln's Tools page draws its log rows this way.
 
+Group headers inside the list ("WEAPONS", "ARMOUR") are section captions (since 0.2.0-dev.32.23): name their rows with
+`_list.SetCaptions(rows)` and draw them with `ui.ListCaption("Weapons", "12")`. They scroll with the rows and the
+selection steps over them; see [UiScrollList and ListRow](game-look-ui.md#uiscrolllist-and-listrow).
+
 ### Rows and tiles drawn by hand
 
 When a row is not a list row (a boxed record, a tile with a picture), make it clickable with `k.Hit`, draw it, and give it
@@ -170,6 +206,61 @@ plate in the slot's bottom right corner, at the player's text scale while the sl
 not (never cut: a cut count reads as another number); `UiKit.CountText(count)` makes a count short enough for it (9,999,
 then 12.4k, 3.1M), in the player's culture. It is a new string each call: keep it while the count stays the same.
 `rarity:` tints the slot, `disabled: true` dims it.
+
+## Picking an item (since 0.2.0-dev.32.23)
+
+`UiItemPicker` is a search box over a list of the game's items with their icons and names in the player's language,
+grouped under category captions. It reads `GameItemCatalog`, the items of the player's own game data, so it works on a
+client that joined another's world (where `Items.All` is empty) and in the main menu alike; mods' new items are in it too.
+Keep one in a field and draw it each frame into the space left in your window or panel (a `BeginGamePanel`, an inspector
+body, a dialog of your own); `Draw` answers `Picked` with the item in `Picked`, and `Moved` when the selection moved (a
+preview may follow `Selection`).
+
+- **Search:** every word must be in the item's name, its English name or its debug name (case and accents ignored), so
+  "copper" finds Copper Ore in any language.
+- **Keys:** Y / Triangle or Ctrl+F to the search box, the d-pad and the arrows through the rows (the captions are skipped),
+  A, Enter or a click picks; Enter in the search box picks the selected row.
+- **Which items:** every item with a real name (`GameItemCatalog.Named`: no character looks named after their debug
+  names); narrow it with `Filter`. `GroupByCategory = false` lists by name with the category under each name.
+  `Select(item)` selects the item your setting holds now.
+- While the game's items are read (a few seconds after the game starts) it says so; with nothing matching, it says that.
+
+```csharp
+private readonly UiItemPicker _picker = new() { Filter = i => i.Category is ItemCategory.Materials or ItemCategory.Consumables };
+
+private void DrawPick(UiDraw ui)
+{
+    if (_picker.Draw(ui, "ledger.track") == UiItemPickerResult.Picked)
+    {
+        _tracked = _picker.Picked;
+        Save();
+    }
+}
+```
+
+For a picker of your own, `GameItemCatalog.Search(text, category)` gives the matching items and `Ui.ItemImage(id)` their
+icons ([items.md](../services/items.md)).
+
+## Amounts: the stepper (since 0.2.0-dev.32.23)
+
+An amount the player sets (a production run, a stock target, a count to keep) is a stepper, not a text field:
+`k.Stepper(id, x, y, ref value, min, max, options)` draws a [-] button, the amount on a sunken plate and a [+] button.
+Both are the game's buttons, so the mouse, Enter and A press them and the d-pad moves between them; the signs are drawn as
+bars, not glyphs. One press steps once; Shift or one controller trigger held steps ten times, Ctrl or both triggers a
+hundred times. The button whose way is at the end of `min`..`max` is dimmed. The tip over both buttons is your
+`Tip` with those keys added in the player's language.
+
+```csharp
+if (k.Stepper("ledger.target", x, y, ref _target, 1, 1_000_000, new UiStepperOptions { Tip = "The stock to keep", Compact = true }))
+    _dirty = true;
+var s = k.LastStepper;                                   // its rectangle, for what goes beside it
+```
+
+`Step` is a fixed step; 0 (the default) steps by round amounts that grow with the value (1 below 10, 5 below 100, 50
+below 1,000, 500 below 10,000, then 5,000), and a press from between two of them lands on the next one (195 down: 150).
+`Text` replaces the amount on the plate ("1.2k"), `PlateWidth` sets its least width in units, `Disabled` dims both
+buttons. `k.StepperWidth(text, options)` is the width before you draw it, for what goes beside it. `UiStepper.Next`,
+`UiStepper.CanStep` and `UiStepper.SizeOf` are the same arithmetic for a key of your own.
 
 ## The window's foot
 
@@ -235,9 +326,15 @@ Kiln's pages follow a few rules; follow them and your window reads like theirs.
 - **Names, never ids, in rows.** A row shows what the player knows: an item's, creature's or ability's `DisplayName`
   (`Items.DisplayName(item)`, [display-names.md](display-names.md)), never `game:wood_logs` or `0x1a2b3c4d` and never an id
   line under the name. Show an id only on hover (`ui.InfoTip`) or in a raw view the player opens on purpose.
-- **Pick, don't type.** A choice is a `Dropdown`, a `Toggle`, a `ValueSlider`, item slots (`ItemSlotTile`, `k.ItemSlot`)
-  or a list to pick from, not a text field the player types an id, an enum or a time into. Text fields are for words that
-  are the player's own (a name, a search).
+- **Pick, don't type.** A choice is a `Dropdown`, a `Toggle`, a `ValueSlider`, item slots (`ItemSlotTile`, `k.ItemSlot`),
+  an item picker (`UiItemPicker`) or a list to pick from, not a text field the player types an id, an enum or a time into.
+  Text fields are for words that are the player's own (a name, a search).
+- **Send when the player is done.** A slider's value goes to the server or the disk when `ui.LastWidget.Committed`
+  (a drag or a held key let go, a typed value, a wheel notch; since 0.2.0-dev.32.23), not on every frame it changes.
+  A range that spans tenfolds (1 m to 10 km) takes a `UiSliderScale.Log` so its low end is not a few pixels
+  ([ValueSlider](game-look-ui.md#valueslider)).
+- **Window shortcuts are keys.** A letter that does something in your window is `KeyBindings.RegisterWindowKey`, so it is
+  on the Keys page and the player can move it ([Your keys](game-look-ui.md#your-keys)).
 - **Words with colour.** A state is a badge with its words (`StateBadge`, `ListRow`'s `Badge` and `Tone`), never a colour
   alone.
 - **The controller works everywhere.** Every action is a widget or a `k.Hit` area, so the d-pad reaches it; give the safe
