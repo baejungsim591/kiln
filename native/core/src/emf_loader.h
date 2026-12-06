@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// EMF's own loader in this process anyway, under any file name (fix-emf-beside, 0.2.0-dev.32.25). Kiln's proxy never
+// EMF's own loader in this process anyway, under any file name (fix-emf-beside, 0.2.0-dev.32.24). Kiln's proxy never
 // chains it (0.2.0-dev.32.23), but EMF's installer may put its dinput8.dll back with Kiln's proxy in its own chain, or
 // a leftover older Kiln proxy may start it. Then EMF's loader can build the game's mod data next to Kiln's. It is known
 // by the names it exports (EMF 0.6.22 src/loader/dllmain.cpp: emf_loader_identity, emf_loader_play_once; EMF 0.5's

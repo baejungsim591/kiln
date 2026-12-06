@@ -2613,7 +2613,7 @@ fn repair_leaves_a_linked_shared_list_under_its_owners_control() {
     assert_eq!(std::fs::read(t.0.join("shared.ini")).unwrap(), bytes);
 }
 
-/// fix-emf-beside (0.2.0-dev.32.25): EMF's loader builds the EML mods' content itself unless `[content] mode=off` in
+/// fix-emf-beside (0.2.0-dev.32.24): EMF's loader builds the EML mods' content itself unless `[content] mode=off` in
 /// emf/emf_core.ini, and Kiln builds that content. Install (and Repair, the same install again) switches EMF's off when
 /// the game has an emf/ folder, records what was there, and Uninstall puts that back.
 mod emf_content {

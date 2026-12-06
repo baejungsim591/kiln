@@ -97,7 +97,7 @@ Outcome outcome_of(const Rule& rule, const std::vector<ChainRow>& rows, const Fa
 // Boot, in order (boot.cpp): init() after the profile is read (rule files, hook-map extension); apply_early() before the
 // native loader and the plugins read the profile; boot_done() after hooks.json was first written.
 void init();
-// fix-emf-beside (0.2.0-dev.32.25): EMF's own loader in this process anyway, under any file name (emf_loader.h): one
+// fix-emf-beside (0.2.0-dev.32.24): EMF's own loader in this process anyway, under any file name (emf_loader.h): one
 // kiln.log warning in the player's words, and its file for kiln-emf's in-game notice and kiln-eml's eml.json (the
 // private emf_loader::kRunningVar; unset when there is none). After the proxy's chain, before the early plugins
 // (boot.cpp log_proxy). Returns the loader's file, empty when none.

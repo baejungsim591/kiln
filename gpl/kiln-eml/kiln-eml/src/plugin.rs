@@ -1205,7 +1205,7 @@ mod tests {
         assert!(v["reason"].as_str().unwrap().contains("Keep one"));
         assert!(serde_json::to_value(Outcome::new(Phase::Aside, Vec::new())).unwrap().get("loaders").is_none());
     }
-    /// fix-emf-beside (0.2.0-dev.32.25): kiln-core found EMF's own loader running next to Kiln (its private handoff,
+    /// fix-emf-beside (0.2.0-dev.32.24): kiln-core found EMF's own loader running next to Kiln (its private handoff,
     /// native/core/src/emf_loader.h kRunningVar). kiln-eml keeps running, and eml.json names the loader's file.
     #[test]
     fn eml_json_names_emf_loader_running_next_to_kiln() {

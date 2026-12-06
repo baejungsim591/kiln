@@ -664,7 +664,7 @@ A ShroudForge writer refusal carries its own lock or handoff explanation; let th
   described under [What you see while it runs](#what-you-see-while-it-runs).
   `generation` (0.2.0-dev.31.18, phase `done` only): the SHA-256 of the ownership receipt of the game data this start
   runs on (the one it published, or the one an unchanged start found live); the change journal below names it.
-  `emfLoader` (0.2.0-dev.32.25, any phase, absent otherwise): EMF's own loader runs in the game next to Kiln, under
+  `emfLoader` (0.2.0-dev.32.24, any phase, absent otherwise): EMF's own loader runs in the game next to Kiln, under
   this file. kiln-core found it by its exports and warned in kiln.log; kiln-eml runs all the same. Repair in the
   launcher fixes it ([emf.md](emf.md#when-emf-itself-is-installed)). The private environment handoff is captured at
   plugin start and cleared by the core on every boot exit; later state publications keep the captured path.

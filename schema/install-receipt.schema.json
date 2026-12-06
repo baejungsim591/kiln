@@ -73,7 +73,7 @@
         "bytes": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "description": "was = value, optional: original ANSI value bytes when they are not UTF-8. Restored losslessly while the file is still byte encoded; an encoding change leaves the file alone." }
       },
       "allOf": [{ "if": { "properties": { "was": { "const": "value" } } }, "then": { "required": ["value"] } }],
-      "description": "Since 0.2.0-dev.32.25: EMF's own content building ([content] mode in emf/emf_core.ini) as it was before an install first switched it off (kiln-manage emf_content.rs). Later installs keep this first record; uninstall puts it back while the value is still Kiln's `off`. Absent: no setting was recorded (no emf/ folder, or an unsafe/unreadable file or failed edit). Older launchers ignore this optional field; their uninstall cannot restore the mode, and their Repair does not retain the record."
+      "description": "Since 0.2.0-dev.32.24: EMF's own content building ([content] mode in emf/emf_core.ini) as it was before an install first switched it off (kiln-manage emf_content.rs). Later installs keep this first record; uninstall puts it back while the value is still Kiln's `off`. Absent: no setting was recorded (no emf/ folder, or an unsafe/unreadable file or failed edit). Older launchers ignore this optional field; their uninstall cannot restore the mode, and their Repair does not retain the record."
     }
   },
   "additionalProperties": true

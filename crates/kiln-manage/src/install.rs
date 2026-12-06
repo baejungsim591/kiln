@@ -38,7 +38,7 @@ pub struct InstallReceipt {
     #[serde(default)]
     pub replaced: Vec<ReplacedFile>,
     /// EMF's own content building (`[content] mode` in emf/emf_core.ini) as it was before an install first switched it
-    /// off (emf_content.rs, 0.2.0-dev.32.25). Later installs keep this first record; Uninstall puts it back while the
+    /// off (emf_content.rs, 0.2.0-dev.32.24). Later installs keep this first record; Uninstall puts it back while the
     /// value is still Kiln's `off`. None: no setting was recorded (e.g. no emf/ folder, or an unsafe/failed edit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emf_content: Option<crate::emf_content::Prior>,

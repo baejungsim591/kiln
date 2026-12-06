@@ -1,4 +1,4 @@
-//! EMF's own content building, `[content] mode` in `<game>/emf/emf_core.ini` (fix-emf-beside, 0.2.0-dev.32.25).
+//! EMF's own content building, `[content] mode` in `<game>/emf/emf_core.ini` (fix-emf-beside, 0.2.0-dev.32.24).
 //! EMF's loader reads it with GetPrivateProfileStringW (EMF 0.6.22 src/loader/dllmain.cpp facts_io) and builds the EML
 //! mods' content itself unless it says `off` (src/loader/content_owner.h content_mode: case ignored, spaces around the
 //! value and a `;` comment after it left out). Kiln builds that content, so when the game has EMF's folder, Install and
