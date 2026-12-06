@@ -40,7 +40,11 @@
  *  - Key callbacks run on the window thread (the game's main thread) while the message is being handled.
  *  - Window-input callbacks (v5) run on the window thread too, inside the window procedure.
  *  - status, demand/capture/menu setters, key_name: any thread. Window drawing setters: frame callbacks only.
- * Native subscribers must unsubscribe before they unload. */
+ * Owner retirement cancels frame, key, window-input, pointer, screen, UI-tick and frame-tick subscriptions, removes menu
+ * entries, and closes the owner's wheel without calling it. These subscribe/add/open calls return KILN_ERR_REVOKED for
+ * a retired owner (owner 0 is never retired). Already-admitted callbacks may finish; retirement does not wait for them.
+ * This does not cover subscribe_pre_overlay, module-scoped demand/capture, or theme/font/image allocations.
+ * Native subscribers must unsubscribe before they revoke their owner and unload, to drain in-flight callbacks. */
 #ifndef KILN_UI_H
 #define KILN_UI_H
 #include "../kiln_api.h"

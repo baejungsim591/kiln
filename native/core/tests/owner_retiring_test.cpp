@@ -195,6 +195,17 @@ int main() {
         reg::owner_revoke(waiter);
     }
 
+    // bugs-1206: owner_find (kiln.gate's way to a mod's new instance): the newest live owner under exactly that id
+    {
+        const KilnOwner g1 = reg::owner_create("greeneye:quiet"), g2 = reg::owner_create("greeneye:quiet");
+        check(reg::owner_find("greeneye:quiet") == g2, "owner_find: the newest live owner under the id");
+        reg::owner_revoke(g2);
+        check(reg::owner_find("greeneye:quiet") == g1, "...the older one while it lives");
+        reg::owner_revoke(g1);
+        check(reg::owner_find("greeneye:quiet") == 0 && reg::owner_find("greeneye:Quiet") == 0 && reg::owner_find("") == 0,
+              "...none once both are revoked; ids match exactly; the empty id finds nothing");
+    }
+
     // kiln.internal.owners: grants live with the owner and go when it is revoked
     {
         const KilnOwnersInternalApi* t = reg::owners_internal_table();

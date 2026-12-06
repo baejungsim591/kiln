@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <mutex>
 #include <string_view>
+#include <unordered_set>
+#include <vector>
 
 #include "kiln_api.h"
 #include "overlay_mode.h"
@@ -48,6 +50,47 @@ struct CallbackLifetime {
 
 // The kiln.ui callback running on this thread (null outside one): unsubscribe does not wait from inside a callback.
 extern thread_local CallbackLifetime* t_callback;
+
+// ---- owner_retire.cpp (bugs-1206): what an owner registered with kiln.ui and kiln.render goes when it is revoked ----
+// kiln-ui's owner-retiring observer (kiln.hooks subscribe_owner_retiring: the path every Kiln service takes for a revoked
+// owner, whether a mod unloading, a plugin whose start failed or a stopped Greeneye generation). It runs on the revoking
+// thread and never waits: a call already running ends on its own and none starts after (each dispatch checks `active`
+// under the subscription's gate; game-UI snapshots check owner_gone before each call). From then on what the owner asks
+// for is refused (KILN_ERR_REVOKED): each subscribe asks owner_gone under its list's mutex, and the observer marks it gone before
+// it takes those mutexes, so a subscribe that races the revoke is either refused or removed by it. Owners are never reused.
+void owner_retire_attach(const KilnApi* api, KilnOwner owner);  // plugin main, before the services are registered
+void KILN_CALL owner_retiring(KilnOwner retiring, void* user);   // the observer (the window-input harness calls it)
+struct GoneOwners {
+    std::mutex mu;
+    std::unordered_set<KilnOwner> owners;
+};
+inline GoneOwners& gone_owners() {
+    static GoneOwners g;
+    return g;
+}
+inline bool owner_gone(KilnOwner owner) {  // any thread; owner 0 never
+    if (!owner) return false;
+    GoneOwners& g = gone_owners();
+    std::lock_guard lk(g.mu);
+    return g.owners.count(owner) != 0;
+}
+// One subscription list's part: the owner's subscriptions switched off and dropped, not waited for (the caller holds the
+// list's mutex). A later unsubscribe of one of them answers KILN_ERR_NOT_FOUND.
+template <typename List>
+size_t retire_owner_subs(List& subs, KilnOwner owner) {
+    return std::erase_if(subs, [&](const auto& s) {
+        if (!owner || s->owner != owner) return false;
+        s->active.store(false, std::memory_order_release);
+        return true;
+    });
+}
+void frame_owner_retired(KilnOwner owner);   // ui.cpp: frame callbacks (subscribe_frame)
+void keys_owner_retired(KilnOwner owner);    // keys.cpp: key subscribers
+void input_owner_retired(KilnOwner owner);   // input.cpp: window-input and pointer-press subscribers
+void own_owner_retired(KilnOwner owner);     // input_own.cpp: owning subscribers (their presses are nobody's)
+void game_owner_retired(KilnOwner owner);    // game.cpp: screen, UI-tick and frame-tick subscribers, menu entries
+void render_owner_retired(KilnOwner owner);  // render.cpp: render-frame demand (kiln.render acquire)
+void wheel_owner_retired(KilnOwner owner);   // wheel.cpp: its open wheel closes (no callback)
 
 extern const KilnApi* g_api;
 extern KilnOwner g_owner;

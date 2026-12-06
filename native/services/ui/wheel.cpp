@@ -296,6 +296,7 @@ KilnResult wheel_open(KilnOwner owner, const KilnUiWheel* def, KilnUiWheelFn fn,
     w->model = kwheel::Model(static_cast<int>(def->count), false, w->opened_ms, kwheel::rings(static_cast<float>(status.width), static_cast<float>(status.height), status.dpi_scale).inner);
     {
         std::lock_guard<std::mutex> lk(g_mu);
+        if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
         if (g_wheel) return KILN_ERR_UNAVAILABLE;  // one wheel at a time
         g_wheel = w;
         g_wheel_active.store(true, std::memory_order_relaxed);
@@ -307,6 +308,14 @@ KilnResult wheel_open(KilnOwner owner, const KilnUiWheel* def, KilnUiWheelFn fn,
     logf(KILN_LOG_DEBUG, "ui: wheel opened (%u entries%s)", def->count, w->model.hold_mode() ? ", hold key down" : "");
     if (out) *out = w->handle;
     return KILN_OK;
+}
+
+void wheel_owner_retired(KilnOwner owner) {
+    // not waited for (an owner-retiring observer never waits): finish() finds the wheel gone and calls nothing
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (!owner || !g_wheel || g_wheel->owner != owner) return;
+    g_wheel.reset();
+    g_wheel_active.store(false, std::memory_order_relaxed);
 }
 
 KilnResult wheel_close(KilnHandle handle) {

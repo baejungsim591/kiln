@@ -118,6 +118,7 @@ std::string owner_name(KilnOwner o) {
 }
 KilnResult add_owner_retiring(KilnOwner, OwnerRetiringFn, void*, KilnHandle*) { return KILN_ERR_UNAVAILABLE; }
 KilnResult remove_owner_retiring(KilnHandle) { return KILN_ERR_NOT_FOUND; }
+bool owner_alive(KilnOwner) { return true; }  // installs refuse revoked owners (bugs-1206): none is revoked here
 }  // namespace reg
 namespace tick {
 bool typed_install_pre() { return false; }

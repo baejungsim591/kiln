@@ -112,6 +112,7 @@ std::string owner_name(KilnOwner o) {
 // kiln.hooks' owner-retiring observers (dev.28) are not part of this test: the registry is a stub here.
 KilnResult add_owner_retiring(KilnOwner, OwnerRetiringFn, void*, KilnHandle*) { return KILN_ERR_UNAVAILABLE; }
 KilnResult remove_owner_retiring(KilnHandle) { return KILN_ERR_NOT_FOUND; }
+bool owner_alive(KilnOwner) { return true; }  // installs refuse revoked owners (bugs-1206): none is revoked here
 }  // namespace reg
 namespace tick {
 KilnResult subscribe_world(KilnOwner, KilnWorldEventFn, void*, KilnHandle*) { return KILN_ERR_UNAVAILABLE; }

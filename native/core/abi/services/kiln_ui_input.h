@@ -132,7 +132,9 @@ typedef struct KilnUiPadState {
 typedef struct KilnUiInputApi {
     KilnServiceHeader header; /* KILN_UI_INPUT_VERSION; append-only */
     /* fn(input) for every new press of `sources` (KILN_UI_OWN_*), and the repeats, release and end of the presses it
-     * takes (above). INVALID_ARGUMENT: no fn, no source or an unknown bit. Remove it with unsubscribe. Any thread. */
+     * takes (above). INVALID_ARGUMENT: no fn, no source or an unknown bit. KILN_ERR_REVOKED: the owner retired; its
+     * subscriptions are canceled and its presses become nobody's without a callback. Retirement does not wait for calls
+     * already admitted: unsubscribe before revoking the owner and unloading to drain them. Any thread. */
     KilnResult(KILN_CALL* subscribe_owned)(KilnOwner owner, uint32_t sources, KilnUiOwnedFn fn, void* user, KilnHandle* out);
     /* Ends a subscription (KILN_OK: a call in flight has ended; from inside a kiln.ui callback it may answer
      * KILN_ERR_WRONG_THREAD: the subscription is off, retry from elsewhere to wait). Its presses become nobody's, without

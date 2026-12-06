@@ -84,6 +84,15 @@ bool owner_alive(KilnOwner owner) {
     return g_owners.count(owner) != 0;
 }
 
+KilnOwner owner_find(std::string_view id) {
+    if (id.empty()) return 0;
+    std::lock_guard lock(g_mutex);
+    KilnOwner best = 0;  // owner numbers only grow: the highest is the newest
+    for (const auto& [o, name] : g_owners)
+        if (o > best && name == id) best = o;
+    return best;
+}
+
 void owner_revoke(KilnOwner owner) {
     if (owner == 0) return;
     size_t removed = 0;

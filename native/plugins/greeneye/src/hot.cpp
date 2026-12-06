@@ -40,6 +40,18 @@
 // or a mod's host->poll; dedicated server: the watcher itself), the old generation prepares
 // until ready, the new one starts, and the thunks swap; if the new one does not start, the old
 // one resumes. greeneye\<id>\hotload.status says how it went. No generation is ever unloaded.
+//
+// Kiln (bugs-1206, owner go 12-06): a generation that reached Kiln through kiln_greeneye_bridge has a Kiln owner of its
+// own (bridge.h). When the generation stops for good (its successor's swap committed, or its start was declined: the mod
+// does not run) Swap/Decline queue it, and the next of the loader's own safe points retires it after every lock is
+// released: the bridge refuses its token, its kiln.hooks hooks go, and its owner is revoked on Kiln's tick where Kiln runs
+// mods (the server world's tick thread; on a client without a server world, the client world's step on the main thread, as
+// Kiln.Host does: bridge.h release), and its ticks, UI, markers, ... go with it (kiln_api.h: owner_revoke on the tick
+// thread or before the first tick). Those points: the start in
+// on_ready (a failed first start: before the first tick, so the owner goes at once), the top of the UI frame and Kiln's
+// client-world step (client), the reload watcher (dedicated server); never a mod's own host->poll, which may run inside a
+// Kiln callback of the very generation it retires. The Gate sub-owner the hook sites' jumps are recorded under
+// (plugin.cpp) is the mod's for the life of the process, as the jumps are.
 #include <windows.h>
 #include <tlhelp32.h>
 #include <algorithm>
@@ -149,6 +161,8 @@ HANDLE g_watcherStop = nullptr;
 std::vector<std::unique_ptr<Slot>> g_retiredSlots; // mod threads may retain returned trampolines after failed starts
 std::unique_ptr<Mod> g_loaderMod;               // the loader's own safe-point hook
 kgreeneye::bridge::Tokens g_tokens;             // every mod generation's GreeneyeHost.token (kiln_greeneye_bridge)
+kgreeneye::bridge::Retiring g_retiring;         // generations whose own Kiln owner goes at the next safe point (RetireDue)
+RevokeFn g_revoke = nullptr;                    // SetRevoke: how plugin.cpp revokes a retired generation's owner
 
 // --- leases ---------------------------------------------------------------------------------
 
@@ -904,19 +918,24 @@ Patch WriteStaged(Mod& mod, size_t& count, std::string& why)
     return Patch::Written;
 }
 
-// Points every thunk of g's mod at what g bound (or past it), making g the active generation.
+// Points every thunk of g's mod at what g bound (or past it), making g the active generation. The generation it replaced
+// is never active again: its own Kiln owner goes at the next safe point (RetireDue).
 void Swap(Generation* g)
 {
-    g->mod->active.store(g);
+    Generation* previous = g->mod->active.exchange(g);
     for (auto& s : g_slots)
         if (s->owner == g->mod)
             InterlockedExchangePointer(reinterpret_cast<void* volatile*>(s->thunk + 16), s->pending);
+    if (previous && previous != g)
+        g_retiring.push(previous, true);
 }
 
-// g did not become active: its staged hook sites go, and the old generation carries on.
+// g did not become active: its staged hook sites go, and the old generation carries on. g never runs again (a failed
+// first start: the mod does not run): its own Kiln owner goes at the next safe point (RetireDue).
 void Decline(Generation* g, const std::string& why, bool reload, std::string& outcome)
 {
     Mod& mod = *g->mod;
+    g_retiring.push(g);
     DropStaged(mod);
     Generation* active = mod.active.load();
     if (active && active->api && active->api->resume)
@@ -1111,6 +1130,33 @@ void Poll()
     ReleaseSRWLockExclusive(&g_pollLock);
 }
 
+// --- retired generations' Kiln owners (bugs-1206) ------------------------------------------------
+
+// Retires the generations Swap and Decline queued: kiln_greeneye_bridge refuses their tokens from now on, and the owner
+// each had is revoked (plugin.cpp, bridge.h release: its kiln.hooks hooks now, the owner on Kiln's tick thread; all of it
+// now while on_ready still runs, before the first tick). Only at the loader's own safe points (see the top) with none of
+// the hook owner's locks held: kiln.hooks' revoke and the owner's take locks of Kiln's, and a revoke waits for the owner's
+// Kiln callbacks already running, one of which may be waiting for its mod's gate. A generation that never asked the bridge
+// has nothing to revoke. A superseded one (Swap) names the mod's active generation as its successor: plugin.cpp gives that
+// one its owner first, so the mod's values in kiln.gate pass to it (gate_core live_owner_of) even if it never asks.
+void RetireDue()
+{
+    // Calling the original from a mod detour can reenter a UI/world safe point with the detour's lease still held.
+    // Start/prepare/resume can reenter one too, while this thread owns the swap gate. Poll returning does not release
+    // any of those caller-owned locks. Keep the queue for the next genuinely lock-free point, and ignore late calls
+    // after Stop (the pinned UI hook and an already-admitted tick callback can still reach us during exit).
+    if (g_stopping || t_depth || t_overflow || g_staging || t_swapping) return;
+    // on_ready (StartMod, before StartWatcher): the main thread before the game's entry point, so before the first tick
+    const bool direct = g_starting.load();
+    g_retiring.drain(g_tokens, [direct](const void* token, KilnOwner owner, bool superseded) {
+        const auto* g = static_cast<const Generation*>(token);
+        const Generation* successor = superseded ? g->mod->active.load() : nullptr;
+        const char* how = g_revoke ? g_revoke(owner, successor != g ? successor : nullptr, direct) : nullptr;
+        Log("%s: generation %u stopped; %s", g->mod->info.name.c_str(), g->number,
+            how ? how : "its Kiln owner stays (no revoker)");
+    });
+}
+
 // --- the loader's own safe point in the game: the top of each UI frame -------------------------
 
 using UiLoopFn = void (*)(void* app);
@@ -1119,6 +1165,7 @@ UiLoopFn g_uiLoopNext = nullptr;
 void UiLoopHook(void* app)
 {
     Poll(); // no lease held here
+    RetireDue();
     g_uiLoopNext(app);
 }
 
@@ -1155,9 +1202,12 @@ DWORD WINAPI Watcher(void*)
             LeaveCriticalSection(&g_pendingLock);
             Status(mod, "pending: generation " + std::to_string(g->number) + " waits for a safe point");
         }
-        // The dedicated server has no UI frame; its mods keep no state tied to a thread.
-        if (g_side == kGreeneyeServer)
+        // The dedicated server has no UI frame; its mods keep no state tied to a thread. Retirement hands the owner's
+        // revoke to Kiln's tick (bridge.h release), so this thread never revokes an owner itself.
+        if (g_side == kGreeneyeServer) {
             Poll();
+            RetireDue();
+        }
     }
 }
 
@@ -1224,6 +1274,7 @@ std::string StartMod(const ModInfo& info, bool* started)
     bool ok = mod.active.load() == g;
     if (const std::string note = g->notes.Line(ok, CodeSource(), g->declined); !note.empty())
         Log("%s: %s", info.name.c_str(), note.c_str());
+    RetireDue(); // a declined first start: what it registered with Kiln goes now (g_starting: on_ready, before the first tick)
     if (g_side == kGreeneyeClient && info.id == "quick-deposit") {
         auto state = [&](const char* pattern) {
             uint8_t* target = Find(pattern, nullptr);
@@ -1261,11 +1312,15 @@ void StartWatcher()
 
 void PollFromKiln()
 {
-    if (g_hotReload)
+    if (g_hotReload) {
         Poll();
+        RetireDue();
+    }
 }
 
 void SetNote(NoteFn fn) { g_note = fn; }
+
+void SetRevoke(RevokeFn fn) { g_revoke = fn; }
 
 void Stop()
 {
@@ -1308,5 +1363,10 @@ void ReadForTest(const void* p, void* out, size_t n)
 }
 
 bool ModOfToken(const void* token, std::string* mod_id) { return g_tokens.find(token, mod_id); }
+
+KilnResult OwnerOfToken(const void* token, KilnOwner* out, KilnOwner (*make)(const std::string& mod_id))
+{
+    return g_tokens.owner(token, out, make);
+}
 
 } // namespace hot

@@ -1279,9 +1279,14 @@ KilnResult install(Kind kind, KilnOwner owner, uintptr_t addr, const Order& orde
     entry_refusal_text().clear();
     if (!fn || !addr) return KILN_ERR_INVALID_ARGUMENT;
     if (!s.ready) return KILN_ERR_UNAVAILABLE;
+    // A revoked owner installs nothing (bugs-1206: a thread of a stopped Greeneye generation, say). Asked here so the
+    // refusal says why, and again under the mutex below, where it decides.
+    const auto alive = [&] { return !s.env.owner_alive || s.env.owner_alive(owner); };
+    if (!alive()) return KILN_ERR_REVOKED;
     if (!entry_allowed(kind, owner, addr, order)) return KILN_ERR_UNAVAILABLE;  // before the mutex: the host takes locks
     const Place where = place_of(addr);  // before the mutex (see Place)
     std::lock_guard lock(s.mutex);
+    if (!alive()) return KILN_ERR_REVOKED;  // under the mutex revoke_owner takes: no link outlives its owner's revoke
     auto code_guard = code::registry().lock();
     const bool had_target = s.by_addr.count(addr) != 0;
     if (!had_target && s.next_link >= kMaxLinks) return KILN_ERR_UNAVAILABLE;  // a new target has nothing to revive

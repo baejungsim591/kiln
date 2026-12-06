@@ -7,6 +7,11 @@ compass, waypoints). Since 0.2.0-dev.30.3 a mod can also outline an entity's mod
 (`Ui.World.Outline`, [Outlines](#outlines-since-020-dev303)). Since 0.2.0-dev.32.14 it can capture the game's picture into a
 texture of its own and draw images on planes in the world ([Render textures](#render-textures-since-020-dev3214)).
 
+**Native owner retirement.** `owner_revoke` releases the owner's render-frame demand and cancels its UI frame callbacks
+without waiting for calls already admitted. `acquire_frames` and `outline` return `KILN_ERR_REVOKED` for a retired owner.
+Unsubscribe before revoking the owner and unloading native code to drain in-flight callbacks. Ownerless calls such as
+`gpu_frames` are unaffected, and the API and service tables remain valid across a Greeneye generation's retirement.
+
 | Layer | Where |
 |---|---|
 | C# | `managed/services/Kiln.Ui/Render.cs` (`RenderFrameEvent`, `RenderDraw`, `WorldDraw`, `RenderCamera`, `Render`), `RenderDispatch.cs`; outlines: `UiWorldOutline.cs` (`Ui.World`, `WorldOutline`, `OutlineOptions`) |
