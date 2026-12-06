@@ -1133,7 +1133,10 @@ offer before the start.
   (`<stem>.kfc.prepared.json`: the header's whole SHA-256, the resource file's size, time and ends, both backups' size
   and time, Steam's build id) matches the live files, that pass completed (`applied`, of this target), no change of the
   game data is pending (no transaction folder), and the clean copy passes the pass's own check with Steam's manifest
-  vouching for it. Anything else is left as it is, with the reason: another writer's output, a pass that did not finish
+  vouching for it. The resource proof compares size, full-precision mtime, SHA-256 of the first and last 1 MiB, both
+  `.bak` identities (size and mtime), and Steam's build id; a middle-only edit keeping both size and mtime is not
+  detected and is out of scope, to avoid reading the whole archive on each modded start.
+  Anything else is left as it is, with the reason: another writer's output, a pass that did not finish
   (`preparing`) or failed, an interrupted change (the next normal start's recovery finishes it), a clean copy that is
   not the one the pass built over, of another game build, or one Steam's manifest does not list. No pass on record, or
   game data that is the clean copy byte for byte (kiln-eml put it back first, for one), is nothing to do. Nothing else
@@ -1161,7 +1164,7 @@ offer before the start.
   so nothing is restored there; ShroudForge's own loader (its `dbghelp.dll` proxy) runs its mods in any start; with kiln.json
   `"backend": "kiln"` (Kiln's interpreter, kiln-sfi) this plugin hosts no runtime, so a kiln-mode pass's output is not
   put back by it (whether kiln-eml's restore covers it was not checked).
-- **Tests:** the fork's `cargo test -p shroudforge-modloader --lib kiln_restore_clean` (8, through the real export after a
+- **Tests:** the fork's `cargo test -p shroudforge-modloader --lib kiln_restore_clean` (the original 8, through the real export after a
   real pass: restored and applied again at the next start; nothing on record and already clean; another writer's
   output, a pass that did not finish or failed, an interrupted change and another clean copy left byte for byte with
   nothing else written; no updater or controller started; no settings rewritten; all 8 red against the first way);
