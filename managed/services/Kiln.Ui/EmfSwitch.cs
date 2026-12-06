@@ -201,7 +201,8 @@ internal static class EmfIni
             if (info.LinkTarget is not null || (info.Exists && (info.Attributes & FileAttributes.ReparsePoint) != 0))
                 throw new EmfIniRefused(path, "emf.switch.why_link");
             try { return new FileStream(info.FullName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException x) when ((x.HResult & 0xFFFF) is 32 or 33)
+            // FileShare.None reports raw EAGAIN (11) on Linux, not a Win32 sharing-violation HRESULT.
+            catch (IOException x) when ((x.HResult & 0xFFFF) is 32 or 33 || (OperatingSystem.IsLinux() && x.HResult == 11))
             {
                 if (Environment.TickCount64 >= until) throw new EmfIniRefused(path, "emf.switch.why_busy");
                 Thread.Sleep(10);
