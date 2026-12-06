@@ -508,26 +508,26 @@ void after_frame(uintptr_t sys10) {
     }
     for (KilnHandle h : pending) {
         for (const Entry& e : entries) {
-            if (e.handle != h || !e.fn) continue;
+            if (e.handle != h || !e.fn || owner_gone(e.owner)) continue;  // a copied entry may have retired since the snapshot
             logf(KILN_LOG_INFO, "ui: menu entry '%s' activated", e.text ? e.text->c_str() : "");
             if (!call_entry(e.fn, h, e.user)) set_error("a menu entry callback faulted");
         }
     }
     if (changed)
         for (const ScreenSub& x : ssubs)
-            if (!call_screen(x.fn, &s, &before, x.user)) {
+            if (!owner_gone(x.owner) && !call_screen(x.fn, &s, &before, x.user)) {
                 set_error("a screen callback faulted; removed");
                 std::lock_guard lk(g_mu);
                 std::erase_if(g_screen_subs, [&](const ScreenSub& y) { return y.handle == x.handle; });
             }
     for (const TickSub& x : tsubs)
-        if (!call_tick(x.fn, &s, x.user)) {
+        if (!owner_gone(x.owner) && !call_tick(x.fn, &s, x.user)) {
             set_error("a UI tick callback faulted; removed");
             std::lock_guard lk(g_mu);
             std::erase_if(g_tick_subs, [&](const TickSub& y) { return y.handle == x.handle; });
         }
     for (const FrameTickSub& x : fsubs)
-        if (!call_ftick(x.fn, s.frame, x.user)) {
+        if (!owner_gone(x.owner) && !call_ftick(x.fn, s.frame, x.user)) {
             set_error("a UI frame tick callback faulted; removed");
             std::lock_guard lk(g_mu);
             std::erase_if(g_ftick_subs, [&](const FrameTickSub& y) { return y.handle == x.handle; });

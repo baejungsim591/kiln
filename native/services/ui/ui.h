@@ -55,8 +55,8 @@ extern thread_local CallbackLifetime* t_callback;
 // kiln-ui's owner-retiring observer (kiln.hooks subscribe_owner_retiring: the path every Kiln service takes for a revoked
 // owner, whether a mod unloading, a plugin whose start failed or a stopped Greeneye generation). It runs on the revoking
 // thread and never waits: a call already running ends on its own and none starts after (each dispatch checks `active`
-// under the subscription's gate, or the record has left its list). From then on what the owner asks for is refused
-// (KILN_ERR_REVOKED): each subscribe asks owner_gone under its list's mutex, and the observer marks the owner gone before
+// under the subscription's gate; game-UI snapshots check owner_gone before each call). From then on what the owner asks
+// for is refused (KILN_ERR_REVOKED): each subscribe asks owner_gone under its list's mutex, and the observer marks it gone before
 // it takes those mutexes, so a subscribe that races the revoke is either refused or removed by it. Owners are never reused.
 void owner_retire_attach(const KilnApi* api, KilnOwner owner);  // plugin main, before the services are registered
 void KILN_CALL owner_retiring(KilnOwner retiring, void* user);   // the observer (the window-input harness calls it)
