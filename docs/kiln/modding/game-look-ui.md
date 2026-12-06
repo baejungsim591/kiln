@@ -597,6 +597,11 @@ Kiln's widgets, and the plain ImGui in your windows, work with the mouse, the ke
   `KeyPressed` answers false for it that frame, claimed or not. Esc still closes a `Ui.Screen` of yours as before,
   except over an open letter board, which closes first (since 0.2.0-dev.32.23).
 - **Texts.** On a controller, use the letter board.
+- **Panels beside the game's crafting screens.** There the game keeps the keyboard and the controller; a panel of
+  `Ui.Crafting.AddPanel` takes them on request: `Ui.Crafting.FocusPanel(panel)` from a key or button of yours, and Esc
+  or B, or a click outside the panel, gives them back (since 0.2.0-dev.32.23, [UI docs](../ui.md#crafting-menus)).
+- **Showing the focus.** Dear ImGui shows the outline only after a d-pad or arrow press; `ui.ShowFocus()` shows it now,
+  for a window that takes the focus on a press of your own (since 0.2.0-dev.32.23).
 
 ### The letter board
 

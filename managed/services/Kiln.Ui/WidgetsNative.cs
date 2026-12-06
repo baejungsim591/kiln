@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // kiln.ui.widgets v1 (native/core/abi/services/kiln_ui_widgets.h): the game-look widget set (UiDrawWidgets.cs,
 // UiWidgetTypes.cs), the members added in 0.2.0-dev.32.9 (Table2: item_slot_look, hint_bar_size) and in 0.2.0-dev.32.23
-// (Table3: slider_map, UiSliderScale.cs). Layouts mirror the C
+// (Table3: slider_map, UiSliderScale.cs; show_focus, UiPanelFocus.cs). Layouts mirror the C
 // header; Kiln.Ui.Tests' WidgetsTests checks their sizes and offsets.
 using System.Runtime.InteropServices;
 using System.Text;
@@ -186,6 +186,7 @@ internal static unsafe class WidgetsNative
     {
         public Table2 V2;
         public delegate* unmanaged[Cdecl]<NativeStr, NativeStr, float*, Knot*, uint, float, NativeStr, uint, NativeStr, uint> SliderMap;
+        public delegate* unmanaged[Cdecl]<void> ShowFocus;
     }
 
     private static Lazy<nint> _table = new(() => (nint)Services.Get<Table>(Service, Version));

@@ -14,6 +14,7 @@
 [KILNX033]Kiln.UiBody.X1.init -> void
 [KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
 [KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void
+[KILNX033]Kiln.UiDraw.ShowFocus() -> void
 [KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
 [KILNX033]Kiln.UiItemPicker
 [KILNX033]Kiln.UiItemPicker.Count.get -> int
@@ -104,6 +105,9 @@
 [KILNX033]override Kiln.UiSliderScale.ToString() -> string!
 [KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
 [KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
+[KILNX033]static Kiln.Ui.Crafting.FocusPanel(System.IDisposable! panel) -> bool
+[KILNX033]static Kiln.Ui.Crafting.PanelFocused(System.IDisposable! panel) -> bool
+[KILNX033]static Kiln.Ui.Crafting.ReturnFocus() -> void
 [KILNX033]static Kiln.UiBody.operator !=(Kiln.UiBody left, Kiln.UiBody right) -> bool
 [KILNX033]static Kiln.UiBody.operator ==(Kiln.UiBody left, Kiln.UiBody right) -> bool
 [KILNX033]static Kiln.UiSliderScale.Linear(float min, float max) -> Kiln.UiSliderScale!

@@ -407,6 +407,10 @@ typedef struct KilnUiWidgetsApi {
      *   the linear slider between the first and the last value. */
     uint32_t(KILN_CALL* slider_map)(KilnStr id, KilnStr label, float* value, const KilnUiSliderKnot* knots, uint32_t count, float step,
                                     KilnStr format, uint32_t flags, KilnStr error);
+    /* show_focus: the keyboard and controller focus shows now (the gold outline on the focused widget, as after a d-pad or
+     *   arrow press), until the pointer moves: for a window that takes the focus on a key or button press of its own (a
+     *   panel beside the game's crafting screen). Frame callbacks only; nothing in a window without navigation. */
+    void(KILN_CALL* show_focus)(void);
 } KilnUiWidgetsApi;
 
 #ifdef __cplusplus

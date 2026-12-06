@@ -452,7 +452,7 @@ public sealed unsafe partial class WidgetsTests : IDisposable
     {
         var api = Code[Code.IndexOf("typedef struct KilnUiWidgetsApi", StringComparison.Ordinal)..];
         var slots = SlotRegex().Matches(api).Select(m => (Return: m.Groups[1].Value, Name: m.Groups[2].Value, Args: m.Groups[3].Value)).ToList();
-        Assert.Equal(30, slots.Count);  // v1's 27 (Table), the two added in 0.2.0-dev.32.9 (Table2), slider_map in 0.2.0-dev.32.23 (Table3)
+        Assert.Equal(31, slots.Count);  // v1's 27 (Table), the two added in 0.2.0-dev.32.9 (Table2), slider_map and show_focus in 0.2.0-dev.32.23 (Table3)
         var fields = typeof(WidgetsNative.Table).GetFields(BindingFlags.Public | BindingFlags.Instance)
             .Where(f => f.Name != nameof(WidgetsNative.Table.Header))
             .OrderBy(f => (long)Marshal.OffsetOf<WidgetsNative.Table>(f.Name))

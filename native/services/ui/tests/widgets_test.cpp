@@ -36,7 +36,8 @@ static void abi() {
     CHECK(offsetof(KilnUiWidgetsApi, item_slot_look) == sizeof(KilnServiceHeader) + 27 * sizeof(void*));
     CHECK(offsetof(KilnUiWidgetsApi, hint_bar_size) == sizeof(KilnServiceHeader) + 28 * sizeof(void*));
     CHECK(offsetof(KilnUiWidgetsApi, slider_map) == sizeof(KilnServiceHeader) + 29 * sizeof(void*));  // 0.2.0-dev.32.23
-    CHECK(sizeof(KilnUiWidgetsApi) == sizeof(KilnServiceHeader) + 30 * sizeof(void*));
+    CHECK(offsetof(KilnUiWidgetsApi, show_focus) == sizeof(KilnServiceHeader) + 30 * sizeof(void*));
+    CHECK(sizeof(KilnUiWidgetsApi) == sizeof(KilnServiceHeader) + 31 * sizeof(void*));
     CHECK(sizeof(KilnUiSliderKnot) == 8 && offsetof(KilnUiSliderKnot, value) == 4);
     CHECK(sizeof(KilnUiSlotLook) == 72 && offsetof(KilnUiSlotLook, x0) == 8 && offsetof(KilnUiSlotLook, image) == 24 &&
           offsetof(KilnUiSlotLook, rarity_rgba) == 32 && offsetof(KilnUiSlotLook, corner) == 40 && offsetof(KilnUiSlotLook, reserved) == 56);

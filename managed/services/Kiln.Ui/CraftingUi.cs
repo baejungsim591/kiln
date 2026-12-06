@@ -69,7 +69,7 @@ public static unsafe partial class Ui
 {
     /// <summary>The game's crafting menus: <c>Ui.Crafting.Current</c>, <c>AddPanel</c>, <c>AddTab</c>, <c>AddSubcategory</c>.</summary>
     [ClientOnly]
-    public static class Crafting
+    public static partial class Crafting
     {
         private sealed class Panel(UiText title, Action<UiDraw, CraftingScreen> draw, CraftingPanelOptions options, ModContext? owner)
         {
@@ -108,12 +108,15 @@ public static unsafe partial class Ui
             var p = new Panel(title, draw, options ?? new CraftingPanelOptions(), owner);
             lock (Lock) _panels = [.. _panels, p];
             Recount();
-            return new UiEngine.Handle(() =>
+            var handle = new UiEngine.Handle(() =>
             {
                 p.Disposed = true;
                 lock (Lock) _panels = _panels.Where(x => x != p).ToArray();
+                LetGo(p);  // a focused panel gives the keyboard and the controller back (UiPanelFocus.cs)
                 Recount();
             });
+            Handles.AddOrUpdate(handle, p);
+            return handle;
         }
 
         /// <summary>A new tab in the crafting menu of <paramref name="workshop"/> (keen::WorkshopId; 0 = the player's own
@@ -185,6 +188,7 @@ public static unsafe partial class Ui
             bool was = _visible, wasFactory = _factory;
             _factory = cur.Crafting is { IsFactory: true };
             _visible = cur.Crafting is not null;
+            if (!_visible) LetGo(null);  // the screen closed: a focused panel's focus goes with it
             if (was != _visible || wasFactory != _factory) Recount();
         }
 
@@ -237,7 +241,11 @@ public static unsafe partial class Ui
             Panel[] ps;
             lock (Lock) ps = _panels;
             if (ps.Length == 0) return;
-            if (_factory && !ps.Any(p => p.Options.AtFactories)) return;  // no panel for factory screens: nothing at all
+            if (_factory && !ps.Any(p => p.Options.AtFactories))  // no panel for factory screens: nothing at all
+            {
+                FocusFrameEnd();
+                return;
+            }
             var c = PanelScreen;
             var y = new Dictionary<CraftingPanelAnchor, float>();
             foreach (var p in ps)
@@ -268,12 +276,14 @@ public static unsafe partial class Ui
                 ui.NextWindowSize(w, 0, 1);
                 uint flags = ImGuiFlags.NoResize | ImGuiFlags.NoCollapse | ImGuiFlags.AlwaysAutoResize | ImGuiFlags.NoFocusOnAppearing;
                 if (!o.Interactive) flags |= ImGuiFlags.NoInputs;
+                flags = FocusBefore(ui, p, flags);  // a panel given the keyboard and the controller takes the window focus
                 var open = true;
                 if (ui.BeginWindowNoClose($"{p.Title}{p.Id}", flags))
                 {
                     var inner = ui.LookDepth;
                     if (!UiModCalls.Invoke(p.Owner, x2 => p.Draw(x2, c), ui, $"crafting panel '{p.Title}'")) p.Disposed = true;
                     ui.RestoreLooks(inner);  // a look the panel left on goes before its window ends
+                    FocusAfter(ui, p);  // Esc / B, or a click outside it, gives them back to the game's screen
                     var (_, _, _, hh) = ui.WindowRect;
                     y[o.Anchor] = used + hh + 10 * s;
                 }
@@ -281,6 +291,7 @@ public static unsafe partial class Ui
                 ui.RestoreLooks(looks);
                 _ = open;
             }
+            FocusFrameEnd();  // a focused panel not drawn this frame (its When said no) lets go
         }
     }
 }

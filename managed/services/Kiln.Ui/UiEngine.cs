@@ -389,7 +389,9 @@ internal static unsafe partial class UiEngine
     /// (Recount; tests).</summary>
     internal static uint CaptureWanted()
     {
-        lock (Lock) return (uint)(_windows.Count(w => w.Open && w.Options.Interactive) + _screens.Count(s => s.IsOpen && !s.Disposed));
+        uint n;
+        lock (Lock) n = (uint)(_windows.Count(w => w.Open && w.Options.Interactive) + _screens.Count(s => s.IsOpen && !s.Disposed));
+        return n + Ui.Crafting.FocusCapture;  // a crafting panel given the keyboard and the controller (UiPanelFocus.cs)
     }
 
     /// <summary>Drops every toast (the UI preview between its plates).</summary>
