@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 namespace Kiln;
 
-/// <summary>On-demand player-scoped index. No dashboard permission metadata crosses this channel.</summary>
+/// <summary>On-demand player-scoped index. No dashboard permission metadata crosses this channel. Since 0.2.0-dev.32.25 a
+/// reply with sensitive commands is preceded by message 3 (<see cref="CommandIndexSensitive"/>): their names, which the
+/// client keeps out of its chat history and chat log.</summary>
 internal static class CommandIndexNetwork
 {
     internal const string ChannelName = "kiln:commands";
@@ -11,6 +13,7 @@ internal static class CommandIndexNetwork
     private static uint _nextId, _waiting;
     private static NetPeer? _expectedPeer;
     private static CommandIndexReply? _reply;
+    private static CommandIndexSensitive? _sensitive;  // message 3 of the reply awaited, until that reply comes
     private static (EntityId Player, CommandIndexRequest Request, uint Session)? _local;
     private static readonly Dictionary<uint, long> Rates = new();
     internal static Func<(bool Hosting, EntityId Player, uint World)> LocalState = ReadLocalState;
@@ -30,7 +33,9 @@ internal static class CommandIndexNetwork
                     .Register<CommandIndexRequest>(1, CommandIndexRequest.Encode, CommandIndexRequest.Decode,
                         (m, ctx) => Request(ctx.Player, m, ctx.Sender), NetDirection.ToServer)
                     .Register<CommandIndexReply>(2, CommandIndexReply.Encode, CommandIndexReply.Decode,
-                        (m, ctx) => Receive(m, ctx.Sender), NetDirection.ToClient);
+                        (m, ctx) => Receive(m, ctx.Sender), NetDirection.ToClient)
+                    .Register<CommandIndexSensitive>(CommandIndexSensitive.MessageId, CommandIndexSensitive.Encode,
+                        CommandIndexSensitive.Decode, (m, ctx) => ReceiveSensitive(m, ctx.Sender), NetDirection.ToClient);
             }
             catch (Exception e)
             {
@@ -58,6 +63,7 @@ internal static class CommandIndexNetwork
             do { _nextId++; } while (_nextId == 0);
             _waiting = _nextId;
             _reply = null;
+            _sensitive = null;
             _expectedPeer = host ? null : server;
             var request = new CommandIndexRequest(_waiting);
             if (host) _local = (state.Player, request, state.World);
@@ -67,12 +73,23 @@ internal static class CommandIndexNetwork
     }
     internal static void Clear()
     {
-        lock (Gate) { _waiting = 0; _expectedPeer = null; _reply = null; _local = null; }
+        lock (Gate) { _waiting = 0; _expectedPeer = null; _reply = null; _sensitive = null; _local = null; }
     }
     internal static void Receive(CommandIndexReply reply, NetPeer? peer)
     {
         lock (Gate)
-            if (_waiting != 0 && reply.Id == _waiting && ReferenceEquals(peer, _expectedPeer)) _reply = reply;
+        {
+            if (_waiting == 0 || reply.Id != _waiting || !ReferenceEquals(peer, _expectedPeer)) return;
+            // a remote reply's sensitive names came just before it (message 3); a hosted world's reply has them already
+            if (peer is not null) reply = reply with { Sensitive = _sensitive is { } s && s.Id == reply.Id ? s.Names : [] };
+            _sensitive = null;
+            _reply = reply;
+        }
+    }
+    internal static void ReceiveSensitive(CommandIndexSensitive message, NetPeer? peer)
+    {
+        lock (Gate)
+            if (_waiting != 0 && message.Id == _waiting && peer is not null && ReferenceEquals(peer, _expectedPeer)) _sensitive = message;
     }
     internal static bool TakeReply(out CommandIndexReply reply)
     {
@@ -100,7 +117,11 @@ internal static class CommandIndexNetwork
         var reply = Build(player, request, peer?.Id ?? uint.MaxValue, Environment.TickCount64);
         if (reply is null) return;
         if (peer is null) Receive(reply, null);
-        else _channel?.SendTo(peer, reply);
+        else
+        {
+            if (reply.Sensitive.Length > 0) _channel?.SendTo(peer, new CommandIndexSensitive(reply.Id, reply.Sensitive));
+            _channel?.SendTo(peer, reply);
+        }
     }
     internal static CommandIndexReply? Build(EntityId player, CommandIndexRequest request, uint peer, long now)
     {
@@ -123,8 +144,15 @@ internal static class CommandIndexNetwork
             if (entries.Count == 512 || size + length > CommandIndexProtocol.MaxBytes) { truncated = true; break; }
             entries.Add(entry); size += length;
         }
-        return new(request.Id, truncated, prefix, entries.ToArray());
+        return new(request.Id, truncated, prefix, entries.ToArray()) { Sensitive = SensitiveNames(source) };
     }
+    /// <summary>The names and aliases of the sensitive commands <paramref name="source"/> may use (all of them, whatever the
+    /// index's own budget left out), at most 512; a name message 3 cannot carry is left out.</summary>
+    internal static string[] SensitiveNames(CommandSource source) =>
+        Commands.List(source).Where(c => c.Sensitive)
+            .SelectMany(c => new[] { c.Name }.Concat(c.Aliases))
+            .Where(CommandIndexSensitive.Valid).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Take(CommandIndexSensitive.MaxNames).ToArray();
     internal static CommandIndexEntry Entry(CommandInfo c, CommandSource source, ref bool truncated)
     {
         // Local helpers carry the truncation bit across all capped metadata, not just whole commands.
@@ -176,6 +204,7 @@ internal static class CommandIndexNetwork
         lock (Gate)
         {
             Rates.Clear();
+            _sensitive = null;
             _channel?.Dispose();  // a test's loopback engine: the next one opens its own
             _channel = null;
         }

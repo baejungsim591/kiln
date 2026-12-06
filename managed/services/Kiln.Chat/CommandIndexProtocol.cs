@@ -19,6 +19,11 @@ internal sealed record CommandIndexEntry(string Name, string[] Aliases, string D
     string[] Usage, CommandIndexArgument[] Arguments);
 internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix, CommandIndexEntry[] Commands)
 {
+    /// <summary>The names and aliases of the sensitive commands (CommandRegistration.Sensitive) this player may use, typed
+    /// after <see cref="Prefix"/>. Not part of message 2 (v1, unchanged): the server's Build fills it, message 3 carries it
+    /// to a remote client just before the reply. Empty from a server older than 0.2.0-dev.32.25.</summary>
+    internal string[] Sensitive { get; init; } = [];
+
     internal static void Encode(CommandIndexReply m, NetWriter w)
     {
         // Validate and measure before writing anything, including an oversized but otherwise valid index.
@@ -39,6 +44,40 @@ internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix,
         for (var i = 0; i < count; i++) entries[i] = CommandIndexProtocol.Read(ref r);
         if (!r.End) throw new NetFormatException("command index trailing bytes");
         return new(id, flags != 0, prefix, entries);
+    }
+}
+
+/// <summary>kiln:commands message 3, server to client (since 0.2.0-dev.32.25, GitHub #44 leftovers): the sensitive commands of
+/// the reply <see cref="Id"/>, sent just before that reply (message 2), only when there is one: u32 id, u16 count (at most
+/// 512), count x str name (1-48 bytes, no spaces or control characters). Additive within v1: a client from before it has
+/// no handler for message 3 and the engine drops it unread; an older server never sends it.</summary>
+internal sealed record CommandIndexSensitive(uint Id, string[] Names)
+{
+    internal const ushort MessageId = 3;
+    internal const int MaxNames = 512, MaxName = 48;
+
+    internal static bool Valid(string name) =>
+        name.Length > 0 && !name.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) && Encoding.UTF8.GetByteCount(name) <= MaxName;
+
+    internal static void Encode(CommandIndexSensitive m, NetWriter w)
+    {
+        if (m.Names.Length > MaxNames || !m.Names.All(Valid)) throw new NetFormatException("command sensitive names");
+        w.UInt32(m.Id).UInt16((ushort)m.Names.Length);
+        foreach (var name in m.Names) w.String(name);
+    }
+
+    internal static CommandIndexSensitive Decode(ref NetReader r)
+    {
+        var id = r.UInt32();
+        var names = new string[CommandIndexProtocol.Count(r.UInt16(), MaxNames)];
+        for (var i = 0; i < names.Length; i++)
+        {
+            names[i] = CommandIndexProtocol.ReadText(ref r, MaxName);
+            if (!Valid(names[i])) throw new NetFormatException("command sensitive name");
+        }
+        // up to 3 zero bytes of the game transport's frame padding (kiln:chatlines' rule), nothing else
+        if (r.Remaining > 3 || r.Rest().IndexOfAnyExcept((byte)0) >= 0) throw new NetFormatException("command sensitive trailing bytes");
+        return new(id, names);
     }
 }
 

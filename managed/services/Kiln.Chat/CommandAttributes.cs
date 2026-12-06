@@ -38,6 +38,11 @@ public sealed class CommandAttribute(string path) : Attribute
 
     /// <summary>Other names of the command (on the first word) or of the subcommand (last word).</summary>
     public string[] Aliases { get; init; } = [];
+
+    /// <summary>The command takes a secret (a password, a PIN, a token): players' Kiln clients keep no line of it, not in
+    /// the chat history nor in the chat log (<see cref="CommandRegistration.Sensitive"/>). On any method of the command, it
+    /// marks the whole command. Since 0.2.0-dev.32.25.</summary>
+    public bool Sensitive { get; init; }
 }
 
 /// <summary>A string parameter that takes the rest of the line.</summary>
@@ -101,7 +106,9 @@ internal static class CommandMethods
             }
             if (rootNode is not null) root.Requires(rootLevel, rootNode);
             if (description is not null) root.Describe(description);
-            result.Add(Commands.Register(root, rootLevel, description));
+            var registration = Commands.Register(root, rootLevel, description);
+            if (list.Any(m => m.Attr.Sensitive)) registration.Sensitive();
+            result.Add(registration);
         }
         return result;
     }
