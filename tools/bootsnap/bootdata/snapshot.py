@@ -211,21 +211,31 @@ def _read_mod_json(path):
 
 def boot_mods(game, server):
     """Enabled profile entries, then allowed/unlisted drop-ins, as kiln.boot scans them. Without a profile all
-    non-disabled drop-ins count. A server leaves out client-only mods; other loaders never need this snapshot."""
+    non-disabled drop-ins count. A server leaves out client-only mods; other loaders never need this snapshot.
+    A .kiln package is never opened here: it counts by its file name's stem (an unneeded snapshot at most), unless a
+    drop-in folder has that id. That folder wins (kiln-manage boot_snapshot::boot_mods), also over the profile's package
+    entry, on or off, which then does not hide it."""
     kiln = Path(game) / "kiln"
     root = kiln / "mods"
-    out, listed = [], set()
+    out, listed, entries = [], set(), []
 
-    def boot_id(d):
+    def manifest(d):
         try:
             m = _read_mod_json(d / "kiln.mod.json")
         except (OSError, ValueError):
             return None
-        boot = m.get("boot") if isinstance(m, dict) else None
+        return m if isinstance(m, dict) else None
+
+    def boot_id(d):
+        m = manifest(d)
+        boot = m.get("boot") if m else None
         if (boot is True or boot == "required") and not (server and m.get("side", "server") == "client"):
             mid = m.get("id")
             return mid if isinstance(mid, str) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", mid) else None
         return None
+
+    def package(d):
+        return d.suffix.lower() == ".kiln" and d.is_file()
 
     dropins = True
     profile = kiln / "profile.json"
@@ -239,7 +249,17 @@ def boot_mods(game, server):
                 return []
             drop = p.get("dropins", False)
             dropins = drop is True or isinstance(drop, list) and "kiln" in drop
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return []
+    found = sorted(root.iterdir()) if dropins and root.is_dir() else []
+    dirs = [d for d in found if d.is_dir() and not (d / ".disabled").exists()]
+    folder_ids = {m["id"] for m in map(manifest, dirs) if m and isinstance(m.get("id"), str)}
+    if entries:
+        try:
             for e in entries:
+                # the profile's package entry gives way to a drop-in folder of its id (profile.rs names it <id>.kiln)
+                if str(e.get("path", "")).lower().endswith(".kiln") and e["id"] in folder_ids:
+                    continue
                 listed.add(e["id"])
                 if e.get("enabled", True) is not True:
                     continue
@@ -251,17 +271,17 @@ def boot_mods(game, server):
                 d = Path(path)
                 if not d.is_absolute():
                     d = kiln / d
-                if boot_id(d) == e["id"] and e["id"] not in out:
+                if (d.stem if package(d) else boot_id(d)) == e["id"] and e["id"] not in out:
                     out.append(e["id"])
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return []
-    if dropins:
-        for d in sorted(root.iterdir()) if root.is_dir() else []:
-            if not d.is_dir() or (d / ".disabled").exists():
-                continue
-            mid = boot_id(d)
-            if mid and mid not in listed and mid not in out:
-                out.append(mid)
+    for d in dirs:
+        mid = boot_id(d)
+        if mid and mid not in listed and mid not in out:
+            out.append(mid)
+    for d in filter(package, found):
+        if d.stem not in folder_ids and d.stem not in listed and d.stem not in out:
+            out.append(d.stem)
     return out
 
 

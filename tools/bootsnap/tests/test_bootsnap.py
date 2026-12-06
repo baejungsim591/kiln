@@ -1192,6 +1192,42 @@ class CliTests(unittest.TestCase):
         profile([], ["kiln"])
         self.assertEqual(snapshot.boot_mods(self.game, True), ["drop"])
 
+    def test_deploy_decision_counts_kiln_packages_unopened_and_folders_win(self):
+        kiln = self.game / "kiln"
+        mods = kiln / "mods"
+        mods.mkdir(parents=True)
+        (kiln / "lib").mkdir()
+
+        def profile(entries, dropins):
+            (kiln / "profile.json").write_text(json.dumps({"format": 1, "id": "p", "generation": 1,
+                "dropins": dropins, "mods": {"kiln": entries}}))
+
+        def folder(name, mid, boot):
+            (mods / name).mkdir(exist_ok=True)
+            (mods / name / "kiln.mod.json").write_text(json.dumps({"id": mid, "boot": boot}))
+        # never opened (not even a zip): any package counts by its file name, an unneeded snapshot at most
+        (mods / "packed.KILN").write_bytes(b"not read")
+        (mods / "pack.kilnpack").write_bytes(b"a modpack, not a mod")
+        self.assertEqual(snapshot.boot_mods(self.game, True), ["packed"])
+        folder("dev", "packed", False)
+        self.assertEqual(snapshot.boot_mods(self.game, True), [], "a drop-in folder of its id wins over the package")
+        shutil.rmtree(mods / "dev")
+        (kiln / "lib" / "listed.kiln").write_bytes(b"not read")
+        on = {"id": "listed", "path": "lib/listed.kiln", "enabled": True}
+        profile([on], False)
+        self.assertEqual(snapshot.boot_mods(self.game, True), ["listed"], "a profile entry that names a package")
+        profile([{"id": "gone", "path": "lib/gone.kiln"}], False)
+        self.assertEqual(snapshot.boot_mods(self.game, True), [], "a package that is not there")
+        profile([{"id": "packed", "path": "lib/packed-folder"}], ["kiln"])
+        self.assertEqual(snapshot.boot_mods(self.game, True), [], "the profile lists the package's id")
+        folder("dev", "listed", True)
+        profile([dict(on, enabled=False)], ["kiln"])
+        self.assertEqual(snapshot.boot_mods(self.game, True), ["listed", "packed"],
+                         "the folder wins over the profile's package switched off, which does not hide it")
+        folder("dev", "listed", False)
+        profile([on], ["kiln"])
+        self.assertEqual(snapshot.boot_mods(self.game, True), ["packed"], "the profile's package gives way to the folder")
+
     def test_boot_manifest_jsonc_preserves_strings_and_accepts_inline_comments(self):
         d = self.game / "kiln/mods/booter"
         d.mkdir(parents=True)
