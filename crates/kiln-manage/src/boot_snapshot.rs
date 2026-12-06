@@ -274,9 +274,10 @@ pub fn boot_mods_once(dirs: &crate::paths::DataDirs, install: &GameInstall, prof
 fn boot_mods_of(install: &GameInstall, folders: Vec<(String, std::path::PathBuf)>, listed: std::collections::HashSet<String>,
                 dropins: bool) -> Vec<String> {
     let server = install.exe.eq_ignore_ascii_case("enshrouded_server.exe");
-    let boot_id = |dir: &Path| {
-        crate::manifest::read_kiln(dir).ok().filter(|m| m.boot && !(server && m.side == Side::Client)).map(|m| m.id)
-    };
+    // a mod is a folder or a .kiln package (its manifest read in place, as the host reads it); one that cannot be read
+    // (a corrupt package, a broken manifest) is left out, as the Mods page leaves it out
+    let read = |p: &Path| if p.is_file() && crate::mod_package::is_package(p) { crate::mod_package::manifest(p) } else { crate::manifest::read_kiln(p) };
+    let boot_id = |p: &Path| read(p).ok().filter(|m| m.boot && !(server && m.side == Side::Client)).map(|m| m.id);
     let mut out: Vec<String> = Vec::new();
     for (id, folder) in folders {
         if boot_id(&folder).as_deref() == Some(id.as_str()) && !out.contains(&id) {
@@ -284,12 +285,17 @@ fn boot_mods_of(install: &GameInstall, folders: Vec<(String, std::path::PathBuf)
         }
     }
     if dropins {
-        let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(install.path.join(crate::paths::game::DROPIN_KILN)).into_iter().flatten().flatten()
-            .map(|e| e.path()).filter(|p| p.is_dir() && !p.join(crate::paths::game::DISABLED_MARKER).exists()).collect();
+        let entries: Vec<std::path::PathBuf> = std::fs::read_dir(install.path.join(crate::paths::game::DROPIN_KILN)).into_iter().flatten().flatten()
+            .map(|e| e.path()).collect();
+        let mut dirs: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_dir() && !p.join(crate::paths::game::DISABLED_MARKER).exists()).collect();
         dirs.sort();
-        for d in dirs {
-            if let Some(id) = boot_id(&d)
-                && !listed.contains(&id) && !out.contains(&id)
+        // a drop-in folder wins over a package of its id (crate::mod_package::mark_folder_conflicts): folders first
+        let folder_ids: std::collections::HashSet<String> = dirs.iter().filter_map(|d| crate::manifest::read_kiln(d).ok().map(|m| m.id)).collect();
+        let mut packages: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_file() && crate::mod_package::is_package(p)).collect();
+        packages.sort();
+        for (d, package) in dirs.into_iter().map(|d| (d, false)).chain(packages.into_iter().map(|p| (p, true))) {
+            if let Some(id) = boot_id(d)
+                && !listed.contains(&id) && !out.contains(&id) && !(package && folder_ids.contains(&id))
             {
                 out.push(id);
             }
@@ -537,5 +543,34 @@ mod tests {
         assert_eq!(boot_mods(&cg), ["client-boot"], "a client counts its client-only mods");
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&croot);
+    }
+
+    #[cfg(feature = "zip")]
+    fn package(path: &Path, id: &str, extra: &str) {
+        use std::io::Write;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        z.start_file("kiln.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        write!(z, "{{\"id\": \"{id}\", \"version\": \"1.0.0\", \"apiVersion\": \"0.2\"{extra}}}").unwrap();
+        z.finish().unwrap();
+    }
+
+    #[cfg(feature = "zip")]
+    #[test]
+    fn packed_boot_mods_count_like_folders() {
+        let (root, g) = game_at("packed", "enshrouded.exe");
+        let mods = root.join("kiln/mods");
+        package(&mods.join("packed-boot.kiln"), "packed-boot", ", \"boot\": true");
+        package(&mods.join("packed-plain.kiln"), "packed-plain", "");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("corrupt.kiln"), b"not a zip").unwrap();
+        assert_eq!(boot_mods(&g), ["packed-boot"], "a packed-only boot mod counts; a plain or corrupt package does not");
+        manifest(&mods.join("dev"), "packed-boot", "");
+        assert!(boot_mods(&g).is_empty(), "a drop-in folder of the same id wins over its package");
+        let _ = std::fs::remove_dir_all(mods.join("dev"));
+        package(&root.join("kiln/lib/listed.kiln"), "listed", ", \"boot\": true");
+        std::fs::write(root.join("kiln/profile.json"), "{\"format\": 1, \"id\": \"p\", \"generation\": 1, \"dropins\": false, \"mods\": {\"kiln\": [{\"id\": \"listed\", \"path\": \"lib/listed.kiln\", \"enabled\": true}]}}").unwrap();
+        assert_eq!(boot_mods(&g), ["listed"], "a profile entry that names a package counts");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
