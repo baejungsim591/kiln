@@ -705,8 +705,10 @@ internal static class ChatLogPanel
             using var c3 = ui.PushColor(UiColorSlot.HeaderActive, ChatChoiceLook.Clear);
             ui.NextWindowPos(x, y, 1);
             ui.NextWindowSize(width, height, 1);
-            if (ui.BeginWindowNoClose("###kiln.chat.log", flags))
+            var visible = ui.BeginWindowNoClose("###kiln.chat.log", flags);
+            try
             {
+                if (!visible) return;
                 ui.DrawRect(UiLayer.Window, x, y, x + width, y + height, Ink(UiToken.PanelDark, 0x161a24ffu).WithAlpha(238));
                 ui.DrawRect(UiLayer.Window, x, y, x + width, y + height, Ink(UiToken.FieldEdge, 0x636575ffu), 0, hair);
                 var inner = width - 2 * Pad * s;
@@ -784,14 +786,12 @@ internal static class ChatLogPanel
                 if (rowsH > 20f * s)
                 {
                     ui.SetCursor(Pad * s, top - y);
-                    if (ui.BeginChild("##kiln.chat.log.rows", inner, rowsH, UiChildFlags.None))
-                    {
-                        try { Rows(ui, inner, rowsH, s); }
-                        finally { ui.EndChild(); }
-                    }
+                    var rowsVisible = ui.BeginChild("##kiln.chat.log.rows", inner, rowsH, UiChildFlags.None);
+                    try { if (rowsVisible) Rows(ui, inner, rowsH, s); }
+                    finally { ui.EndChild(); }
                 }
             }
-            ui.EndWindow();
+            finally { ui.EndWindow(); }
         }
         finally
         {
