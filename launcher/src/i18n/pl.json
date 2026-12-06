@@ -26,6 +26,127 @@
   "language": {
     "name": "Polski"
   },
+  "datapackImport": {
+    "title": "Dodaj paczkę danych",
+    "loading": "Odczytywanie paczki danych…",
+    "add": "Dodaj paczkę",
+    "update": "Aktualizuj paczkę",
+    "adding": "Dodawanie…",
+    "active": "Aktywny profil · {name}",
+    "resume": "Kiln ponownie włączy {name} i doda tam paczkę.",
+    "new": "Kiln utworzy profil {name} i doda tam paczkę.",
+    "library": "Kiln zapisze paczkę w Bibliotece. Możesz ją później dodać do profilu.",
+    "saveToLibrary": "Zapisz w Bibliotece",
+    "currentVersion": "Obecnie w tym profilu · {version}",
+    "all": "Dotyczy każdej pozycji",
+    "moreSections": "Jeszcze {count} w JSON poniżej",
+    "viewJson": "Pokaż JSON paczki danych",
+    "section": {
+      "items": "Przedmioty",
+      "recipes": "Receptury",
+      "loot": "Losowe łupy",
+      "drops": "Tabele łupów",
+      "gear": "Sprzęt",
+      "gearRules": "Zasady sprzętu",
+      "templates": "Szablony",
+      "creatures": "Stwory",
+      "buffs": "Wzmocnienia",
+      "perks": "Atuty",
+      "skills": "Umiejętności",
+      "sequences": "Sekwencje",
+      "arsenals": "Arsenały",
+      "itemdata": "Dane przedmiotów",
+      "registry": "Rozwój i inne ustawienia rejestru",
+      "abilities": "Zdolności",
+      "options": "Opcje paczki"
+    },
+    "findGame": "Skonfiguruj Enshrouded w Kiln, zanim dodasz tę paczkę.",
+    "installKiln": "Zainstaluj Kiln w Enshrouded, zanim dodasz tę paczkę.",
+    "addedTo": "{name} jest gotowa w {profile}.",
+    "addedToLibrary": "Zapisano {name} w Bibliotece.",
+    "restart": "Zmiany zadziałają przy następnym uruchomieniu Enshrouded."
+  },
+  "kwDeck": {
+    "readOnly": "Twoja rola może to oglądać, ale nie zmieniać.",
+    "map": {
+      "savePlace": "Zapisz to miejsce",
+      "savePlaceHere": "Zapisz miejsce tutaj…",
+      "placeSaved": "Zapisano miejsce {name}.",
+      "places": "Miejsca",
+      "placesEmpty": "Brak miejsc. Kliknij prawym przyciskiem w punkt i wybierz „Zapisz miejsce tutaj”."
+    },
+    "items": {
+      "tabGive": "Dawanie i upuszczanie",
+      "tabEdits": "Zmiany",
+      "tabProgression": "Rozwój",
+      "editsTitle": "Zmiany przedmiotów",
+      "editsSub": "Zmiany statystyk, które serwer przechowuje i stosuje przy każdym starcie. Najpierw wybierz przedmiot z listy, aby uzupełnić jego nazwę.",
+      "progressionTitle": "Ustawienia rozwoju",
+      "progressionSub": "Maksymalny poziom, punkty umiejętności na poziom i koszt odblokowania umiejętności."
+    },
+    "tally": {
+      "tabTools": "Narzędzia",
+      "tabTally": "Bilans",
+      "title": "Bilans walk",
+      "sub": "Obrażenia, zabójstwa i śmierci każdego gracza od ostatniego resetu.",
+      "since": "Liczone od {when}. Kiln.Admin liczy każde trafienie, które widzi; nic nie jest blokowane ani zmieniane.",
+      "reset": "Resetuj",
+      "resetTitle": "Zresetować bilans walk?",
+      "resetDone": "Zresetowano bilans walk.",
+      "players": "Gracze",
+      "dealtCreatures": "Zadane stworom",
+      "dealtPlayers": "Zadane graczom",
+      "kills": "Zabójstwa",
+      "ofPlayers": "w tym graczy: {n}",
+      "deaths": "Śmierci",
+      "colPlayer": "Gracz",
+      "colDealt": "Zadane",
+      "colDealtCreatures": "Stworom",
+      "colDealtPlayers": "Graczom",
+      "colTaken": "Otrzymane",
+      "colKills": "Zabójstwa",
+      "colPlayerKills": "Zabici gracze",
+      "colDeaths": "Śmierci",
+      "colKd": "K/D",
+      "empty": "Na razie nic nie policzono",
+      "emptyHint": "Trafienia i śmierci pojawiają się tu, gdy gracze walczą. Obrażenia są w punktach zdrowia.",
+      "foot": "Zabójstwo liczy się za cios kończący. Obrażenia, które gracz zadaje sam sobie, nie są liczone. Bilans jest trzymany w pamięci i zapisywany co 5 minut, więc przetrwa restart.",
+      "resetBody": {
+        "one": "To wyczyści liczniki {count} gracza i zacznie liczyć od nowa od teraz. Nie da się tego cofnąć.",
+        "few": "To wyczyści liczniki {count} graczy i zacznie liczyć od nowa od teraz. Nie da się tego cofnąć.",
+        "many": "To wyczyści liczniki {count} graczy i zacznie liczyć od nowa od teraz. Nie da się tego cofnąć.",
+        "other": "To wyczyści liczniki {count} gracza i zacznie liczyć od nowa od teraz. Nie da się tego cofnąć."
+      }
+    },
+    "players": {
+      "session": "Sesja",
+      "team": "Drużyna",
+      "leader": "Lider",
+      "onFor": "Online od",
+      "joins": "Dołączenia",
+      "played": "Czas gry, ostatnie {days} dni",
+      "playedShort": "Czas gry ({days} d)",
+      "firstSeen": "Pierwszy raz",
+      "lastSeen": "Ostatnio widziany",
+      "group": "Grupa użytkowników",
+      "groupNamed": "{name} (id {id})",
+      "groupId": "Id grupy {id}",
+      "rights": "Uprawnienia",
+      "rightsNone": "Brak uprawnień",
+      "kilnGroups": "Grupy Kiln",
+      "powers": "Moce admina",
+      "rightKickBan": "Wyrzucanie i banowanie",
+      "rightAccessInventories": "Otwieranie ekwipunków",
+      "rightEditBase": "Edycja bazy",
+      "rightEditWorld": "Edycja świata",
+      "rightExtendBase": "Rozbudowa bazy",
+      "powerGod": "Tryb boga",
+      "powerStamina": "Wytrzymałość",
+      "powerMana": "Mana",
+      "powerNoFall": "Bez obrażeń od upadku",
+      "powerAura": "Aura leczenia"
+    }
+  },
   "common": {
     "add": "Dodaj",
     "back": "Wstecz",
@@ -4585,7 +4706,43 @@
     "notInGame": "Plik {file}, którego używa ShroudForge, nie jest jeszcze w folderze mods gry: znajdzie się tam, gdy ten profil będzie aktywny w grze.",
     "titleOf": "Ustawienia: {name}",
     "title": "Ustawienia",
-    "modalHint": "Mod typu {kind}. Zmiany zapisują się od razu; gra wczyta je przy następnym uruchomieniu."
+    "modalHint": "Mod typu {kind}. Zmiany zapisują się od razu; gra wczyta je przy następnym uruchomieniu.",
+    "live": {
+      "heading": "Plik ustawień w grze",
+      "title": "Plik ustawień w grze {file}",
+      "whereKiln": "Folder gry, w kopii Kiln",
+      "whereOwn": "Folder gry, w twoim własnym folderze",
+      "whereLibrary": "Biblioteka Kiln (gra czyta tę kopię)",
+      "differs": "Różni się od pakietu",
+      "same": "Taki sam jak w pakiecie",
+      "noDefault": "Pakiet nie ma wartości domyślnej",
+      "changedAgo": "Zmieniono {ago}",
+      "missing": "W kopii gry nie ma {file}, więc mod działa z wbudowanymi wartościami.",
+      "ownHint": "Ten folder zainstalowano samodzielnie, więc ma pierwszeństwo przed kopią, którą umieściłby Kiln. Kiln zmienia go tylko na twoją prośbę.",
+      "keysLabel": "Co się różni w {file}",
+      "key": "Ustawienie",
+      "yours": "Twoje",
+      "packageDefault": "Domyślne z pakietu",
+      "unset": "nieustawione",
+      "unkeyed": "{file} nie jest zapisany jako linie klucz = wartość, więc Kiln nie może wypisać różnic. Otwórz go, aby porównać.",
+      "libraryHint": "Kiln uruchamia ten mod prosto z twojej Biblioteki i trzyma tę kopię dokładnie w takim stanie, w jakim przyszła, więc nie ma innego pliku do zresetowania.",
+      "useDefault": "Użyj domyślnego z pakietu",
+      "prepAgain": "Jeśli ten mod uruchamia ShroudForge, pierwszy start po zmianie potrwa dłużej, bo ponownie przygotuje on dane gry.",
+      "usingDefault": "Używany jest {file} z pakietu",
+      "usingDefaultHint": "Kiln najpierw zachował twój {file}. Gra odczyta nowe wartości przy następnym starcie.",
+      "alreadyDefault": "{file} już jest tym z pakietu",
+      "undo": "Cofnij",
+      "resetFailed": "Nie udało się przywrócić domyślnego pliku z pakietu",
+      "keptCopy": "Kiln zachował twój wcześniejszy plik {ago}.",
+      "restore": "Przywróć mój",
+      "restored": "Przywrócono twój {file}",
+      "restoreFailed": "Nie udało się przywrócić twojego pliku",
+      "ownTitle": "Zastąpić {file} w twoim własnym folderze?",
+      "ownText": "Ten folder zainstalowano samodzielnie, a nie przez Kiln. Kiln najpierw zachowa twój {file}, a w każdej chwili możesz go tu przywrócić.",
+      "ownConfirm": "Użyj domyślnego z pakietu",
+      "activate": "Wczytaj ten profil w grze, aby zmieniać jego pliki ustawień.",
+      "none": "Ten mod nie ma config.txt ani config.ini, które Kiln mógłby pokazać, albo gra nie ma jeszcze ich kopii."
+    }
   },
   "engineStatus": {
     "steppedAside": "ustąpił",
@@ -4836,9 +4993,25 @@
     "title": "Zainstalowany jest własny loader ShroudForge",
     "manage": "Niech Kiln zarządza ShroudForge"
   },
+  "emlRNotice": {
+    "title": "Kiln znalazł loader EML-R ({file})",
+    "text": "EML-R przy starcie wczytuje mody ze swojej listy, niezależnie od Kiln i przełączników w jego profilu.",
+    "interpreter": "Interpreter ShroudForge w Kiln ustępuje, dopóki loader EML-R jest w folderze gry, bo EML-R może sam uruchamiać te mody."
+  },
   "shroudlinkNotice": {
     "title": "Dodatek klienta Shroudlink",
     "switchOn": "Włącz dodatek"
+  },
+  "foreignClashNotice": {
+    "title": {
+      "one": "Dwa mody zmieniają ten sam kod gry",
+      "few": "{count} pary modów zmieniają ten sam kod gry",
+      "many": "{count} par modów zmienia ten sam kod gry",
+      "other": "{count} pary modów zmienia ten sam kod gry"
+    },
+    "lastStart": "Wykryto przy ostatnim starcie gry ({when}).",
+    "fix": "Kiln nie zatrzymuje żadnego z nich. Aby mieć pewność, że oba działają, wyłącz jeden z nich.",
+    "switchOff": "Wyłącz {name}"
   },
   "reportContents": {
     "title": "Co jest w tym raporcie",
@@ -5030,7 +5203,9 @@
       "backups": "Kopie zapasowe",
       "saves": "Zapisy",
       "modpack": "Modpack",
-      "crashes": "Awarie"
+      "crashes": "Awarie",
+      "console": "Konsola",
+      "worldRules": "Zasady świata"
     },
     "notices": {
       "keptTitle": "Niektóre foldery modów zostały zachowane",
@@ -5681,6 +5856,50 @@
     "sfSelfHosted": {
       "text": "Zainstalowany jest własny loader ShroudForge ({file}). Jeśli się wczyta, adapter Kiln ustępuje, a ShroudForge czyta swój folder modów. Przełączniki profilu nadal aktualizują kopie zarządzane przez Kiln. Foldery zainstalowane przez ciebie mają własne przełączniki. Usuń ten loader albo pozwól Kiln zarządzać ShroudForge, aby używać adaptera Kiln."
     },
+    "foreignClash": {
+      "needs": "{a} zmienia kod gry, którego {b} szuka przy starcie ({place}). Może to sprawić, że część {b} nie będzie działać: {feature}.",
+      "needsNoFeature": "{a} zmienia kod gry, którego {b} szuka przy starcie ({place}). Może to sprawić, że część {b} nie będzie działać.",
+      "bytes": "{a} i {b} zmieniają te same bajty ({place}): ich zmiany mogą się wzajemnie nadpisywać, choć mody łączące swoje hooki w łańcuch nadal mogą działać razem.",
+      "function": "{a} i {b} zmieniają to samo miejsce ({place}). Ich zmiany mogą na siebie wpływać, choć nadal mogą działać razem.",
+      "placeArea": "kod gry z obszaru „{area}” ({symbol})",
+      "placeSymbol": "funkcja gry {symbol}",
+      "placeNone": "ten sam kod gry",
+      "area": {
+        "ui": "menu i tekst na ekranie",
+        "chatui": "okno czatu",
+        "chat": "czat",
+        "items": "przedmioty i ekwipunek",
+        "rules": "zasady gry",
+        "combat": "walka",
+        "build": "budowanie",
+        "players": "gracz",
+        "stations": "stanowiska rzemieślnicze",
+        "gameplay": "rozgrywka",
+        "net": "sieć",
+        "repl": "synchronizacja sieciowa",
+        "creatures": "stwory",
+        "gems": "klejnoty",
+        "speed": "prędkość gry",
+        "quests": "zadania",
+        "world": "świat",
+        "content": "zawartość gry",
+        "tools": "narzędzia",
+        "skills": "umiejętności",
+        "time": "pora dnia",
+        "dyes": "barwniki",
+        "saves": "zapisywanie",
+        "taming": "oswajanie",
+        "audio": "dźwięk",
+        "vfx": "efekty wizualne",
+        "camera": "kamera",
+        "weather": "pogoda",
+        "pins": "mapa",
+        "markers": "znaczniki mapy",
+        "characters": "postać",
+        "abilities": "zdolności",
+        "respec": "reset umiejętności"
+      }
+    },
     "shroudlinkNotice": {
       "notice": "Karta MODS w Shroudlink pochodzi z jego dodatku klienta, którego ten profil nie wczytuje. Twoje mody Shroudlink nadal działają; włącz dodatek, aby mieć tę kartę.",
       "noticeDownload": "Karta MODS w Shroudlink pochodzi z jego dodatku klienta, którego ten profil nie wczytuje. Twoje mody Shroudlink nadal działają; włącz dodatek, aby mieć tę kartę. Weź dodatek klienta z pobranego Shroudlink i dodaj go do biblioteki."
@@ -5729,6 +5948,24 @@
       "reasonNames": "{reason} ({names})",
       "review": "Przejrzyj te mody"
     },
+    "closeGuard": {
+      "title": "Zamknąć Kiln?",
+      "busy": "Edytor zapisów właśnie zapisuje stan gry. Poczekaj, aż skończy, zanim zamkniesz Kiln.",
+      "studio": "Pack Studio ma niezapisane zmiany. Zamknięcie Kiln teraz je odrzuci.",
+      "editor": "Edytor ma niezapisane zmiany. Zamknięcie Kiln teraz je odrzuci.",
+      "saveEditor": "Twoje zmiany postaci w edytorze zapisów nie są zapisane. Zamknięcie Kiln teraz je odrzuci.",
+      "saveEditorNamed": "Twoje zmiany w {name} w edytorze zapisów nie są zapisane. Zamknięcie Kiln teraz je odrzuci.",
+      "close": "Zamknij mimo to",
+      "stay": "Zostaw Kiln otwarty"
+    },
+    "leaveGuard": {
+      "title": "Wyjść bez zapisywania?",
+      "text": "Jeszcze nie zapisano: {what}.",
+      "cannotSave": "Nie można teraz zapisać. Zostań, aby zachować zmiany, albo je odrzuć.",
+      "stay": "Zostań",
+      "discard": "Odrzuć zmiany",
+      "save": "Zapisz i wyjdź"
+    },
     "updateNotice": {
       "updated": "Zaktualizowano",
       "restart": "Uruchom ponownie",
@@ -5745,7 +5982,18 @@
       "updatedTo": "Zaktualizowano do {build}",
       "switchBack": "Ta gra ma Kiln {from} z wersji testowej; to zainstaluje Kiln {to}.",
       "closeGame": "Najpierw zamknij grę",
-      "updateGame": "Aktualizuj grę"
+      "updateGame": "Aktualizuj grę",
+      "restartingIn": "Samoczynny restart za {seconds} s",
+      "holdGame": "Gra działa, więc launcher nie zrestartuje się sam. Zrestartuj, kiedy chcesz: nowy Kiln trafi do gry, gdy ją zamkniesz.",
+      "holdLaunch": "Gra się uruchamia, więc launcher czeka.",
+      "holdWriting": "Edytor zapisów zapisuje stan gry, więc launcher czeka.",
+      "holdStudio": "Pack Studio ma niezapisane zmiany, więc launcher czeka. Zapisz je, a potem zrestartuj.",
+      "holdEditor": "Edytor ma niezapisane zmiany, więc launcher czeka. Zapisz je, a potem zrestartuj.",
+      "lookingAtGame": "Sprawdzanie Kiln w grze…",
+      "applying": "Umieszczanie Kiln {version} w grze…",
+      "afterGame": "Gra działa: Kiln {version} trafi do gry, gdy ją zamkniesz.",
+      "afterSteam": "Steam aktualizuje grę: Kiln {version} trafi do niej, gdy skończy.",
+      "appliedLead": "Przyszedł z aktualizacją launchera do {build}."
     },
     "useMods": {
       "notLoadedNow": "{name} nie jest teraz wczytanym profilem",
@@ -6023,7 +6271,22 @@
       "sessionClosed": "Sesja administratora została zamknięta ({reason}).",
       "sessionClosedReconnecting": "Sesja administratora została zamknięta ({reason}); ponowne łączenie…",
       "notConnected": "Brak połączenia z Kiln.Admin na serwerze.",
-      "needsNewer": "To wymaga nowszego Kiln.Admin na serwerze (nie ma jeszcze operacji '{op}')."
+      "needsNewer": "To wymaga nowszego Kiln.Admin na serwerze (nie ma jeszcze operacji '{op}').",
+      "noTransport": "Ta aplikacja nie ma skonfigurowanego połączenia z Kiln.Admin."
+    },
+    "adminWs": {
+      "unreachable": "Nie udało się otworzyć połączenia panelu admina z serwerem ({reason}).",
+      "handshake": "Serwer nie dokończył otwierania połączenia admina w ciągu {seconds} s.",
+      "closedEarly": "Serwer zamknął połączenie admina, zanim było gotowe ({reason}).",
+      "reconnecting": "Ponowne łączenie z serwerem…",
+      "noSession": "Brak sesji admina {session}.",
+      "connectionClosed": "Połączenie admina zostało zamknięte.",
+      "timeout": "Brak odpowiedzi w ciągu {seconds} s.",
+      "tooLarge": "Żądanie jest za duże dla serwera (bajty: {bytes}, najwyżej {max}).",
+      "noTopic": "Serwer nie oferuje tematu '{topic}'.",
+      "silent": "serwer milczał przez {seconds} s",
+      "closedBy": "połączenie zostało zamknięte ({code})",
+      "opFailed": "Operacja nie powiodła się."
     }
   },
   "logs": {
@@ -6902,6 +7165,53 @@
       "noShared": "Jeszcze nic nie udostępniono. „Udostępnij w Crucible” na stronie Graj zamieni twoje mody w link.",
       "sharedVersion": "wersja {number}"
     },
+    "repair": {
+      "button": {
+        "one": "Pobierz brakujący mod ({size})",
+        "few": "Pobierz brakujące mody ({count}, {size})",
+        "many": "Pobierz brakujące mody ({count}, {size})",
+        "other": "Pobierz brakujące mody ({count}, {size})"
+      },
+      "fromFile": {
+        "one": "Dodaj brakujący mod z tego pliku",
+        "few": "Dodaj {count} brakujące mody z tego pliku",
+        "many": "Dodaj {count} brakujących modów z tego pliku",
+        "other": "Dodaj {count} brakującego moda z tego pliku"
+      },
+      "title": {
+        "one": "Brakuje moda z tej paczki",
+        "few": "Brakuje {count} modów z tej paczki",
+        "many": "Brakuje {count} modów z tej paczki",
+        "other": "Brakuje {count} moda z tej paczki"
+      },
+      "missing": {
+        "one": "{names} (wersja paczki {version}) nie ma już w twojej Bibliotece. Wczytanie jej uruchomiłoby grę bez niego.",
+        "few": "{names} (wersja paczki {version}) nie ma już w twojej Bibliotece. Wczytanie jej uruchomiłoby grę bez nich.",
+        "many": "{names} (wersja paczki {version}) nie ma już w twojej Bibliotece. Wczytanie jej uruchomiłoby grę bez nich.",
+        "other": "{names} (wersja paczki {version}) nie ma już w twojej Bibliotece. Wczytanie jej uruchomiłoby grę bez nich."
+      },
+      "missingLayer": "Własnych ustawień paczki (wersja paczki {version}) nie ma już w twojej Bibliotece. Wczytanie jej uruchomiłoby grę bez nich.",
+      "andLayer": "Brakuje też własnych ustawień paczki.",
+      "needFile": "Otwórz plik wersji {version}, aby je przywrócić.",
+      "running": "Pobieranie brakujących modów…",
+      "doneDetail": "Pobrano {size}. Nic innego się nie zmieniło: wczytaj profil, gdy zechcesz zagrać.",
+      "doneLocal": "Nic innego się nie zmieniło: wczytaj profil, gdy zechcesz zagrać.",
+      "nothing": "{name}: niczego nie brakuje",
+      "partly": "{name}: wróciło do Biblioteki: {count}, części nadal brakuje",
+      "failed": "Nie pobrano brakujących modów paczki {name}",
+      "left": {
+        "one": "{names} jest w twojej Bibliotece, ale jego pliki zostały zmienione: Biblioteka pokazuje, jak przejąć zmianę albo przywrócić stare pliki.",
+        "few": "{names} są w twojej Bibliotece, ale ich pliki zostały zmienione: Biblioteka pokazuje, jak przejąć zmianę albo przywrócić stare pliki.",
+        "many": "{names} są w twojej Bibliotece, ale ich pliki zostały zmienione: Biblioteka pokazuje, jak przejąć zmianę albo przywrócić stare pliki.",
+        "other": "{names} są w twojej Bibliotece, ale ich pliki zostały zmienione: Biblioteka pokazuje, jak przejąć zmianę albo przywrócić stare pliki."
+      },
+      "done": {
+        "one": "{name}: brakujący mod wrócił do twojej Biblioteki",
+        "few": "{name}: {count} mody wróciły do twojej Biblioteki",
+        "many": "{name}: {count} modów wróciło do twojej Biblioteki",
+        "other": "{name}: {count} moda wróciło do twojej Biblioteki"
+      }
+    },
     "save": {
       "button": "Zapisz jako plik",
       "pick": "Gdzie zapisać plik paczki",
@@ -6918,6 +7228,7 @@
       "uploadingShort": "Wysyłanie…",
       "changedPill": "Paczka zmieniona",
       "signInText": "Zaloguj się przez Discord, aby zaktualizować to udostępnienie należące do konta. Twoi znajomi nie muszą.",
+      "noAccount": "Do udostępnienia lub zainstalowania niepublicznego linku nie trzeba logowania przez Discord. Każdy, kto ma link lub kod, może zainstalować. Zachowaj dane launchera na tym urządzeniu, aby aktualizować ten sam link.",
       "signIn": "Zaloguj się przez Discord",
       "saveInstead": "Zapisz zamiast tego jako plik",
       "uploadingTitle": "Udostępnianie {name}",
@@ -7016,6 +7327,15 @@
     },
     "deck": {
       "shareTitle": "Udostępnij {name}",
+      "exportTitle": "Zapisz {name} jako plik",
+      "exportLocal": "Zapisz lokalny plik .kilnpack. Nic nie jest wysyłane i nie trzeba konta ani internetu.",
+      "exportDestination": "Zapisać w tym folderze?",
+      "exportFinding": "Szukanie folderu Pobrane lub folderu domowego…",
+      "exportNoFolder": "Kiln nie znalazł bezpiecznego folderu Pobrane ani folderu domowego. Nic nie zostało zapisane. Sprawdź folder i spróbuj ponownie.",
+      "exportReplace": "Zapis zastąpi w tym folderze każdy plik tej paczki w wersji 1.0.0.",
+      "exportSaving": "Zapisywanie i sprawdzanie paczki…",
+      "exportLocation": "Miejsce zapisanego pliku:",
+      "exportCanceled": "Anulowano eksport.",
       "scan": "Znajomi skanują kod telefonem albo wpisują go w Kiln.",
       "enterCode": "Wpisz kod",
       "codeHint": "8 liter i cyfr, np. H7QK-3MZP.",
@@ -7149,6 +7469,39 @@
       },
       "saveFailed": "Ustawienia nie zostały wzięte",
       "none": "Ten profil nie ma jeszcze plików ustawień. Zagraj raz, zmień, co chcesz, potem je weź.",
+      "from": "Pobieranie czyta ustawienia profilu „{name}”: paczka powstaje z niego.",
+      "playingCopyTitle": "Grasz w kopię tej paczki",
+      "playingCopy": "Twoja gra ma wczytany „{copy}”, zainstalowaną kopię tej paczki. Ustawienia zmieniane podczas gry trafiają do tej kopii, a nie do „{name}”. Weź je z kopii poniżej albo wczytaj „{name}” i graj w nią.",
+      "copy": {
+        "one": "„{copy}”, zainstalowana kopia tej paczki, ma {count} plik ustawień.",
+        "few": "„{copy}”, zainstalowana kopia tej paczki, ma {count} pliki ustawień.",
+        "many": "„{copy}”, zainstalowana kopia tej paczki, ma {count} plików ustawień.",
+        "other": "„{copy}”, zainstalowana kopia tej paczki, ma {count} pliku ustawień."
+      },
+      "copyTest": {
+        "one": "Instancja testowa „{copy}” ma {count} plik ustawień.",
+        "few": "Instancja testowa „{copy}” ma {count} pliki ustawień.",
+        "many": "Instancja testowa „{copy}” ma {count} plików ustawień.",
+        "other": "Instancja testowa „{copy}” ma {count} pliku ustawień."
+      },
+      "takeHint": "Wzięcie ich kopiuje je do „{name}”; różniące się pliki stamtąd są zachowywane w folderze kopii zapasowych Kiln.",
+      "take": "Weź jej ustawienia",
+      "takeFailed": "Nie udało się wziąć ustawień z kopii",
+      "taken": {
+        "one": "Wzięto {count} plik ustawień z „{copy}” do „{name}”",
+        "few": "Wzięto {count} pliki ustawień z „{copy}” do „{name}”",
+        "many": "Wzięto {count} plików ustawień z „{copy}” do „{name}”",
+        "other": "Wzięto {count} pliku ustawień z „{copy}” do „{name}”"
+      },
+      "kept": "Zastąpione pliki są zachowane w {path}",
+      "read": {
+        "one": "Odczytano {count} plik ustawień z „{name}”",
+        "few": "Odczytano {count} pliki ustawień z „{name}”",
+        "many": "Odczytano {count} plików ustawień z „{name}”",
+        "other": "Odczytano {count} pliku ustawień z „{name}”"
+      },
+      "readNone": "„{name}” nie ma jeszcze plików ustawień",
+      "readNoneCopy": "Zainstalowana kopia tej paczki ma kilka: weź je z niej poniżej.",
       "refused": "nie może przejść: {why}",
       "wholeOnly": "przechodzi jako cały plik",
       "differs": {
