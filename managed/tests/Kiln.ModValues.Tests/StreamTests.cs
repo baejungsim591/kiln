@@ -77,6 +77,12 @@ public sealed class StreamTests
     private static readonly ModValueOptions Coins = new(ModValueKind.Currency, "Coins");
     private static ModValueKey K(string s) => ModValueKey.TryParse(s, out var k) ? k : throw new ArgumentException(s);
 
+    private static ModValuesWire.Payload Payload(ModValuesWire.StatePart part)
+    {
+        Assert.Equal(1, part.Parts);
+        return JsonSerializer.Deserialize<ModValuesWire.Payload>(Convert.FromBase64String(part.PayloadB64), ModValuesWire.Options)!;
+    }
+
     private static void Many(LedgerTests.Rig r)
     {
         for (var i = 0; i < 100; i++)
@@ -97,6 +103,108 @@ public sealed class StreamTests
         Assert.Equal(11, p.Raw("fish:coins"));
         Assert.Equal(2ul, p.Client.State.Seq);
         Assert.Contains(p.Ev.Synced, e => e.After?.Value == 11 && e.Before?.Value == 0);
+    }
+
+    [Theory]
+    [InlineData(ModValuePersistence.World)]
+    [InlineData(ModValuePersistence.Carried)]
+    public void AHiddenKeyWriteResendsTheVisibleSiblingsPartitionRevision(ModValuePersistence persistence)
+    {
+        var options = new ModValueOptions(ModValueKind.Counter, "Progress", Initial: 3,
+            Persistence: persistence, TrustClientImports: persistence == ModValuePersistence.Carried);
+        var otherPartition = persistence == ModValuePersistence.World ? ModValuePersistence.Carried : ModValuePersistence.World;
+        var p = new Pair(r =>
+        {
+            r.Define("fish", "visible", options);
+            r.Define("fish", "hidden", options with { Sync = ModValueSyncPolicy.None });
+            r.Define("fish", "separate", options with { Persistence = otherPartition, TrustClientImports = otherPartition == ModValuePersistence.Carried });
+            r.Define("hunt", "visible", options);
+        });
+        p.Pump();
+        var before = p.Client.State.Snapshot("fish:visible")!;
+        var separate = p.Client.State.Snapshot("fish:separate");
+        var otherOwner = p.Client.State.Snapshot("hunt:visible");
+        Assert.DoesNotContain("fish:hidden", p.Client.State.Definitions.Keys);
+        p.Ev.Synced.Clear();
+        p.Rig.Dirty.Clear();
+        Assert.True(p.Rig.Ledger.Change("fish", p.A, K("fish:hidden"), ChangeOp.Add, 11, null, 0).Ok);
+        Assert.Equal((p.A, K("fish:hidden")), Assert.Single(p.Rig.Dirty));
+        p.AutoDeliver = false;
+        p.Pump();
+
+        var part = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
+        Assert.Equal((false, "2", "1"), (part.Full, part.Seq, part.BaseSeq));
+        var delta = Payload(part);
+        Assert.Empty(delta.Definitions);
+        Assert.Empty(delta.Removed);
+        var value = Assert.Single(delta.Values);
+        Assert.Equal(("fish:visible", "3", ModValuesWire.U64(before.ValueRevision), ModValuesWire.U64(before.PartitionRevision + 1)),
+            (value.Key, value.Raw, value.ValueRevision, value.PartitionRevision));
+        p.Deliver();
+        var after = p.Client.State.Snapshot("fish:visible");
+        Assert.Equal(before with { PartitionRevision = before.PartitionRevision + 1 }, after);
+        Assert.Equal(separate, p.Client.State.Snapshot("fish:separate"));
+        Assert.Equal(otherOwner, p.Client.State.Snapshot("hunt:visible"));
+        Assert.DoesNotContain("fish:hidden", p.Client.State.Definitions.Keys);
+        Assert.DoesNotContain("fish:hidden", p.Client.State.Values.Keys);
+        var synced = Assert.Single(p.Ev.Synced);
+        Assert.Equal(K("fish:visible"), synced.Key);
+        Assert.Equal(before, synced.Before);
+        Assert.Equal(after, synced.After);
+    }
+
+    [Theory]
+    [InlineData(ModValuePersistence.World)]
+    [InlineData(ModValuePersistence.Carried)]
+    public void APartitionMoveResendsSiblingsFromBothTheOldAndNewPartition(ModValuePersistence from)
+    {
+        var world = new ModValueOptions(ModValueKind.Counter, "World", Initial: 3);
+        var carried = new ModValueOptions(ModValueKind.Counter, "Carried", Initial: 7,
+            Persistence: ModValuePersistence.Carried, TrustClientImports: true);
+        var moving = new ModValueOptions(ModValueKind.Counter, "P", Persistence: from, TrustClientImports: from == ModValuePersistence.Carried);
+        var to = from == ModValuePersistence.World ? ModValuePersistence.Carried : ModValuePersistence.World;
+        var p = new Pair(r =>
+        {
+            r.Define("fish", "world", world);
+            r.Define("fish", "carried", carried);
+            r.Define("fish", "p", moving);
+            r.Define("hunt", "other", world);
+        });
+        Assert.True(p.Rig.Ledger.Change("fish", p.A, K("fish:p"), ChangeOp.Add, 40, null, 0).Ok);
+        p.Pump();
+        var worldBefore = p.Client.State.Snapshot("fish:world")!;
+        var carriedBefore = p.Client.State.Snapshot("fish:carried")!;
+        var movedBefore = p.Client.State.Snapshot("fish:p")!;
+        var otherOwner = p.Client.State.Snapshot("hunt:other");
+        p.Ev.Synced.Clear();
+        p.Rig.Defs.Retire("fish");
+        p.Rig.Define("fish", "world", world);
+        p.Rig.Define("fish", "carried", carried);
+        p.Rig.Define("fish", "p", moving with
+        {
+            Persistence = to, TrustClientImports = to == ModValuePersistence.Carried, Version = 2, AllowPartitionMove = true,
+        });
+        p.AutoDeliver = false;
+        p.Pump();  // exercise the session's delta comparison without rotating away its acknowledged baseline
+
+        var part = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
+        Assert.Equal((false, "2", "1"), (part.Full, part.Seq, part.BaseSeq));
+        var delta = Payload(part);
+        Assert.Equal(["fish:carried", "fish:p", "fish:world"], delta.Values.Select(v => v.Key).ToArray());
+        var definition = Assert.Single(delta.Definitions);
+        Assert.Equal(("fish:p", (uint)to, 2u), (definition.Key, definition.Persistence, definition.Version));
+        Assert.Empty(delta.Removed);
+        p.Deliver();
+        Assert.Equal(worldBefore with { PartitionRevision = worldBefore.PartitionRevision + 1 }, p.Client.State.Snapshot("fish:world"));
+        Assert.Equal(carriedBefore with { PartitionRevision = carriedBefore.PartitionRevision + 1 }, p.Client.State.Snapshot("fish:carried"));
+        var destinationBefore = to == ModValuePersistence.World ? worldBefore : carriedBefore;
+        Assert.Equal(movedBefore with
+        {
+            Persistence = to, DefinitionVersion = 2, ValueRevision = movedBefore.ValueRevision + 1,
+            PartitionRevision = destinationBefore.PartitionRevision + 1,
+        }, p.Client.State.Snapshot("fish:p"));
+        Assert.Equal(otherOwner, p.Client.State.Snapshot("hunt:other"));
+        Assert.Equal(["fish:carried", "fish:p", "fish:world"], p.Ev.Synced.Select(e => e.Key.ToString()).ToArray());
     }
 
     [Fact]
@@ -221,6 +329,69 @@ public sealed class StreamTests
         var full = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
         Assert.True(full.Full);
         Assert.Equal("2", full.Seq);
+    }
+
+    [Fact]
+    public void AWithheldAckRetriesIdenticalBytesAndALaterMutationFollowsAsADelta()
+    {
+        var p = new Pair(r => r.Define("fish", "coins", Coins)) { AutoDeliver = false };
+        p.Pump();
+        var first = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
+        Assert.Equal((true, "1", "0"), (first.Full, first.Seq, first.BaseSeq));
+        p.ToClient.Clear();
+        p.Client.OnPart(first);  // apply the full, but retain its ACK on the fake transport
+        var before = p.Client.State.Snapshot("fish:coins")!;
+        Assert.Equal(0L, before.Value);
+        var ack = Assert.IsType<ModValuesWire.Ack>(Assert.Single(p.ToServer));
+        Assert.Equal(("1", "1"), (ack.Seq, ack.Transfer));
+        Assert.Equal(0ul, p.Server.LastAcked);
+        Assert.True(p.Server.InFlight);
+        var commits = p.Client.Commits;
+        var synced = p.Ev.Synced.Count;
+        var published = p.Ev.Published.Count;
+
+        Assert.True(p.Rig.Ledger.Change("fish", p.A, K("fish:coins"), ChangeOp.Add, 11, null, 0).Ok);
+        p.Pump();
+        Assert.Empty(p.ToClient);  // dirty state cannot replace the unacknowledged flight
+        Assert.Equal(before, p.Client.State.Snapshot("fish:coins"));
+        p.Now += ServerSession.AckTimeout;
+        p.Pump();
+        var retry = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(first, ModValuesWire.Options),
+            JsonSerializer.SerializeToUtf8Bytes(retry, ModValuesWire.Options));
+        Assert.Equal(0ul, p.Server.LastAcked);
+        p.ToClient.Clear();
+        p.Client.OnPart(retry);
+        Assert.Equal(2, p.ToServer.Count);
+        Assert.All(p.ToServer, m => Assert.Equal(ack, Assert.IsType<ModValuesWire.Ack>(m)));
+        Assert.Equal(commits, p.Client.Commits);
+        Assert.Equal(synced, p.Ev.Synced.Count);
+        Assert.Equal(published, p.Ev.Published.Count);
+        Assert.Equal(before, p.Client.State.Snapshot("fish:coins"));
+
+        p.Deliver();  // only now may the captured full become the server's acknowledged baseline
+        Assert.Equal(1ul, p.Server.LastAcked);
+        Assert.False(p.Server.InFlight);
+        p.Pump();
+        var next = Assert.IsType<ModValuesWire.StatePart>(Assert.Single(p.ToClient));
+        Assert.Equal((false, "2", "1"), (next.Full, next.Seq, next.BaseSeq));
+        var delta = Payload(next);
+        Assert.Empty(delta.Definitions);
+        Assert.Empty(delta.Removed);
+        var value = Assert.Single(delta.Values);
+        Assert.Equal(("fish:coins", "11", ModValuesWire.U64(before.ValueRevision + 1), ModValuesWire.U64(before.PartitionRevision + 1)),
+            (value.Key, value.Raw, value.ValueRevision, value.PartitionRevision));
+        p.Deliver();
+        Assert.Equal(2ul, p.Server.LastAcked);
+        Assert.False(p.Server.InFlight);
+        Assert.Equal(11, p.Raw("fish:coins"));
+        Assert.Equal(commits + 1, p.Client.Commits);
+        Assert.Equal(synced + 1, p.Ev.Synced.Count);
+        Assert.Equal(published + 1, p.Ev.Published.Count);
+        Assert.Equal(before, p.Ev.Synced[^1].Before);
+        Assert.Equal(p.Client.State.Snapshot("fish:coins"), p.Ev.Synced[^1].After);
+        p.Pump();
+        Assert.Empty(p.ToClient);
     }
 
     [Fact]
