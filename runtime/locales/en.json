@@ -881,6 +881,20 @@
     "open": "SET settings and tools",
     "open_failed": "SET tools are unavailable; check the engine status."
   },
+  "emf": {
+    "switch": {
+      "next": "Switching it on or off takes effect at the next game start.",
+      "profile_off": "Switched off in the profile: turn it on in the Kiln launcher (Profiles)",
+      "dependants": "Mods that need it stop when it is off: {mods}",
+      "saved_on": "Saved: {mod} is configured on for the next game start.",
+      "saved_off": "Saved: {mod} is configured off for the next game start.",
+      "refused": "Not saved: Kiln could not change {file} ({why})",
+      "why_link": "it or its folder is a link or a junction",
+      "why_wide": "the file is UTF-16; use emf.set <mod> enabled 0|1 instead",
+      "why_busy": "the settings file is busy; try again",
+      "why_large": "it is not a plain file under 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "WHAT IT WAITS FOR",

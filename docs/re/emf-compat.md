@@ -51,6 +51,11 @@ opened, independently hashed or executed, so no binary-package equivalence is as
 | `EMF-0.6.22-manual.zip` | 11687703 | `52f18fafe6daaccf0ebacb8b9a0e97d66652281d446e060d0d863c2760831c1e` |
 | `EMF-0.6.22-source.zip` | 57830392 | `fdc0ce7878e9483c85a600463ac4bd3bd8e04eb258dbd92fc70a6da29c3f8dd8` |
 
+The bundled Lua host (`tools/package/stage-emf-lua.py`) is staged from `EMF-0.6.23.zip` (bugs-1206): 13141265
+bytes, SHA-256 `ff84aee790a404bd474ab00d10828c2ffb0a761f5b0dd8a0c3a3a7c6d087fbd5` (hashed from two separate downloads).
+Its `lua.dll` (SHA-256 `6a5e72328856f0ec6bcf57f0383986f203737a019653bb55f35268a33df5aefb`) has the game's type layouts
+from the 2026-12-02 update; 0.6.22's refuses `world:get`/`world:template` on that build. Same Lua manifest 1.43.0, same v49.
+
 ### Verified x64 C layouts and semantics
 
 The authority is the pinned header plus `src/core/api_sizes.h`, `src/core/api.cpp`, `src/core/path_service.cpp` and

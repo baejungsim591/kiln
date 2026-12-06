@@ -498,6 +498,20 @@
     "open": "Configurações e ferramentas do SET",
     "open_failed": "As ferramentas do SET estão indisponíveis; confira o estado da engine."
   },
+  "emf": {
+    "switch": {
+      "next": "Ativar ou desativar vale no próximo início do jogo.",
+      "profile_off": "Desativado no perfil: ative-o no Kiln Launcher (Perfis)",
+      "dependants": "Os mods que precisam dele param quando ele está desativado: {mods}",
+      "saved_on": "Salvo: {mod} está configurado como ativado para o próximo início do jogo.",
+      "saved_off": "Salvo: {mod} está configurado como desativado para o próximo início do jogo.",
+      "refused": "Não salvo: o Kiln não conseguiu alterar {file} ({why})",
+      "why_link": "o arquivo ou a pasta dele é um link ou uma junção",
+      "why_wide": "o arquivo está em UTF-16; use emf.set <mod> enabled 0|1 em vez disso",
+      "why_busy": "o arquivo de configurações está ocupado; tente novamente",
+      "why_large": "não é um arquivo comum com menos de 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "O QUE ELE ESPERA",

@@ -49,7 +49,7 @@ fixture profile profile runs
 fixture dedicated dedicated runs
 fixture no-mods no-mods ignored
 fixture invalid-profile invalid ignored
-fixture own-emf own-emf ignored
+fixture own-emf own-emf runs  # Kiln hosts EMF mods even with EMF in the process (plugin.cpp, 17479e56)
 fixture explicit-off legacy ignored
 fixture bundle-off legacy ignored
 fixture invalid-bundle legacy ignored
