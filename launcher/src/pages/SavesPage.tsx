@@ -1,6 +1,5 @@
 // /saves: save slots and backups of the selected game.
 import { useQuery } from "@tanstack/react-query";
-import { FolderOpen } from "lucide-react";
 import * as api from "../api/commands";
 import type { SaveSlot } from "../api/commands";
 import { qk, useGame } from "../api/hooks";
@@ -34,7 +33,7 @@ export default function SavesPage() {
     <Page>
       <PageHeader title={t("saves.title")} sub={t("saves.sub", { count: slots.data?.length ?? 0 })} />
       <Card flush title={t("saves.files")} sub={slots.data?.[0]?.steamId ? t("saves.steamUser", { id: slots.data[0].steamId }) : undefined}
-        actions={dir && <Button size="s" icon={<FolderOpen size={14} />} onClick={() => api.appOpenPath(dir).catch((e) => toast.error(e))}>{t("saves.openFolder")}</Button>}>
+        actions={dir && <Button size="s" onClick={() => api.appOpenPath(dir).catch((e) => toast.error(e))}>{t("saves.openFolder")}</Button>}>
         {slots.error ? <EmptyState title={t("saves.unavailable")} hint={errorText(slots.error)} /> : (
           <Table aria-label={t("saves.files")} columns={cols} rows={slots.data ?? []} rowKey={(s) => s.path} rowHeight={42} empty={<EmptyState title={t("saves.none")} />} />
         )}
