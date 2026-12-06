@@ -2896,8 +2896,8 @@
       "webPanelOpen": "Pannello web aperto su {origin}",
       "webPanelViaSsh": "tramite SSH",
       "webPanelNote": {
-        "one": "Aperto nel browser. Si chiude da solo {count} minuto dopo la sua ultima scheda.",
-        "other": "Aperto nel browser. Si chiude da solo {count} minuti dopo la sua ultima scheda."
+        "one": "Aperto nel browser. Si chiude da solo {count} minuto dopo la chiusura dell'ultima scheda.",
+        "other": "Aperto nel browser. Si chiude da solo {count} minuti dopo la chiusura dell'ultima scheda."
       },
       "webPanelShared": "Questo sistema non può dare a ogni server un indirizzo proprio, quindi i pannelli di server diversi condividono i cookie di accesso.",
       "webPanelFingerprint": "Certificato {fingerprint}",
@@ -2959,7 +2959,7 @@
         "leaveHint": "L'avvio continua; il pallino del server lo mostra, e una notifica avvisa quando è in esecuzione.",
         "stop": "Ferma",
         "stopHint": "Interrompe l'avvio e spegne il server.",
-        "join": "I giocatori entrano a In esecuzione",
+        "join": "Si entra quando è in esecuzione",
         "joinHint": "Il mondo si sta ancora caricando."
       },
       "kilnUpdate": "Aggiornamento di Kiln",
@@ -3110,7 +3110,7 @@
       "runsOn": "Gira su",
       "actions": "Azioni rapide",
       "overSsh": "{host} tramite SSH",
-      "since": "dalle {time}",
+      "since": "da {time}",
       "updateWord": "Aggiorna",
       "updateTitle": "È uscito Kiln {version}",
       "perSecond": "{rate}/s",
@@ -3412,8 +3412,8 @@
       "cancel": "Annulla",
       "srRunning": "{title}: {step}.",
       "srDone": "{title}: {result}.",
-      "srFailed": "{title} non riuscito: {reason}",
-      "srCanceled": "{title}: annullato.",
+      "srFailed": "{title}: operazione non riuscita: {reason}",
+      "srCanceled": "{title}: operazione annullata.",
       "linesLabel": "Tutte le righe di questa azione",
       "failedMarker": "L'ultima azione non è riuscita: {reason}"
     },
@@ -3484,8 +3484,8 @@
       "createdKilnStarted": "Installato con Kiln {kiln} e avviato in {time}.",
       "backedUp": "Backup fatto in {time}.",
       "removed": "Rimosso dal launcher. I suoi file restano sul disco.",
-      "failed": "{what} non riuscito dopo {time}: {reason}",
-      "canceled": "{what} annullato dopo {time}.",
+      "failed": "{what}: operazione non riuscita dopo {time}: {reason}",
+      "canceled": "{what}: operazione annullata dopo {time}.",
       "modsAdded": "Mod aggiunte ({steps}: {time})."
     },
     "wizard": {
