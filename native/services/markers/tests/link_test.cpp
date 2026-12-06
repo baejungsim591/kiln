@@ -1226,6 +1226,33 @@ void limits() {
     kmk_test::end("link.limits_and_release_owner");
 }
 
+// No Kiln limit on the server's sent markers in all (1024 until 0.2.0-dev.32.25): nine publishers send 128 each, to
+// three players (384 a player, under what kiln:markers v1 carries to one): 1152 definitions, every one accepted and seen.
+void server_holds_more_than_1024() {
+    kmk_test::begin();
+    World w;
+    Proc* players[3] = {&w.client(), &w.client(), &w.client()};
+    for (int i = 0; i < 3; ++i) w.net.join(players[i], 0x81 + i, 101 + i);
+    w.net.settle();
+    for (KilnOwner o = 10; o < 19; ++o) {
+        const std::string ns = "pub" + std::to_string(o);
+        CHECK_EQ(w.srv.store.bind(o, KilnStr{ns.data(), ns.size()}), KILN_OK);
+        const KilnEntity to = 101 + (o - 10) % 3;
+        for (int i = 0; i < 128; ++i) {
+            Spec s("d" + std::to_string(i), "t");
+            KilnMarkerResult rr = res();
+            CHECK_EQ(w.srv.server->send(o, to, &s, &rr), KILN_OK);
+            CHECK_EQ(rr.status, KILN_MARKER_ACCEPTED);
+            if (i % 30 == 0) w.net.step();
+        }
+        w.net.step();
+    }
+    CHECK_EQ(w.srv.server->definitions(), 1152u);
+    w.net.settle(400);
+    for (Proc* p : players) CHECK_EQ(p->received().size(), size_t{384});
+    kmk_test::end("link.server_holds_more_than_1024: no limit on sent markers in all");
+}
+
 void error_rule() {
     kmk_test::begin();
     World w;
@@ -1766,6 +1793,7 @@ int main(int argc, char** argv) {
     fuzz_wire_and_roles();
     respawn_keeps_target_layer();
     limits();
+    server_holds_more_than_1024();
     error_rule();
     native_tooltip_per_player();
     player_deletes_over_the_link();

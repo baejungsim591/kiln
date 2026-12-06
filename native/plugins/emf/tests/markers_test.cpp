@@ -239,11 +239,7 @@ static KilnResult KILN_CALL f_set_local(KilnOwner owner, const KilnMarkerSpec* s
     calls.push_back("set " + k.second);
     auto it = local.find(k);
     if (it != local.end() && it->second == rec) return status(r, KILN_MARKER_ACCEPTED);
-    if (it == local.end()) {
-        size_t mine = 0;
-        for (const auto& kv : local) mine += kv.first.first == owner;
-        if (mine >= 128) return status(r, KILN_MARKER_FULL, "Full: namespace has 128 local markers (the most)");
-    }
+    // kiln.markers keeps no count limit on local markers (since 0.2.0-dev.32.25; 128 per namespace and 512 in all before)
     local[k] = rec;
     status(r, KILN_MARKER_ACCEPTED);
     r->affected = 1;
@@ -632,21 +628,25 @@ static void test_ownership(const EmfApi& t) {
     CHECK(t.marker_clear() == 0);
     g_caller = &mod_a;
     CHECK(t.marker_remove("same") && !t.marker_remove("same"));
-    // limits: Kiln holds 128 markers per mod (EMF 256): the 129th is false, logged
+    // no Kiln limit on a mod's markers (128 until 0.2.0-dev.32.25; EMF 256) nor on all of them (512 until then; EMF
+    // 1024): 300 for each of two mods, every one kept, nothing refused
     char id[16];
-    for (int i = 0; i < 128; ++i) {
-        std::snprintf(id, sizeof id, "m%d", i);
-        EmfMarker k = marker(id);
-        CHECK(t.marker_set(&k));
-    }
-    EmfMarker over = marker("m128");
     refusal_log.clear();
-    CHECK(!t.marker_set(&over) && !refusal_log.empty() && refusal_log.back().find("128") != std::string::npos);
-    // an update of one of the 128 still works; remove makes room
+    for (Mod* m : {&mod_a, &mod_b}) {
+        g_caller = m;
+        for (int i = 0; i < 300; ++i) {
+            std::snprintf(id, sizeof id, "m%d", i);
+            EmfMarker k = marker(id);
+            CHECK(t.marker_set(&k));
+        }
+    }
+    CHECK(refusal_log.empty() && local.size() == 600 && local_of(mod_a, "m299") && local_of(mod_b, "m299"));
     EmfMarker upd = marker("m5");
     upd.text = "five";
-    CHECK(t.marker_set(&upd) && t.marker_remove("m0") && t.marker_set(&over));
-    CHECK(t.marker_clear() == 128);
+    CHECK(t.marker_set(&upd) && t.marker_remove("m0"));
+    CHECK(t.marker_clear() == 299 && local.size() == 300);
+    g_caller = &mod_a;
+    CHECK(t.marker_clear() == 300 && local.empty());
     // the client world stops: Kiln's records are gone, and so are the mod's markers here
     EmfMarker w = marker("w");
     CHECK(t.marker_set(&w));
@@ -825,6 +825,15 @@ static void test_send(const EmfApi& t) {
     tick_thread = true;
     markers_after_step(reinterpret_cast<EmfWorld*>(worlds[0]), EMF_WORLD_SERVER);
     CHECK(sent_of(lua, 5, "later") && !sent_of(lua, 5, "ok1"));
+    // no Kiln limit on the calls waiting for the server's step (1024 until 0.2.0-dev.32.25): 1500 kept, in order
+    refusal_log.clear();
+    tick_thread = false;
+    for (int i = 0; i < 1500; ++i) CHECK(t.marker_unsend(5, "later") == 0);
+    CHECK(one(t, 5, batch[0]) == 0);  // "ok1" again, after them
+    tick_thread = true;
+    CHECK(refusal_log.empty());
+    markers_after_step(reinterpret_cast<EmfWorld*>(worlds[0]), EMF_WORLD_SERVER);
+    CHECK(!sent_of(lua, 5, "later") && sent_of(lua, 5, "ok1"));
     // a joined client's game (no server world here): 0 at once, nothing kept
     worlds[0] = 0;
     tick_thread = false;

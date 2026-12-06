@@ -423,7 +423,6 @@ KilnResult Server::send(KilnOwner owner, KilnEntity recipient, const KilnMarkerS
         if (!existed) {
             if (p->count >= kPerPublisherSent)
                 return refuse(r, KILN_MARKER_FULL, "Full: '%s' has %u sent markers (broadcast and per-player together; the most)", ns.c_str(), kPerPublisherSent);
-            if (defs_ >= kServerDefinitions) return refuse(r, KILN_MARKER_FULL, "Full: the server holds %u sent markers (the most)", kServerDefinitions);
             if (!to && broadcast_ >= kBroadcastRecords) return refuse(r, KILN_MARKER_FULL, "Full: %u broadcast markers (the most)", kBroadcastRecords);
         }
         if (!to) {
@@ -663,7 +662,6 @@ KilnResult Server::suppress_sent(KilnOwner owner, KilnEntity recipient, KilnStr 
     if (!old) {
         if (p->count >= kPerPublisherSent)
             return refuse(r, KILN_MARKER_FULL, "Full: '%s' has %u sent markers (broadcast and per-player together; the most)", ns.c_str(), kPerPublisherSent);
-        if (defs_ >= kServerDefinitions) return refuse(r, KILN_MARKER_FULL, "Full: the server holds %u sent markers (the most)", kServerDefinitions);
     }
     const char* why = nullptr;
     if (!store_.server_change(owner, old ? KILN_MARKER_UPDATED : KILN_MARKER_ADDED, KILN_MARKER_SERVER_TARGET, to->entity, to->generation, k, 1,
@@ -1123,7 +1121,6 @@ void Server::on_map_delete(Link& l, const wire::MapDelete& m, uint64_t now) {
         mark();
     };
     if (!old && p->count >= kPerPublisherSent) return refuse("its publisher has 128 sent markers (the most)");
-    if (!old && defs_ >= kServerDefinitions) return refuse("the server holds 1024 sent markers (the most)");
     const char* why = nullptr;
     if (!store_.server_change(p->owner, KILN_MARKER_REMOVED, KILN_MARKER_SERVER_TARGET, l.entity, l.generation, m.key, 1,
                               KILN_MARKER_PLAYER_DELETED, true, &why))

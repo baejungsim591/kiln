@@ -25,10 +25,11 @@ namespace kmk {
 
 constexpr uint32_t kRoleServer = 0, kRoleClient = 1;
 
-// Count limits (policy; chapter 04 §4.5).
-constexpr uint32_t kPerNamespace = 128;         // live records per namespace and source
-constexpr uint32_t kLocalRecords = 512;         // local records in the process
-constexpr uint32_t kClientRecords = 1024;       // local + received on a client
+// Count limits (chapter 04 §4.5). Local records have none since 0.2.0-dev.32.25 (kiln#142: 128 per namespace, 512 in the
+// process and 1024 with received ones before; the owner's rule: no Kiln-side limits). Received records keep what kiln:markers
+// v1 can carry (kReceivedRecords in store.cpp: a snapshot holds 512) and what every deployed receiver checks a server
+// against (128 per namespace): a server sends no more (server.h).
+constexpr uint32_t kReceivedPerNamespace = 128;  // received records per namespace (the server's kPerPublisherSent)
 constexpr uint32_t kNamespaces = 64;            // distinct namespaces ever bound in the process (the ledger)
 constexpr uint32_t kPendingPerPublisher = 64;   // accepted changes of one publisher waiting for its dispatch
 constexpr uint32_t kPendingPerRole = 256;       // ... of all publishers of a role
@@ -166,7 +167,8 @@ public:
     // Applies one received transaction at once or not at all. replace: the upserts are the whole new view (a snapshot);
     // else they and the removes patch it (a delta). One logical note per changed key (audience RECEIVED, peer_generation):
     // ADDED, UPDATED (another wire id or revision), REMOVED; the same wire id and revision again is no change. Limits:
-    // 512 received, 1024 with the local ones, 128 per namespace; received text 1 MiB of new arena bytes in all and 256 KiB
+    // 512 received and 128 per namespace (what kiln:markers v1 and deployed receivers carry; local records do not count
+    // against them since 0.2.0-dev.32.25); received text 1 MiB of new arena bytes in all and 256 KiB
     // per namespace. False and *why (nothing changed) when a limit would be passed.
     bool received_apply(uint64_t peer_generation, const std::vector<ReceivedRecord>& upserts,
                         const std::vector<std::tuple<std::string, uint64_t, std::string>>& removes, bool replace, uint32_t cause, std::string* why);
