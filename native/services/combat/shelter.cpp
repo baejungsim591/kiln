@@ -48,6 +48,7 @@
 #include "services/kiln_types.h"
 #include "services/kiln_world.h"
 #include "shelter_core.h"
+#include "../owner_retire.h"
 #include "../world/kiln_world_aitarget_internal.h"  // kiln.internal.world.aitarget: the frame ai.target binder's forget
 
 namespace kc::shelter {
@@ -468,6 +469,7 @@ void KILN_CALL on_player(const KilnPlayerEvent* ev, void*) {
 // ---- the table ----
 KilnResult KILN_CALL t_hold(KilnOwner owner, KilnEntity player, uint64_t* hold) {
     if (!hold || !player_id(player)) return KILN_ERR_INVALID_ARGUMENT;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (!g_hits) return KILN_ERR_UNAVAILABLE;
     if (!on_tick()) return KILN_ERR_WRONG_THREAD;
     const uintptr_t w = server_world();
@@ -515,6 +517,11 @@ KilnResult KILN_CALL t_status(KilnShelterStatus* out) {
     std::snprintf(out->detail, sizeof out->detail, "%s", detail.c_str());
     return KILN_OK;
 }
+// bugs-1206 (services/owner_retire.h): a revoked owner's holds end as on release_owner (any thread, the holds' lock)
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    t_release_owner(owner);
+}
 const KilnCombatShelterApi kTable = {{sizeof(KilnCombatShelterApi), KILN_COMBAT_SHELTER_VERSION},
                                      &t_hold, &t_release, &t_release_owner, &t_sheltered, &t_list, &t_status};
 
@@ -528,6 +535,7 @@ void boot(const KilnApi* api, KilnOwner owner, bool hits) {
     g_hits = hits;
     g_caps = static_cast<const KilnCapsApi*>(api->service(ks(KILN_CAPS_SERVICE), 1));
     report_row();
+    if (!kiln::retire::attach(api, owner, &owner_retiring)) LOGW("kiln.hooks has no owner cleanup: a revoked owner's holds stay");
     api->register_service(owner, ks(KILN_COMBAT_SHELTER_SERVICE), &kTable);
 }
 

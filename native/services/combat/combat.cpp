@@ -44,6 +44,7 @@
 #include "hold_filter.h"
 #include "reflected_hit.h"
 #include "inline_hit.h"
+#include "../owner_retire.h"
 #include "inline_hit_layout.h"
 #include "environment_damage.h"
 #include "villager_guard.h"
@@ -2305,6 +2306,7 @@ void mh_fill(KilnMaxHealth* out, KilnOwner owner, const kc::maxhp::Reading& r, c
 
 KilnResult t_max_health_raise(KilnOwner owner, KilnEntity e, int32_t at_least, KilnMaxHealth* out) {
     if (KilnResult rc = mh_enter(owner, e, out, true); rc != KILN_OK) return rc;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (at_least < 1 || at_least > KILN_MAX_HEALTH_TARGET_MAX) return out->refusal = KILN_MAX_HEALTH_REFUSAL_VALUE, KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard lock(g_mh_mu);
     kc::maxhp::Reading r;
@@ -2594,6 +2596,7 @@ KilnResult t_set_invulnerable(KilnOwner owner, KilnEntity e, bool on) {
     return KILN_OK;
 }
 KilnResult t_set_invulnerable_gated(KilnOwner owner, KilnEntity e, bool on) {
+    if (on && kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     const KilnResult rc = t_set_invulnerable(owner, e, on);
     if (rc == KILN_OK) kc::gatebind::god_hold(owner, e, on);  // the holder's Gate pin (session only), outside g_mu
     return rc;
@@ -2890,6 +2893,15 @@ const KilnCombatApi kTable = {
     &t_hit_subscribe, &t_hit_unsubscribe,
     &kc::environment::subscribe, &kc::environment::unsubscribe, &kc::environment::status,
 };
+
+// bugs-1206 (services/owner_retire.h): a revoked owner's hit and environment subscriptions (later ones are refused with
+// KILN_ERR_REVOKED), invulnerability, max-health raises and queued hits end as on release_owner, on the tick thread
+// (outside a step: no hit callback runs, so the drain does not wait); inside a hit callback, from a task posted there.
+void owner_retired(KilnOwner owner) { t_release_owner(owner); }
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    kiln::retire::on_tick<&owner_retired>(g_api, g_owner, owner, !kc::inlinehit::inside);
+}
 
 // ============================================================================ boot ===============================
 
@@ -3205,6 +3217,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     kc::shelter::boot(api, owner, g_hits_ok);
     // kiln.combat.damage (0.2.0-dev.32.9, kiln#174): the end of the game's damage computation; links only with a handler
     kc::damage::boot(api, owner, g_hits_ok, &damage_pending_index);
+    if (!kiln::retire::attach(api, owner, &owner_retiring)) LOGI("kiln.hooks has no owner cleanup: a revoked owner's subscriptions stay");
     // Published even when parts are off on this build: those functions return KILN_ERR_UNAVAILABLE, status() says so.
     return api->register_service(owner, KilnStr{KILN_COMBAT_SERVICE, std::strlen(KILN_COMBAT_SERVICE)}, &kTable);
 }
