@@ -1747,8 +1747,115 @@ fn overlay_crash_guard_record_is_in_the_report() {
     assert!(r.summary.contains("Overlay guard: trying, stage device seen; 1 earlier close at device seen"), "{}", r.summary);
     f.w("kiln/state/overlay-start.guard", "5 2 3 3 1 0 0.2.0-dev.32.20 w2-1f2e\n");
     assert!(build(&f.input()).summary.contains("Overlay guard: guarded (drawing off for one start), stage device seen; 1 earlier close"));
-    f.w("kiln/state/overlay-start.guard", "garbage");
-    assert!(build(&f.input()).summary.contains("Overlay guard: a record this launcher does not read"));
+    for text in ["", "garbage", "5 1 3 3 1", "6 1 3 3 1 0 - w2-none\n"] {
+        f.w(OVERLAY_GUARD, text);
+        let r = build(&f.input());
+        assert!(r.summary.contains("Overlay guard: a record this launcher does not read"), "{text:?}: {}", r.summary);
+        assert!(file(&r, "game/kiln/logs/kiln.log").is_some(), "a bad record never stops the report");
+    }
+}
+
+/// The words and numeric values come from overlay_guard.h's Phase, Stage and encode, not the launcher's own state.
+#[test]
+fn overlay_guard_summary_covers_every_phase_and_stage() {
+    for (phase, name) in ["complete", "trying", "guarded (drawing off for one start)", "retry",
+        "locked (drawing off until the record is deleted)"].iter().enumerate() {
+        for (stage, words) in ["before hooks", "hooks installed", "instance seen", "device seen", "swapchain created",
+            "the overlay's first draw", "the game stalled after the overlay's first frame", "first frame presented"].iter().enumerate() {
+            let text = format!("5 {phase} {stage} {stage} 0 0 0.2.0-dev.32.20 w2-1f2e\n");
+            assert_eq!(overlay_guard_line(&text), format!("{name}, stage {words}"), "{text}");
+        }
+    }
+    assert_eq!(overlay_guard_line("5 4 5 3 2 1 - w2-1f2e\n"),
+        "locked (drawing off until the record is deleted), stage the overlay's first draw; 2 earlier close at device seen");
+}
+
+/// Older formats have fewer fields and a different numeric value for "first frame presented" (overlay_guard.h parse).
+#[test]
+fn overlay_guard_summary_reads_the_native_versions_without_misnaming_stages() {
+    for text in ["1 0 5 5 1 w1-none\n", "2 0 5 5 1 1 w1-none\n", "3 0 5 5 1 0 - w2-none\n",
+        "4 0 6 6 1 0 0.2.0-dev.30.2 w2-none\n", "5 0 7 7 1 0 0.2.0-dev.32.20 w2-none\n"] {
+        assert_eq!(overlay_guard_line(text), "complete, stage first frame presented; 1 earlier close at first frame presented", "{text}");
+    }
+    assert_eq!(overlay_guard_line("4 1 5 5 0 0 0.2.0-dev.30.2 w2-none\n"), "trying, stage the overlay's first draw");
+}
+
+#[test]
+fn overlay_guard_summary_rejects_partial_and_malformed_records() {
+    let valid = "5 1 3 3 1 0 0.2.0-dev.32.20 w2-1f2e\n";
+    let mut bad: Vec<String> = vec!["", " \n", "garbage", "5", "5 1 3 3", "5 1 3 3 1", "5 1 3 3 1 0",
+        "5 1 3 3 1 0 0.2.0-dev.32.20", "1 1 3 3 1", "2 1 3 3 1 0", "3 1 3 3 1 0 -", "4 1 3 3 1 0 -"]
+        .into_iter().map(str::to_string).collect();
+    for (field, value) in [(0, "0"), (0, "6"), (1, "5"), (2, "8"), (3, "8"), (4, "3"), (5, "2")] {
+        let mut fields: Vec<&str> = valid.split_whitespace().collect();
+        fields[field] = value;
+        bad.push(fields.join(" "));
+    }
+    for field in 0..6 {
+        for value in ["no", "-1", "4294967296", "999999999999999999999999999999999999"] {
+            let mut fields: Vec<&str> = valid.split_whitespace().collect();
+            fields[field] = value;
+            bad.push(fields.join(" "));
+        }
+    }
+    bad.extend([format!("{valid}extra"), format!("5 1 3 3 1 0 {} w2-none\n", "k".repeat(65)),
+        format!("5 1 3 3 1 0 - {}\n", "w".repeat(129)), "1 1 6 3 0 w1-none\n".into(),
+        "4 1 7 3 0 0 - w2-none\n".into(), format!("{valid}{}", " ".repeat(512))]);
+    let accepted: Vec<_> = bad.iter().filter(|text| overlay_guard_line(text) != "a record this launcher does not read").collect();
+    assert!(accepted.is_empty(), "invalid records accepted as valid: {accepted:?}");
+    // Boundaries that the native parser accepts must stay readable.
+    assert_eq!(overlay_guard_line(&format!("5 1 3 3 0 1 {} {}\r\n", "k".repeat(64), "w".repeat(128))),
+        "trying, stage device seen");
+}
+
+#[test]
+fn overlay_guard_summary_rejects_an_oversized_file_even_with_a_valid_prefix() {
+    let f = Fx::healthy("overlay-guard-oversized");
+    let mut text = "5 1 3 3 0 0 - w2-none\n".to_string();
+    text.push_str(&" ".repeat(512 - text.len()));
+    f.w(OVERLAY_GUARD, &text);
+    assert!(build(&f.input()).summary.contains("Overlay guard: trying, stage device seen"), "512 bytes is still valid");
+    text.push(' ');
+    f.w(OVERLAY_GUARD, &text);
+    let r = build(&f.input());
+    assert!(r.summary.contains("Overlay guard: a record this launcher does not read"), "{}", r.summary);
+    assert!(file(&r, "game/kiln/logs/kiln.log").is_some(), "a bad record never stops the rest of the report");
+}
+
+#[test]
+fn overlay_guard_collection_is_bounded_redacted_and_listed_as_kiln_state() {
+    let f = Fx::healthy("overlay-guard-collection");
+    let private = "password=hunter2 /var/home/frostling/overlay frost-desk 192.168.1.20\n";
+    let mut text = private.to_string();
+    text.push_str(&"x".repeat(FILE_MAX as usize - text.len()));
+    text.push_str("NOT_COLLECTED_AFTER_THE_CAP");
+    f.w(OVERLAY_GUARD, &text);
+    let mut input = f.input();
+    input.exclude = vec!["game/kiln/state/overlay-start.guard".into(), EXCLUDE_OTHER_MODS.into()];
+    let r = build(&input);
+    let raw = file(&r, "game/kiln/state/overlay-start.guard").expect("Kiln's own state cannot be left out");
+    assert!(raw.starts_with("... (only the first 1.0 MB of this file)\n"), "{}", &raw[..raw.len().min(100)]);
+    assert!(raw.contains("<redacted>") && raw.contains("<home>") && raw.contains("<host>") && raw.contains("<ip>"));
+    for secret in ["hunter2", "frostling", "frost-desk", "192.168.1.20", "NOT_COLLECTED_AFTER_THE_CAP"] {
+        assert!(!raw.contains(secret), "{secret} must not be collected");
+    }
+    let c = contents(&r);
+    let entry = c.files.iter().find(|entry| entry.path == "game/kiln/state/overlay-start.guard").unwrap();
+    assert_eq!((entry.group, entry.about.as_str(), entry.excludable, entry.excluded), (FileGroup::Settings, "state", false, false));
+    assert!(r.summary.contains("Overlay guard: a record this launcher does not read"));
+}
+
+#[cfg(unix)]
+#[test]
+fn overlay_guard_file_links_are_not_followed() {
+    let f = Fx::healthy("overlay-guard-link");
+    let outside = f.root.join("outside.guard");
+    std::fs::write(&outside, "5 1 3 3 1 0 - w2-none\nDO_NOT_COLLECT_FROM_LINK\n").unwrap();
+    std::os::unix::fs::symlink(&outside, f.game.join(OVERLAY_GUARD)).unwrap();
+    let r = build(&f.input());
+    assert!(!r.summary.contains("Overlay guard:"));
+    assert!(file(&r, "game/kiln/state/overlay-start.guard").is_none());
+    assert!(r.files.iter().all(|(_, bytes)| !String::from_utf8_lossy(bytes).contains("DO_NOT_COLLECT_FROM_LINK")));
 }
 
 /// Player report (Nexus, 2026-11-11): a client's server mods (Loot Leveler) are "skipped" in the menu's mods.json and

@@ -1240,6 +1240,7 @@ pub fn os_info() -> OsInfo {
 
 /// kiln.ui's overlay crash guard record (native/services/ui/overlay_guard.h `encode`, format 5 since 0.2.0-dev.32.8).
 const OVERLAY_GUARD: &str = "kiln/state/overlay-start.guard";
+const OVERLAY_GUARD_UNREADABLE: &str = "a record this launcher does not read";
 
 /// The record in words: phase, the overlay's start stage it last reached, earlier closes. "trying" with a stage before
 /// "first frame presented" and the game not running: that start ended there without a normal exit.
@@ -1248,14 +1249,27 @@ fn overlay_guard_line(text: &str) -> String {
         "locked (drawing off until the record is deleted)"];
     const STAGES: [&str; 8] = ["before hooks", "hooks installed", "instance seen", "device seen", "swapchain created",
         "the overlay's first draw", "the game stalled after the overlay's first frame", "first frame presented"];
-    let n: Vec<usize> = text.split_whitespace().take(5).map_while(|w| w.parse().ok()).collect();
-    match n[..] {
-        [5, phase, stage, failed, count] if phase < PHASES.len() && stage < STAGES.len() && failed < STAGES.len() => {
-            let earlier = if count > 0 { format!("; {count} earlier close at {}", STAGES[failed]) } else { String::new() };
-            format!("{}, stage {}{earlier}", PHASES[phase], STAGES[stage])
+    let read = || -> Option<String> {
+        // Match overlay_guard.h's parse, including the fields the summary does not display. A partial record is not
+        // evidence of the stage reached, and future formats must not be read as this one.
+        if text.len() > 512 { return None; }
+        let mut fields = text.split_ascii_whitespace();
+        let n: Vec<u32> = fields.by_ref().take(5).map(str::parse).collect::<Result<_, _>>().ok()?;
+        let [version, phase, mut stage, mut failed, count] = n[..] else { return None };
+        if !(1..=5).contains(&version) || phase >= PHASES.len() as u32 || count > 2 { return None; }
+        if version >= 2 && fields.next()?.parse::<u32>().ok()? > 1 { return None; }
+        if version >= 3 && fields.next()?.len() > 64 { return None; }
+        let last = if version == 5 { 7 } else if version == 4 { 6 } else { 5 };
+        if stage > last || failed > last || fields.next()?.len() > 128 || fields.next().is_some() { return None; }
+        // Before format 5 there was no stalled stage; before format 4 there was no first-draw stage either.
+        if version < 5 {
+            if stage == last { stage = 7; }
+            if failed == last { failed = 7; }
         }
-        _ => "a record this launcher does not read".into(),
-    }
+        let earlier = if count > 0 { format!("; {count} earlier close at {}", STAGES[failed as usize]) } else { String::new() };
+        Some(format!("{}, stage {}{earlier}", PHASES[phase as usize], STAGES[stage as usize]))
+    };
+    read().unwrap_or_else(|| OVERLAY_GUARD_UNREADABLE.into())
 }
 
 fn rel(game: &Path, r: &str) -> PathBuf {
@@ -1983,8 +1997,9 @@ pub fn build(input: &ReportInput) -> Report {
             let _ = writeln!(ls, "boot.json:     none (Kiln has not started in this game, or this is not where it writes)");
         }
     }
-    if let Ok(Some((bytes, _))) = head(&rel(&game, OVERLAY_GUARD), 512) {
-        let _ = writeln!(ls, "Overlay guard: {}", overlay_guard_line(&String::from_utf8_lossy(&bytes)));
+    if let Ok(Some((bytes, cut))) = head(&rel(&game, OVERLAY_GUARD), 512) {
+        let line = if cut { OVERLAY_GUARD_UNREADABLE.into() } else { overlay_guard_line(&String::from_utf8_lossy(&bytes)) };
+        let _ = writeln!(ls, "Overlay guard: {line}");
     }
     let mods = crate::state::read_mods(&game).unwrap_or_else(|e| {
         cx.err("kiln/state/mods.json", e.message);

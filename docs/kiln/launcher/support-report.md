@@ -106,6 +106,11 @@ the report redacts their paths in the same way as the other launcher log lines.
   each mod's state and reason, read as on Logs > Engines), the last boot in kiln.log (`logs::boot_state`), the newest
   crash report.
 
+The overlay guard summary reads formats 1–5, using each format's stage numbers. An empty, incomplete, malformed,
+unknown-version or oversized record (more than 512 bytes) says "a record this launcher does not read" on that one
+line; a missing or unreadable file adds no line. The raw file is collected as Kiln state with the same redaction and
+1 MiB cap as the other state files, even when the summary cannot read its format.
+
 ### Findings
 
 Each is one plain sentence. `problem` explains why mods don't load, `warning` may, `note` is context.
