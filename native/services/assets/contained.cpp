@@ -24,7 +24,7 @@ std::wstring final_path(HANDLE h) {
 
 bool id_of(HANDLE h, FileId* id) {
     FILE_ID_INFO info{};
-    static_assert(sizeof(info) == 24 && offsetof(FILE_ID_INFO, FileId) == 8);
+    static_assert(sizeof(info) == 24 && offsetof(FILE_ID_INFO, FileId) == 8);  // kiln-game-value: not a game value: the Windows SDK's FILE_ID_INFO layout (winbase.h)
     const bool ok = GetFileInformationByHandleEx(h, FileIdInfo, &info, sizeof(info)) != 0;
     const int error = ok ? 0 : static_cast<int>(GetLastError());
     FileId full{info.VolumeSerialNumber, 0, 0};
