@@ -741,8 +741,13 @@ void drop_tables() {
 
     // the start: the definition goes through the adapter and pins its identity (missing content: entry_compat)
     std::map<registry::EntryRef, json> defined, pinned;
+    std::optional<std::string> stored;
     in.define_entry = [&](const auto& ref, const auto& body, std::string*) { defined[ref] = body; return true; };
-    in.pin_definition = [&](const auto& ref, const auto& body, auto*) { pinned[ref] = body; return true; };
+    in.pin_definition = [&](const auto& ref, const auto& body, std::string* why) {
+        pinned[ref] = body;
+        return registry::pin_entry(stored, ref.id.substr(0, ref.id.find(':')), ref.id, ref.registry, body.value("guid", ""), body.value("base", ""),
+                                   [&](const std::string& text) { stored = text; return true; }, why);
+    };
     registry_entries_prepare(&in);
     const registry::EntryRef lily{"drops", "nightcrops:lily_seedling"};
     g6(defined.count(lily) && sv(pinned[lily], "guid") == fake_guid("drops", "nightcrops:lily_seedling") && sv(pinned[lily], "base") == GENTIAN_SEEDLING,

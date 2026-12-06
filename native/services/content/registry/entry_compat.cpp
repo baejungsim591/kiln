@@ -21,7 +21,7 @@ bool base_text(const std::string& value) {
 // The registries with entry add (registry_entries.h): their added entries are pinned. Loot entries pin their item's GUID (as
 // their base too: what a loot entry is like is no structure, registry_entries.cpp pin_body).
 bool pinned_registry(const std::string& registry) {
-    for (const char* r : {"items", "recipes", "creatures", "impacts", "buffs", "perks", "abilities", "skills", "loot", "stations"})
+    for (const char* r : {"items", "recipes", "creatures", "impacts", "buffs", "perks", "abilities", "skills", "loot", "stations", "drops"})
         if (registry == r) return true;
     return false;
 }
