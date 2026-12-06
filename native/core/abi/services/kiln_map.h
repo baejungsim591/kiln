@@ -105,9 +105,10 @@
  *     the GPU images (Kiln's native images, kiln-ui): an image is never reused while the GPU may still read it, evicted
  *     only when the game cannot make another one, dropped at a world change and freed when the layer goes. A key's
  *     pixels never change (supplying a held key again does nothing); new pixels take a new key.
- *   - Tile generations: each layer counts its generations from 1; a world change, layer_clear and a renderer reset
- *     start the next. The draw frame carries the current one and layer_supply takes it back: pixels painted for an
- *     older generation are refused before Kiln reads them (STALE).
+ *   - Tile generations: each layer counts its generations from 1; a world change and layer_clear start the next.
+ *     The draw frame carries the current one and layer_supply takes it back: pixels painted for an older generation
+ *     are refused before Kiln reads them (STALE). A renderer change drops the tiles (they read MISSING) and keeps the
+ *     generation: pixels painted for this world are still right.
  *   - No cap of Kiln's on layers, tiles or GPU bytes: those limits are the game's (GPU memory, its image table, its
  *     upload memory). Only pixels still waiting for upload have a budget: over it, layer_supply answers DEFERRED (BUSY).
  *   - Teardown: layer_destroy never blocks; the optional release(user) runs once after the layer's last draw callback.
@@ -491,7 +492,7 @@ typedef struct KilnMapApi {
     /* Copies the pixels of `key` for the layer's tile generation `generation` (a draw frame's) and queues them for
      * upload. rgba8 holds `bytes` bytes; Kiln reads (height - 1) * stride + width * 4 of them before it returns (stride
      * 0: rows packed, width * 4) and keeps no pointer. Checked before any byte is read: a generation that is not the
-     * layer's now (REFUSED, STALE: a world change, layer_clear or a renderer reset came since), key 0 (BAD_KEY), width
+     * layer's now (REFUSED, STALE: a world change or layer_clear came since), key 0 (BAD_KEY), width
      * or height 0 or a row past 4 GiB (BAD_SIZE), a stride below width * 4 (BAD_STRIDE), fewer bytes than that
      * (SHORT_BUFFER). Keys are immutable: supplying a key the layer holds (pending or ready) again is ACCEPTED and
      * copies nothing; new pixels take a new key (or release the old one first). OK: *status and *why

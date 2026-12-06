@@ -113,7 +113,7 @@ public:
     void set_state(State s, const std::string& why);  // why: the reason layer_info gives while not on (no-op once faulted)
     State state() const;
     void owner_retired(KilnOwner owner);  // ends its layers as layer_destroy does (no game call)
-    void next_generation(const char* why);  // every layer's next tile generation (a world change, a renderer reset)
+    void next_generation(const char* why);  // every layer's next tile generation (a world change)
     uint64_t generation(KilnHandle layer) const;  // tests: the layer's tile generation now, 0 unknown
     void draw(const DrawPass& pass);      // one drawing call of the map (main thread)
     bool any_visible() const;             // a visible layer exists (the host's early out)
