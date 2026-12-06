@@ -110,13 +110,12 @@ public:
     }
     // IME owns the keyboard once a composition starts; native search fails closed.
     void ime_started() {
+        std::lock_guard lock(mu_);
         if (log_open_.exchange(false, std::memory_order_acq_rel)) {  // the IME types into the field: the panel closes
-            std::lock_guard lock(mu_);
             log_pending_.clear();
             log_pending_.push_back({Action::LogClose, 0});
         }
         if (!searching_.exchange(false, std::memory_order_acq_rel)) return;
-        std::lock_guard lock(mu_);
         pending_.clear();
         pending_.push_back({Action::SearchCancel, 0});
     }
@@ -435,8 +434,8 @@ public:
     // Kiln.Ui closed the panel (Enter took a line, Esc with an empty search, the Close button): the field's keys are the
     // game's again. A held Enter's or Esc's auto-repeat stays the panel's until its release (choice_*_held_).
     void log_close() {
-        log_open_.store(false, std::memory_order_release);
         std::lock_guard lock(mu_);
+        log_open_.store(false, std::memory_order_release);
         log_pending_.clear();
     }
     // Window-thread WM_CHAR: the character of the press of the panel's binding that opened or closed it.
@@ -447,9 +446,9 @@ public:
     // Window-thread WM_CHAR while the panel is open: typed text goes to its search, never to the field behind it. Control
     // characters (Ctrl+C's, Backspace's) are dropped; Enter, Esc and Tab come as keys.
     bool log_character(uint32_t ch) {
+        std::lock_guard lock(mu_);
         if (!focused() || !log_open()) return false;
         if (ch < 0x20 || ch == 0x7f) return true;
-        std::lock_guard lock(mu_);
         if (log_pending_.size() < kLogQueue) log_pending_.push_back({Action::LogCharacter, ch});
         return true;
     }
