@@ -387,7 +387,7 @@
       "enableGliderTurbulences": "Turbulencje szybowca",
       "weatherFrequency": "Pogoda",
       "randomSpawnerAmount": "Ilość wrogów",
-      "flameLevelFogRemoval": "Poziom Płomienia usuwający Mgłę",
+      "flameLevelFogRemoval": "Wymagany poziom Płomienia do zniszczenia Mgły",
       "flameLevelFogRemovalHint": "Poziom Płomienia, przy którym znika Mgła",
       "dayTimeDuration": "Czas trwania dnia",
       "nightTimeDuration": "Czas trwania nocy",

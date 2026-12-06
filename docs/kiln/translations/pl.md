@@ -89,6 +89,7 @@ left out. Machine translation by an AI agent: please read it as a native speaker
 | XP | PD (punkty doświadczenia) (game) |
 | Gem Forge | Kuźnia klejnotów (game) |
 | the Flame / Flame level | Płomień / poziom Płomienia |
+| required Flame level for Shroud removal (world setting) | Wymagany poziom Płomienia do zniszczenia Mgły (game, loca ID 2581364027) |
 | the Shroud | Mgła, capitalised (game): "Czas we Mgle", "korzeń Mgły", "Strefy Mgły" |
 | Survivors (roster) | ocalali ("lista ocalałych") (game) |
 | tombstone / grave | nagrobek / grób |
