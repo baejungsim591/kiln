@@ -12,6 +12,8 @@
 //    the last), so EMF's protocol lines, which it consumes, never get here.
 //  - session(): the server link changed (a connect, a disconnect, another world): one separator line.
 //  - rich(): a RichLine body for the current link: kept with the line whose tag2 is its id (either order).
+//  - sensitive_names(): the commands the server marks sensitive (chat_sensitive.h): a line that runs one, or one of the
+//    built-in list, is never kept (#44 leftovers, 0.2.0-dev.32.25); names that arrive later take the lines kept before.
 //  - drawn(): a line the game drew (LineRender): the speaker's name for players' lines (types 0-3), the text the game
 //    drew for a line whose text is a loca tag (tag1 != 0; join/leave, emotes), and whether it is the player's own line.
 //    A name (and own) goes to every waiting line of that account; the drawn text to the waiting line that is this one
@@ -26,8 +28,11 @@
 #include <deque>
 #include <string>
 #include <string_view>
+#include <algorithm>
 #include <unordered_map>
 #include <utility>
+
+#include "chat_sensitive.h"
 
 namespace kui::chat_log {
 
@@ -149,6 +154,10 @@ public:
     // A line the client's chat took. `local`: Kiln added it itself (the local-line flag).
     void add(uint8_t type, std::string_view text, uint32_t tag1, uint32_t tag2, uint64_t account, uint64_t time_ms,
              uint64_t now_ms, bool local) {
+        if (tag1 == 0 && sensitive_.line(text)) {  // a sensitive command's line: kept nowhere, nor its rich body
+            if (tag2 & kIdBit) forget_waiting(tag2);
+            return;
+        }
         Record r;
         r.kind = kLine;
         r.type = type;
@@ -175,6 +184,20 @@ public:
         }
         push(std::move(r));
         expire(now_ms);
+    }
+
+    // The commands the server marks sensitive (an empty set: the built-in list only). The lines of them kept so far go;
+    // when any did, the generation moves (the panel loads the log again). Sequence numbers keep their gap.
+    void sensitive_names(chat_sensitive::Names names) {
+        sensitive_ = std::move(names);
+        const size_t before = lines_.size();
+        for (auto it = lines_.begin(); it != lines_.end();) {
+            if (it->kind != kLine || it->tag1 != 0 || !sensitive_.line(it->text)) { ++it; continue; }
+            if (it->pending) --pending_;
+            rich_bytes_ -= it->rich.size();
+            it = lines_.erase(it);
+        }
+        if (lines_.size() != before) ++generation_;
     }
 
     // The server link changed: one separator, unless the log is empty or ends with one. Bodies of the old link that
@@ -278,11 +301,10 @@ public:
         p.capacity = static_cast<uint32_t>(cap_);
         if (!out || cap < kPageHeader) return p;
         size_t at = kPageHeader;
-        size_t i = 0;
-        if (!lines_.empty() && from > lines_.front().seq) {
-            const uint32_t skip = from - lines_.front().seq;
-            i = skip < lines_.size() ? skip : lines_.size();
-        }
+        // sequence numbers only grow, with gaps where sensitive lines were taken out (sensitive_names)
+        size_t i = static_cast<size_t>(std::lower_bound(lines_.begin(), lines_.end(), from,
+                                                        [](const Record& r, uint32_t seq) { return r.seq < seq; }) -
+                                       lines_.begin());
         for (; i < lines_.size(); ++i) {
             const Record& r = lines_[i];
             const size_t n = record_bytes(r);
@@ -326,6 +348,12 @@ private:
         for (size_t i = 0; i < lines_.size() && pending_ > 0; ++i) {
             Record& r = lines_[i];
             if (r.pending && (i < keep_from || now_ms - r.added_ms > kPendingMs)) unpend(r);
+        }
+    }
+    void forget_waiting(uint32_t id) {
+        if (const auto it = waiting_.find(id); it != waiting_.end()) {
+            waiting_bytes_ -= it->second.size();
+            waiting_.erase(it);
         }
     }
     void learn(uint64_t account, std::string_view name) {
@@ -393,6 +421,7 @@ private:
     std::deque<Record> lines_;
     std::unordered_map<uint32_t, std::string> waiting_;  // RichLine bodies of the current link without their line yet
     std::unordered_map<uint64_t, std::string> names_;    // account -> the speaker's name as the game's line has it
+    chat_sensitive::Names sensitive_;                    // the commands whose lines are not kept
     uint32_t next_ = 1, generation_ = 0, link_ = 0;
     size_t rich_bytes_ = 0, waiting_bytes_ = 0, pending_ = 0;
     bool have_self_ = false;

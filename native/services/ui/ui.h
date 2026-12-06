@@ -155,6 +155,11 @@ bool chat_rich_install();        // game_install: the two mid hooks in the chat 
 void chat_rich_after_frame();    // game's UI thread, after each UI frame: pins, crash guard, the style colours' read
 void chat_rich_exit();           // on_unload: the crash guard's marker goes
 KilnResult chat_lines_io(KilnUiChatLines* io);  // internal Kiln.Ui RichLine feed and Caps flags, NOT a game call
+// chat_lines ops past kiln_ui.h's 1-8 (GitHub #44 leftovers, 0.2.0-dev.32.25; Kiln.Ui only, like the rest of the slot, and
+// kept out of the public header as the completion slot's ops 6-9 are): 9 the server's sensitive commands, 10 the chat
+// history's state, 11 clear the chat history (chat_input_probe.cpp chat_history_io; Kiln.Ui ChatHistoryNative.cs).
+inline constexpr uint32_t kChatLinesSensitive = 9, kChatLinesHistory = 10, kChatLinesHistoryClear = 11;
+KilnResult chat_history_io(KilnUiChatLines* io);  // chat_lines ops 9-11 (chat_input_probe.cpp)
 
 // ---- chat_click.cpp (GitHub issue 44 phase 3: clickable Kiln lines in the game's chat; S3.1 geometry and hover) ----
 bool chat_click_install();                     // game_install, after chat_rich_install and chat_log_install
@@ -173,6 +178,8 @@ void chat_log_drawn(uint8_t type, uint32_t tag1, uint32_t tag2, uint64_t account
 void chat_log_session(uint32_t link);          // chat_lines reset: the server link changed (a separator)
 void chat_log_rich(uint32_t link, const uint8_t* body, size_t len);  // chat_lines put, a RichLine body that decoded
 KilnResult chat_log_io(KilnUiChatLines* io);   // chat_lines ops 6 (read) and 7 (clear)
+namespace chat_sensitive { class Names; }
+void chat_log_sensitive(const chat_sensitive::Names& names);  // chat_lines op 9: the server's sensitive commands (any thread)
 uint32_t chat_log_features();                  // KILN_UI_CHAT_FEATURE_LOG while the log is on
 uint32_t chat_log_changes();
 // While one lives on a thread, a line Kiln adds to the client's chat itself (ChatLogAdd from any caller) goes into the

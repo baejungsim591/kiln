@@ -1,10 +1,115 @@
 // SPDX-License-Identifier: MIT
 #include "../chat_history.h"
 #include "../chat_focus.h"
+#include "../chat_sensitive.h"
 #include <cassert>
+#include <cstdint>
 #include <string>
 #include <vector>
 using kui::chat_history::History;
+using kui::chat_sensitive::Names;
+
+// op 9's data (chat_sensitive.h): u8 prefix length, prefix, u16 count, (u8 length, name) each.
+static std::vector<uint8_t> wire(const std::string& prefix, const std::vector<std::string>& names) {
+    std::vector<uint8_t> out{static_cast<uint8_t>(prefix.size())};
+    out.insert(out.end(), prefix.begin(), prefix.end());
+    out.push_back(static_cast<uint8_t>(names.size() & 0xff));
+    out.push_back(static_cast<uint8_t>(names.size() >> 8));
+    for (const auto& n : names) {
+        out.push_back(static_cast<uint8_t>(n.size()));
+        out.insert(out.end(), n.begin(), n.end());
+    }
+    return out;
+}
+static Names names_of(const std::string& prefix, const std::vector<std::string>& names) {
+    Names n;
+    const auto w = wire(prefix, names);
+    assert(n.replace(w.data(), w.size()));
+    return n;
+}
+
+// GitHub #44 leftovers (0.2.0-dev.32.25): a command the server marks sensitive, and the built-in list, keep its lines out
+// of the history; names that arrive later take the lines already kept out too, from memory and from the persisted list.
+static void sensitive_commands() {
+    // the built-in list on any server, with or without the server's names
+    Names none;
+    for (const char* line : {"/login me secret", "/PASSWORD x", "/register a b", "/Auth", "  /login x"})
+        assert(none.line(line));
+    for (const char* line : {"/loginx", "/help login", "login now", "/", "", "/ login", "/homes"})
+        assert(!none.line(line));
+    History h(10);
+    assert(h.submit("/setpin 1234"));
+    assert(h.submit("/home"));
+    assert(h.submit("/vault open 99"));
+    assert(!h.submit("hello") && h.count() == 4);  // plain chat: kept, nothing to save
+    assert(h.count() == 4);
+    // the server's names: lines already kept go, from memory and from the persisted list (true: save it)
+    assert(h.sensitive_names(names_of("/", {"setpin", "vault"})));
+    assert(h.count() == 2);
+    assert(h.persisted() == std::vector<std::string>({"/home"}));
+    assert(!h.submit("/SetPin 42"));        // any case
+    assert(!h.submit("/vault"));            // the command alone
+    assert(h.count() == 2);
+    assert(h.submit("/setpins 1"));         // another word
+    assert(h.submit("/home vault"));        // the name as an argument is not the command
+    assert(h.count() == 4);
+    assert(h.older("") == "/home vault");
+    // the same names again change nothing on disk
+    assert(!h.sensitive_names(names_of("/", {"setpin", "vault"})));
+    // a server with another prefix: its names after its prefix; the built-ins after both
+    History bang(10);
+    assert(!bang.sensitive_names(names_of("!", {"setpin"})));
+    bang.submit("!setpin 1");
+    bang.submit("!login x");
+    assert(bang.count() == 0);              // neither kept (submit's result is "save", not "kept": count)
+    assert(bang.submit("/setpin 1"));       // "/" is not this server's prefix: not its command
+    assert(bang.count() == 1);
+    // no server names (a server change, an older server): the lines go in again
+    assert(!bang.sensitive_names(Names{}));
+    bang.submit("!setpin 2");
+    assert(bang.count() == 2);
+    // doubled-slash commands (a name with its own leading slash, typed //set)
+    History dbl(10);
+    dbl.sensitive_names(names_of("/", {"/secretset"}));
+    assert(!dbl.submit("//secretset a") && dbl.count() == 0);
+    assert(dbl.submit("/secretset a") && dbl.count() == 1);
+    // refused buffers keep the old set
+    Names n = names_of("/", {"setpin"});
+    auto bad = wire("/", {"setpin"});
+    bad.push_back(0);                                           // a byte after the last name
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    bad = wire("/", {std::string(49, 'a')});                    // a name over 48 bytes
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    bad = wire("/", {"set pin"});                               // a space in a name
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    bad = wire("/", {""});                                      // an empty name
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    bad = wire("123456789", {"a"});                             // a prefix over 8 bytes
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    bad = wire("/", {"setpin"});
+    bad.pop_back();                                             // cut short
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    std::vector<std::string> many(513, "x");
+    bad = wire("/", many);                                      // more than 512 names
+    assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
+    assert(n.replace(nullptr, 0) && !n.line("/setpin 1") && n.line("/login 1"));
+}
+
+// The clear-history button (#44 leftovers): Up/Down has nothing left, true when the persisted list had lines (save it).
+static void clear_history() {
+    History h(10);
+    assert(!h.clear());
+    assert(!h.submit("chat only") && h.count() == 1);
+    assert(!h.clear());                     // nothing was persisted: nothing to write
+    assert(h.count() == 0);
+    assert(h.submit("/home"));
+    assert(h.older("draft") == "/home");    // browsing when cleared
+    assert(h.clear());
+    assert(h.count() == 0 && h.persisted().empty() && !h.browsing());
+    assert(h.older("draft") == "draft");
+    assert(h.submit("/home"));              // the history goes on as before
+    assert(h.persisted() == std::vector<std::string>({"/home"}));
+}
 
 int main() {
     History h(3);
@@ -195,7 +300,6 @@ int main() {
     hud_capture.clear();
     assert(social_capture.source("") == "Social draft");
 
-
-
-
+    sensitive_commands();
+    clear_history();
 }

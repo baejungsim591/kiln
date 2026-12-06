@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "chat_sensitive.h"
+
 namespace kui::chat_history {
 
 struct Entry {
@@ -62,7 +64,7 @@ public:
         entries_.clear();
         edited();
         for (const auto& line : lines) {
-            if (!valid(line) || line.front() != '/' || sensitive(line)) continue;
+            if (!valid(line) || line.front() != '/' || sensitive(line) || names_.line(line)) continue;
             if (!entries_.empty() && entries_.back().line == line) continue;
             entries_.push_back({line, true});
             trim();
@@ -74,12 +76,25 @@ public:
     // Returns true if the persisted list changed and needs saving.
     bool submit(std::string_view line) {
         edited();
-        if (!valid(line) || sensitive(line)) return false;
+        if (!valid(line) || sensitive(line) || names_.line(line)) return false;
         const bool command = line.front() == '/';
         if (!entries_.empty() && entries_.back().line == line) return false;
         entries_.push_back({std::string(line), command});
         trim();
         return command || persisted_removed_;
+    }
+
+    // The commands the server marks sensitive (chat_sensitive.h; an empty set: none, the built-ins only). Lines of them
+    // already kept go too. Returns true if the persisted list changed and needs saving.
+    bool sensitive_names(chat_sensitive::Names names) {
+        names_ = std::move(names);
+        return drop([this](const Entry& e) { return names_.line(e.line); });
+    }
+
+    // The player's "clear history": nothing left for Up/Down or Ctrl+R. Returns true if the persisted list had lines
+    // (save the empty list).
+    bool clear() {
+        return drop([](const Entry&) { return true; });
     }
 
     std::string older(std::string_view live) {
@@ -175,6 +190,19 @@ public:
     }
 
 private:
+    template <class Pred>
+    bool drop(Pred pred) {
+        bool persisted = false, any = false;
+        for (auto it = entries_.begin(); it != entries_.end();) {
+            if (!pred(*it)) { ++it; continue; }
+            persisted |= it->persisted;
+            any = true;
+            it = entries_.erase(it);
+        }
+        if (any) edited();  // a browse cursor into the old list means nothing now
+        return persisted;
+    }
+
     void trim() {
         persisted_removed_ = false;
         while (entries_.size() > limit_) {
@@ -184,6 +212,7 @@ private:
     }
 
     std::vector<Entry> entries_;
+    chat_sensitive::Names names_;
     std::size_t limit_;
     int cursor_ = -1;
     std::string draft_;
