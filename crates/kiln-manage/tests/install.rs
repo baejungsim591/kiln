@@ -631,7 +631,7 @@ fn shroudforge_is_refused_unless_switching_and_never_chained() {
     put(&game, "enshrouded.exe", b"MZ");
     let sf = build_test_dll(&["DirectInput8Create"], b"shroudforge/shroudforge-runtime.dll");
     put(&game, "dinput8.dll", &sf);
-    let sf_winmm = build_test_dll(&["timeGetTime"], b"shroudforge helper");
+    let sf_winmm = build_test_dll(&["timeGetTime"], b"shroudforge/config/modloader-config.json");
     let sf_dbghelp = build_test_dll(&["MiniDumpWriteDump"], b"shroudforge/shroudforge-runtime.dll");
     put(&game, "winmm.dll", &sf_winmm);
     put(&game, "dbghelp.dll", &sf_dbghelp);

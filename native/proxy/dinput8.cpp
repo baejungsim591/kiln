@@ -609,7 +609,10 @@ uint32_t classify(const wchar_t* path, bool* gated_addon = nullptr) {
             else if ((flags & 1) || contains(b, n, kCore, sizeof kCore - sizeof(wchar_t)) || marker(b, n, "KilnProxy/"))
                 result = kKiln;
             else if ((flags & 2) || marker(b, n, "EMF-LOADER-7d3c9f")) result = kEmf;
-            else if ((flags & 4) || marker(b, n, "shroudforge")) result = kShroudForge;
+            // ShroudForge's own dinput8 (kiln-manage pe.rs SHROUDFORGE_MARKERS): its export or the paths its bridge reads,
+            // never the word alone (Loot Rarity Leveler's dinput8.dll names ShroudForge and is a DLL mod)
+            else if ((flags & 4) || marker(b, n, "shroudforge/config/modloader-config.json")
+                     || marker(b, n, "shroudforge/shroudforge-runtime.dll")) result = kShroudForge;
             else result = kAccept;
         }
     }
