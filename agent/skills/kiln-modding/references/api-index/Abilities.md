@@ -953,11 +953,11 @@ enum: None, NotMapped, NotApplicable
 - `BaseHitDamage { get; init; } -> PreviewValue` — Their sum, damage points per hit, before the caster's attributes, critical hits and the target.
 - `CastInterval { get; init; } -> PreviewValue` — The time from one legal cast start to the next.
 - `ContextRevision { get; init; } -> ulong` — The context's current revision (also on a refusal: ask again with it).
-- `CritDamage { get; init; } -> PreviewValue` — The damage of a critical hit.
-- `CritFactor { get; init; } -> PreviewValue` — The damage factor of a critical hit.
-- `CritProbability { get; init; } -> PreviewValue` — The chance of a critical hit (0-1).
+- `CritDamage { get; init; } -> PreviewValue` — The damage of a critical hit on the neutral target (for a hit with a random factor, at its lowest...
+- `CritFactor { get; init; } -> PreviewValue` — The game's raw critical factor (CritDamageMod): a critical hit adds (factor - 1) times the hit's base damage, so it...
+- `CritProbability { get; init; } -> PreviewValue` — The chance of a critical hit (0-1): the sum the game compares its roll against (the caster's critical chance plus...
 - `Effects { get; init; } -> IReadOnlyList<PreviewEffect>` — The inputs (a copy).
-- `ExpectedDamagePerCycle { get; init; } -> PreviewValue` — The expected damage of one cast (all its hits, critical hits weighted).
+- `ExpectedDamagePerCycle { get; init; } -> PreviewValue` — The expected damage of one cast on one target: `SpellCombatPreview.HitsPerCast` hits, critical hits weighted by...
 - `HitDamage { get; init; } -> IReadOnlyList<SpellDamagePart>` — The hit's damage per kind (a copy).
 - `Ok { get; } -> bool` — True for `SpellPreviewStatus.Ok`.
 - `Reason { get; init; } -> string?` — Why, for anything but Ok (it starts with the status: `StaleContext: ...`).

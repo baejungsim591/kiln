@@ -1,0 +1,111 @@
+{
+ "format": 1,
+ "side": "server",
+ "comment": "The spell combat preview (kiln#166, managed Kiln.Abilities/Preview): game arithmetic the preview repeats in C#, pinned per build so a build whose code differs turns the preview's numbers into named gaps. Nothing here is hooked or read at run time; the features only qualify the code. combat.preview_hit: the crit chance helper's add order, the magic damage helper, the attribute change (apply, revert, the root recalculation and the formula interpreter) and the damage writer's add order; it requires combat.damage_calc (applyDamage's own steps and sum). combat.preview_cast: the cast builder's charge and fire times. Statically qualified on servers 26430253 / 27054986 / 27094742 and clients 26430625 / 27054636 / 27063612 / 27093864 by native/services/abilities/tests/preview_sigdb_test.py (evidence: out/spell-preview-166/RE.md, docs/re/combat.md 'Damage computation').",
+ "symbols": {
+  "preview/CritChance": {
+   "comment": "The crit chance helper (server 26430253 0x186720): from mov edx, CritChance (0x67369c1b) to the last addss: CritChance, + _Vs_Soaked (0x28eb0ba4) when the target has state 0x12, + _Adder_Melee (0xaca624c1, category bit 0), + _Adder_Ranged (0xf07290d0, bit 1), + _Adder_Magic (0x18f5e41f, bit 2), in float in that order; a missing attribute adds 0.",
+   "find": [
+    {
+     "pattern": "BA 1B 9C 36 67 E8 ?? ?? ?? ?? 80 7C 24 20 00 0F 57 F6 74 05 0F 57 FF EB 20 48 8B 4C 24 28 8B 07 39 01 74 05 0F 57 FF EB 10 0F B7 51 0C 0F B7 4F 04 48 03 CF F3 0F 10 3C 91 48 85 F6 74 5E B2 12 48 8B CE E8 ?? ?? ?? ?? 84 C0 74 50 F6 47 06 01 75 05 0F 57 C0 EB 3E 4C 8B C5 48 8D 4C 24 20 BA A4 0B EB 28 E8 ?? ?? ?? ?? 80 7C 24 20 00 74 05 0F 57 C0 EB 20 48 8B 4C 24 28 8B 07 39 01 74 05 0F 57 C0 EB 10 0F B7 51 0C 0F B7 4F 04 48 03 CF F3 0F 10 04 91 F3 0F 58 C7 0F 28 F8 F6 C3 01 74 4D F6 47 06 01 75 05 0F 57 C0 EB 3E 4C 8B C5 48 8D 4C 24 20 BA C1 24 A6 AC E8 ?? ?? ?? ?? 80 7C 24 20 00 74 05 0F 57 C0 EB 20 48 8B 4C 24 28 8B 07 39 01 74 05 0F 57 C0 EB 10 0F B7 51 0C 0F B7 4F 04 48 03 CF F3 0F 10 04 91 F3 0F 58 F8 F6 C3 02 74 4D F6 47 06 01 75 05 0F 57 C0 EB 3E 4C 8B C5 48 8D 4C 24 20 BA D0 90 72 F0 E8 ?? ?? ?? ?? 80 7C 24 20 00 74 05 0F 57 C0 EB 20 48 8B 4C 24 28 8B 07 39 01 74 05 0F 57 C0 EB 10 0F B7 51 0C 0F B7 4F 04 48 03 CF F3 0F 10 04 91 F3 0F 58 F8 F6 C3 04 74 3E F6 47 06 01 74 34 4C 8B C5 48 8D 4C 24 20 BA 1F E4 F5 18 E8 ?? ?? ?? ?? 80 7C 24 20 00 75 1B 48 8B 4C 24 28 8B 07 39 01 75 10 0F B7 51 0C 0F B7 4F 04 48 03 CF F3 0F 10 34 91 F3 0F 58 FE"
+    }
+   ]
+  },
+  "preview/MagicHelper": {
+   "comment": "The magic damage helper (server 26430253 0x17fa60), its first two kinds: A[k] = ((MagicDamageMod_<kind> - 1) + (MagicDamageMod - 1)) * B[k] + A[k] (subss, addss, mulss [r15], addss [rsi]).",
+   "find": [
+    {
+     "pattern": "BA E3 02 2B 22 E8 ?? ?? ?? ?? 80 7D B0 00 74 05 0F 57 FF EB 1F 48 8B 4D B8 8B 03 39 01 74 05 0F 57 FF EB 10 0F B7 51 0C 0F B7 4B 04 48 03 CB F3 0F 10 3C 91 F3 44 0F 10 05 ?? ?? ?? ?? BA 8A FB 58 FF F3 41 0F 5C F8 44 0F 28 CF F6 43 06 01 75 25 0F 57 C0 BA 10 24 F3 5A F3 41 0F 5C C0 F3 0F 58 C7 F3 41 0F 59 07 F3 0F 58 06 F3 0F 11 06 48 85 DB 74 5A EB 52 4D 8B C6 48 8D 4D B0 E8 ?? ?? ?? ?? 80 7D B0 00 74 05 0F 57 C0 EB 1F 48 8B 4D B8 8B 03 39 01 74 05 0F 57 C0 EB 10 0F B7 51 0C 0F B7 4B 04 48 03 CB F3 0F 10 04 91 F3 41 0F 5C C0 BA 10 24 F3 5A F3 41 0F 58 C1 F3 41 0F 59 07 F3 0F 58 06 F3 0F 11 06"
+    }
+   ]
+  },
+  "preview/AttrApply": {
+   "comment": "applyAttributeValue (server 26430253 0x17c7d0) after the operation: the slot read again, storage = max(before - after, -(before - after)) (maxss), the write-back, sign = 0 > before - after (seta).",
+   "find": [
+    {
+     "pattern": "E8 ?? ?? ?? ?? F2 0F 10 00 F2 0F 11 45 A7 80 7D A7 00 0F 85 ?? ?? ?? ?? 80 78 08 00 0F 84 ?? ?? ?? ?? 49 8B 44 24 10 48 8D 55 97 48 89 45 97 49 8B CF 49 8B 44 24 18 48 89 45 9F E8 ?? ?? ?? ?? 49 8B 44 24 10 F3 0F 5C F0 48 89 45 97 48 8D 55 97 49 8B 44 24 18 49 8B CF 48 89 45 9F 0F 28 C6 0F 28 D6 0F 57 05 ?? ?? ?? ?? F3 0F 5F D0 E8 ?? ?? ?? ?? 48 8B 45 F7 0F 2F FE C6 46 08 01 0F B7 48 0E 49 8B 44 24 10 0F 97 C2"
+    }
+   ]
+  },
+  "preview/AttrRevert": {
+   "comment": "revertApplyAttributeValue (server 26430253 0x18a9a0): slot = sign ? slot - storage : slot + storage (subss / addss), then the write-back that recalculates the root.",
+   "find": [
+    {
+     "pattern": "49 8B 47 10 48 8D 55 D7 48 89 45 D7 49 8B CC 49 8B 47 18 48 89 45 DF E8 ?? ?? ?? ?? 45 84 ED 74 06 F3 0F 5C C6 EB 04 F3 0F 58 C6 49 8B 47 10 48 8D 55 D7 48 89 45 D7 0F 28 D0 49 8B 47 18 49 8B CC 48 89 45 DF E8 ?? ?? ?? ??"
+    }
+   ]
+  },
+  "preview/AttrRecalc": {
+   "comment": "The attribute root recalculation (server 26430253 0x115bb0): each structure entry from count - 1 down to 0 with a non-empty calculation runs the interpreter (0x52800) and stores its result in that slot; an interpreter error keeps the slot.",
+   "find": [
+    {
+     "pattern": "40 56 48 83 EC 60 4C 8B C2 48 8B F1 8B 11 48 8D 4C 24 30 E8 ?? ?? ?? ?? 80 7C 24 30 00 0F 85 ?? ?? ?? ?? 48 8B 4C 24 38 48 89 5C 24 70 8B 41 10 83 E8 01 48 63 D8 0F 88 ?? ?? ?? ?? 48 89 7C 24 78 48 8B FB 4C 89 B4 24 80 00 00 00 4C 8D 71 0C 48 C1 E7 04 0F 1F 40 00 0F 1F 84 00 00 00 00 00 49 63 0E 33 D2 85 C9 49 8D 04 0E 48 0F 45 D0 8B 4C 3A 0C 85 C9 74 66 48 63 44 3A 08 85 C0 75 04 33 C0 EB 0A 48 83 C0 08 48 03 C7 48 03 C2 48 89 44 24 40 4C 8D 44 24 40 0F B7 46 04 48 8D 54 24 50 48 03 C6 48 89 4C 24 48 48 89 44 24 50 48 8D 4C 24 20 0F B6 46 07 45 33 C9 48 89 44 24 58 E8 ?? ?? ?? ?? 80 7C 24 20 00 75 12 0F B7 4E 04 F3 0F 10 44 24 28 48 03 CE F3 0F 11 04 99 48 83 EF 10 48 83 EB 01 0F 89 ?? ?? ?? ??"
+    }
+   ]
+  },
+  "preview/AttrInterp": {
+   "comment": "The float attribute interpreter's arithmetic (server 26430253 0x52800, from 0x52b10): Add, Substract (a - b, b popped first), Multiply, the divide guard and Clamp.",
+   "find": [
+    {
+     "pattern": "9F 48 8D 53 01 41 0F 28 F7 48 89 95 E0 00 00 00 F3 0F 58 75 B8 48 3B D6 0F 86 ?? ?? ?? ?? 4D 85 FF 0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 85 DB 74 25 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 45 BC 74 14 48 FF CB 48 89 5C 24 38 F3 0F 10 04 9F F3 0F 11 45 A4 EB 05 F3 0F 10 45 A4 48 8D 53 01 0F 28 F0 48 89 95 E0 00 00 00 F3 0F 5C 75 BC 48 3B D6 0F 86 ?? ?? ?? ?? 4D 85 FF 0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 85 DB 74 25 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 45 C0 74 14 48 FF CB 48 89 5C 24 38 F3 0F 10 04 9F F3 0F 11 45 A8 EB 05 F3 0F 10 45 A8 48 8D 53 01 0F 28 F0 F3 0F 59 75 C0 48 89 95 E0 00 00 00 48 3B D6 0F 86 ?? ?? ?? ?? 4D 85 FF 0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 85 DB 74 31 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 85 E0 00 00 00 F3 44 0F 10 9D E0 00 00 00 74 14 48 FF CB 48 89 5C 24 38 F3 0F 10 14 9F F3 0F 11 55 AC EB 05 F3 0F 10 55 AC 41 0F 28 C3 41 0F 28 CB 0F 57 05 ?? ?? ?? ?? F3 0F 5F C8 44 0F 2F F1 0F 83 ?? ?? ?? ?? 48 8D 53 01 0F 28 F2 48 89 95 E0 00 00 00 F3 41 0F 5E F3 48 3B D6 0F 86 ?? ?? ?? ?? 4D 85 FF 0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 85 DB 74 25 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 45 C4 74 14 48 FF CB 48 89 5C 24 38 F3 0F 10 04 9F F3 0F 11 45 B0 EB 05 F3 0F 10 45 B0 0F 28 C8 F3 0F 10 45 C4 E8 ?? ?? ?? ?? 48 8D 53 01 0F 28 F0 48 89 95 E0 00 00 00 48 3B D6 76 29 4D 85 FF 0F 84 ?? ?? ?? ?? 48 F7 DA 48 8D 4C 24 30 45 33 C0 41 FF D7 84 C0 0F 84 ?? ?? ?? ?? 48 8B 5C 24 38 48 8B 7C 24 30 F3 0F 11 34 9F 48 8B 5C 24 38 4C 8B 7C 24 48 48 FF C3 48 8B 74 24 40 48 89 5C 24 38 4C 8B 5C 24 28 48 8B 7C 24 30 33 C9 48 8B 44 24 20 48 FF C0 48 89 44 24 20 49 3B C3 0F 83 ?? ?? ?? ?? 4C 8B 65 E0 4C 8B AD D8 00 00 00 E9 ?? ?? ?? ?? 48 85 DB 74 41 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 85 E0 00 00 00 F3 0F 10 BD E0 00 00 00 74 25 48 83 EB 01 48 89 5C 24 38 8B 04 9F 89 45 A0 F3 44 0F 10 45 A0 74 0E 48 FF CB 48 89 5C 24 38 F3 44 0F 10 0C 9F 44 0F 2F C7 76 36 41 0F 2F F9 76 05 0F 28 F7 EB 09 41 0F 28 F0 F3 41 0F 5D F1 48 8D 53 01 48 89 95 E0 00 00 00 48 3B D6 0F 86 ?? ?? ?? ?? 4D 85 FF 0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? 45 0F 2F C1 76 06 41 0F"
+    }
+   ]
+  },
+  "preview/DamageWriter": {
+   "comment": "The damage writer (server 26430253 0x192250, from 0x1922a8): the weapon's damage distribution when set, each unlocked perk's (kinds 0-6 and 8, not healing) in slot order, then the ammunition's 9 floats and 4 whole numbers. Item field displacements are wildcards (the ItemInfo layout moved between builds).",
+   "find": [
+    {
+     "pattern": "44 38 A0 ?? ?? ?? ?? 0F 84 ?? ?? ?? ?? 0F 10 80 ?? ?? ?? ?? 8B 59 0C 49 8B 09 0F 11 45 97 49 89 7B 10 0F 10 88 ?? ?? ?? ?? 48 8B BA ?? ?? ?? ?? 4D 89 73 C8 0F 11 4D A7 0F 10 80 ?? ?? ?? ?? 0F 11 45 B7 8B 80 ?? ?? ?? ?? 89 45 C7 E8 ?? ?? ?? ?? 48 8B D0 48 8D 4D D7 44 8B CB 4C 8B C7 E8 ?? ?? ?? ?? 4C 8B 30 4D 85 F6 0F 84 ?? ?? ?? ?? 48 8B 96 ?? ?? ?? ?? 41 8B 4F 08 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 41 8B DC 41 38 5E 01 0F 86 ?? ?? ?? ?? 48 8D B8 ?? ?? ?? ?? 0F 1F 40 00 0F 1F 84 00 ?? ?? ?? ?? 48 8B 96 ?? ?? ?? ?? 8B 0F E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 44 38 A0 ?? ?? ?? ?? 74 78 F3 0F 10 45 97 F3 0F 58 40 5C F3 0F 10 4D 9B F3 0F 11 45 97 F3 0F 58 48 60 F3 0F 10 45 9F F3 0F 11 4D 9B F3 0F 58 40 64 F3 0F 10 4D A3 F3 0F 11 45 9F F3 0F 58 48 68 F3 0F 10 45 A7 F3 0F 11 4D A3 F3 0F 58 40 6C F3 0F 10 4D AB F3 0F 11 45 A7 F3 0F 58 48 70 F3 0F 10 45 AF F3 0F 11 4D AB F3 0F 58 40 74 F3 0F 10 4D B7 F3 0F 11 45 AF F3 0F 58 48 7C F3 0F 11 4D B7 41 0F B6 46 01 48 FF C3 48 83 C7 04 48 3B D8 0F 82 ?? ?? ?? ?? 48 8B 5D 77 48 8B BC 24 ?? ?? ?? ?? 4C 8B B4 24 ?? ?? ?? ?? 49 8B 4F 40 48 85 C9 0F 84 ?? ?? ?? ?? 44 38 A1 ?? ?? ?? ?? 0F 84 ?? ?? ?? ?? F3 0F 10 45 97 F3 0F 58 81 ?? ?? ?? ?? F3 0F 10 4D 9B F3 0F 11 45 97 F3 0F 58 89 ?? ?? ?? ?? F3 0F 10 45 9F F3 0F 11 4D 9B F3 0F 58 81 ?? ?? ?? ?? F3 0F 10 4D A3 F3 0F 11 45 9F F3 0F 58 89 ?? ?? ?? ?? F3 0F 10 45 A7 F3 0F 11 4D A3 F3 0F 58 81 ?? ?? ?? ?? F3 0F 10 4D AB F3 0F 11 45 A7 F3 0F 58 89 ?? ?? ?? ?? F3 0F 10 45 AF F3 0F 11 4D AB F3 0F 58 81 ?? ?? ?? ?? F3 0F 10 4D B3 F3 0F 11 45 AF F3 0F 58 89 ?? ?? ?? ?? F3 0F 10 45 B7 F3 0F 11 4D B3 F3 0F 58 81 ?? ?? ?? ??"
+    }
+   ]
+  },
+  "preview/CastSpellMods": {
+   "comment": "The cast builder (server 27054986 0x212cfe) from cmp byte [rdi+0xcd], 1 (ammunitionType Arrow): the arrow attributes (0xe1b922f1, 0xb5ac0bae) or else the spell ones, RangedCombat_Spell_ChargeDurationMod (0x4ecf6f15) and _FireDurationMod (0x4cb92eb8); a failed read keeps 1.0.",
+   "find": [
+    {
+     "pattern": "80 BF CD 00 00 00 01 0F 57 F6 4D 8B 86 F0 01 00 00 49 8B 5E 48 0F 85 ?? ?? ?? ?? 48 85 DB 74 4B F6 43 06 01 74 45 BA F1 22 B9 E1 48 8D 4D B7 E8 ?? ?? ?? ?? 0F B6 45 B7 84 C0 74 05 88 45 A7 EB 2E 48 8B 4D BF 8B 03 44 89 65 AB 39 01 74 06 C6 45 A7 2C EB 1E 0F B7 51 0C 0F B7 4B 04 48 03 CB 44 88 65 A7 F3 0F 10 0C 91 EB 0B C6 45 A7 16 44 89 65 AB 0F 57 C9 49 8B 5E 48 F2 0F 10 45 A7 F2 0F 11 45 B7 66 0F 7E CF 48 85 DB 0F 84 ?? ?? ?? ?? F6 43 06 01 0F 84 ?? ?? ?? ?? 4D 8B 86 F0 01 00 00 48 8D 4D A7 BA AE 0B AC B5 E8 ?? ?? ?? ?? 0F B6 45 A7 84 C0 74 08 88 45 A7 E9 ?? ?? ?? ?? 48 8B 4D AF 8B 03 39 01 74 09 C6 45 A7 2C E9 ?? ?? ?? ?? 0F B7 51 0C 0F B7 4B 04 48 03 CB F3 0F 10 34 91 44 88 65 A7 E9 ?? ?? ?? ?? 48 85 DB 74 4B F6 43 06 01 74 45 BA 15 6F CF 4E 48 8D 4D B7 E8 ?? ?? ?? ?? 0F B6 45 B7 84 C0 74 05 88 45 A7 EB 2E 48 8B 4D BF 8B 03 44 89 65 AB 39 01 74 06 C6 45 A7 2C EB 1E 0F B7 51 0C 0F B7 4B 04 48 03 CB 44 88 65 A7 F3 0F 10 0C 91 EB 0B C6 45 A7 16 44 89 65 AB 0F 57 C9 49 8B 5E 48 F2 0F 10 45 A7 F2 0F 11 45 B7 66 0F 7E CF 48 85 DB 74 2C F6 43 06 01 74 26 4D 8B 86 F0 01 00 00 48 8D 4D A7 BA B8 2E B9 4C"
+    }
+   ]
+  },
+  "preview/CastScale": {
+   "comment": "The cast builder's times (server 27054986 0x212f31): the larger (cmovg, signed) of the two items' times in ns, cvtsi2sd, * 1e-9, cvtpd2ps, mulss by the attribute, cvtps2pd, * 1e9, cvttsd2si; the charge time, then the fire time.",
+   "find": [
+    {
+     "pattern": "48 8B 4E 08 0F 57 C0 48 39 4D CF 48 0F 4F 4D CF F2 48 0F 2A C1 48 8B 4E 10 48 39 4D D7 48 0F 4F 4D D7 F2 0F 59 05 ?? ?? ?? ?? 66 0F 5A C0 F3 0F 59 C7 0F 5A C8 0F 57 C0 F2 0F 59 0D ?? ?? ?? ?? F2 48 0F 2A C1 F2 48 0F 2C C1 F2 0F 59 05 ?? ?? ?? ?? 48 89 46 08 66 0F 5A C8 F3 41 0F 59 C8 0F 5A D1 F2 0F 59 15 ?? ?? ?? ?? F2 48 0F 2C C2 48 89 46 10"
+    }
+   ]
+  },
+  "preview/ItemTime": {
+   "comment": "The item time reader (server 27054986 0x211b70): the configs Charge Time (0x579b2657) and Fire Time (0x41a7d373) of an item's impactValues as (i64)((double)float * 1e9) (cvtps2pd, mulsd, cvttsd2si); a missing config leaves 0.",
+   "find": [
+    {
+     "pattern": "48 8B EA 48 8B F1 4C 8D 05 ?? ?? ?? ?? 33 DB 48 8D 4C 24 30 48 8B D7 48 89 5C 24 30 E8 ?? ?? ?? ?? 84 C0 74 4C 48 63 07 8B D3 85 C0 74 04 48 8D 14 07 48 8B 44 24 30 48 8D 0C 40 48 8D 0C 8A 48 85 C9 74 2D 48 63 41 04 48 83 C1 04 85 C0 75 05 48 8B C3 EB 03 48 03 C1 F3 0F 10 40 4C 0F 5A C0 F2 0F 59 05 ?? ?? ?? ?? F2 48 0F 2C C0 48 89 46 08 4C 8D 05 ?? ?? ?? ?? 48 89 5C 24 30 48 8B D7 48 8D 4C 24 30 E8 ?? ?? ?? ?? 84 C0 74 4D 48 63 07 48 8B D3 85 C0 74 04 48 8D 14 07 48 8B 44 24 30 48 8D 0C 40 48 8D 0C 8A 48 85 C9 74 2D 48 63 41 04 48 83 C1 04 85 C0 75 05 48 8B C3 EB 03 48 03 C1 F3 0F 10 40 4C 0F 5A C0 F2 0F 59 05 ?? ?? ?? ?? F2 48 0F 2C C0 48 89 46 10"
+    }
+   ]
+  }
+ },
+ "constants": {},
+ "features": {
+  "combat.preview_hit": {
+   "requires": [
+    "combat.damage_calc"
+   ],
+   "symbols": [
+    "preview/CritChance",
+    "preview/MagicHelper",
+    "preview/AttrApply",
+    "preview/AttrRevert",
+    "preview/AttrRecalc",
+    "preview/AttrInterp",
+    "preview/DamageWriter"
+   ]
+  },
+  "combat.preview_cast": {
+   "symbols": [
+    "preview/CastSpellMods",
+    "preview/CastScale",
+    "preview/ItemTime"
+   ]
+  }
+ }
+}

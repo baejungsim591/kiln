@@ -963,6 +963,26 @@ behind the id.
 </PropertyGroup>
 ```
 
+<a id="kilnx034"></a>
+## KILNX034: the spell combat preview's numbers
+**What.** The code uses what the spell combat preview (`CombatPreview.PreviewSpell`, GitHub issue 166) works out past the
+hit's damage config: `SpellCombatPreview.Hit`, `HitMax`, `CritDamageMax`, `HitsPerCast`, `ChargeTime`, `FireTime`,
+`DamagePerSecond` and `Applied`, with `SpellAppliedEffect` and `SpellAppliedEffectKind`
+([abilities.md](../services/abilities.md#spell-combat-preview-since-020-dev321)). They are `[Experimental("KILNX034")]`
+for their first release: a lab has not yet compared them with real hits, and a later release adds numbers that are gaps
+today (zones, channels, ticks of periodic damage), which can change what a member holds. The preview's older members
+(`BaseHitDamage`, `CritProbability` and the rest) are not behind the id.
+
+**Since when.** 0.2.0-dev.32.25.
+
+**Fix.** Opt in once in the mod's project file:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);KILNX034</NoWarn>
+</PropertyGroup>
+```
+
 ---
 
 <a id="kiln194"></a>

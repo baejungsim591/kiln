@@ -14,18 +14,19 @@ internal sealed record ImpactCall(int Pc, uint Native, uint Site, int[] Args, bo
 
 internal sealed class ImpactProgramModel
 {
-    internal const uint FloatType = 0xe89f7410, BoolType = 0xc894953d, TimeType = 0xdfe4e404;
+    internal const uint FloatType = 0xe89f7410, BoolType = 0xc894953d, TimeType = 0xdfe4e404, DamageSetupType = 0x4af58ef7;
     // natives the preview reads (FNV-1a of the node name; tools/impact/data/natives.json)
     internal const uint ApplyDamage = 0xb04d0e7a, ApplyBuff = 0x91f30b26, SpawnEntity = 0x61b11b03, RandomValue = 0x92bf9f5b,
         AddValues = 0x53f7fdba, SubValues = 0xd367cdeb, MulValues = 0xc19163a7, DivValues = 0x67eed8fe,
         ClearConsecutiveHits = 0x5fdbd8ee, FilterConsecutiveHits = 0x6e453d91, ApplyChange = 0x798388df, RevertChange = 0xe41652a7,
-        AddSkillLevel = 0xee3b6ad1, RevertAddSkillLevel = 0x1bed77df, GetParent = 0xb8329a37, GetRoot = 0xbf5ad13b;
+        AddSkillLevel = 0xee3b6ad1, RevertAddSkillLevel = 0x1bed77df, GetParent = 0xb8329a37, GetRoot = 0xbf5ad13b, GetSelf = 0x01d09759,
+        ChangeAttribute = 0x044e4187, SetAttribute = 0x93853d29;
 
     private static readonly Dictionary<uint, int> Argc = new()
     {
         [ApplyDamage] = 25, [ApplyBuff] = 5, [SpawnEntity] = 13, [RandomValue] = 1, [AddValues] = 4, [SubValues] = 4, [MulValues] = 4,
         [DivValues] = 4, [ClearConsecutiveHits] = 1, [FilterConsecutiveHits] = 3, [ApplyChange] = 7, [RevertChange] = 7,
-        [AddSkillLevel] = 2, [RevertAddSkillLevel] = 2, [GetParent] = 1, [GetRoot] = 1,
+        [AddSkillLevel] = 2, [RevertAddSkillLevel] = 2, [GetParent] = 1, [GetRoot] = 1, [GetSelf] = 1, [ChangeAttribute] = 6, [SetAttribute] = 3,
     };
 
     private const byte Br = 8, BrT = 9, BrF = 10, IConst = 11, IConst0 = 12, Ecall = 19, GStore = 24, Pop = 27, Rvm = 28, DSelf = 29, Halt = 30;
@@ -127,24 +128,31 @@ internal sealed class ImpactProgramModel
 
     /// <summary>A variable's bytes when the instance starts: the bound config's value (the last binding wins), else its
     /// initial data. Null: written by the program (a native's output or a GSTORE), so not a start value.</summary>
-    internal byte[]? Start(int v, IReadOnlyDictionary<uint, byte[]> configs)
+    internal byte[]? Start(int v, IReadOnlyDictionary<uint, byte[]?> configs)
     {
         if (v < 0 || _writers.ContainsKey(v) || _stored.Contains(v)) return null;
         var x = Vars[v];
-        if (x.Config != 0 && configs.TryGetValue(x.Config, out var bound)) return bound.Length >= x.Size ? bound[..x.Size] : null;
+        if (x.Config != 0 && configs.TryGetValue(x.Config, out var bound)) return bound is { } b && b.Length >= x.Size ? b[..x.Size] : null;
         return Data.AsSpan(x.Offset, x.Size).ToArray();
     }
+
+    /// <summary>True when the code section has a branch or an RVM (it is not one straight run).</summary>
+    internal bool HasBranches => _insns.Any(i => i.Op is Br or BrT or BrF or Rvm);
+
+    /// <summary>The first variable of type impact.DamageSetup: the one the game's damage writer (0x192250) fills with the used
+    /// items' damage, whatever its config id (docs/re/abilities.md section 2); -1 when none.</summary>
+    internal int FirstDamageVar => Array.FindIndex(Vars, v => v.Type == DamageSetupType);
 
     /// <summary>The call whose output (args[0]) is the variable, when exactly one call writes it and nothing stores to it.</summary>
     internal ImpactCall? WrittenBy(int v) => v >= 0 && !_stored.Contains(v) && _writers.TryGetValue(v, out var c) ? c : null;
 
-    private static bool Writes(uint native) => native is RandomValue or AddValues or SubValues or MulValues or DivValues or SpawnEntity or GetParent or GetRoot;
+    private static bool Writes(uint native) => native is RandomValue or AddValues or SubValues or MulValues or DivValues or SpawnEntity or GetParent or GetRoot or GetSelf;
 
     /// <summary>A float variable's range over the game's random value (randomValueNode: a 32-bit generator output times
     /// 2^-32, so 0 to 1), for expressions of start values, AddValues/SubValues/MulValues/DivValues (by the op variable:
     /// Add 0, Sub 1, Mul 2, Div 3) and at most one random value in which the random value is not a divisor: such an
     /// expression is linear in it, so its ends are its values at 0 and 1. Null: not such an expression.</summary>
-    internal (float Min, float Max, bool Random)? FloatRange(int v, IReadOnlyDictionary<uint, byte[]> configs)
+    internal (float Min, float Max, bool Random)? FloatRange(int v, IReadOnlyDictionary<uint, byte[]?> configs)
     {
         float? Eval(int x, float u, int depth)
         {
@@ -189,10 +197,10 @@ internal sealed class ImpactProgramModel
         if (i + 1 < _insns.Count) yield return i + 1;
     }
 
-    /// <summary>Whether an instance can run <paramref name="call"/> again in a later simulation step after one of its runs
-    /// returned true (for applyDamage: pushed a hit): a path from the call's true edge back to it through an RVM taken
-    /// before a DSELF (after DSELF the entity is destroyed at the end of the step, so an RVM ends the path). A call whose
-    /// result is not branched on is followed both ways. Null: the call is not in the code section.</summary>
+    /// <summary>Whether an instance can run <paramref name="call"/> again after one of its runs returned true (for
+    /// applyDamage: pushed a hit), in the same simulation step or a later one: a path from the call's true edge back to it
+    /// that does not take an RVM after a DSELF (after DSELF the entity is destroyed at the end of the step, so an RVM ends
+    /// the path). A call whose result is not branched on is followed both ways. Null: the call is not in the code section.</summary>
     internal bool? Repeats(ImpactCall call)
     {
         if (call.Shutdown || !_at.TryGetValue(call.Pc, out var at)) return null;
@@ -204,19 +212,18 @@ internal sealed class ImpactProgramModel
             else if (op == BrF) start.Add(at + 2);
             else start.AddRange(Next(at));
         }
-        var seen = new HashSet<(int, bool, bool)>();
-        var work = new Stack<(int I, bool Dead, bool Stepped)>();
-        foreach (var s in start) work.Push((s, false, false));
+        var seen = new HashSet<(int, bool)>();
+        var work = new Stack<(int I, bool Dead)>();
+        foreach (var s in start) work.Push((s, false));
         while (work.Count > 0)
         {
-            var (i, dead, stepped) = work.Pop();
-            if (i >= _insns.Count || !seen.Add((i, dead, stepped))) continue;
-            if (i == at && stepped) return true;
+            var (i, dead) = work.Pop();
+            if (i >= _insns.Count || !seen.Add((i, dead))) continue;
+            if (i == at) return true;
             var op = _insns[i].Op;
             if (op == Rvm && dead) continue;
             if (op == DSelf) dead = true;
-            if (op == Rvm) stepped = true;
-            foreach (var n in Next(i)) work.Push((n, dead, stepped));
+            foreach (var n in Next(i)) work.Push((n, dead));
         }
         return false;
     }

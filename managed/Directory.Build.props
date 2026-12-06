@@ -49,10 +49,14 @@
                    (0.2.0-dev.32 round 3, docs/kiln/services/gate.md)
          KILNX033  the in-game UI rebuild of 0.2.0-dev.32.2 (docs/kiln/ui.md) for its first release: mod icons (Kiln.ModInfo.Icon,
                    Kiln.Ui's ModIcons and ModIcon) and the rebuild's other new UI API
+         KILNX034  the spell combat preview's numbers past the damage config (kiln#166, 0.2.0-dev.32.25): Kiln.Abilities'
+                   SpellCombatPreview.Hit, HitMax, CritDamageMax, HitsPerCast, ChargeTime, FireTime, DamagePerSecond and
+                   Applied, SpellAppliedEffect and SpellAppliedEffectKind (docs/kiln/services/abilities.md)
        In use today: KILNX001 on lab and test members in Kiln.Creatures, Kiln.Items, Kiln.Players, Kiln.Quests,
        Kiln.Rules, Kiln.Saves, Kiln.Skills and Kiln.Vfx; KILNX002 on Kiln.Client's SteamGuard, Kiln.Network's
        SteamGuardRelay and Kiln.Taming's NativeTaming.PlaceBait and NativeTaming.PetStep; KILNX031 on Kiln.Registry's types and Kiln.RegistryApplies; KILNX032 on Kiln.Gate's types; KILNX033 on Kiln.ModInfo.Icon and
-       Kiln.Ui's ModIcons and ModIcon. A mod that calls such API has to opt in
+       Kiln.Ui's ModIcons and ModIcon; KILNX034 on Kiln.Abilities' new SpellCombatPreview members, SpellAppliedEffect and
+       SpellAppliedEffectKind. A mod that calls such API has to opt in
        with NoWarn for the id. -->
   <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/PublicAPI.Shipped.txt')">
     <KilnPublicApi>true</KilnPublicApi>

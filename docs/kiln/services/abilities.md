@@ -109,8 +109,9 @@ active gear, talents and buffs. It returns null if any of the seven reads fails.
 | `DamageMod` | Generic raw critical factor |
 | `DamageModVsSoaked` | Additional raw critical factor against a soaked target |
 
-`ChanceFor(melee, ranged, magic, soaked)` returns `Chance + (melee ? MeleeAdder : 0) + (ranged ? RangedAdder : 0) +
-(magic ? MagicAdder : 0) + (soaked ? VsSoakedAdder : 0)`, **without clamping**. For an eligible hit the roll succeeds when
+`ChanceFor(melee, ranged, magic, soaked)` returns `Chance + (soaked ? VsSoakedAdder : 0) + (melee ? MeleeAdder : 0) +
+(ranged ? RangedAdder : 0) + (magic ? MagicAdder : 0)`, **without clamping**. The float additions run in that order, the
+game's (since 0.2.0-dev.32.25; before, the soaked adder came last, which could differ from the game by one rounding step). For an eligible hit the roll succeeds when
 `chance >= roll`: 1 or more always passes, negative never passes, and zero passes only on a zero roll. This does not
 override a hit's own critical-hit eligibility, and a successful roll need not produce a damaging critical hit.
 
@@ -629,32 +630,104 @@ else if (p.Ok)
 |---|---|---|
 | `CombatPreview.Context(actor)` → `CombatPreviewContext?` | `[ServerOnly][TickThreadOnly]` | `Revision` (64-bit) of: each worn item (its entity, stamp, level, unlocked enhancements, gem), the held item, the unlocked talents (node and level: talents re-spent with the same points are another revision), the effects on the caster (buff and level). Null for an entity that is not a player character |
 | `CombatPreview.PreviewSpell(actor, staff, spell, spellRank, target, expectedContextRevision)` → `SpellCombatPreview` | `[ServerOnly][TickThreadOnly]` | the preview; a refusal is a result: `StaleContext` (with the current revision), `StaleStaff` (the ref names no item or another one now), `NotOwned` (not in the caster's inventories or storages), `NotAStaff`, `NotASpell`, `NotAPlayer` |
-| `SpellCombatPreview` (`IKilnResult`) | value | `HitDamage` (per kind), `BaseHitDamage`, `CritProbability`, `CritFactor`, `CritDamage`, `ExpectedDamagePerCycle`, `CastInterval` (each a `PreviewValue`: `Value`, `Unit`, `Gap`, `Why`), the staff's and spell's levels and powers, their names (`DisplayName`, `DisplayNameSource`), `Effects` (every input: `Included` or named as left out, with `DisplayName`) |
+| `SpellCombatPreview` (`IKilnResult`) | value | `HitDamage` (per kind), `BaseHitDamage`, `CritProbability`, `CritFactor`, `CritDamage`, `ExpectedDamagePerCycle`, `CastInterval` (each a `PreviewValue`: `Value`, `Unit`, `Gap`, `Why`), the staff's and spell's levels and powers, their names (`DisplayName`, `DisplayNameSource`), `Effects` (every input: `Included` or named as left out, with `DisplayName`); since 0.2.0-dev.32.25 (KILNX034) `Hit`, `HitMax`, `CritDamageMax`, `HitsPerCast`, `ChargeTime`, `FireTime`, `DamagePerSecond`, `Applied` (below) |
 
 What the preview maps:
 - **The hit's damage per kind**, as the game writes a cast's `Damage` config (docs/re/abilities.md section 2): the staff's
   power at the staff instance's level plus the spell's power at its level (`spellRank`, 0: the spell item's own), each
   `int(int(10 x 0.15 x level + 10) x dmgMod x speedMod)` (Kiln.Content's damage solver, `GearStats.PowerAt`), times the
-  spell's shares plus the staff's plus those of the staff's **unlocked** simple damage perks (docs/re/creatures.md section
-  16: the game adds cut to poison from each unlocked perk of the weapon used, never healing or the whole-number kinds).
-  Two instances of one staff model with different unlocked perks give different numbers; a staff with a gem lists the gem
-  as left out (its effect is a program).
+  staff's shares, then those of the staff's **unlocked** simple damage perks in slot order, then the spell's
+  (docs/re/creatures.md section 16: the game adds cut to poison from each unlocked perk of the weapon used, never healing
+  or the whole-number kinds). Two instances of one staff model with different unlocked perks give different numbers.
 - **A healing spell** (no hit kind, healing only): the damage metrics are `NotApplicable`.
+- Since 0.2.0-dev.32.25: the hit, the critical hit, the hits per cast, the cast times and the effects the hit puts on
+  (below).
 
-Not mapped yet (each a `NotMapped` gap with its reason): what the game's damage code (`ApplyDamage`) does after the config:
-the caster's attributes (magic damage, the attribute a spell scales with, from gear, talents and effects), critical hits
-(chance, factor, damage), armour and susceptibility; how many hits one cast makes (projectiles, areas, periodic and summoned
-damage) and so the damage per cycle; when the next cast can start (a sequence's length is not that interval). The preview
-does not compute those metrics. To read the parts of an actual hit, use
-[`Combat.OnDamageCalculated`](combat.md#damage-calculation) (since 0.2.0-dev.32.9, mod API 0.2.37); it is not a preview.
+### The hit, the critical hit, the cast times and the effects (since 0.2.0-dev.32.25, KILNX034)
+
+The preview now runs the rest of the game's damage code (`ApplyDamage`) on the hit, against the neutral target, with the
+caster's own attributes and the previewed staff swapped in. The new members are `[Experimental("KILNX034")]`
+([analyzers.md](../modding/analyzers.md#kilnx034)); the older ones keep their names and meaning.
+
+```csharp
+#pragma warning disable KILNX034
+var p = CombatPreview.PreviewSpell(player, staffRef, fireball, 0, SpellTargetProfile.Neutral, ctx.Revision);
+if (p.Ok && p.Hit.Known)
+    label.Text = p.HitMax.Value == p.Hit.Value ? $"{p.Hit.Value:0}" : $"{p.Hit.Value:0}-{p.HitMax.Value:0}";  // a bolt's spread: a range
+foreach (var e in p.Applied)                                     // a burn, a slow: listed apart from the hit
+    lines.Add($"{e.DisplayName}: {(e.Duration.Known ? $"{e.Duration.Value:0.#} s" : e.Duration.Why)}");
+```
+
+| Member | What |
+|---|---|
+| `Hit`, `HitMax` | one hit on the neutral target in damage points, without a critical hit. A hit with a random factor (a bolt's spread) gives its exact range: `Hit` at the lowest factor, `HitMax` at the highest; otherwise they are equal |
+| `CritDamage`, `CritDamageMax` | the same hit when it is critical (`CritDamage` existed; it now has a number) |
+| `CritProbability`, `CritFactor` | the chance of a critical hit (0 to 1) and its factor (both existed; they now have numbers) |
+| `HitsPerCast` | direct hits one cast lands on one target: 1 for a projectile, or the explosion it ends in |
+| `ExpectedDamagePerCycle` | `HitsPerCast x ((1 - p) x Hit + p x CritDamage)` (existed; it now has a number when all its parts are known and nothing reacts to the hit) |
+| `ChargeTime`, `FireTime` | how long the cast charges and fires, in s: the larger of the staff's and the spell's time, times the caster's `RangedCombat_Spell_ChargeDurationMod` / `_FireDurationMod`, in the game's float steps |
+| `DamagePerSecond` | a gap in this release (it needs the cast interval) |
+| `Applied` | `SpellAppliedEffect` per effect the hit puts on: `Kind` (`Periodic` damage, `Debuff`, `Buff` on the caster), `Duration`, and for periodic damage `TickInterval` and `DamagePerTick` (gaps in this release); `Id`, `DisplayName`, `DisplayNameSource` |
+
+How the numbers are made:
+- **The hit** follows the game's steps in float32: the hit's damage scaled by the attribute the spell scales with
+  (Intelligence: `attribute x 0.05 + 1`, the game's damage scale per point), the staff's weapon category
+  (`WeaponCategoryDamageMod_Staff`) and the hit's attack modifier; then the caster's `DamageMod` and, for a magic hit,
+  `MagicDamageMod` and the per-type magic mods; summed and rounded half away from zero, as the game rounds.
+- **The critical hit**: the chance is `CritChance` plus `CritChance_Adder_Magic` for a magic hit, added in the game's order
+  and clamped to 0 to 1; the factor is `CritDamageMod`. A hit that cannot be critical has `CritProbability` 0.
+- **The staff swap**: the caster's attributes are read as they are now. What the held weapon's own program, its unlocked
+  perks and its gem added is taken off by the amounts they stored, and what the previewed staff's would add is put on by
+  their start values; each change recalculates the attribute's group with the game's formulas. When changes to one group
+  give different bits in different orders, the numbers that read it are gaps. A preview of the held staff changes nothing.
+  The equipped spell's perks are running and stay; for a spell that is not equipped, which perks are unlocked is not known,
+  so a spell perk that changes an attribute the numbers read makes those numbers gaps that name it.
+- **Effects** are classified by the game calls their programs make: one that only changes attributes is evaluated, one
+  that reacts to hits with damage of its own (a leech, a proc) leaves the hit exact but makes `ExpectedDamagePerCycle` a
+  gap that names it, and one that changes the attributes in a way Kiln does not evaluate (a skill level, a branch, a native
+  Kiln has not looked at) makes the numbers that read the caster's attributes gaps that name it. So does a talent or an
+  effect on the caster that checks the held weapon, when the preview changes it.
+
+**The neutral target** is dry (not soaked), has no armour, no damage susceptibility, no creature kind or faction, and no
+combat flags: none of the game's target-side steps (the soaked critical bonuses, `DamageModAgainst_*`, susceptibility,
+blocking) apply. A real target can take more or less.
+
+**Gaps** (each `NotMapped` with its reason, never an estimate):
+- a zone that can hit the same target again (its lifetime and re-hit timer are in the reason), a spell with several damage
+  sites (Lightburst) or several spawns per cast, a channelled spell, and a summon, totem or companion: `HitsPerCast`, and
+  with it `ExpectedDamagePerCycle`;
+- the average of a random factor: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range);
+- a hit category with melee, ranged, tool or skill-shot steps, a computed hit input, or a weapon category the game does not
+  list: the hit and the critical hit;
+- `CastInterval` and `DamagePerSecond`: when the next cast can start is not decoded;
+- the wand config (0x1e8302eb) on the staff or the spell, or a spell whose ammunition type is not Spell: `ChargeTime` and
+  `FireTime`;
+- the ticks of periodic damage (`TickInterval`, `DamagePerTick`);
+- an effect, perk or gem Kiln cannot evaluate exactly: the numbers it touches, with its name in the reason.
+
+**Per build.** The arithmetic the preview repeats is checked on each game build by two sigdb features:
+`combat.preview_hit` (the crit and magic helpers, the attribute change, revert and recalculation, the formula interpreter
+and the damage writer, with `combat.damage_calc`) and `combat.preview_cast` (the cast builder). On a build where one is off,
+the numbers it covers are gaps that name the capability. Both are on for every supported build (servers 26430253,
+27054986, 27094742; clients 26430625, 27054636, 27063612, 27093864).
+
+**The context revision, form 2** (since 0.2.0-dev.32.25): `CombatPreview.Context`'s revision also hashes the raw values of
+the attributes the preview reads (the damage, critical, magic, Intelligence, cast-time and weapon-category attributes, every
+slot of their groups). A changed attribute, such as a potion running out, is a new revision; a preview against the old one
+is `StaleContext`.
+
+To read the parts of an actual hit, use [`Combat.OnDamageCalculated`](combat.md#damage-calculation) (since
+0.2.0-dev.32.9, mod API 0.2.37); it is not a preview.
 
 Where this differs from the issue's sketch: the class is `CombatPreview` in Kiln.Abilities (Kiln.Combat sits below
 Kiln.Items and the registries it reads); `spellRank` is the spell's level; the target is `SpellTargetProfile.Neutral`
 only; the revision is a hash of the context's canonical bytes (a collision could only let a stale preview through, nothing
 is written). Host only: a joined client has no route (`[ServerOnly]`); a server-authoritative request is a later step.
 
-Cost: one call reads the caster's 20 equipment slots, the held item, the talents and the effects, the staff's instance and
-two item and up to five perk entries of the content registries; nothing per tick when nobody asks.
+Cost: one call reads the caster's 20 equipment slots, the held item, the talents and the effects, the staff's instance, the
+item and perk entries of the content registries, the caster's attributes and the live instances of the held weapon's
+programs; the game data it walks (the attribute table, item data, templates and programs) is read once and kept until the
+content changes. Nothing per tick when nobody asks.
 
 ## Kiln natives and new programs
 - **Managed natives**: `Abilities.Natives.Register(name, argc, handler)` → `"<modid>.<name>"`. The handler runs on the

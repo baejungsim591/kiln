@@ -62,9 +62,9 @@
     }
   },
   "declared": {
-    "symbols": 1908,
-    "constants": 1987,
-    "features": 426
+    "symbols": 1918,
+    "constants": 1989,
+    "features": 428
   },
   "features": {
     "abilities.attributes": true,
@@ -130,6 +130,8 @@
     "combat.health": true,
     "combat.hits": true,
     "combat.melee_sampling": true,
+    "combat.preview_cast": true,
+    "combat.preview_hit": true,
     "combat.pvp": true,
     "combat.pvp.masks": true,
     "combat.regen": true,
@@ -1029,9 +1031,17 @@
     "players/XpForLevel": "0xe976e0",
     "preview/AnimationGuidText": "0x1d8bb98",
     "preview/AppearancePrefix": "0x12210c0",
+    "preview/AttrApply": "0x3db8bb",
+    "preview/AttrInterp": "0x235cd0",
+    "preview/AttrRecalc": "0x356550",
+    "preview/AttrRevert": "0x3e98e6",
     "preview/BackendCreateTexture": "0xfe4b50",
+    "preview/CastScale": "0x476b41",
+    "preview/CastSpellMods": "0x47696e",
     "preview/ClientCreate": "0x84bd50",
     "preview/ClientTeardown": "0x84e300",
+    "preview/CritChance": "0x3e55a6",
+    "preview/DamageWriter": "0x3f1008",
     "preview/DegreesToRadians": "0x13d6498",
     "preview/Description": "0xbacd80",
     "preview/Destroy": "0x242440",
@@ -1049,7 +1059,9 @@
     "preview/ImageRelease": "0x102ed30",
     "preview/ImageSize": "0x1030c60",
     "preview/InnerRender": "0xf6870",
+    "preview/ItemTime": "0x47579b",
     "preview/LocalProducer": "0x388e60",
+    "preview/MagicHelper": "0x3de910",
     "preview/PredicateResult": "0x388ef7",
     "preview/RecordFrame": "0x861990",
     "preview/RecordHook": "0x861f7f",
@@ -1769,6 +1781,8 @@
     "build/bzs.bases_data": "0x10",
     "build/bzs.dynamic": "0x60",
     "build/bzs.nobuild": "0x38",
+    "build/client.row_group_stride": "0x648",
+    "build/cursor.material": "0x68",
     "build/cursor.no_build_kinds": "0xff",
     "build/grid.interface": "0x28",
     "build/item.material_id": "0x454",
@@ -3939,7 +3953,9 @@
         "build/CursorStockRet": "static",
         "build/StockCount": "static"
       },
-      "constants": {},
+      "constants": {
+        "build/cursor.material": "static"
+      },
       "features": {
         "crafting.build_sources": "static"
       }
@@ -4002,7 +4018,9 @@
         "build/client.NoContainerKey": "static",
         "build/client.StockRowsRet": "static"
       },
-      "constants": {},
+      "constants": {
+        "build/client.row_group_stride": "static"
+      },
       "features": {
         "crafting.build_ui": "static"
       }
@@ -4720,6 +4738,28 @@
       },
       "features": {
         "combat.damage_calc": "static"
+      }
+    },
+    "combat-preview": {
+      "level": "static",
+      "date": "2026-12-06",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "preview/AttrApply": "static",
+        "preview/AttrInterp": "static",
+        "preview/AttrRecalc": "static",
+        "preview/AttrRevert": "static",
+        "preview/CastScale": "static",
+        "preview/CastSpellMods": "static",
+        "preview/CritChance": "static",
+        "preview/DamageWriter": "static",
+        "preview/ItemTime": "static",
+        "preview/MagicHelper": "static"
+      },
+      "constants": {},
+      "features": {
+        "combat.preview_cast": "static",
+        "combat.preview_hit": "static"
       }
     },
     "combat-pvp": {

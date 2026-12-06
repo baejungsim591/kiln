@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: MIT
+// kiln#166 offline: the spell preview's game arithmetic (PreviewMath), the impact program reader (ImpactProgramModel, on
+// program blobs built here the way tools/impact writes them), the spell's shape, the perk classifier, the attribute swap
+// and the whole evaluation on game data made by hand: a Fireball-like projectile that ends in an explosion, a zone, a
+// random bolt and a channel; A -> B -> A gives each staff its own numbers; a perk Kiln cannot evaluate is a gap that
+// names it. Real game data: SpellPreviewHostTests (KILN_ATTR_JSON).
+using System.Buffers.Binary;
+using Kiln;
+using Xunit;
+
+namespace Kiln.AbilitiesTests;
+
+public sealed class SpellPreviewTests
+{
+    // ---- program blobs (docs/re/impact.md section 3: a 64-byte root, BlobArrays of {s32 offset from the field, u32 count}) ----
+
+    private const uint IConst = 11, IConst0 = 12, Ecall = 19, Pop = 27, Rvm = 28, DSelf = 29, Halt = 30, Br = 8;
+
+    internal sealed record V(uint Config, uint Type, int Size, byte[]? Init = null);
+
+    private static uint[] Call(uint native, params int[] args)
+    {
+        var w = new List<uint>();
+        for (var k = args.Length - 1; k >= 0; k--)
+            if (args[k] < 0) w.Add(IConst0);
+            else w.AddRange([IConst, 0xffff0000u | (uint)args[k]]);
+        w.AddRange([Ecall, native, 0x5173u, Pop]);
+        return [.. w];
+    }
+
+    private static int[] Args(int n, params (int Index, int Var)[] set)
+    {
+        var a = Enumerable.Repeat(-1, n).ToArray();
+        foreach (var (i, v) in set) a[i] = v;
+        return a;
+    }
+
+    internal static byte[] Blob(Guid guid, V[] vars, uint[] code, uint[]? shutdown = null)
+    {
+        shutdown ??= [Halt];
+        var data = new List<byte>();
+        var offsets = new int[vars.Length];
+        for (var i = 0; i < vars.Length; i++)
+        {
+            while (data.Count % 16 != 0) data.Add(0);
+            offsets[i] = data.Count;
+            var init = vars[i].Init ?? new byte[vars[i].Size];
+            data.AddRange(init.Take(vars[i].Size));
+            for (var k = init.Length; k < vars[i].Size; k++) data.Add(0);
+        }
+        var b = new byte[64 + 4 * code.Length + 4 * shutdown.Length + 24 * vars.Length + data.Count];
+        guid.ToByteArray().CopyTo(b, 4);
+        var at = 64;
+        void Arr(int field, int count, int size)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(field), at - field);
+            BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(field + 4), (uint)count);
+            at += count * size;
+        }
+        var codeAt = at;
+        Arr(0x18, code.Length, 4);
+        var shutAt = at;
+        Arr(0x20, shutdown.Length, 4);
+        var varAt = at;
+        Arr(0x28, vars.Length, 24);
+        var dataAt = at;
+        Arr(0x30, data.Count, 1);
+        for (var i = 0; i < code.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(codeAt + 4 * i), code[i]);
+        for (var i = 0; i < shutdown.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(shutAt + 4 * i), shutdown[i]);
+        for (var i = 0; i < vars.Length; i++)
+        {
+            var e = b.AsSpan(varAt + 24 * i);
+            BinaryPrimitives.WriteUInt32LittleEndian(e, 0x1000u + (uint)i);
+            BinaryPrimitives.WriteUInt32LittleEndian(e[4..], vars[i].Config);
+            BinaryPrimitives.WriteUInt32LittleEndian(e[8..], vars[i].Type);
+            BinaryPrimitives.WriteUInt16LittleEndian(e[12..], (ushort)vars[i].Size);
+            BinaryPrimitives.WriteUInt16LittleEndian(e[14..], (ushort)offsets[i]);
+        }
+        data.ToArray().CopyTo(b, dataAt);
+        return b;
+    }
+
+    private static byte[] F(float f) => BitConverter.GetBytes(f);
+    private static byte[] U(uint v) => BitConverter.GetBytes(v);
+    private static byte[] T(double seconds) => BitConverter.GetBytes((long)(seconds * 1e9));
+
+    // ---- the game data ----
+
+    private const uint FloatT = ImpactProgramModel.FloatType, GuidT = 0xa1a1a1a1, EntityT = 0xe0e0e0e0, OpT = 0x0b0b0b0b, CatT = 0xcacacaca,
+        DamageT = ImpactProgramModel.DamageSetupType, TimeT = ImpactProgramModel.TimeType, BoolT = ImpactProgramModel.BoolType;
+    private const uint AttackCfg = 0xa77ac000, CategoryCfg = 0x242c6bbe, ScaleAttrCfg = 0x5333fdf6, WeaponCatCfg = 0xf6b26932, AttrCfg = 0x36f0ee47,
+        ValueCfg = 0x0a0c87e7;
+    private const uint StaffItem = 0x11110001, FireballItem = 0x22220001, StaffCatMod = 0xf4669dfe;
+    private const uint DmBase = 0xd0000001, DmMult = 0xd0000002, DmAdder = 0xd0000003, CcBase = 0xc0000001;
+
+    private static readonly Guid IntGuid = new("11111111-0000-0000-0000-000000000001"), AdderGuid = new("11111111-0000-0000-0000-000000000002"),
+        StaffCat = new("15ab545f-a83d-4a59-b3d5-a65b0fba0614"), BurnGuid = new("11111111-0000-0000-0000-000000000003"),
+        Projectile = new("22222222-0000-0000-0000-000000000001"), Explosion = new("22222222-0000-0000-0000-000000000002"),
+        Zone = new("22222222-0000-0000-0000-000000000003"), Bolt = new("22222222-0000-0000-0000-000000000004"),
+        CritPerk = new("33333333-0000-0000-0000-000000000001"), SkillPerk = new("33333333-0000-0000-0000-000000000002"),
+        MagicCritPerk = new("33333333-0000-0000-0000-000000000003");
+
+    private static readonly uint IntAttr = SpellAnalysis.IdOf(IntGuid.ToByteArray()), CritAdder = SpellAnalysis.IdOf(AdderGuid.ToByteArray()),
+        BurnId = SpellAnalysis.IdOf(BurnGuid.ToByteArray());
+
+    private static uint W(uint op, int arg = 0) => op << 16 | (uint)arg;
+
+    private sealed class Data : IPreviewData
+    {
+        public readonly Dictionary<uint, PreviewItemData> Items = new();
+        public readonly Dictionary<Guid, PreviewTemplate> Templates = new();
+        public readonly Dictionary<Guid, ImpactProgramModel> Programs = new();
+        public readonly Dictionary<Guid, PreviewEffectData> Perks = new();
+        public readonly Dictionary<uint, PreviewBuffData> Buffs = new();
+        public PreviewItemData? Item(uint id) => Items.GetValueOrDefault(id);
+        public PreviewTemplate? Template(Guid guid) => Templates.GetValueOrDefault(guid);
+        public ImpactProgramModel? Program(Guid guid) => Programs.GetValueOrDefault(guid);
+        public PreviewEffectData? Perk(Guid guid) => Perks.GetValueOrDefault(guid);
+        public PreviewBuffData? Buff(uint id) => Buffs.GetValueOrDefault(id);
+        public IReadOnlyList<PreviewAttrGroup> Groups { get; } =
+        [
+            new(SpellAnalysis.IntAttr, [IntAttr], [[]], "Intelligence"),
+            new(SpellAnalysis.FloatAttr, [SpellAnalysis.DamageMod, DmBase, DmMult, DmAdder], [[W(2, 1), W(2, 2), W(8), W(2, 3), W(6)], [], [], []], "DamageMod"),
+            new(SpellAnalysis.FloatAttr, [SpellAnalysis.CritChance, CcBase, CritAdder, SpellAnalysis.CritAdderMagic, SpellAnalysis.CritDamageMod],
+                [[W(2, 1), W(2, 2), W(6)], [], [], [], []], "CritChance"),
+            new(SpellAnalysis.FloatAttr, [SpellAnalysis.MagicDamageMod, .. SpellAnalysis.MagicPerType], Enumerable.Repeat(Array.Empty<uint>(), 8).ToArray(), "MagicDamageMod"),
+            new(SpellAnalysis.FloatAttr, [SpellAnalysis.SpellChargeMod, SpellAnalysis.SpellFireMod], [[], []], "RangedCombat"),
+            new(SpellAnalysis.FloatAttr, [StaffCatMod], [[]], "WeaponCategoryDamageMod_Staff"),
+        ];
+        public float? PerPoint => 0.05f;
+        public uint? CategoryMod(Guid category) => category == StaffCat ? StaffCatMod : null;
+
+        public void Add(Guid g, byte[] blob) => Programs[g] = ImpactProgramModel.Decode(blob);
+    }
+
+    // the generic attribute perk (8607b130 on 27094742): getParent; applyAttributeValue(attributeRef, operation, valueStorage,
+    // valueStorageSign, entity, Attribute (config 0x36f0ee47), Value (config 0x0a0c87e7)); the revert in shutdown
+    private static readonly Guid AttrPerkProgram = new("8607b130-e64b-49a7-99c7-91e5c126e3ab");
+    private static readonly V[] AttrPerkVars =
+    [
+        new(AttrCfg, GuidT, 16), new(ValueCfg, FloatT, 4), new(0, EntityT, 4), new(0, BoolT, 1), new(0, FloatT, 4), new(0, OpT, 4),
+        new(0, GuidT, 16, new Guid("332b1328-ff95-42ee-b84d-f2476c99e35f").ToByteArray()),
+    ];
+    private static readonly int[] ApplyArgs = [6, 5, 4, 3, 2, 0, 1];
+
+    private static byte[] AttrPerkBlob() => Blob(AttrPerkProgram, AttrPerkVars,
+        [.. Call(ImpactProgramModel.GetParent, 2), .. Call(ImpactProgramModel.ApplyChange, ApplyArgs), Halt],
+        [.. Call(ImpactProgramModel.RevertChange, ApplyArgs), Halt]);
+
+    private static Dictionary<uint, byte[]?> Cfg(params (uint Id, byte[]? Value)[] c) => c.ToDictionary(x => x.Id, x => x.Value);
+
+    // the explosion's applyDamage (damage v0, attackMod v1, category v2, scale attribute v3, weapon category v4) and its burn
+    private static readonly V[] HitVars =
+    [
+        new(0, DamageT, 52), new(AttackCfg, FloatT, 4, F(1f)), new(CategoryCfg, CatT, 4, U(0x10)), new(ScaleAttrCfg, GuidT, 16), new(WeaponCatCfg, GuidT, 16),
+        new(0, GuidT, 16, BurnGuid.ToByteArray()), new(0, EntityT, 4), new(0, TimeT, 8, T(12)),
+    ];
+    private static uint[] HitCall(int attack = 1) => Call(ImpactProgramModel.ApplyDamage, Args(25, (6, attack), (11, 3), (14, 0), (15, 2), (16, 4)));
+    private static uint[] BurnCall() => Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 6), (4, 7)));
+
+    private static Data Game()
+    {
+        var d = new Data();
+        // Fireball: a projectile that spawns its explosion once, then destroys itself
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Explosion.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), DSelf, Rvm]));
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. HitCall(), .. BurnCall(), DSelf, Rvm]));
+        d.Templates[Projectile] = new PreviewTemplate(Projectile, "Fireball_Projectile", Projectile, 3_000_000_000, Cfg());
+        d.Templates[Explosion] = new PreviewTemplate(Explosion, "Fireball_Explosion", Explosion, null, Cfg());
+        d.Items[FireballItem] = new PreviewItemData(FireballItem, Projectile, Guid.Empty,
+            Cfg((ScaleAttrCfg, IntGuid.ToByteArray()), (CategoryCfg, U(0x24)), (SpellAnalysis.ChargeTimeConfig, F(2.5f)), (SpellAnalysis.FireTimeConfig, F(1f))),
+            [Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty], 1, 0) { AmmoType = 2 };
+        d.Items[StaffItem] = new PreviewItemData(StaffItem, Guid.Empty, Guid.Empty,
+            Cfg((WeaponCatCfg, StaffCat.ToByteArray()), (SpellAnalysis.ChargeTimeConfig, F(0f)), (SpellAnalysis.FireTimeConfig, F(0f))),
+            [CritPerk, SkillPerk, Guid.Empty, Guid.Empty, Guid.Empty], 0, 0) { AmmoType = 2 };
+        d.Add(AttrPerkProgram, AttrPerkBlob());
+        d.Perks[CritPerk] = new PreviewEffectData("game:perk_critchance", "Critical Chance", DisplayNameSource.Catalog, PreviewEffectKind.Perk, AttrPerkProgram,
+            Cfg((AttrCfg, AdderGuid.ToByteArray()), (ValueCfg, F(0.1f))));
+        d.Perks[MagicCritPerk] = new PreviewEffectData("game:perk_magiccrit", "Magic Critical Chance", DisplayNameSource.Catalog, PreviewEffectKind.Perk, AttrPerkProgram,
+            Cfg((AttrCfg, AdderGuid.ToByteArray()), (ValueCfg, F(0.05f))));
+        var skill = new Guid("44444444-0000-0000-0000-000000000001");
+        d.Add(skill, Blob(skill, [new(0xb4b12090, 0x5c5c5c5c, 4), new(0, 0x5c5c5c5c, 4)], [.. Call(ImpactProgramModel.AddSkillLevel, 0, 1), Halt]));
+        d.Perks[SkillPerk] = new PreviewEffectData("game:perk_manacurrents", "Mana Currents", DisplayNameSource.Catalog, PreviewEffectKind.Perk, skill, Cfg());
+        d.Buffs[BurnId] = new PreviewBuffData(BurnId, 9_000_000_000, "Burning", DisplayNameSource.Catalog);
+        return d;
+    }
+
+    // the caster with staff A held (its critical perk running: it added 0.1 to CritChance_Adder) and Fireball equipped
+    private static Dictionary<uint, int> Live() => new()
+    {
+        [IntAttr] = 20,
+        [SpellAnalysis.DamageMod] = Bits(1f), [DmBase] = Bits(1f), [DmMult] = Bits(1f), [DmAdder] = Bits(0f),
+        [SpellAnalysis.CritChance] = Bits(0.05f + 0.1f), [CcBase] = Bits(0.05f), [CritAdder] = Bits(0.1f), [SpellAnalysis.CritAdderMagic] = Bits(0.05f),
+        [SpellAnalysis.CritDamageMod] = Bits(1.5f), [SpellAnalysis.MagicDamageMod] = Bits(1.1f),
+        [SpellAnalysis.SpellChargeMod] = Bits(0.8f), [SpellAnalysis.SpellFireMod] = Bits(1f), [StaffCatMod] = Bits(1.25f),
+    };
+
+    private static int Bits(float f) => BitConverter.SingleToInt32Bits(f);
+
+    private static PreviewCaster Caster(Dictionary<uint, int> live, bool heldChanges, bool spellEquipped = true, params PreviewRunning[] off) =>
+        new((_, id) => live.TryGetValue(id, out var b) ? b : SpellAnalysis.MagicPerType.Contains(id) ? Bits(1f) : null, off, [], heldChanges, spellEquipped);
+
+    // staff A's running critical perk: its instance's variables in program order (storage 0.1, added)
+    private static PreviewRunning RunningCritPerk(Data d) => new(d.Perks[CritPerk] with { Name = "Critical Chance (held staff)" },
+        [AdderGuid.ToByteArray(), F(0.1f), U(77), [1], F(0.1f), U(0), new byte[16]]);
+
+    private static readonly ItemInstanceRef StaffA = new(new EntityRef(new EntityId(5101), IdentitySources.Stamp(EntitySourceOrder.Items, 7)), new ItemId(StaffItem)),
+        StaffB = new(new EntityRef(new EntityId(5102), IdentitySources.Stamp(EntitySourceOrder.Items, 8)), new ItemId(StaffItem));
+
+    private static SpellPreviewInput Input(Data d, ItemInstanceRef staff, int unlocked, PreviewCaster? caster) => new(
+        new EntityId(1), 0xFEEDul, staff, "Apprentice Staff", DisplayNameSource.Catalog, 12, unlocked, ItemId.None,
+        new PreviewItemDamage(14, new Dictionary<GearDamageKind, double>()),
+        new ItemId(FireballItem), "Fireball I", DisplayNameSource.Catalog, 10, new PreviewItemDamage(94, new Dictionary<GearDamageKind, double> { [GearDamageKind.Fire] = 1 }),
+        [], SpellTargetProfile.Neutral, 2, 0, 0)
+    {
+        Data = d, Caster = caster,
+    };
+
+    // ---- the game's arithmetic ----
+
+    [Fact]
+    public void TheHitFollowsTheGamesStepsAndRounding()
+    {
+        var raw = new float[PreviewMath.Kinds];
+        raw[3] = 108f;
+        Span<float> perType = [1f, 1f, 1f, 1f, 1f, 1f, 1f];
+        // 108 x 2 (20 Intelligence at 0.05) x 1.25 (the staff category) = 270; magic 1.1: + 0.1 x 270 = 297; crit 1.5: + 0.5 x 270
+        var (hit, crit) = PreviewMath.Hit(raw, PreviewMath.StatScale(20, 0.05f), 1.25f, null, 1f, true, 1.1f, perType, 1.5f);
+        Assert.Equal(297, hit);
+        Assert.Equal(432, crit);
+        // the sum rounds half away from zero: 100.5 is 101
+        raw[3] = 100.5f;
+        Assert.Equal(101, PreviewMath.Hit(raw, null, null, null, 1f, false, 1f, perType, 1f).Hit);
+    }
+
+    [Fact]
+    public void TheFormulaInterpreterAndTheCastTimeMatchTheGame()
+    {
+        // Clamp(Base x Mult + Adder, 0, Max): Load 1, Load 2, Multiply, Load 3, Add, Load0, Load 4, Clamp
+        uint[] calc = [W(2, 1), W(2, 2), W(8), W(2, 3), W(6), W(1), W(2, 4), W(12)];
+        Assert.Equal(0.5f, PreviewMath.Run(calc, [0f, 0.25f, 2f, 0.25f, 0.5f]));
+        Assert.Equal(0.75f, PreviewMath.Run(calc, [0f, 0.25f, 2f, 0.25f, 1f]));
+        Assert.Null(PreviewMath.Run([W(5, 0xffff), 0], [0f]));  // Push: not one Kiln runs
+        // the larger time, through float seconds times the attribute: 2.5 s x 0.8 = 2 s
+        Assert.Equal(2_000_000_000L, PreviewMath.CastTime(0, 2_500_000_000, 0.8f));
+        Assert.Equal(2_500_000_000L, PreviewMath.CastTime(2_500_000_000, 1_000_000_000, 1f));
+    }
+
+    // ---- the program reader and the shape ----
+
+    [Fact]
+    public void AProgramIsReadBackWithItsCallsAndStartValues()
+    {
+        var p = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. HitCall(), .. BurnCall(), DSelf, Rvm]));
+        var hit = Assert.Single(p.Calls, c => c.Native == ImpactProgramModel.ApplyDamage);
+        Assert.Equal(25, hit.Args.Length);
+        Assert.Equal(0, hit.Args[14]);
+        Assert.Equal(-1, hit.Args[20]);
+        Assert.Equal(0, p.FirstDamageVar);
+        Assert.False(p.Repeats(hit));
+        // a bound config wins over the initial data
+        Assert.Equal(F(1.5f), p.Start(1, Cfg((AttackCfg, F(1.5f)))));
+        Assert.Equal(F(1f), p.Start(1, Cfg()));
+        Assert.Equal((1f, 1f, false), p.FloatRange(1, Cfg()));
+    }
+
+    [Fact]
+    public void ARandomBoltGivesTheRangeOfItsAttackModifier()
+    {
+        // attackMod = 1 + random x 0.2 (vars 8..12: out, op, a, b; random)
+        V[] vars = [.. HitVars, new(0, FloatT, 4), new(0, OpT, 4, U(0)), new(0, FloatT, 4, F(1f)), new(0, FloatT, 4), new(0, OpT, 4, U(2)),
+            new(0, FloatT, 4), new(0, FloatT, 4, F(0.2f))];
+        uint[] code = [.. Call(ImpactProgramModel.RandomValue, 13), .. Call(ImpactProgramModel.MulValues, 11, 12, 13, 14),
+            .. Call(ImpactProgramModel.AddValues, 8, 9, 10, 11), .. HitCall(8), DSelf, Rvm];
+        var p = ImpactProgramModel.Decode(Blob(Bolt, vars, code));
+        Assert.Equal((1f, 1.2f, true), p.FloatRange(8, Cfg()));
+
+        var d = Game();
+        d.Programs[Bolt] = p;
+        d.Templates[Bolt] = new PreviewTemplate(Bolt, "Fire_Bolt", Bolt, null, Cfg());
+        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Bolt };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.True(r.HitMax.Value > r.Hit.Value);
+        Assert.True(r.CritDamageMax.Value > r.CritDamage.Value);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+        Assert.Contains("random", r.ExpectedDamagePerCycle.Why);
+    }
+
+    [Fact]
+    public void AZoneThatCanHitAgainIsAGapWithItsLifetimeAndTimer()
+    {
+        var d = Game();
+        V[] vars = [.. HitVars, new(0, TimeT, 8, T(1))];
+        d.Add(Zone, Blob(Zone, vars, [.. Call(ImpactProgramModel.ClearConsecutiveHits, 8), .. HitCall(), Rvm, Br, 0]));
+        d.Templates[Zone] = new PreviewTemplate(Zone, "Ice_Blizzard_Zone", Zone, 12_000_000_000, Cfg());
+        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Zone };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);  // one hit is known
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("zone", r.HitsPerCast.Why);
+        Assert.Contains("every 1 s", r.HitsPerCast.Why);
+        Assert.Contains("12 s", r.HitsPerCast.Why);
+        Assert.Contains("kiln#174", r.HitsPerCast.Why);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
+    public void AChannelledSpellNamesItsLoopAsTheGap()
+    {
+        var d = Game();
+        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Guid.Empty, ImpactEvents = 2 };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.Hit.Value);
+        Assert.Contains("channelled", r.DamagePerSecond.Why);
+        Assert.Contains("channelled", r.Hit.Why);
+    }
+
+    // ---- the whole preview ----
+
+    [Fact]
+    public void FireballOnTheHeldStaffGivesEveryNumber()
+    {
+        var d = Game();
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(108.0, r.BaseHitDamage.Value);
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Equal(297.0, r.HitMax.Value);
+        Assert.Equal(432.0, r.CritDamage.Value);
+        Assert.Equal(1.5, r.CritFactor.Value);
+        var p = (double)(0.05f + 0.1f + 0.05f);
+        Assert.Equal(p, r.CritProbability.Value!.Value, 6);
+        Assert.Equal(1.0, r.HitsPerCast.Value);
+        Assert.Equal((1 - p) * 297 + p * 432, r.ExpectedDamagePerCycle.Value!.Value, 6);
+        Assert.Equal(2.0, r.ChargeTime.Value);
+        Assert.Equal(1.0, r.FireTime.Value);
+        Assert.Null(r.CastInterval.Value);
+        Assert.Null(r.DamagePerSecond.Value);
+        var burn = Assert.Single(r.Applied);
+        Assert.Equal(SpellAppliedEffectKind.Debuff, burn.Kind);
+        Assert.Equal($"game:buff_{BurnId:x8}", burn.Id);
+        Assert.Equal("Burning", burn.DisplayName);
+        Assert.Equal(12.0, burn.Duration.Value);
+        Assert.Equal(PreviewGap.NotApplicable, burn.TickInterval.Gap);
+        Assert.Contains(r.Effects, e => e.Kind == PreviewEffectKind.CasterAttributes && e.Included);
+    }
+
+    [Fact]
+    public void ABToAGivesEachStaffItsOwnNumbers()
+    {
+        var d = Game();
+        var live = Live();
+        // A held: its critical perk runs (CritChance 0.15); B has no perk unlocked: the swap takes A's 0.1 off
+        var a = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(live, false)));
+        var b = CombatPreview.Evaluate(Input(d, StaffB, 0, Caster(live, true, true, RunningCritPerk(d))));
+        var again = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(live, false)));
+        Assert.Equal((double)(0.05f + 0.1f + 0.05f), a.CritProbability.Value!.Value, 6);
+        Assert.Equal((double)(0.05f + 0.05f), b.CritProbability.Value!.Value, 6);
+        Assert.Equal(a.CritProbability, again.CritProbability);
+        Assert.Equal(a.ExpectedDamagePerCycle, again.ExpectedDamagePerCycle);
+        Assert.NotEqual(a.ExpectedDamagePerCycle, b.ExpectedDamagePerCycle);
+        // B with the same perk unlocked: A's perk off, B's on, in either order the same bits as A
+        var b1 = CombatPreview.Evaluate(Input(d, StaffB, 1, Caster(live, true, true, RunningCritPerk(d))));
+        Assert.Equal(a.CritProbability, b1.CritProbability);
+        Assert.Contains(b1.Effects, e => e.Id == "game:perk_critchance" && e.Included);
+    }
+
+    [Fact]
+    public void APerkKilnCannotEvaluateIsAGapThatNamesIt()
+    {
+        var d = Game();
+        // B with two perks unlocked: the second raises a skill's level
+        var r = CombatPreview.Evaluate(Input(d, StaffB, 2, Caster(Live(), true, true, RunningCritPerk(d))));
+        Assert.Null(r.Hit.Value);
+        Assert.Equal(PreviewGap.NotMapped, r.Hit.Gap);
+        Assert.Contains("Mana Currents", r.Hit.Why);
+        Assert.Contains("Mana Currents", r.CritProbability.Why);
+        Assert.Contains(r.Effects, e => e.Id == "game:perk_manacurrents" && !e.Included);
+        Assert.Equal(108.0, r.BaseHitDamage.Value);  // the damage config does not depend on it
+    }
+
+    [Fact]
+    public void AnUnequippedSpellsAttributePerkIsAGapThatNamesIt()
+    {
+        var d = Game();
+        // a perk of the spell that changes an attribute of the critical chance's group: which perks of a spell that is not
+        // equipped are unlocked is not known, so the numbers that read that group are gaps naming it
+        d.Items[FireballItem] = d.Items[FireballItem] with { Perks = [MagicCritPerk, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty] };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false, spellEquipped: false)));
+        Assert.Null(r.CritProbability.Value);
+        Assert.Contains("Magic Critical Chance", r.CritProbability.Why);
+        Assert.Contains("Magic Critical Chance", r.CritDamage.Why);
+        Assert.Equal(297.0, r.Hit.Value);  // the hit does not read that group
+        Assert.Contains(r.Effects, e => e.Id == "game:perk_magiccrit" && !e.Included);
+        // equipped, it runs now: in the caster's attributes as they are
+        var equipped = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.NotNull(equipped.CritProbability.Value);
+    }
+
+    [Fact]
+    public void TheCastTimesAreGapsWhenTheBuildOrTheItemsSaySo()
+    {
+        var d = Game();
+        d.Items[StaffItem] = d.Items[StaffItem] with { Configs = Cfg((WeaponCatCfg, StaffCat.ToByteArray()), (SpellAnalysis.WandConfig, F(1f))) };
+        var wand = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Contains("wand", wand.ChargeTime.Why);
+        var noCode = CombatPreview.Evaluate(Input(Game(), StaffA, 1, Caster(Live(), false)) with { CastCodeWhy = "not verified (capability combat.preview_cast)", HitCodeWhy = "not verified (capability combat.preview_hit)" });
+        Assert.Contains("combat.preview_cast", noCode.ChargeTime.Why);
+        Assert.Contains("combat.preview_hit", noCode.Hit.Why);
+        Assert.Contains("combat.preview_hit", noCode.CritProbability.Why);
+    }
+
+    [Fact]
+    public void TheAttributeSwapNeedsEveryOrderToAgree()
+    {
+        PreviewAttrGroup g = new(SpellAnalysis.FloatAttr, [0xa0, 0xa1], [[], []], "Test");
+        Func<string, uint, int?> read = (_, id) => id == 0xa0 ? Bits(1f) : Bits(0f);
+        // add 0.5 and multiply by 2: (1 + 0.5) x 2 is not 1 x 2 + 0.5
+        var mixed = new PreviewAttrs([g], read, [new("Plus", 0xa0, false, 0, 0.5f, false), new("Twice", 0xa0, false, 2, 2f, false)]);
+        Assert.Null(mixed.Float(0xa0).Value);
+        Assert.Contains("order", mixed.Float(0xa0).Why);
+        // take 0.25 off and add 0.5: any order gives 1.25
+        var adds = new PreviewAttrs([g], read, [new("Off", 0xa0, true, 0, 0.25f, true), new("On", 0xa0, false, 0, 0.5f, false)]);
+        Assert.Equal(1.25f, adds.Float(0xa0).Value);
+        // a group a blocked attribute is in is a gap with its reason
+        var blocked = new PreviewAttrs([g], read, [], new Dictionary<uint, string> { [0xa1] = "Perk X changes it" });
+        Assert.Equal("Perk X changes it", blocked.Float(0xa0).Why);
+    }
+
+    [Fact]
+    public void TheClassifierReadsTheGenericPerkBothWays()
+    {
+        var d = Game();
+        var p = d.Programs[AttrPerkProgram];
+        var on = SpellAnalysis.Classify(d.Perks[CritPerk], p, null, id => id == CritAdder);
+        Assert.Equal(PreviewEffectRole.Attributes, on.Role);
+        var op = Assert.Single(on.Ops);
+        Assert.Equal((CritAdder, false, 0, 0.1f), (op.Attribute, op.Revert, op.Op, op.Value));
+        var off = SpellAnalysis.Classify(d.Perks[CritPerk], p, RunningCritPerk(d).Vars, id => id == CritAdder);
+        var rev = Assert.Single(off.Ops);
+        Assert.Equal((CritAdder, true, 0.1f, true), (rev.Attribute, rev.Revert, rev.Value, rev.Added));
+        // an attribute the preview does not read changes nothing
+        Assert.Equal(PreviewEffectRole.None, SpellAnalysis.Classify(d.Perks[CritPerk], p, null, _ => false).Role);
+    }
+}

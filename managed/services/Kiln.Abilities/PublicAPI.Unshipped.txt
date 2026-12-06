@@ -1,1 +1,45 @@
 #nullable enable
+[KILNX034]Kiln.SpellAppliedEffect
+[KILNX034]Kiln.SpellAppliedEffect.<Clone>$() -> Kiln.SpellAppliedEffect!
+[KILNX034]Kiln.SpellAppliedEffect.DamagePerTick.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellAppliedEffect.DamagePerTick.init -> void
+[KILNX034]Kiln.SpellAppliedEffect.Deconstruct(out string! Id, out string! DisplayName, out Kiln.DisplayNameSource DisplayNameSource, out Kiln.SpellAppliedEffectKind Kind, out Kiln.PreviewValue Duration, out Kiln.PreviewValue TickInterval, out Kiln.PreviewValue DamagePerTick) -> void
+[KILNX034]Kiln.SpellAppliedEffect.DisplayName.get -> string!
+[KILNX034]Kiln.SpellAppliedEffect.DisplayName.init -> void
+[KILNX034]Kiln.SpellAppliedEffect.DisplayNameSource.get -> Kiln.DisplayNameSource
+[KILNX034]Kiln.SpellAppliedEffect.DisplayNameSource.init -> void
+[KILNX034]Kiln.SpellAppliedEffect.Duration.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellAppliedEffect.Duration.init -> void
+[KILNX034]Kiln.SpellAppliedEffect.Equals(Kiln.SpellAppliedEffect? other) -> bool
+[KILNX034]Kiln.SpellAppliedEffect.Id.get -> string!
+[KILNX034]Kiln.SpellAppliedEffect.Id.init -> void
+[KILNX034]Kiln.SpellAppliedEffectKind
+[KILNX034]Kiln.SpellAppliedEffectKind.Buff = 2 -> Kiln.SpellAppliedEffectKind
+[KILNX034]Kiln.SpellAppliedEffectKind.Debuff = 1 -> Kiln.SpellAppliedEffectKind
+[KILNX034]Kiln.SpellAppliedEffect.Kind.get -> Kiln.SpellAppliedEffectKind
+[KILNX034]Kiln.SpellAppliedEffect.Kind.init -> void
+[KILNX034]Kiln.SpellAppliedEffectKind.Periodic = 0 -> Kiln.SpellAppliedEffectKind
+[KILNX034]Kiln.SpellAppliedEffect.SpellAppliedEffect(string! Id, string! DisplayName, Kiln.DisplayNameSource DisplayNameSource, Kiln.SpellAppliedEffectKind Kind, Kiln.PreviewValue Duration, Kiln.PreviewValue TickInterval, Kiln.PreviewValue DamagePerTick) -> void
+[KILNX034]Kiln.SpellAppliedEffect.TickInterval.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellAppliedEffect.TickInterval.init -> void
+[KILNX034]Kiln.SpellCombatPreview.Applied.get -> System.Collections.Generic.IReadOnlyList<Kiln.SpellAppliedEffect!>!
+[KILNX034]Kiln.SpellCombatPreview.Applied.init -> void
+[KILNX034]Kiln.SpellCombatPreview.ChargeTime.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.ChargeTime.init -> void
+[KILNX034]Kiln.SpellCombatPreview.CritDamageMax.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.CritDamageMax.init -> void
+[KILNX034]Kiln.SpellCombatPreview.DamagePerSecond.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.DamagePerSecond.init -> void
+[KILNX034]Kiln.SpellCombatPreview.FireTime.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.FireTime.init -> void
+[KILNX034]Kiln.SpellCombatPreview.Hit.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.Hit.init -> void
+[KILNX034]Kiln.SpellCombatPreview.HitMax.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.HitMax.init -> void
+[KILNX034]Kiln.SpellCombatPreview.HitsPerCast.get -> Kiln.PreviewValue
+[KILNX034]Kiln.SpellCombatPreview.HitsPerCast.init -> void
+[KILNX034]override Kiln.SpellAppliedEffect.Equals(object? obj) -> bool
+[KILNX034]override Kiln.SpellAppliedEffect.GetHashCode() -> int
+[KILNX034]override Kiln.SpellAppliedEffect.ToString() -> string!
+[KILNX034]static Kiln.SpellAppliedEffect.operator !=(Kiln.SpellAppliedEffect? left, Kiln.SpellAppliedEffect? right) -> bool
+[KILNX034]static Kiln.SpellAppliedEffect.operator ==(Kiln.SpellAppliedEffect? left, Kiln.SpellAppliedEffect? right) -> bool

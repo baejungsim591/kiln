@@ -18,9 +18,9 @@
     }
   },
   "declared": {
-    "symbols": 1908,
+    "symbols": 1918,
     "constants": 1989,
-    "features": 426
+    "features": 428
   },
   "features": {
     "abilities.attributes": true,
@@ -86,6 +86,8 @@
     "combat.health": true,
     "combat.hits": true,
     "combat.melee_sampling": true,
+    "combat.preview_cast": true,
+    "combat.preview_hit": true,
     "combat.pvp": true,
     "combat.pvp.masks": true,
     "combat.regen": true,
@@ -1004,9 +1006,17 @@
     "players/XpForLevel": "0xeb8250",
     "preview/AnimationGuidText": "0x1dc7af0",
     "preview/AppearancePrefix": "0x124fff0",
+    "preview/AttrApply": "0x3e091b",
+    "preview/AttrInterp": "0x2382a0",
+    "preview/AttrRecalc": "0x35a3d0",
+    "preview/AttrRevert": "0x3ef1b6",
     "preview/BackendCreateTexture": "0x100a060",
+    "preview/CastScale": "0x47c841",
+    "preview/CastSpellMods": "0x47c66e",
     "preview/ClientCreate": "0x852100",
     "preview/ClientTeardown": "0x8546f0",
+    "preview/CritChance": "0x3ea666",
+    "preview/DamageWriter": "0x3f62a8",
     "preview/DegreesToRadians": "0x14054d8",
     "preview/Description": "0xbb81c0",
     "preview/Destroy": "0x244a10",
@@ -1024,7 +1034,9 @@
     "preview/ImageRelease": "0x1056500",
     "preview/ImageSize": "0x1058430",
     "preview/InnerRender": "0xf7da0",
+    "preview/ItemTime": "0x47b49b",
     "preview/LocalProducer": "0x38d7e0",
+    "preview/MagicHelper": "0x3e39a0",
     "preview/PredicateResult": "0x38d877",
     "preview/RecordFrame": "0x867f90",
     "preview/RecordHook": "0x86857f",
@@ -4749,6 +4761,28 @@
       },
       "features": {
         "combat.damage_calc": "static"
+      }
+    },
+    "combat-preview": {
+      "level": "static",
+      "date": "2026-12-06",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "preview/AttrApply": "static",
+        "preview/AttrInterp": "static",
+        "preview/AttrRecalc": "static",
+        "preview/AttrRevert": "static",
+        "preview/CastScale": "static",
+        "preview/CastSpellMods": "static",
+        "preview/CritChance": "static",
+        "preview/DamageWriter": "static",
+        "preview/ItemTime": "static",
+        "preview/MagicHelper": "static"
+      },
+      "constants": {},
+      "features": {
+        "combat.preview_cast": "static",
+        "combat.preview_hit": "static"
       }
     },
     "combat-pvp": {

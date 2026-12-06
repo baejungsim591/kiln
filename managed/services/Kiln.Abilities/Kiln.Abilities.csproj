@@ -9,7 +9,7 @@
     <AssemblyName>Kiln.Abilities</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CA2255;CS0419;CS1573</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CA2255;CS0419;CS1573;KILNX034</NoWarn>  <!-- defines KILNX034 (the spell preview's new API, kiln#166) -->
   </PropertyGroup>
   <ItemGroup>
     <!-- a button or a key of a UI block asks the server to cast, as an ability's own key does -->

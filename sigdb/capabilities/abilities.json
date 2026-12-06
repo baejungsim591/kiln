@@ -415,6 +415,56 @@
       "confidence": "checked",
       "note": "g_have_sequences (this feature, GetComponent, world.storage, and PlayerInputType.Count from kiln.types) gates sequence_play, so it gates the hold too. A hold needs a sequence whose events kiln.assets can read (resource_read); without kiln.assets there is no hold, the trigger still works. Since 0.2.0-dev.32.16, only the hold option checks the reflected playback layout, after its own feature check. Missing playback fields do not disable ordinary triggers or any other ability. The state reader checks callIndex separately; the hold never requires it."
     },
+    "combat.preview_hit": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "client",
+        "server"
+      ],
+      "producer": "Kiln.Abilities",
+      "class": 1,
+      "inputs": {
+        "features": [
+          "combat.damage_calc"
+        ]
+      },
+      "api": [
+        "SpellCombatPreview.Hit",
+        "SpellCombatPreview.HitMax",
+        "SpellCombatPreview.CritProbability",
+        "SpellCombatPreview.CritFactor",
+        "SpellCombatPreview.CritDamage",
+        "SpellCombatPreview.CritDamageMax",
+        "SpellCombatPreview.ExpectedDamagePerCycle"
+      ],
+      "evidence": [
+        "sigdb/symbols/server.d/combat-preview.json:89",
+        "managed/services/Kiln.Abilities/CombatPreview.cs:312",
+        "managed/services/Kiln.Abilities/CombatPreview.cs:429-430"
+      ],
+      "confidence": "checked",
+      "note": "no hook and no write: the preview repeats the game's hit arithmetic in C# (Preview/PreviewNumbers.cs) and gives those numbers only while this feature says the code it repeats is this build's (else a named gap)"
+    },
+    "combat.preview_cast": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "client",
+        "server"
+      ],
+      "producer": "Kiln.Abilities",
+      "class": 1,
+      "api": [
+        "SpellCombatPreview.ChargeTime",
+        "SpellCombatPreview.FireTime"
+      ],
+      "evidence": [
+        "sigdb/symbols/server.d/combat-preview.json:103",
+        "managed/services/Kiln.Abilities/CombatPreview.cs:312",
+        "managed/services/Kiln.Abilities/CombatPreview.cs:431-432"
+      ],
+      "confidence": "checked",
+      "note": "no hook and no write: the cast builder's charge and fire times repeated in C#, given only while this feature is on (else a named gap)"
+    },
     "emf.attributes": {
       "kind": "sigdb-feature",
       "sides": [

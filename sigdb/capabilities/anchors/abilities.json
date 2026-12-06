@@ -8,6 +8,9 @@
     "managed/services/Kiln.Abilities/AbilitiesCapabilities.cs:28-31": "/// <summary>Managed, static (since 0.2.0-dev.29): synchronous",
     "managed/services/Kiln.Abilities/AbilitiesCapabilities.cs:33-36": "/// <summary>Managed, static (since 0.2.0-dev.29): handlers",
     "managed/services/Kiln.Abilities/AbilitiesCapabilities.cs:38-45": "/// <summary>Managed, session (",
+    "managed/services/Kiln.Abilities/CombatPreview.cs:312": "internal const string HitCapability",
+    "managed/services/Kiln.Abilities/CombatPreview.cs:429-430": "HitCodeWhy = Capabilities",
+    "managed/services/Kiln.Abilities/CombatPreview.cs:431-432": "CastCodeWhy = Capabilities",
     "managed/services/Kiln.Abilities/Gems/GemCaps.cs:10": "public const string Read",
     "managed/services/Kiln.Abilities/Gems/GemCaps.cs:13": "public const string Triggers",
     "managed/services/Kiln.Abilities/Gems/GemCaps.cs:49-60": "/// <summary>The <c>gems.read",
@@ -50,6 +53,8 @@
     "native/services/abilities/impact_watch.cpp:849-862": "// since 0.2.0-dev.31.33 (kiln#116): the game",
     "native/services/abilities/impact_watch.cpp:851": "if (c_comp_instance !=",
     "native/services/abilities/tests/buff_item_test.cpp:1": "// SPDX-License-Identifier",
+    "sigdb/symbols/server.d/combat-preview.json:89": "\"combat.preview_hit\":",
+    "sigdb/symbols/server.d/combat-preview.json:103": "\"combat.preview_cast",
     "sigdb/symbols/server.d/emf.json:39": "\"emf.attributes\": {\"",
     "tools/impact/data/natives.json:5298": "\"ItemId\"\n],\n\"dir\": \"in\",\n\"evidence\": {\n\"own\": {},\n\"from\": {"
   }
