@@ -2718,6 +2718,115 @@ mod emf_content {
     }
 
     #[test]
+    fn failed_install_restores_the_ini_and_preserves_the_old_receipt() {
+        struct FailReceipt { path: PathBuf }
+        impl kiln_manage::task::Progress for FailReceipt {
+            fn report(&mut self, _: Option<f32>, message: &str) {
+                if message == "installed dinput8.dll" {
+                    std::fs::create_dir_all(&self.path).unwrap();
+                }
+            }
+        }
+        let t = tmp("emf-content-rollback");
+        let dirs = DataDirs::at(t.0.join("data"));
+        let b = bundle::create(&stage(&t.0, "a", false), &t.0.join("out"), &opts(1_793_793_600, "aaaaaaa")).unwrap();
+        for (i, before) in [None, Some(b"[content]\r\nmode=auto\r\n".as_slice()), Some(b"[chat]\nname=x\n".as_slice())].into_iter().enumerate() {
+            let game = t.0.join(format!("g{i}"));
+            put(&game, "enshrouded.exe", b"MZ");
+            put(&game, "emf/emf_core.dll", b"EMF core");
+            if let Some(before) = before { put(&game, INI, before); }
+            let mut fail = FailReceipt { path: game.join("kiln/.install.json") };
+            let err = install::install(&dirs, &client(&game), &b, &InstallOptions::default(), &mut fail).unwrap_err();
+            assert!(!err.message.contains("rollback incomplete"), "{err}");
+            assert_eq!(std::fs::read(game.join(INI)).ok().as_deref(), before);
+        }
+        // An unsuccessful Repair restores its immediate input, not the original install's mode.
+        struct BreakProxy { path: PathBuf }
+        impl kiln_manage::task::Progress for BreakProxy {
+            fn report(&mut self, _: Option<f32>, message: &str) {
+                if message == "checking the installed files" { std::fs::write(&self.path, b"broken").unwrap(); }
+            }
+        }
+        let (dirs, game, inst, bundle, _) = installed(&t, "repair", Some(b"[content]\nmode=on\n"));
+        let receipt = std::fs::read(game.join("kiln/.install.json")).unwrap();
+        put(&game, INI, b"[content]\nmode=auto\n");
+        let mut fail = BreakProxy { path: game.join("dinput8.dll") };
+        assert!(install::install(&dirs, &inst, &bundle, &InstallOptions::default(), &mut fail).is_err());
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\nmode=auto\n");
+        assert_eq!(std::fs::read(game.join("kiln/.install.json")).unwrap(), receipt);
+    }
+
+    #[test]
+    fn emf_directory_links_are_refused_on_install_repair_and_uninstall() {
+        let t = tmp("emf-directory-link");
+        for uninstall in [false, true] {
+            let (dirs, game, inst, bundle, _) = installed(&t, if uninstall { "uninstall" } else { "repair" }, None);
+            let original = game.join("emf-original");
+            std::fs::rename(game.join("emf"), &original).unwrap();
+            let shared = t.0.join(if uninstall { "shared-uninstall" } else { "shared-repair" });
+            put(&shared, "emf_core.ini", if uninstall { b"[content]\r\nmode=off\r\n" } else { b"[content]\r\nmode=on\r\n" });
+            let before = std::fs::read(shared.join("emf_core.ini")).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&shared, game.join("emf")).unwrap();
+            #[cfg(windows)] {
+                use std::os::windows::process::CommandExt;
+                let output = std::process::Command::new("cmd").args(["/D", "/V:OFF", "/C"])
+                    .raw_arg(r#"mklink /J "%KILN_TEST_JUNCTION%" "%KILN_TEST_JUNCTION_TARGET%""#)
+                    .env("KILN_TEST_JUNCTION", game.join("emf"))
+                    .env("KILN_TEST_JUNCTION_TARGET", &shared).output().unwrap();
+                assert!(output.status.success(), "{output:?}");
+            }
+            if uninstall {
+                install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+            } else {
+                install::install(&dirs, &inst, &bundle, &InstallOptions::default(), &mut NoProgress).unwrap();
+            }
+            assert_eq!(std::fs::read(shared.join("emf_core.ini")).unwrap(), before, "uninstall={uninstall}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_install_does_not_follow_a_linked_ini_rollback_temp() {
+        struct FailReceipt { path: PathBuf }
+        impl kiln_manage::task::Progress for FailReceipt {
+            fn report(&mut self, _: Option<f32>, message: &str) {
+                if message == "installed dinput8.dll" { std::fs::create_dir_all(&self.path).unwrap(); }
+            }
+        }
+        let t = tmp("emf-rollback-temp-link");
+        let game = t.0.join("game");
+        put(&game, "enshrouded.exe", b"MZ");
+        put(&game, "emf/emf_core.ini", b"[content]\nmode=on\n");
+        let shared = t.0.join("shared.ini");
+        std::fs::write(&shared, b"another tool's settings").unwrap();
+        std::os::unix::fs::symlink(&shared, game.join("emf/emf_core.ini.tmp")).unwrap();
+        let dirs = DataDirs::at(t.0.join("data"));
+        let b = bundle::create(&stage(&t.0, "a", false), &t.0.join("out"), &opts(1_793_793_600, "aaaaaaa")).unwrap();
+        let mut fail = FailReceipt { path: game.join("kiln/.install.json") };
+        assert!(install::install(&dirs, &client(&game), &b, &InstallOptions::default(), &mut fail).is_err());
+        assert_eq!(std::fs::read(&shared).unwrap(), b"another tool's settings");
+        assert!(!game.join(INI).is_symlink());
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\nmode=on\n");
+        assert!(game.join("emf/emf_core.ini.tmp").is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ini_file_symlinks_are_never_replaced_or_restored() {
+        let t = tmp("emf-file-link");
+        let (dirs, game, inst, bundle, _) = installed(&t, "g", Some(b"[content]\nmode=auto\n"));
+        std::fs::remove_file(game.join(INI)).unwrap();
+        let shared = t.0.join("shared.ini");
+        std::fs::write(&shared, b"[content]\nmode=off\n").unwrap();
+        std::os::unix::fs::symlink(&shared, game.join(INI)).unwrap();
+        install::install(&dirs, &inst, &bundle, &InstallOptions::default(), &mut NoProgress).unwrap();
+        install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+        assert!(game.join(INI).is_symlink());
+        assert_eq!(std::fs::read(&shared).unwrap(), b"[content]\nmode=off\n");
+    }
+
+    #[test]
     fn uninstall_leaves_a_mode_the_player_changed_since() {
         let t = tmp("emf-ini-changed");
         // (file before Install, the player's file after it)

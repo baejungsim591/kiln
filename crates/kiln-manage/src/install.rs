@@ -39,7 +39,7 @@ pub struct InstallReceipt {
     pub replaced: Vec<ReplacedFile>,
     /// EMF's own content building (`[content] mode` in emf/emf_core.ini) as it was before an install first switched it
     /// off (emf_content.rs, 0.2.0-dev.32.25). Later installs keep this first record; Uninstall puts it back while the
-    /// value is still Kiln's `off`. None: no install met an emf/ folder.
+    /// value is still Kiln's `off`. None: no setting was recorded (e.g. no emf/ folder, or an unsafe/failed edit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emf_content: Option<crate::emf_content::Prior>,
 }
@@ -606,7 +606,7 @@ fn undo(steps: Vec<Step>) -> Result<()> {
                 }
                 Step::Moved { from, to } => { std::fs::rename(&to, &from).map_err(io_at(&from, "restoring"))?; }
                 Step::Edited { target, previous } => {
-                    if let Some(bytes) = previous { crate::util::write_atomic(&target, &bytes)?; }
+                    if let Some(bytes) = previous { crate::config::atomic_write(&target, &bytes)?; }
                     else if target.exists() { std::fs::remove_file(&target).map_err(io_at(&target, "undoing edit"))?; }
                 }
             }
@@ -887,6 +887,17 @@ fn disable_emf_chain(install: &GameInstall, steps: &mut Vec<Step>, warnings: &mu
     Ok(())
 }
 
+/// Never traverse a linked EMF directory, including Windows junctions and other reparse points.
+fn emf_content_folder(game: &Path) -> std::result::Result<bool, String> {
+    let path = game.join(crate::emf_content::DIR);
+    match std::fs::symlink_metadata(&path) {
+        Ok(m) if !crate::quick::import_is_link(&m) && m.is_dir() => Ok(true),
+        Ok(_) => Err(format!("{}: left as it is (not a real folder, or a link/junction)", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("{}: Kiln could not read it ({e})", path.display())),
+    }
+}
+
 /// EMF builds the EML mods' content itself unless `[content] mode=off` in emf/emf_core.ini, and Kiln builds it: switched
 /// off when the game has EMF's folder (emf_content.rs). `first`: an earlier install's record, kept as it is (it says what
 /// was there before Kiln). The record for the receipt. A file Kiln cannot read or write is left as it is with a warning:
@@ -894,10 +905,17 @@ fn disable_emf_chain(install: &GameInstall, steps: &mut Vec<Step>, warnings: &mu
 fn emf_content_off(game: &Path, first: Option<crate::emf_content::Prior>, steps: &mut Vec<Step>, warnings: &mut Vec<String>,
                    progress: &mut dyn Progress) -> Option<crate::emf_content::Prior> {
     use crate::emf_content::{self as ec, INI};
-    if !std::fs::symlink_metadata(game.join(ec::DIR)).is_ok_and(|m| m.is_dir()) { return first; }
+    match emf_content_folder(game) {
+        Ok(true) => {},
+        Ok(false) => return first,
+        Err(why) => {
+            warnings.push(format!("{why}; EMF may still build EML mod content next to Kiln."));
+            return first;
+        }
+    }
     let path = game.join(INI);
     let before = match std::fs::symlink_metadata(&path) {
-        Ok(m) if m.is_file() && m.len() <= ec::MAX_BYTES => match std::fs::read(&path) {
+        Ok(m) if !crate::quick::import_is_link(&m) && m.is_file() && m.len() <= ec::MAX_BYTES => match std::fs::read(&path) {
             Ok(b) => Some(b),
             Err(e) => {
                 warnings.push(format!("{INI}: Kiln could not read it ({e}), so EMF may still build EML mod content next to Kiln."));
@@ -932,9 +950,14 @@ fn emf_content_off(game: &Path, first: Option<crate::emf_content::Prior>, steps:
 /// What happened, for the log; Err: a file Kiln could not write (a warning for the player).
 fn emf_content_put_back(game: &Path, prior: &crate::emf_content::Prior) -> std::result::Result<Option<String>, String> {
     use crate::emf_content::{self as ec, INI, PutBack};
+    match emf_content_folder(game) {
+        Ok(true) => {},
+        Ok(false) => return Ok(None), // the player removed the directory
+        Err(why) => return Ok(Some(why)),
+    }
     let path = game.join(INI);
     let now = match std::fs::symlink_metadata(&path) {
-        Ok(m) if m.is_file() && m.len() <= ec::MAX_BYTES => Some(std::fs::read(&path).map_err(|e| format!("{INI}: Kiln could not read it ({e})"))?),
+        Ok(m) if !crate::quick::import_is_link(&m) && m.is_file() && m.len() <= ec::MAX_BYTES => Some(std::fs::read(&path).map_err(|e| format!("{INI}: Kiln could not read it ({e})"))?),
         Ok(_) => return Ok(Some(format!("{INI}: left as it is (a link, a folder or a large file)"))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("{INI}: Kiln could not read it ({e})")),
