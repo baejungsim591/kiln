@@ -6,9 +6,12 @@
 //  - the commands the server marks sensitive (Kiln.Commands: CommandRegistration.Sensitive(), [Command(Sensitive = true)]),
 //    which Kiln.Ui learns from the server's command list (kiln:commands message 3, before the index reply) and hands over
 //    through kiln.ui's internal chat_lines op 9 (chat_input_probe.cpp). An older server sends none: the built-ins only.
-// A line is a command line when it starts with the prefix ("/", or the server's own prefix); its first word (up to a space)
-// is the command, compared without ASCII case. Pure and header-only: no Windows, no game memory, no logging (host tests:
-// tests/chat_history_test.cpp, tests/chat_log_test.cpp).
+// One rule for both (command() below): a line runs a command the way Kiln.Commands reads it (Commands.IsCommandLine, then
+// CommandLine.Tokenize, then Commands.Find): after leading whitespace, the prefix ("/", or the server's own prefix) and no
+// whitespace right after it; the command is the first word as the tokenizer reads it ("double" or 'single' quotes group,
+// a backslash escapes, any .NET whitespace separates), compared without ASCII case (command names are ASCII; .NET's
+// OrdinalIgnoreCase folds no other character onto them). Pure and header-only: no Windows, no game memory, no logging (host
+// tests: tests/chat_history_test.cpp, tests/chat_log_test.cpp).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -32,28 +35,58 @@ inline bool same(std::string_view a, std::string_view b) {
     return true;
 }
 
-// The command word of `text` after `prefix` (leading spaces skipped); empty when `text` is no command line of it.
-inline std::string_view command(std::string_view text, std::string_view prefix) {
+// The bytes of a character .NET's char.IsWhiteSpace knows at text[i] (UTF-8), 0 for any other.
+inline size_t space(std::string_view t, size_t i) {
+    const auto at = [&](size_t k) { return i + k < t.size() ? static_cast<uint8_t>(t[i + k]) : 0; };
+    const uint8_t c = at(0), c1 = at(1), c2 = at(2);
+    if (c == ' ' || (c >= 0x09 && c <= 0x0d)) return 1;
+    if (c == 0xc2 && (c1 == 0x85 || c1 == 0xa0)) return 2;                               // U+0085, U+00A0
+    if ((c == 0xe1 && c1 == 0x9a && c2 == 0x80) || (c == 0xe3 && c1 == 0x80 && c2 == 0x80) ||  // U+1680, U+3000
+        (c == 0xe2 && c1 == 0x80 && ((c2 >= 0x80 && c2 <= 0x8a) || c2 == 0xa8 || c2 == 0xa9 || c2 == 0xaf)) ||
+        (c == 0xe2 && c1 == 0x81 && c2 == 0x9f))                                          // U+2000-200A/2028/2029/202F/205F
+        return 3;
+    return 0;
+}
+
+// Whether `text` is a command line of `prefix`; its command word (CommandLine.Tokenize's first token, at most kMaxName + 1
+// bytes: longer is no name) goes to `word`.
+inline bool command(std::string_view text, std::string_view prefix, std::string* word) {
+    word->clear();
     size_t i = 0;
-    while (i < text.size() && text[i] == ' ') ++i;
-    text.remove_prefix(i);
-    if (prefix.empty() || text.substr(0, prefix.size()) != prefix) return {};
-    text.remove_prefix(prefix.size());
-    return text.substr(0, text.find_first_of(" \t"));
+    for (size_t n; (n = space(text, i)) != 0;) i += n;
+    if (prefix.empty() || text.substr(i, prefix.size()) != prefix) return false;
+    i += prefix.size();
+    if (i >= text.size() || space(text, i)) return false;
+    char quote = 0;
+    for (; i < text.size() && word->size() <= kMaxName; ++i) {
+        const char c = text[i];
+        if (quote) {
+            if (c == quote) quote = 0;
+            else if (c == '\\' && i + 1 < text.size() && (text[i + 1] == quote || text[i + 1] == '\\')) word->push_back(text[++i]);
+            else word->push_back(c);
+        } else if (space(text, i)) {
+            break;
+        } else if (c == '"' || c == '\'') {
+            quote = c;
+        } else {
+            word->push_back(c == '\\' && i + 1 < text.size() ? text[++i] : c);
+        }
+    }
+    return true;
 }
 
 class Names {
 public:
     // op 9's data: u8 prefix byte count (0..8), the prefix, u16 count (0..512), then count x (u8 byte count 1..48, the
-    // name); no control bytes, no spaces, nothing after the last name. A null or empty buffer: no server names. False
-    // refuses the whole buffer and keeps the old set.
+    // name); no control bytes, no spaces, nothing after the last name. An empty buffer (len 0): no server names. False
+    // (also no data with a length) refuses the whole buffer and keeps the old set.
     bool replace(const uint8_t* data, size_t len) {
-        if (!data || len == 0) {
+        if (len == 0) {
             prefix_.clear();
             names_.clear();
             return true;
         }
-        if (len > kMaxBytes) return false;
+        if (!data || len > kMaxBytes) return false;
         size_t at = 0;
         std::string prefix;
         if (!text(data, len, at, kMaxPrefix, true, &prefix)) return false;
@@ -78,9 +111,9 @@ public:
     // A line that runs a sensitive command: a built-in name after "/" or the server's prefix, or a server name after the
     // server's prefix.
     bool line(std::string_view text) const {
+        std::string word;
         for (const std::string_view prefix : {std::string_view("/"), std::string_view(prefix_)}) {
-            const std::string_view word = command(text, prefix);
-            if (word.empty()) continue;
+            if (!command(text, prefix, &word)) continue;
             for (const auto name : kBuiltIn)
                 if (same(word, name)) return true;
             if (prefix != prefix_) continue;

@@ -10,20 +10,20 @@ using kui::chat_history::History;
 using kui::chat_sensitive::Names;
 
 // op 9's data (chat_sensitive.h): u8 prefix length, prefix, u16 count, (u8 length, name) each.
-static std::vector<uint8_t> wire(const std::string& prefix, const std::vector<std::string>& names) {
+static std::vector<uint8_t> wire(const std::string& prefix, const std::vector<std::string>& names, bool all = false) {
     std::vector<uint8_t> out{static_cast<uint8_t>(prefix.size())};
     out.insert(out.end(), prefix.begin(), prefix.end());
     out.push_back(static_cast<uint8_t>(names.size() & 0xff));
-    out.push_back(static_cast<uint8_t>(names.size() >> 8));
+    out.push_back(static_cast<uint8_t>((names.size() >> 8) | (all ? 0x80 : 0)));
     for (const auto& n : names) {
         out.push_back(static_cast<uint8_t>(n.size()));
         out.insert(out.end(), n.begin(), n.end());
     }
     return out;
 }
-static Names names_of(const std::string& prefix, const std::vector<std::string>& names) {
+static Names names_of(const std::string& prefix, const std::vector<std::string>& names, bool all = false) {
     Names n;
-    const auto w = wire(prefix, names);
+    const auto w = wire(prefix, names, all);
     assert(n.replace(w.data(), w.size()));
     return n;
 }
@@ -93,6 +93,46 @@ static void sensitive_commands() {
     bad = wire("/", many);                                      // more than 512 names
     assert(!n.replace(bad.data(), bad.size()) && n.line("/setpin 1"));
     assert(n.replace(nullptr, 0) && !n.line("/setpin 1") && n.line("/login 1"));
+}
+
+// Review 12-06 (chat-extras-fix): a line names a sensitive command when Kiln.Commands would run it: the command word is
+// read as CommandLine.Tokenize reads it (quotes, backslash escapes, any .NET whitespace) and found as Commands.Find finds
+// it (name or alias, ASCII case), after the server's prefix. One rule for the history and the chat log (chat_log_test).
+static void sensitive_matching() {
+    const Names n = names_of("/", {"setpin", "sp", "/secretset"});
+    for (const char* line : {"/\"setpin\" 1234", "/set\\pin 1234", "/'setpin' 1234", "/\"set\"pin 1", "/s'et'pin",
+                             "/\\setpin 1", "/setpin\t1234", "/setpin\xC2\xA0" "1234", "/setpin\xE3\x80\x80" "1",
+                             "/setpin\xE2\x80\xA8" "1", "/setpin\n1", "/SETPIN", "/Sp 1", "/\"SP\"", "//secretset x",
+                             "/\"/secretset\" x", "/\"\"setpin", "\xC2\xA0/setpin 1", "\t/login x", "/\"login\" x",
+                             "/lo\\gin x"})
+        assert(n.line(line));
+    // what Kiln.Commands reads as another word, or as no command line at all (IsCommandLine: no space after the prefix)
+    for (const char* line : {"/\"setpin 1234", "/\"setpin\"1234", "/set\\ pin", "/setpin\\", "/\"set\\pin\" 1",
+                             "/\"set\\\"pin\"", "/ setpin 1", "/\xC2\xA0setpin 1", "/setpin\xC2\xA1", "/setpinx",
+                             "/x setpin", "setpin 1", "/secretset x"})
+        assert(!n.line(line));
+    History h(10);
+    assert(!h.sensitive_names(n));
+    assert(!h.submit("/\"setpin\" 1234") && !h.submit("/set\\pin 1234") && !h.submit("/SP 1"));
+    assert(h.count() == 0);
+    assert(h.submit("/\"setpin 1234"));       // an open quote: the word is "setpin 1234", no command of that name
+    // the server's own prefix (any length up to 8), aliases and case after it; "/" is not that server's
+    const Names bang = names_of("~>", {"setpin", "sp"});
+    for (const char* line : {"~>\"setpin\" 1", "~>set\\pin 1", "~>SP", "  ~>'Sp' 1", "/login x", "~>login x"})
+        assert(bang.line(line));
+    for (const char* line : {"/setpin 1", "/\"setpin\" 1", "~setpin", ">setpin", "~> setpin"}) assert(!bang.line(line));
+}
+
+// Review 12-06 (chat-extras-fix): op 9 with no data but a length refuses before it changes anything; no data and no
+// length (a zero length with any pointer) is "no server names".
+static void sensitive_refusals() {
+    Names n = names_of("/", {"setpin"});
+    assert(!n.replace(nullptr, 5));
+    assert(n.line("/setpin 1") && n.prefix() == "/" && n.size() == 1);  // the old set stays
+    const uint8_t byte = 0;
+    assert(n.replace(&byte, 0) && !n.line("/setpin 1") && n.size() == 0 && n.line("/login x"));
+    n = names_of("/", {"setpin"});
+    assert(n.replace(nullptr, 0) && !n.line("/setpin 1"));
 }
 
 // The clear-history button (#44 leftovers): Up/Down has nothing left, true when the persisted list had lines (save it).
@@ -301,5 +341,7 @@ int main() {
     assert(social_capture.source("") == "Social draft");
 
     sensitive_commands();
+    sensitive_matching();
+    sensitive_refusals();
     clear_history();
 }
