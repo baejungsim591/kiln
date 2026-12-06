@@ -50,6 +50,8 @@ export interface PreviewModel {
   repair: api.PackLacking | null;
   /** Where Download missing mods takes them from: Crucible, this file (it is the installed version), or nowhere here. */
   repairFrom: "crucible" | "file" | null;
+  /** A file of another version of the installed pack: the version installed now (Update takes the file's). */
+  fileUpdate?: string | null;
   /** The player made this pack in Pack Studio here: the dialog leads with playing its own profile (null: not theirs). */
   own: api.OwnPack | null;
 }
@@ -107,6 +109,7 @@ export function fromFile(p: PackPreview, path: string, game: GameInstall | null)
     present: p.present.length, optional: p.optional, fits: !builds.length || current === null || builds.includes(current), builds, current,
     kiln: { needs: null, ok: true }, trusted: false, uploading: null, instance: p.instance ?? null, target: null, changes: p.index.changes ?? null, checks: null,
     repair: p.instance ? p.repair ?? null : null, repairFrom: p.instance && p.installedVersion ? "file" : null, own: p.own ?? null,
+    fileUpdate: p.instance && !p.installedVersion && p.installed ? p.installed : null,
   };
 }
 
@@ -360,7 +363,9 @@ export function PreviewModal({ source }: { source: PreviewSource }) {
     <>
       <Button variant="ghost" onClick={close} disabled={!!busy}>{t("common.cancel")}</Button>
       {/* missing mods: Download missing mods next to See changes or Load it (the update is never taken silently) */}
-      {m?.instance ? (update
+      {m?.instance ? (m.fileUpdate && source.kind === "file"
+        ? <>{repairButton}<Button variant="primary" onClick={() => openUpdate(m.instance!, source.path)} disabled={busy === "repair"} data-testid="crucible-preview-file-update">{t("crucible.preview.updateTo", { version: m.version })}</Button></>
+        : update
         ? <>{repairButton}<Button variant="primary" onClick={() => openUpdate(m.instance!)} disabled={busy === "repair"} data-testid="crucible-preview-see-update">{t("crucible.banner.seeChanges")}</Button></>
         : <>
             <Button variant={repairButton ? undefined : "primary"} onClick={() => void loadIt()} disabled={!!status.data?.running || busy === "repair"} data-testid="crucible-load-it">{t("crucible.preview.loadIt")}</Button>
@@ -420,7 +425,8 @@ export function PreviewModal({ source }: { source: PreviewSource }) {
               <p className="kcr-p" data-testid="crucible-own-back"><button type="button" className="k-link" disabled={!!busy} onClick={() => setCopy(false)}>{t("crucible.own.back", { name: m.own.profileName })}</button></p>
             )}
             {m.instance ? (
-              <p className="kcr-p" data-testid="crucible-has-instance">{update ? t("crucible.preview.haveUpdate", { version: update.to.version }) : t("crucible.preview.have")}</p>
+              <p className="kcr-p" data-testid="crucible-has-instance">{m.fileUpdate ? t("crucible.preview.haveOther", { installed: m.fileUpdate, version: m.version })
+                : update ? t("crucible.preview.haveUpdate", { version: update.to.version }) : t("crucible.preview.have")}</p>
             ) : <p className="kcr-p">{t("crucible.preview.ownProfile")}</p>}
             {m.instance && m.repair && missing > 0 && (
               <div data-testid="crucible-missing"><Banner tone="warn" title={t("crucible.repair.title", { count: missing })}>

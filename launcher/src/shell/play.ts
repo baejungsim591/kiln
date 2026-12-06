@@ -2,7 +2,7 @@
 // as one view, whether Play can start, and launch_play. Remembers how this launcher started each game this session
 // (a vanilla start writes no boot.json). The elapsed time counts from the game process's real start (game status
 // `started`), whoever started it; only without one from what this launcher saw.
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { create } from "zustand";
@@ -194,7 +194,7 @@ export function usePlayControl(): PlayControl {
       void qc.invalidateQueries({ queryKey: ["launch_progress", gameId] });
       await confirmProfileChoice(req, installed);
       if (await switchBackFirst(gameId, req)) invalidateGame(qc, gameId);
-      await beforeStart(gameId, req);
+      await beforeStart(gameId, req, qc);
       // the warning before Play: launch_play as the prepare, its dialog, the confirm of that token
       return launchWithPreflight(gameId, req);
     },
@@ -316,9 +316,24 @@ export async function switchBackFirst(gameId: string, req: api.LaunchRequest): P
  *  (cook_run); a single start with another profile (`once`), only the boot game-data step for that profile's mods
  *  (boot_snapshot_run: it cooks nothing); vanilla and without mods, nothing. Resolves whatever happened: neither step
  *  stops a start. */
-export async function beforeStart(gameId: string, req: api.LaunchRequest): Promise<void> {
-  if (req.mode === "profile") await cookBeforePlay(gameId, cookingNotice);
+export async function beforeStart(gameId: string, req: api.LaunchRequest, qc?: QueryClient): Promise<void> {
+  if (req.mode === "profile") { await applyQueuedBeforePlay(gameId, qc); await cookBeforePlay(gameId, cookingNotice); }
   else if (req.mode === "once" && req.profileId) await bootSnapshotBeforeOnce(gameId, req.profileId);
+}
+
+/** (owner 12-06) A pack update pressed while the game ran waits for the game to close (kiln_manage pack::queue): the
+ *  next Play applies it first (pack_apply_queued: the loaded profiles of this game), then cooks and starts. Nothing
+ *  waits: no task. It never stops a start: a failed apply leaves the old version, which starts, and says so. */
+export async function applyQueuedBeforePlay(gameId: string, qc?: QueryClient): Promise<void> {
+  let waiting: [api.ProfileId, api.PackQueued][] = [];
+  try { waiting = await api.packQueued(); } catch { return; }
+  if (!waiting.length) return;
+  try {
+    const done = await runTask<api.PackUpdateOutcome[]>(() => api.packApplyQueued(gameId), { quiet: true });
+    for (const o of done) for (const a of o.activated) void notifyActivation(a);
+  } catch (e) { toast.error(e, t("shell.play.queuedFailed")); }
+  // the pack's banner, its line in Settings and the waiting note follow (crucible/state.ts refreshCrucible's keys)
+  for (const k of [["pack_queued"], ["pack_instances"], ["crucible_updates"], ["crucible_update_plan"], ["pack_lacking"], qk.profiles]) void qc?.invalidateQueries({ queryKey: k });
 }
 
 /** "03:12", "1:04:09". */

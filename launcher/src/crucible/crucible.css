@@ -49,6 +49,14 @@
 .kcr-diff .add b { color: var(--k-ok, #7cc47f); }
 .kcr-diff .upd b { color: var(--k-gold-400); }
 .kcr-diff .rem b { color: var(--k-text-2); }
+/* (owner 12-06) Update's steps while it runs: done ones ticked, the current one in ember */
+.kcr-steps { display: flex; flex-direction: column; gap: 10px; }
+.kcr-step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 15.5px; color: var(--k-text-2); }
+.kcr-step-list li::before { content: "○"; display: inline-block; width: 20px; }
+.kcr-step-list li.done { color: var(--k-text-1); }
+.kcr-step-list li.done::before { content: "✓"; color: var(--k-ok, #7cc47f); }
+.kcr-step-list li.now { color: var(--k-text-0); }
+.kcr-step-list li.now::before { content: "●"; color: var(--k-ember-400); }
 .kcr-conflicts { display: flex; flex-direction: column; gap: 8px; }
 .kcr-conflict { margin: 0; border: 0; padding: 10px 12px; border-radius: 8px; background: rgba(255, 106, 26, .06); box-shadow: inset 0 0 0 1px var(--k-line-strong); display: flex; flex-direction: column; gap: 6px; }
 .kcr-conflict legend { float: left; font-size: 15px; padding: 0; margin-bottom: 4px; }

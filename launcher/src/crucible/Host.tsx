@@ -69,6 +69,7 @@ export function CrucibleHost() {
   const on = useCrucibleOn();
   const preview = useCrucibleUi((s) => s.preview);
   const update = useCrucibleUi((s) => s.update);
+  const updatePath = useCrucibleUi((s) => s.updatePath);
   const openPreview = useCrucibleUi((s) => s.openPreview);
   useCrucibleLinks((target) => openPreview({ kind: "crucible", target }));
   useCrucibleResume((target) => openPreview({ kind: "crucible", target, resume: true }));
@@ -77,7 +78,7 @@ export function CrucibleHost() {
   return (
     <>
       {preview && (on || preview.kind === "file") && <PreviewModal key={preview.kind === "file" ? preview.path : preview.target} source={preview} />}
-      {update && on && <UpdateModal key={update} profileId={update} />}
+      {update && (on || updatePath) && <UpdateModal key={update + (updatePath ?? "")} profileId={update} path={updatePath} />}
       {/* the Community host draws the sign-in while the page is shown; sharing needs it either way */}
       {signIn && !shown && <SignInDialog resumeSend={false} />}
     </>
