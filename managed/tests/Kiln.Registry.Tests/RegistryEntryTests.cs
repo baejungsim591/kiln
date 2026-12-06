@@ -42,9 +42,11 @@ public sealed class RegistryEntryTests
             stage.Abilities.AddLike(new("test:throw"), new("game:attack_throwstone"), _ => { });
             stage.Skills.AddLike(new("test:node"), new("game:skill_cfa5985b"), _ => { });
             stage.Loot.AddLike(new("test:logs"), new("game:wood"), _ => { });
+            stage.Drops.AddLike(new("test:lily_seedling"), new("game:t5_plant_growth_yellow_gentian_seedling_0"), _ => { });  // kiln#198
         });
         var edits = JsonNode.Parse(context.CaptureIr()!)!["edits"]!.AsArray();
-        Assert.Equal(["creatures", "impacts", "buffs", "perks", "abilities", "skills", "loot"], edits.Select(e => e!["registry"]!.GetValue<string>()));
+        Assert.Equal(["creatures", "impacts", "buffs", "perks", "abilities", "skills", "loot", "drops"], edits.Select(e => e!["registry"]!.GetValue<string>()));
+        Assert.Equal("game:t5_plant_growth_yellow_gentian_seedling_0", edits[7]!["like"]!.GetValue<string>());
         Assert.All(edits, e => Assert.Equal("add", e!["entry"]!.GetValue<string>()));
         context.Close();
     }

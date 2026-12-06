@@ -36,6 +36,12 @@ int main() {
         check(!pin_entry(more, "a", "a:node", "skills", guid, "0x4475e8de", w, &why) && why.find("new Kiln id") != std::string::npos,
               "a skill node cannot switch the node it is like");
         check(pin_entry(more, "a", "a:logs", "loot", guid, base, w, &why), "a loot entry pins its item's identity");
+        check(pin_entry(more, "a", "a:harvest", "drops", guid, base, w, &why), "an added drop table pins its game table base");
+        const int before = n;
+        check(pin_entry(more, "a", "a:harvest", "drops", guid, base, w, &why) && n == before,
+              "the same added drop table survives restart without rewriting its pin");
+        check(!pin_entry(more, "a", "a:harvest", "drops", guid, guid, w, &why) && why.find("new Kiln id") != std::string::npos,
+              "an added drop table cannot switch its structural game base");
         check(!pin_entry(more, "a", "a:x", "buffs", guid, "0x5F5D2F5C", w, &why), "a 32-bit base is lower-case hex (as the registry writes it)");
         check(!pin_entry(more, "a", "a:x", "buffs", guid, "0x5f5d2f", w, &why), "a 32-bit base has 8 hex digits");
         check(!pin_entry(more, "a", "a:x", "arsenals", guid, base, w, &why), "a registry without entry add pins nothing");

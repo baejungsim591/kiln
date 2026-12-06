@@ -54,6 +54,7 @@ std::vector<std::string> lines;
 int flushes = 0;              // store_flush calls (EMBER #3)
 bool layout_pending = false;  // what store_layout_pending answers
 std::map<KilnOwner, std::string> labels;
+std::map<uintptr_t, kc::Slot> sync_slots;
 struct Call {
     std::string what, section, owner, source, json;
 };
@@ -146,6 +147,9 @@ size_t store_flush(std::string*) {
     return 0;
 }
 bool store_layout_pending() { return fake::layout_pending; }
+void store_for_each(const std::function<void(uintptr_t, const Slot&)>& fn) {
+    for (const auto& [addr, slot] : fake::sync_slots) fn(addr, slot);
+}
 StoreLeafPuts::StoreLeafPuts() {}
 StoreLeafPuts::~StoreLeafPuts() {}
 void StoreMutex::lock() { m_.lock(); }
@@ -167,7 +171,10 @@ bool store_put(KilnOwner, uint64_t, uint32_t, uint32_t, int32_t, int32_t, uintpt
 namespace gd {
 GRegistry g_none;
 GRegistry& greg(uint32_t) { return g_none; }
-const GEntry* GRegistry::get(uint32_t) const { return nullptr; }
+const GEntry* GRegistry::get(uint32_t id) const {
+    for (const auto& e : entries) if (e.id == id) return &e;
+    return nullptr;
+}
 const GEntry* GRegistry::lookup(const std::string&) const { return nullptr; }  // no world here: no entry by name or GUID
 std::vector<const GEntry*> GRegistry::select(const std::string&) const { return {}; }
 const char* section_name(uint32_t) { return "templates"; }
@@ -176,8 +183,15 @@ uint64_t generation() { return 1; }
 Node root_of(uint32_t, const GEntry&) { return {}; }
 bool g_first_missing = false;  // value_slot_absent: what resolve says of the path's first segment
 std::set<std::string> g_resolves;  // dev.32 J1c: paths that resolve (to a list node) in value_slot_absent
-TType g_list;
+TType g_list, sync_drop_ref, sync_bool;
+std::map<std::string, const TType*> sync_paths;
+std::map<std::string, uintptr_t> sync_addresses;
+std::string entry_key(uint32_t, const GEntry& e) { return guid_text(e.guid); }
 bool resolve(Root, Node, const std::string& path, std::vector<Resolved>* out, std::string* err, bool* first_missing) {
+    if (const auto it = sync_paths.find(path); it != sync_paths.end()) {
+        Resolved r; r.path = path, r.node = Node{it->second, sync_addresses.count(path) ? sync_addresses.at(path) : 0x2000}; out->push_back(r);
+        return true;
+    }
     *err = "not in this test";
     if (first_missing) *first_missing = g_first_missing;
     if (out && g_resolves.count(path)) {
@@ -190,7 +204,13 @@ bool resolve(Root, Node, const std::string& path, std::vector<Resolved>* out, st
 }
 bool valid_section(uint32_t s) { return s >= KILN_GD_TEMPLATES && s <= KILN_GD_ITEMS; }
 bool identity_field(const std::string&) { return false; }
-bool leaf_of(const TType*, Field*) { return false; }
+bool leaf_of(const TType* t, Field* f) {
+    if (t != &sync_drop_ref && t != &sync_bool) return false;
+    f->bytes = t == &sync_drop_ref ? 16 : 1, f->vt = t == &sync_drop_ref ? KILN_CV_GUID : KILN_CV_BOOL;
+    f->ref = t == &sync_drop_ref, f->type_name = t->name;
+    return true;
+}
+gjson leaf_json(const Field& f, const uint8_t* bytes, bool) { return f.ref ? gjson(guid_text(bytes)) : gjson(bytes[0] != 0); }
 bool blob_array(uintptr_t, uintptr_t*, uint32_t*) { return false; }
 bool blob_variant(uintptr_t, uint32_t*, uintptr_t*, uint32_t*) { return false; }
 std::string config_name(uint32_t) { return "?"; }
@@ -558,7 +578,50 @@ void exact_numeric_definitions() {
     kc::gd_pack_unmark();
 }
 
-int main() {
+// review-drops-198: the native half of ContentJoinTests' shared wire fixture. Definitions keep their server-only ids
+// on the server, but neither they nor the effective GUID slots may require an added table on a joining client.
+void drop_table_sync_export() {
+    using namespace kc;
+    using namespace kc::gd;
+    const char* guid = "22222222-0000-4000-8000-000000000198";
+    const gjson fields = {{"DefaultInventory.defaultInventory", "nightcrops:lily_seedling"},
+                         {"DefaultInventory.keepOnRandomLoot", true},
+                         {"TransformToLoot", {{"defaultInventory", "nightcrops:lily_seedling"}, {"keepDefaultInventory", true}}}};
+    const gjson body = {{"guid", guid}, {"name", "nightcrops.LilyStage"}, {"base", "Base"}, {"fields", fields}};
+    check(define(kA, body.dump()), "drop sync: the server defines its stage clone");
+    uint8_t bytes[16]; guid_parse(guid, bytes);
+    auto d = find_def(bytes); d->state = "registered";  // synthetic world's registration
+    GEntry e; e.id = fnv1a(bytes, 16), e.name = d->name, e.clone = true;
+    std::memcpy(e.guid, bytes, 16); g_none.entries.push_back(e);
+    sync_drop_ref.name = "keen::ecs::DefaultInventoryReference";
+    for (const auto& path : {"DefaultInventory.defaultInventory", "TransformToLoot.defaultInventory"})
+        sync_paths[path] = &sync_drop_ref;
+    sync_paths["DefaultInventory.keepOnRandomLoot"] = sync_paths["TransformToLoot.keepDefaultInventory"] = &sync_bool;
+    const auto slot = [&](uintptr_t addr, const std::string& path, const TType* type) {
+        Field f; leaf_of(type, &f);
+        Slot s; s.kind = GD_KIND_BASE + KILN_GD_TEMPLATES, s.id = e.id, s.n = f.bytes;
+        if (f.ref) guid_parse("3c1f0a77-5e2d-5b8a-8c44-0e9d1a2b3c4d", s.current);
+        else s.current[0] = 1;
+        fake::sync_slots[addr] = s; sync_addresses[path] = addr;
+        SlotInfo info; info.section = KILN_GD_TEMPLATES, info.id = e.id, info.name = e.name, info.path = path, info.f = f;
+        g_info[addr] = info;
+    };
+    slot(0x3000, "DefaultInventory.defaultInventory", &sync_drop_ref);
+    slot(0x3010, "TransformToLoot.defaultInventory", &sync_drop_ref);
+    slot(0x3020, "DefaultInventory.keepOnRandomLoot", &sync_bool);
+    gjson wire = {{"format", 1}};
+    wire["@fields"] = gd_export(wire, KILN_CONTENT_EXPORT_GAMEDATA);
+    std::ifstream input(std::filesystem::path(__FILE__).parent_path() / "fixtures/drops_sync.json");
+    const gjson expected = gjson::parse(input);
+    check(nlohmann::json::parse(wire.dump()) == nlohmann::json::parse(expected.dump()),
+          "drop sync: definitions and effective overrides match the client fixture: " + wire.dump());
+    check(d->body == body && d->fields == fields && fake::sync_slots.at(0x3000).current[0] != 0,
+          "drop sync: exporting leaves the server's definition and effective reference untouched");
+    d->state = "pending"; g_none.entries.clear(); fake::sync_slots.clear(); sync_paths.clear(); sync_addresses.clear();
+}
+
+int main(int argc, char**) {
+    if (argc > 1) { drop_table_sync_export(); return failures ? 1 : 0; }
     run();
     item_path_flush();
     journal_cost();
@@ -566,6 +629,7 @@ int main() {
     exact_numeric_definitions();
     value_slot_absent();
     registry_slot_refusals();
+    drop_table_sync_export();
     if (failures) std::printf("gdundo-test: %d check(s) FAILED\n", failures);
     else std::printf("gdundo-test: all checks passed\n");
     return failures ? 1 : 0;

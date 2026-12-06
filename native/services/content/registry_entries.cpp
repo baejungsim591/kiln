@@ -7,9 +7,12 @@
 #include "services/kiln_gamedata.h"
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <mutex>
+#include <vector>
 
 namespace kc {
 // kiln.gamedata's clone definitions (gamedata_clones.cpp; gamedata.h declares them for its own files, in kc::gd)
@@ -32,6 +35,7 @@ EntryBackend registry_entry_backend(const std::string& registry, uint32_t* kind)
         {"buffs", EntryBackend::GameData, KILN_GD_BUFFS},         {"perks", EntryBackend::GameData, KILN_GD_PERKS},
         {"abilities", EntryBackend::GameData, KILN_GD_SEQUENCES}, {"skills", EntryBackend::Skills, 0},
         {"loot", EntryBackend::Loot, KILN_CONTENT_LOOT},          {"stations", EntryBackend::Station, 0},
+        {"drops", EntryBackend::DropTable, KILN_CONTENT_DROPS},
     };
     for (const Row& r : kRows)
         if (registry == r.registry) {
@@ -356,6 +360,20 @@ json station_definition(const registry::EntryRef& ref, const registry::EntryDefi
     if (!deps.empty()) body["registryDependencies"] = deps;
     return body;
 }
+// drops (kiln#198): a drop table of the mod's own, a copy of a game table (its stacks; the registry's rows on the entry are its
+// own values). The game finds a table by GUID only, so the like's GUID is the copy's source.
+json drop_table_definition(const registry::EntryRef& ref, const registry::EntryDefinition& d, const RegistryLive& in, std::string* why) {
+    auto fail = [&](const std::string& reason) -> json { *why = reason; return nullptr; };
+    if (!d.like.starts_with("game:"))
+        return fail("like " + d.like + ": an added drop table is a copy of a game table (a copy of another added table is not supported yet)");
+    const auto like = in.ids.find("drops|" + d.base);
+    uint8_t g[16]{};
+    if (like == in.ids.end() || !guid_parse(like->second, g)) return fail("like " + d.base + " has no table GUID on this build");
+    std::string guid;
+    uint32_t num = 0;
+    if (!added_identity(ref, in, &guid, &num, why)) return nullptr;
+    return json{{"guid", guid}, {"base", lower_text(like->second)}, {"registryId", ref.id}, {"registryKind", ref.registry}};
+}
 }  // namespace
 
 registry::json registry_entry_definition(const registry::EntryRef& ref, const registry::EntryDefinition& d,
@@ -373,6 +391,7 @@ registry::json registry_entry_definition(const registry::EntryRef& ref, const re
     case EntryBackend::Skills: return skills_definition(ref, d, in, why);
     case EntryBackend::Loot: return loot_definition(ref, d, in, why);
     case EntryBackend::Station: return station_definition(ref, d, in, why);
+    case EntryBackend::DropTable: return drop_table_definition(ref, d, in, why);
     case EntryBackend::None: break;
     }
     return fail(ref.registry + " does not support entry add");
@@ -550,6 +569,8 @@ bool registry_entry_define_native(const registry::EntryRef& ref, const registry:
         rc = gd::clones_define(owner, kind, body.dump(), false, "registry:" + ref.id, &report);
         uint8_t g[16]{};
         if (rc == KILN_OK && guid_parse(body.value("guid", ""), g)) clones_registry_mark(g);
+    } else if (backend == EntryBackend::DropTable) {
+        return drop_table_put(assets_api(), owner, body, why);
     } else if (backend == EntryBackend::Station) {
         // what a player places: the station's own template (its workshop is the recipes' that name the station; their definitions and
         // the item's carry the rest). Not a registry entry itself: the stations registry names the station, not its placed form.
@@ -648,6 +669,77 @@ void registry_skill_links_native(const std::map<std::string, registry::json>& by
     for (const auto& [mod, links] : by_mod) define(mod, links), had.insert(mod);
 }
 
+// ---- drops (kiln#198): a mod's own drop table, served by kiln.assets ---------------------------------------------------------
+namespace {
+bool drop_assets_ok(const KilnAssetsApi* a) {
+    return a && a->header.size >= offsetof(KilnAssetsApi, resource_is_new) + sizeof(void*) && a->resource_put && a->resource_read &&
+           a->resource_remove && a->resource_is_new;
+}
+std::mutex g_drop_mu;
+std::map<std::string, std::vector<uint8_t>> g_drop_put;  // GUID -> the bytes put for it in this process (g_drop_mu)
+std::map<KilnOwner, std::string> g_drop_owner;           // the entry owner -> the GUID it put (g_drop_mu)
+}  // namespace
+
+bool drop_table_put(const KilnAssetsApi* a, KilnOwner owner, const registry::json& body, std::string* why) {
+    if (!drop_assets_ok(a)) return *why = "kiln.assets cannot serve a new resource on this build: an added drop table has nowhere to live", false;
+    const std::string guid = lower_text(body.value("guid", "")), base = lower_text(body.value("base", ""));
+    KilnAssetKey from{}, to{};
+    if (!guid_parse(base, from.guid) || !guid_parse(guid, to.guid)) return *why = "an added drop table names its own and its like table's GUIDs", false;
+    from.type = to.type = kDropTableResourceType;
+    size_t len = 0;
+    KilnResult rc = a->resource_read(&from, nullptr, 0, &len);
+    if ((rc != KILN_OK && rc != KILN_ERR_BUFFER_TOO_SMALL) || len < 36 || len > (1u << 20))
+        return *why = "like " + base + " is no drop table the game has (" + (rc == KILN_ERR_NOT_FOUND ? std::string("not found") : "not readable") + ")", false;
+    std::vector<uint8_t> bytes(len);
+    size_t got = 0;
+    if (a->resource_read(&from, bytes.data(), bytes.size(), &got) != KILN_OK || got != len)
+        return *why = "like " + base + ": its table could not be read", false;
+    {
+        std::lock_guard lock(g_drop_mu);
+        if (const auto it = g_drop_put.find(guid); it != g_drop_put.end() && it->second == bytes) {
+            g_drop_owner[owner] = guid;
+            return true;  // served as it is (a later start of the process): the game may hold the copy, so it is not put again
+        }
+    }
+    rc = a->resource_put(owner, &to, bytes.data(), bytes.size(), KILN_ASSET_PUT_NEW);
+    if (rc != KILN_OK) return *why = "kiln.assets refused the table (" + std::to_string(static_cast<int>(rc)) + ")", false;
+    std::lock_guard lock(g_drop_mu);
+    g_drop_put[guid] = std::move(bytes);
+    g_drop_owner[owner] = guid;
+    return true;
+}
+
+bool drop_table_served(const KilnAssetsApi* a, const std::string& guid, std::string* why) {
+    KilnAssetKey key{};
+    if (!guid_parse(guid, key.guid)) return *why = "the entry has no definition GUID", false;
+    key.type = kDropTableResourceType;
+    if (!drop_assets_ok(a)) return *why = "kiln.assets is not available", false;
+    if (a->resource_is_new(&key) != 1) return *why = "kiln.assets does not serve the table (a GUID the game has, or not put)", false;
+    return true;
+}
+
+bool drop_table_listed(const KilnAssetsApi* a, const KilnAssetKey& key) {
+    return key.type != kDropTableResourceType || !drop_assets_ok(a) || a->resource_is_new(&key) != 1;
+}
+
+// The entry is not added in this start: what its owner put comes off (kiln.assets keeps a key it served known as new). A table
+// the game loaded keeps its copy until the world ends, as a removed override does.
+void drop_table_take_back(const KilnAssetsApi* a, KilnOwner owner) {
+    std::string guid;
+    {
+        std::lock_guard lock(g_drop_mu);
+        const auto it = g_drop_owner.find(owner);
+        if (it == g_drop_owner.end()) return;
+        guid = it->second;
+        g_drop_owner.erase(it);
+        g_drop_put.erase(guid);
+    }
+    KilnAssetKey key{};
+    if (!drop_assets_ok(a) || !guid_parse(guid, key.guid)) return;
+    key.type = kDropTableResourceType;
+    a->resource_remove(owner, &key);
+}
+
 void registry_entry_forget_native(const registry::EntryRef& ref) {
     uint32_t kind = 0;
     const EntryBackend backend = registry_entry_backend(ref.registry, &kind);
@@ -660,6 +752,7 @@ void registry_entry_forget_native(const registry::EntryRef& ref) {
         if (backend == EntryBackend::Content) nc_forget_unbound(owner);
     }
     if (backend == EntryBackend::GameData || backend == EntryBackend::Station) gd::clones_forget_unbound(owner);
+    else if (backend == EntryBackend::DropTable) drop_table_take_back(assets_api(), owner);
     else if (backend == EntryBackend::Skills)
         if (const KilnSkillsApi* s = skills_api(); s && s->undefine_owner) s->undefine_owner(owner);
 }
@@ -700,6 +793,7 @@ bool registry_entry_registered_native(const registry::EntryRef& ref, std::string
                 }
         return *why = "kiln.skills has no definition of it", false;
     }
+    case EntryBackend::DropTable: return drop_table_served(assets_api(), known.guid, why);
     default: return true;  // loot, stations: their item's and recipes' registration is theirs
     }
 }

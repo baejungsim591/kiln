@@ -99,6 +99,16 @@ public static class RegistryEntryOperations
         if (item.Value is null) throw new ArgumentException("item is an items Kiln id", nameof(item));
         entries.AddLikeCore(id, like, configure, new JsonObject { ["item"] = item.Value });
     }
+    /// <summary>Adds a drop table of the current mod's own: a copy of a game drop table (its stacks, with their counts and chances)
+    /// under the mod's stable id, so the game's table never changes. Its stacks are edited like any table's in
+    /// <paramref name="configure"/> and later stages: counts, chances and weights, and stacks appended with
+    /// <c>Entries.AppendNew()</c>. A crop's growth stage the mod clones through kiln.gamedata names it by its id in
+    /// <c>DefaultInventory.defaultInventory</c>. A copy of another added table is refused.</summary>
+    [RequiresCapability("registry.drops.add")]
+    public static void AddLike(this RegistryEntries<DropTableEntry> entries, RegistryId id, RegistryId like, Action<DropTableEntry> configure)
+    {
+        ArgumentNullException.ThrowIfNull(entries); entries.AddLikeCore(id, like, configure);
+    }
     /// <summary>Hides matching items from loot, drops and recipes. Copies already in inventories, equipment or containers stay usable.
     /// Refused whole for an item when drop exclusion is unproven or would leave an unsafe all-zero group.</summary>
     [RequiresCapability("registry.items.remove")]

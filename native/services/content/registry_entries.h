@@ -11,6 +11,8 @@
 //   skills                    kiln.skills node definitions (a node like another, its links built into the tree at boot)
 //   loot                      the added item's own random-loot entry (its definition's "loot", like another item)
 //   stations                  a workshop of the mod's own (the recipes naming the station build it, newcontent's workshops)
+//   drops                     a drop table of the mod's own: a copy of the like game table served by kiln.assets as a new
+//                             DefaultInventoryResource under the entry's GUID (kiln#198; drop_table_put below)
 // An entry made by an older front-end keeps its own path and timing (same GUID, bytes and values; owner decision D6) and is a
 // registry entry too: at each world's begin (after the mods' OnLoad and the world's ready) it is adopted under a Kiln id of its mod, with its base as
 // `like`, so registry.json lists it as added and other mods' registry edits reach it through the live back-end.
@@ -23,7 +25,7 @@
 
 namespace kc {
 
-enum class EntryBackend : uint8_t { None, Content, GameData, Skills, Loot, Station };
+enum class EntryBackend : uint8_t { None, Content, GameData, Skills, Loot, Station, DropTable };
 // The back-end that defines an added entry of `registry`; kind: the content kind (KILN_CONTENT_*) or the gamedata section
 // (KILN_GD_*) it lands in. None: the registry has no entry add.
 EntryBackend registry_entry_backend(const std::string& registry, uint32_t* kind = nullptr);
@@ -84,6 +86,20 @@ void registry_skill_links_native(const std::map<std::string, registry::json>& by
 // The node is its mod's (kiln.skills orders the native slots by mod, so one mod's nodes never move for another's) and stays out of
 // kiln.skills' cache of code definitions: the registry defines it again at every start, and a node its mod no longer adds is gone.
 registry::json registry_skills_document(const registry::json& body);
+
+// drops (kiln#198): a mod's own drop table. The game finds a table by its GUID through its resource system (DefaultInventoryAcquire,
+// docs/re/content.md 3), so a copy of the like table's resource (keen::ecs::DefaultInventoryResource, self-relative inside) served
+// by kiln.assets as a new resource under the entry's GUID is a table the game loads like its own; kiln.content registers it when
+// the game first loads it, and the registry's rows on the added entry bind to it there. body: {"guid", "base"} (the like table's
+// GUID). Puts nothing when the bytes it served before are the same (a later start of the process). false + *why: refused.
+inline constexpr uint32_t kDropTableResourceType = 0x3eb1bc48u;  // FNV-1a("keen::ecs::DefaultInventoryResource")
+bool drop_table_put(const KilnAssetsApi* assets, KilnOwner owner, const registry::json& body, std::string* why);
+// Whether kiln.assets serves the added table (body "guid"): its registration in this process.
+bool drop_table_served(const KilnAssetsApi* assets, const std::string& guid, std::string* why);
+// The registry's base lists the game's drop tables: one kiln.assets serves as new is a mod's (an added entry), never a game entry.
+bool drop_table_listed(const KilnAssetsApi* assets, const KilnAssetKey& key);
+// The entry is not added in this start (registry_entry_forget_native): what its owner put comes off.
+void drop_table_take_back(const KilnAssetsApi* assets, KilnOwner owner);
 
 // J3c's open point (G6): newcontent's item clones follow a replayed package's stand-ins once they are put; registry_live.cpp calls
 // it after put_stand_ins, newcontent.cpp installs nc_follow_stand_ins (unset in a build or a test without newcontent).

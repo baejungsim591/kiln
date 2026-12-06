@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "@fields": 1,
+  "templates": {
+    "add": [
+      {
+        "guid": "22222222-0000-4000-8000-000000000198",
+        "name": "nightcrops.LilyStage",
+        "base": "Base",
+        "fields": {
+          "DefaultInventory.keepOnRandomLoot": true,
+          "TransformToLoot": { "keepDefaultInventory": true }
+        }
+      }
+    ],
+    "22222222-0000-4000-8000-000000000198": {
+      "@name": "nightcrops.LilyStage",
+      "DefaultInventory.keepOnRandomLoot": true
+    }
+  }
+}

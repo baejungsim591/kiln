@@ -2810,10 +2810,15 @@ gjson clones_status() {
 
 // Every definition, for the content sync (the section's "add" list on the client).
 gjson clones_export(uint32_t section) {
+    std::lock_guard l1(store_mutex());  // before g_mu: filtering reads this world's reflection and template entries
     std::lock_guard lock(g_mu);
     gjson a = gjson::array();
     for (const Def& d : g_defs)
-        if (d.section == section && (d.state == "registered" || (section == KILN_GD_SEQUENCES && d.data))) a.push_back(d.body);
+        if (d.section == section && (d.state == "registered" || (section == KILN_GD_SEQUENCES && d.data))) {
+            a.push_back(d.body);
+            if (section == KILN_GD_TEMPLATES && a.back().contains("fields"))
+                if (const GEntry* e = greg(section).get(fnv1a(d.guid, 16))) sync_template_fields(*e, a.back()["fields"]);
+        }
     return a;
 }
 

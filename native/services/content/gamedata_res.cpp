@@ -47,6 +47,19 @@ uintptr_t res_data(const uint8_t guid[16], uint32_t type, uint64_t* size) {
     return reinterpret_cast<uintptr_t>(p);
 }
 
+namespace {
+bool res_exists_assets(const uint8_t guid[16], uint32_t type) {
+    if (!g_ready || !g_assets || !g_assets->resource_read) return false;
+    KilnAssetKey k{};
+    std::memcpy(k.guid, guid, 16);
+    k.type = type;
+    size_t n = 0;
+    const KilnResult rc = g_assets->resource_read(&k, nullptr, 0, &n);
+    return (rc == KILN_OK || rc == KILN_ERR_BUFFER_TOO_SMALL) && n > 0;
+}
+[[maybe_unused]] const bool g_res_exists_hooked = (res_exists = &res_exists_assets, true);
+}  // namespace
+
 bool res_list(uint32_t type, std::vector<std::array<uint8_t, 16>>* guids) {
     guids->clear();
     if (!g_ready || !g_assets) return false;

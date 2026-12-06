@@ -78,7 +78,9 @@ int main() {
     CHECK(rarities && rarities->type == FieldType::Flags && rarities->max_items == 5);
     const FieldSpec* cnt = s.registry("recipes")->field("inputs[].count");
     CHECK(cnt && cnt->type == FieldType::Int && cnt->min == 1.0);
-    CHECK(!s.registry("items")->add == false && s.registry("drops")->add == false && s.registry("drops")->remove == false);
+    CHECK(!s.registry("items")->add == false && s.registry("balance")->add == false && s.registry("drops")->remove == false);
+    // kiln#198: a mod adds a drop table of its own (a copy of a game table); a table is never removed
+    CHECK(s.registry("drops")->add);
     // loot entries are added since G6 (fa4fa245: entry.add, an item the same mod adds dropped as random loot) and removed as
     // "disabled" (left out of the candidates, record kept)
     CHECK(s.registry("loot")->remove && s.registry("loot")->add);
@@ -132,11 +134,24 @@ int main() {
         auto refused = parse(s, R"({"ir": 1, "mod": "newstuff", "stage": "add", "edits": [
             {"registry": "items", "entry": "add", "id": "newstuff:crate", "like": "game:material_t1_wood_logs", "fields": {"maxStack": 500, "rarity": "rare"}},
             {"registry": "loot", "entry": "add", "id": "newstuff:crate"},
-            {"registry": "drops", "entry": "add", "id": "newstuff:crate"}
+            {"registry": "balance", "entry": "add", "id": "newstuff:crate"}
         ]})", &b);
-        // the item and its loot entry are added (loot.add since G6); drops adds no entries, so that one is refused
+        // the item and its loot entry are added (loot.add since G6); balance adds no entries, so that one is refused
         CHECK(b.edits.size() == 2 && refused.size() == 1);
         CHECK(refused.size() == 1 && refused[0].n == 2);
+    }
+    {
+        // kiln#198: a drop table of the mod's own, like a game table; a remove stays refused
+        Batch b;
+        auto refused = parse(s, R"({"ir": 1, "mod": "nightcrops", "stage": "add", "edits": [
+            {"registry": "drops", "entry": "add", "id": "nightcrops:lily_seedling", "like": "game:t5_plant_growth_yellow_gentian_seedling_0"}
+        ]})", &b);
+        CHECK(b.edits.size() == 1 && refused.empty());
+        Batch r;
+        refused = parse(s, R"({"ir": 1, "mod": "nightcrops", "stage": "final", "edits": [
+            {"registry": "drops", "entry": "remove", "select": {"id": "game:x"}}
+        ]})", &r);
+        CHECK(r.edits.empty() && refused.size() == 1);
     }
     std::printf("registry-schema-test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
