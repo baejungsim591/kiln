@@ -401,8 +401,9 @@ kiln.log names the hit entities, whether they still exist and their LifeTime sta
 ### How an instance ends (kiln#116; server 26430253 / client 26430625) [static]
 
 Read with capstone on the read-only exe copies (S `f0d824be…`, C `5d9ef2f1…`); `tools/sigport/tests/test_impact_end.py`
-pins every claim below that names an address. sigdb: `impact/ScheduleEnd`, `impact/ImpactDestroyed`, `impact/DrainEnds`,
-constants `impact/sys.pending`, `impact/sys.pending_count`, `impact/comp.instance`, feature `impact.end`.
+pins the end-path call sites and sigdb constants, not the follow-up setup-guard and mode-4 audit below. sigdb:
+`impact/ScheduleEnd`, `impact/ImpactDestroyed`, `impact/DrainEnds`, constants `impact/sys.pending`,
+`impact/sys.pending_count`, `impact/comp.instance`, feature `impact.end`.
 
 | Role | Server | Client | What it does |
 |---|---|---|---|
@@ -417,9 +418,8 @@ So an instance ends only through its entity's Impact component (destroyed, or DS
 goes at the world's end (`0x98fdb0` frees every slot). Nothing else in the exe puts an id on the pending list. An
 instance becomes **orphaned**, alive until the world ends, when no live `Impact.impactId` names it any more:
 - its entity is gone without the callback having run for it (a destroy in mode 4, or an id the callback never saw);
-- or its entity's Impact component now holds another instance. The game itself does not do this (below: impact setup
-  never makes a second instance for an entity whose instance lives); only code outside the game that rewrites
-  `Impact.impactId`, or removes `Impact` and lets setup run again, would.
+- or its entity's Impact component now holds another instance. That mismatch is an observation, not proof of how the
+  component changed or which code changed it.
 
 **The command buffer refuses when full, but that does not set an impact up twice** [static]. `0x5f9f60(ctx, buffer,
 op, size, entity)` is how every program queues a structural change (add a component: op 3, remove: 4, destroy the
@@ -430,25 +430,30 @@ store, and skips the add when the call returns 0, so the entity matches impact_i
 ImpactHalted, ImpactInitialized`) again in the next step. But impact_initialize first looks up the entity's
 `Impact.impactId`, and when that names a live instance that is `Initialized` it creates nothing and only queues
 `ImpactInitialized` again (S `0x1974d4` / `0x1974f9`, C `0x3f6234`, client 27093864 `0x3fb59a`). createImpactInstance
-sets `Initialized` before it returns (S `0x9943c9`, C `0x123d4e9`), so the instance of the first run always passes that
-check. A full buffer only delays the tag by a step; the "set up twice" path does not exist. (Up to 0.2.0-dev.32.23 this
-section named that path as the lead to kiln#116; the guard refutes it.) The other two users here fail soft: `lifetime`
-and impact_cleanup try their destroy again in the next step (nothing changed for them).
+sets `Initialized` before it returns (S `0x9943c9`, C `0x123d4e9`), so a still-live, successfully created instance
+passes that check. A full buffer delays the tag until a later add succeeds; it does not make setup create a second
+instance. (Up to 0.2.0-dev.32.23 this section named that path as the lead to kiln#116; the guard refutes it.) The other
+two users here fail soft: `lifetime` and impact_cleanup try their destroy again in the next step (nothing changed for
+them).
 
-What produced the leaks of kiln#116 is not known from the exe alone. The paths that remain [inferred]:
-- a mode-4 destroy, which skips the component callbacks (`0x6571a9`), so the Impact destroy callback never runs. Mode 4
-  is used only by `0x613c90`, reached only from `0x69de50`, which looks like a rollback over the 32-snapshot ring above;
-- code outside the game (another mod) that rewrites `Impact.impactId`, removes `Impact` from a live entity, or destroys
-  an entity in mode 4.
+**Mode-4 callback bypass** [static]. A mode-4 destroy skips the component callbacks (`0x6571a9`), so the Impact destroy
+callback never runs. The game's audited mode-4 caller is `0x613c90`, reached only from `0x69de50`, over the 32-snapshot
+ring above.
 
-Kiln itself does none of these (kiln#116 lane fix-116-impact: kiln.spawn destroys in mode 1, the other DestroyEntity
-hooks pass through or only observe, and nothing outside the lab mod writes `Impact.impactId`). Since 0.2.0-dev.31.33
-kiln.abilities records, for each new instance, what its entity was in the next Pre (owned, its Impact already holding
-another instance, or gone; for an owned one, whether `ImpactInitialized` is there yet) and looks at the owned ones once
-more one step later (its entity now running another instance: something rewrote its `impactId`; the log line still
-calls this "initialized again"), and counts the orphans by program and maker each minute; the opt-in cleanup
-(`kiln.json` `impacts.orphanCleanup`) ends orphans whose entity is gone through `impact/ScheduleEnd`, the call the
-destroy callback makes (docs/kiln/services/abilities.md "Makers and orphaned instances").
+**The melee leak's cause remains unproven** [inferred]. The remaining candidate explanations are:
+- a mode-4 destroy in the hosted world; the caller above looks like a rollback, but that interpretation and its role
+  in kiln#116 are not proven;
+- code outside the game (another mod), for example rewriting `Impact.impactId`, removing `Impact` without its normal
+  callback, or destroying an entity in mode 4. No such interference has been demonstrated in the reported session.
+
+The fix-116-impact audit found no cause in the Kiln paths it inspected: kiln.spawn destroys in mode 1, the other
+DestroyEntity hooks pass through or only observe, and no `Impact.impactId` writes were found outside the lab mod.
+Since 0.2.0-dev.31.33 kiln.abilities samples new instances in the next Pre (owned, their Impact already holding another
+instance, or gone; for an owned one, whether `ImpactInitialized` is there yet) and looks at the owned ones once more one
+step later. That second look records whether the impact entity now runs another instance, not why. It counts the
+orphans by program and maker each minute; the opt-in cleanup (`kiln.json` `impacts.orphanCleanup`) ends orphans whose
+entity is gone through `impact/ScheduleEnd`, the call the destroy callback makes
+(docs/kiln/services/abilities.md "Makers and orphaned instances").
 
 **A LifeTime ends an impact entity the normal way** [static]. `lifetime_init` (S `0x217bf0`, an init program: new
 entities) sets `endOfLife` = now + `lifeTime` when `endOfLife` is 0 (saturating for the ±infinite values). `lifetime`

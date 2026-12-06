@@ -963,13 +963,15 @@ Fuzen777's report on kiln#116 showed 875 such melee hits (`0c3a7176-…`) whose 
   teleport): 843 x 0c3a7176-… made by <hit template> (root <root template>), …`, then what the first look at the
   minute's new instances found (how many had their entity already gone, or an entity that already ran another one, and
   how many owned ones had no `ImpactInitialized` yet) and what a second look one step later found: instances whose
-  entity now runs another instance, with the programs and makers of those. The line says the game "initialized the
-  entity again"; it does not: the game's impact setup makes no second instance while the first lives and is
-  `Initialized` (a full command buffer only delays the tag; docs/re/impact.md §10), so such a count means code outside
-  the game rewrote the entity's impact id. What leaks the melee hits is still open: a mode-4 destroy (it skips the
-  Impact destroy callback; the game uses it only in what looks like a rollback), or code outside the game rewriting the
-  impact id, removing `Impact`, or destroying in mode 4. One line when the orphans are gone again. The 50/75/90 % warnings and `dump` carry the same
-  line, and each of the 20 oldest instances says what the game can still do with it and what made it.
+  entity now runs another instance, with the programs and makers of those. That is an observation, not proof of
+  reinitialization or of which code changed the entity. Static checks show that the game's impact setup makes no second
+  instance while the first lives and is `Initialized`; a full command buffer only delays the tag until a later add
+  succeeds ([impact RE](../../re/impact.md), section 10). The melee leak's cause is still unproven. The remaining
+  candidate explanations are inferred: a mode-4 destroy (verified to skip the Impact destroy callback; its game caller
+  looks like a rollback), or code outside the game interfering with the impact id, removing `Impact` without its normal
+  callback, or destroying in mode 4. Neither has been demonstrated as the cause in the reported session. One line when
+  the orphans are gone again. The 50/75/90 % warnings and `dump` carry the same line, and each of the 20 oldest instances
+  says what the game can still do with it and what made it.
 - **Opt-in cleanup.** `kiln/kiln.json`: `"impacts": {"orphanCleanup": true, "orphanCleanupAfter": 60}` (off by default;
   10 to 3600 seconds). On the server world (a dedicated server or the host), every 10 s, an orphan whose impact entity
   has been gone for that long (no `Impact` component, and no entity of that id at all) is put on the game's own end

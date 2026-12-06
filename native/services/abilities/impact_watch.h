@@ -501,12 +501,11 @@ struct PairCounts {
     uint32_t overflow() const { return over; }
 };
 
-// ---- the second look (kiln#116's lead to the melee leak): the instances one Pre looked at, again at the next Pre ----
-// impact_initialize creates an entity's instance, stores its id in Impact.impactId and adds ImpactInitialized through
-// the ECS command buffer; until that tag is there it runs on the entity again. The buffer's allocation (S 0x5f9f60)
-// refuses silently when the buffer is full, and then the entity gets a second instance in the next step: its Impact
-// names the new one and the first is orphaned (docs/re/impact.md section 10). A second look one step after the first
-// sees exactly that: an instance that was its entity's at the first look and whose entity now runs another.
+// ---- the second look (kiln#116): the instances one Pre looked at, again at the next Pre ----
+// A second look records whether an instance that belonged to its impact entity at the first look still does. If the
+// impact entity now runs another instance, this instance is orphaned; the observation does not identify the cause.
+// In particular, a full command buffer only delays ImpactInitialized: impact_initialize re-queues that tag rather
+// than creating another instance while the current one is live and Initialized (docs/re/impact.md section 10).
 constexpr uint32_t kImpactInitialized = 0xadf19f25u;  // keen::ecs::ImpactInitialized (FNV-1a-32 of the name)
 struct Again {
     uint32_t id, entity, program;
