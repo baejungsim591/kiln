@@ -112,7 +112,7 @@ The early step:
 
 kiln-eml publishes `kiln.eml` in its `kiln_plugin_early` and runs the mods in `on_ready`, so other early plugins can
 hand it mods first (section 6). It does not run with kiln.json `"plugins": false` or an invalid profile.
-**Play once without mods** (since 0.2.0-dev.32.25): the core loads kiln-eml at its early step in a restore-only mode.
+**Play once without mods** (since 0.2.0-dev.32.24): the core loads kiln-eml at its early step in a restore-only mode.
 It collects and runs no EML mod (profile entries, drop-ins and other plugins' mods alike) and runs its no-EML-mods
 restore, with all its ownership checks: its own output goes back to the vanilla backup, output it cannot prove it wrote
 stays. When a ShroudForge startup pass is on record (the two share the `.kfc.bak` pair), data that is not kiln-eml's

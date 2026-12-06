@@ -3,7 +3,7 @@
   "area": "emf",
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/emf.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
-    "native/core/src/api.cpp:175-178": "return reg::post(owner",
+    "native/core/src/api.cpp:176-179": "return reg::post(owner",
     "native/core/src/boot.cpp:1045-1049": "if (!tick::install())",
     "native/core/src/log.cpp:220-225": "bool install_game_listener",
     "native/core/src/tick.cpp:612-629": {"text": "// A window service begun", "offset": 1},

@@ -1099,7 +1099,7 @@ fn sf_dir(root: &Path, config: Option<&serde_json::Value>, key: &str) -> PathBuf
 /// Is a startup pass of ShroudForge on record in `root` for the archive `stem` (its state.json "assets": status applied,
 /// preparing or failed, of this target or of none named)? Read-only. kiln-eml's "Play once: Without mods" restore: game
 /// data that differs from the shared .kfc.bak pair and is not kiln-eml's own is then ShroudForge's output, which
-/// kiln-shroudforge puts back right after it (Kiln 0.2.0-dev.32.25).
+/// kiln-shroudforge puts back right after it (Kiln 0.2.0-dev.32.24).
 pub fn sf_pass_on_record(root: &Path, stem: &str) -> bool {
     let config_path = root.join("shroudforge/config/modloader-config.json");
     if checked_path(root, &config_path).is_err() { return false; }

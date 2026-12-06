@@ -8,7 +8,7 @@ Native (DLL) mods: [native-mods.md](native-mods.md).
 ## Where Kiln looks, in this order
 | What is there | Mode (`kiln.profile`, boot.json `profile.mode`) | What loads |
 |---|---|---|
-| `kiln/play-once.ini` with `mode=no-mods` | `no-mods` | Kiln and its services only: no managed, native, plugin, EMF or chained mod. Kiln's own data writers (kiln-eml, kiln-shroudforge) still restore clean game data, restore-only (since 0.2.0-dev.32.25, [client.md](client.md#boot-and-side)) |
+| `kiln/play-once.ini` with `mode=no-mods` | `no-mods` | Kiln and its services only: no managed, native, plugin, EMF or chained mod. Kiln's own data writers (kiln-eml, kiln-shroudforge) still restore clean game data, restore-only (since 0.2.0-dev.32.24, [client.md](client.md#boot-and-side)) |
 | `kiln/play-once.ini` with `mode=profile` | `once` | `kiln/profile.once.json` (or the ini's `profile=`) for this start |
 | `kiln/profile.json` | `active` | the profile's mods (+ drop-in folders when `dropins` says so) |
 | neither | `legacy` | today's drop-in folders: `kiln/mods`, `kiln/native`, `kiln/plugins`, `emf/mods` |

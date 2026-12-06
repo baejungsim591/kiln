@@ -105,7 +105,7 @@ extern "C" __declspec(dllexport) void shroudforge_input_host_end() {
 }
 #endif
 #if TEST_runtime
-// The fork's kiln/abi/restore_clean.h (0.2.0-dev.32.25), "Play once: Without mods": its clean copy back over its own
+// The fork's kiln/abi/restore_clean.h (0.2.0-dev.32.24), "Play once: Without mods": its clean copy back over its own
 // last output, nothing else. The key-feed runtimes lack it, as an older runtime does. KILN_SF_RESTORE_CLEAN: its answer
 // (default 1, restored); KILN_SF_RESTORE_REASON: its words; KILN_SF_RESTORE_FAULT: it faults.
 extern "C" __declspec(dllexport) int32_t shroudforge_restore_clean(const wchar_t* root, char* reason, size_t size) {

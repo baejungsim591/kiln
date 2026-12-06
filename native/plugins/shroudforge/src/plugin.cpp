@@ -1287,7 +1287,7 @@ void KILN_CALL on_ready(void*) {
         // have to run its startup preparation, which runs its mods, migrations and controller
         if (g_play_once && !GetProcAddress(h, "shroudforge_restore_clean")) {
             last_error = "the " + c->name + " ShroudForge runtime has no restore-only entry (shroudforge_restore_clean: older "
-                         "than Kiln 0.2.0-dev.32.25's)";
+                         "than Kiln 0.2.0-dev.32.24's)";
             logf(KILN_LOG_WARN, "%s", last_error.c_str());
             FreeLibrary(h);
             FreeLibrary(kfc);

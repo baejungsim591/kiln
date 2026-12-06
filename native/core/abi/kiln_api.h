@@ -306,7 +306,7 @@ enum {
     KILN_PLAY_ONCE_NO_MODS = 2,  /* mode=no-mods: no mods; Kiln's own data writers still restore clean data. Kiln and
                                   * its own services run; no managed, native, plugin, EMF or chained mod. Of Kiln's own
                                   * plugins only kiln-eml and kiln-shroudforge load, at the early step and restore-only:
-                                  * each puts back the game data an earlier start's mods wrote (since 0.2.0-dev.32.25) */
+                                  * each puts back the game data an earlier start's mods wrote (since 0.2.0-dev.32.24) */
     KILN_PLAY_ONCE_PROFILE = 3,  /* mode=profile: boot from play_once_profile instead of kiln/profile.json, once */
     /* a play-once.ini was found but not applied (boot as NONE): */
     KILN_PLAY_ONCE_IGNORED_EXPIRED = 16,     /* "created" older than 600 s, or more than 60 s in the future */

@@ -550,7 +550,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     keys_case('keys-real-stop-during-attach', installed='corrupt', runtime='runtime_feed', menu_off=True,
               extra_env=dict(stopped, KILN_SF_STOP_IN_SUBSCRIBE='1', KILN_SF_FAULT_AFTER_SUBSCRIBE='1'), verify=stop_during)
 
-    # ---- 0.2.0-dev.32.25: "Play once: Without mods" (kiln.profile no-mods) is restore-only ----
+    # ---- 0.2.0-dev.32.24: "Play once: Without mods" (kiln.profile no-mods) is restore-only ----
     # The core loads only kiln-eml and this adapter in that mode, at its early step (core early_plugins.h). After kiln-eml's
     # own restore (its early on_ready comes first, and it keeps the install lock), the adapter calls the runtime's
     # restore-only entry (the fork's shroudforge_restore_clean) instead of its startup preparation: ShroudForge puts its

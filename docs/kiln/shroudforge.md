@@ -114,7 +114,7 @@ Notes:
   (`.<exe>.shroudforge-stage/pending.json`) refuse the handoff; pre-existing stale state is not automatically scrubbed. See
   [EML archive ownership](eml.md#the-run) for the restoration rules and verification limits.
 - **Turning ShroudForge off for one start:** set `KILN_SHROUDFORGE=0` in the launch environment, or use play-once
-  "without mods". Since 0.2.0-dev.32.25 a "without mods" start also puts back the game data your startup mods wrote,
+  "without mods". Since 0.2.0-dev.32.24 a "without mods" start also puts back the game data your startup mods wrote,
   when ShroudForge can prove it wrote it in its last startup pass (otherwise the game starts anyway, and kiln.log says
   why), and the next start with mods writes it again. Your mods' own switches and ShroudForge's settings do not change.
 - ShroudForge needs a game profile for your game build. The bundled runtime brings the profiles of its release, and a

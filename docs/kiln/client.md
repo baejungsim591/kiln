@@ -43,11 +43,11 @@ Measured (kiln.log, tick-stats.jsonl, probe mod):
   `kiln/play-once.ini` `mode=vanilla`, which the proxy deletes as it reads it ([profiles.md](profiles.md)).
 - **The game data of "play once without mods" and "play once vanilla".** EML mods and ShroudForge's startup mods
   change the game's data files themselves (`<exe>.kfc`, `.kfc_resources` and added `.dat` files). Since
-  0.2.0-dev.32.25 a no-mods start puts them back before the game runs: the core loads Kiln's two data writers, and
+  0.2.0-dev.32.24 a no-mods start puts them back before the game runs: the core loads Kiln's two data writers, and
   nothing else, in a restore-only mode. kiln-eml puts back its own output ([eml.md](eml.md)); then kiln-shroudforge calls
   ShroudForge's restore-only entry, which puts ShroudForge's clean copy back over the output it can prove its last
   startup pass left, and runs nothing else
-  ([shroudforge-compat.md](shroudforge-compat.md#510-play-once-without-mods-puts-the-clean-game-data-back-0200-dev3225)).
+  ([shroudforge-compat.md](shroudforge-compat.md#510-play-once-without-mods-puts-the-clean-game-data-back-0200-dev3224)).
   No mod runs, and no mod's switch changes; the next start with mods writes the modded data again, as after any profile
   change. Output either cannot prove is its own stays as it is, and so does data without a trustworthy clean copy (a
   backup of an earlier game build): the start goes on anyway, with one kiln.log warning, and `playOnce` in `kiln/state/eml.json` or

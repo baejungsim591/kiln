@@ -1108,7 +1108,7 @@ unverified-build prompt is unchanged. Test: `native/plugins/shroudforge/tests/te
 red with the check stubbed to "always load": 27 of 35 checks failed). The Wine suites (`run.py`, `launch.py`) were
 not run for this change; their fake host has no `build_info`, so they take the "check skipped" path.
 
-### 5.10 Play once without mods puts the clean game data back (0.2.0-dev.32.25)
+### 5.10 Play once without mods puts the clean game data back (0.2.0-dev.32.24)
 
 A player's "Play once: Without mods" ran on game data that ShroudForge's startup pass of his last modded start had
 written (93,194 resources against the game's 92,960), and the game crashed: Kiln loaded no plugin in that mode, so
