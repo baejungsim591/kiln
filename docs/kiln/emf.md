@@ -27,7 +27,8 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    `Play without mods` does not run the host. Kiln hosts the mods itself, without chaining EMF's loader.
    For a different host version, add the built `game/emf/mods/lua` folder with both `lua.dll` and
    `mod.json`, not the DLL alone (which Kiln sees as `0.0.0`).
-3. Switch it on. Most shipped EMF mods start switched off. Edit `<configDir>/emf/<id>.ini`:
+3. Switch it on. Most shipped EMF mods start switched off in `emf/mods` (a profile entry is switched in the launcher). Edit
+   `<configDir>/emf/<id>.ini`:
    ```ini
    [big_stacks]
    enabled=1
@@ -55,8 +56,11 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   `emf.settings <mod>` (below). A mod that marks a setting `live` sees the change at once.
 
 ### Which mods load
-- **Switch:** `enabled` in the ini decides. Without a value, `mod.json`'s `"enabled"` decides (default on). A
-  profile entry with `enabled: false` is always off.
+- **Switch:** `enabled` in the ini decides. Without a value, `mod.json`'s `"enabled"` decides (default on) for a mod
+  in `emf/mods`. A profile entry is switched by the launcher: with `enabled: false` it is always off, and without an
+  ini value it is on even when its `mod.json` says `"enabled": false`. kiln-emf never writes `enabled=0` into a profile
+  entry's ini for it (older builds did at the first start, so the mod stayed off after the launcher switched it on;
+  such a file needs `enabled=1`).
 - **API version:** `"emf": N` above 49 is refused ("needs EMF API vN"). Older API prefixes are accepted; individual mods remain subject to the compatibility limits below.
 - **Side:** `"side": "client"` mods do nothing on a dedicated server, so the server skips them (clock). Everything
   else loads everywhere, as in EMF.
