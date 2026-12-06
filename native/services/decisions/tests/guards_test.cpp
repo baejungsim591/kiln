@@ -90,6 +90,25 @@ static void test_full() {
     CHECK(g.remove(3) == Guards::Change::Removed && g.set(Guards::kMax + 1, &pets_guard) == Guards::Change::Added);
 }
 
+// bugs-1206 (owner-retire-p2): the core revoked an owner (a stopped Greeneye generation): its guard goes at once, the
+// others keep their order, its later set is refused (Revoked) while its next generation (another owner) sets one, and a
+// revoked owner that had no guard is refused too.
+static void test_retired_owner() {
+    Guards g;
+    g.set(kPets, &pets_guard);
+    g.set(kCombat, &villager_guard);
+    g.set(kOther, &other_guard);
+    CHECK(g.retire(kCombat) == Guards::Change::Removed && g.size() == 2);
+    CHECK(ask(g, kVillager) == KILN_DEATH_GUARD_PASS && g_calls == std::vector<char>({'p', 'o'}));  // no longer asked
+    CHECK(g.check(kCombat, &villager_guard) == Guards::Change::Revoked);
+    CHECK(g.set(kCombat, &villager_guard) == Guards::Change::Revoked && g.size() == 2);  // a late set: refused
+    constexpr KilnOwner kNextGeneration = 44;
+    CHECK(g.set(kNextGeneration, &villager_guard) == Guards::Change::Added);
+    CHECK(ask(g, kVillager) == KILN_DEATH_GUARD_SKIP && g_calls == std::vector<char>({'p', 'o', 'v'}));
+    CHECK(g.remove(kCombat) == Guards::Change::NotFound && g.size() == 3);  // its late removal touches nobody's
+    CHECK(g.retire(kOther + 100) == Guards::Change::NotFound && g.set(kOther + 100, &other_guard) == Guards::Change::Revoked);
+}
+
 // A visit on a worker while the main thread sets and removes guards: every published list stays readable (ASan) and a
 // guard that stays set is asked at every visit.
 static void test_concurrent_visits() {
@@ -117,6 +136,7 @@ int main() {
     test_removed_by_its_owner();
     test_duplicate_owner_refused();
     test_full();
+    test_retired_owner();
     test_concurrent_visits();
     std::printf("guards_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

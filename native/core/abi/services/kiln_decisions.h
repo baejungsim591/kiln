@@ -225,7 +225,10 @@ typedef struct KilnDecisionsApiV1 {
      * (KILN_ERR_UNAVAILABLE, logged); 16 owners at most (KILN_ERR_BUFFER_TOO_SMALL). `guard` NULL removes the owner's
      * own guard only (KILN_ERR_NOT_FOUND when it has none). Keep the module loaded while a guard is set. The first guard requests safe installation like prepare_kind; KILN_OK may mean pending until Pre
      * (events.death reports Pending). No guard runs before installation. KILN_ERR_UNAVAILABLE if installation is
-     * refused (capability decisions.native_guards says why). Any thread. */
+     * refused (capability decisions.native_guards says why). Any thread. Since 0.2.0-dev.32.25 (bugs-1206) an owner's
+     * guard is also removed when the core revokes that owner (owner_revoke: a mod unloading, a plugin whose start failed,
+     * a stopped Greeneye generation; kiln.hooks' owner cleanup), and a revoked owner's set_death_guard answers
+     * KILN_ERR_REVOKED. A visit that read the guard list just before the revoke may still ask that guard once. */
     KilnResult(KILN_CALL* set_death_guard)(KilnOwner owner, KilnDeathGuardFn guard);
 
     /* ======== appended: the verdict route of native Pre adapters (kind 18, kiln.items' equipment sets).
@@ -242,7 +245,9 @@ typedef struct KilnDecisionsApiV1 {
      * an attached dispatcher: the caller lets the action run (fail open). KILN_ERR_BUFFER_TOO_SMALL: the queue is
      * full; the sink has been told QUEUE_DROPPED under *request_id. Exception: after a fault that leaves the broker
      * lock held, sinks cannot be enumerated safely and are not called; adapters must observe is_stopped or the faulted
-     * service row and abandon their pending work fail open. */
+     * service row and abandon their pending work fail open. Since 0.2.0-dev.32.25 (bugs-1206) a producer the core
+     * revoked gets KILN_ERR_REVOKED (nothing filed, no sink call); requests it filed before the revoke stay open and their
+     * sinks are still called once when they end. */
     KilnResult(KILN_CALL* enqueue_native)(KilnOwner producer, const KilnDecisionRequestV1* request, KilnDecisionSinkFn sink, void* user,
                                           uint64_t* request_id);
 

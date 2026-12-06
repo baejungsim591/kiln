@@ -98,6 +98,9 @@ void window_begin(uint64_t epoch, uint64_t step);
 void world_stopped();
 // KilnDecisionsApiV1.set_death_guard. Any thread.
 KilnResult set_guard(KilnOwner owner, KilnDeathGuardFn guard);
+// bugs-1206 (owner-retire-p2): the core revoked `owner`: its guard goes, its later set_guard answers KILN_ERR_REVOKED.
+// Any thread, never waits on a guard; throws LockUnavailable when the guards' lock stays busy (a guard being set).
+void retire_owner(KilnOwner owner);
 // The words for decisions.native_guards and events.death when the producer cannot hold (empty when it can).
 std::string why_not();
 uint32_t why_not_reason();

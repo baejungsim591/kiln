@@ -266,6 +266,7 @@ KilnResult set_guard(KilnOwner owner, KilnDeathGuardFn guard) {
         case death::Guards::Change::Duplicate:
             host::logf(KILN_LOG_WARN, "decisions: owner %llu asked for a second native death guard: refused (one guard per owner; its first one stays)", who);
             return KILN_ERR_UNAVAILABLE;
+        case death::Guards::Change::Revoked: return KILN_ERR_REVOKED;  // bugs-1206: checked under the lock retire_owner takes
         case death::Guards::Change::Full:
             host::logf(KILN_LOG_WARN, "decisions: owner %llu's native death guard is refused: %zu guards are set already", who, death::Guards::kMax);
             return KILN_ERR_BUFFER_TOO_SMALL;
@@ -276,6 +277,15 @@ KilnResult set_guard(KilnOwner owner, KilnDeathGuardFn guard) {
     host::logf(KILN_LOG_INFO, "decisions: a native death guard is set (owner %llu): %zu guard(s), each asked at a lethal visit in the order they were set, any skip wins",
                who, g_guards.size());
     return KILN_OK;
+}
+
+// bugs-1206 (owner-retire-p2): the owner-retiring observer's part (decisions.cpp). May throw LockUnavailable.
+void retire_owner(KilnOwner owner) {
+    if (owner == 0) return;
+    std::lock_guard lock(g_guard_mutex);
+    if (g_guards.retire(owner) == death::Guards::Change::Removed)
+        host::logf(KILN_LOG_INFO, "decisions: owner %llu was revoked: its native death guard is removed (%zu left)",
+                   static_cast<unsigned long long>(owner), g_guards.size());
 }
 
 }  // namespace kiln::decisions::death_producer
