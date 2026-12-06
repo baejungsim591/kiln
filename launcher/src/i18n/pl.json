@@ -306,7 +306,7 @@
       "everyN": "co {dur}",
       "launch": "Rozpocznij",
       "launchTitle": "Rozpocząć teraz {name}?",
-      "launchBody": "Gracze najpierw dostaną ostrzeżenie na tyle sekund przed: {warn} (0: bez ostrzeżenia).",
+      "launchBody": "Gracze dostaną ostrzeżenie {warn} s przed przybyciem stworów (0: bez ostrzeżenia).",
       "launched": "Rozpoczęto {name}: stwory: {n}",
       "removeRaidTitle": "Usunąć najazd {name}?",
       "removeRaidBody": "Jeśli trwa, jego stwory znikną od razu.",
@@ -326,7 +326,7 @@
       "onlyOccupiedHint": "Gdy przychodzi jego czas, a nikogo nie ma w środku, czeka na następnego gracza.",
       "warn": "Ostrzeżenie",
       "warnS": "Ostrzeżenie (s)",
-      "warnHint": "Komunikat do wszystkich na tyle przed przybyciem stworów (0: bez komunikatu).",
+      "warnHint": "Komunikat do wszystkich z takim wyprzedzeniem przed przybyciem stworów (0: bez komunikatu).",
       "saved": "Zapisano najazd {name}",
       "groupsTitle": "Grupy",
       "groupsSub": "{n} z {max} · grupy wrogów do najazdów",
@@ -1190,7 +1190,7 @@
         }
       },
       "name": {
-        "guess": "Czytelne przypuszczenie na podstawie wewnętrznej nazwy gry: dla tej pozycji nie jest znana nazwa wyświetlana."
+        "guess": "Czytelne przypuszczenie na podstawie wewnętrznej nazwy obiektu w grze: dla tej pozycji nie jest znana nazwa wyświetlana."
       },
       "typeHint": "Po nazwie. Id też działa: wklej je albo użyj przycisku #.",
       "noneTitle": "Brak dopasowań do „{text}”",
@@ -1870,7 +1870,7 @@
       "protectAnyway": "Chroń mimo to",
       "editTitle": "Baza {name}",
       "formSub": "Ochrona jest wyłączona, dopóki jej tu nie włączysz.",
-      "ownerTeam": "Drużyna właściciela",
+      "ownerTeam": "Właściciel (drużyna)",
       "noTeam": "Brak drużyny",
       "ownerPlayers": "Gracze właściciele",
       "addPlayer": "Dodaj gracza",
@@ -1920,7 +1920,7 @@
       "labelled": "Nazwano: {label}",
       "labelCleared": "Usunięto nazwę",
       "chestLabelTitle": "Nazwij skrzynię",
-      "chestLabelSub": "Zmiana nazwy samej gry: gracze widzą ją w grze.",
+      "chestLabelSub": "Zmiana nazwy skrzyni w samej grze: gracze widzą ją podczas gry.",
       "labelClears": "puste usuwa nazwę",
       "rename": "Zmień nazwę",
       "unavailable": "Nie można tu odczytać baz",
@@ -2992,10 +2992,10 @@
       "webPanelOpen": "Panel webowy otwarty pod {origin}",
       "webPanelViaSsh": "przez SSH",
       "webPanelNote": {
-        "one": "Otwarto w przeglądarce. Zamknie się sam {count} minutę po ostatniej karcie.",
-        "few": "Otwarto w przeglądarce. Zamknie się sam {count} minuty po ostatniej karcie.",
-        "many": "Otwarto w przeglądarce. Zamknie się sam {count} minut po ostatniej karcie.",
-        "other": "Otwarto w przeglądarce. Zamknie się sam {count} minuty po ostatniej karcie."
+        "one": "Otwarto w przeglądarce. Panel zamknie się sam {count} minutę po zamknięciu ostatniej karty.",
+        "few": "Otwarto w przeglądarce. Panel zamknie się sam {count} minuty po zamknięciu ostatniej karty.",
+        "many": "Otwarto w przeglądarce. Panel zamknie się sam {count} minut po zamknięciu ostatniej karty.",
+        "other": "Otwarto w przeglądarce. Panel zamknie się sam {count} minuty po zamknięciu ostatniej karty."
       },
       "webPanelShared": "Ten system nie może dać każdemu serwerowi własnego adresu, więc panele różnych serwerów dzielą ciasteczka logowania.",
       "webPanelFingerprint": "Certyfikat {fingerprint}",
@@ -4721,7 +4721,7 @@
       "deck": "Auto otwiera tryb Deck na Steam Deck.",
       "desktop": "Z ikoną Kiln na pasku zadań i w doku.",
       "folderNotes": "Każda uwaga pojawia się raz, gdy jest nowa.",
-      "folderNotesMore": "O folderach, które Kiln zostawił bez zmian, zachowanych plikach modów i twoich własnych folderach. Wyłączone: tylko folder, który może nadal uruchamiać wyłączony przez ciebie mod. Wszystkie są w „Uwagi nad twoimi modami”.",
+      "folderNotesMore": "O folderach, które Kiln zostawił bez zmian, zachowanych plikach modów i twoich własnych folderach. Wyłączone: tylko folder, który może nadal uruchamiać wyłączony przez ciebie mod. Wszystkie znajdziesz w uwagach nad listą modów.",
       "dailyUpdates": "Czyta strony twoich modów. Nigdy niczego nie instaluje.",
       "typeToConfirm": "Wyłączone: usunięcie moda to jedno kliknięcie.",
       "keepVersions": "Dla każdego moda, do „Wróć do” w jego menu. 0 nie trzyma żadnej.",
@@ -7696,7 +7696,7 @@
       },
       "saveFailed": "Ustawienia nie zostały wzięte",
       "none": "Ten profil nie ma jeszcze plików ustawień. Zagraj raz, zmień, co chcesz, potem je weź.",
-      "from": "Pobieranie czyta ustawienia profilu „{name}”: paczka powstaje z niego.",
+      "from": "Opcja „Weź z moich obecnych ustawień” odczytuje ustawienia profilu „{name}”: to z niego powstaje paczka.",
       "playingCopyTitle": "Grasz w kopię tej paczki",
       "playingCopy": "Twoja gra ma wczytany „{copy}”, zainstalowaną kopię tej paczki. Ustawienia zmieniane podczas gry trafiają do tej kopii, a nie do „{name}”. Weź je z kopii poniżej albo wczytaj „{name}” i graj w nią.",
       "copy": {

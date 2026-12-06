@@ -115,6 +115,7 @@ X {x} · Z {z}, {name} ({id}), compass letters). Machine translation by an AI ag
 | place (saved admin spot) | miejsce |
 | summon (admin action) | przywołać (game) |
 | base / chest / station / lock | baza / skrzynia / stanowisko / zamek, zamknąć |
+| owning team (base or lock) | właściciel (drużyna): the team itself owns it, not the owner's team |
 | stranger (not an owner) | obcy |
 | safe zone / PvP zone | strefa bezpieczna / strefa PvP |
 | friendly fire | ogień sojuszniczy |
@@ -128,7 +129,8 @@ X {x} · Z {z}, {name} ({id}), compass letters). Machine translation by an AI ag
 | step (server tick) / uptime | krok / czas działania |
 | key bindings (in-game page title) | Funkcje przycisków (game, "Keybindings") |
 | unbound | Nie przypisano (game, "Unassigned") |
-| D-pad / stick | krzyżak / drążek (game) |
+| D-pad | krzyżak (standard controller term; no matching label found in the game text table) |
+| stick | drążek (game: "Select a stick", loca ID 1042277883) |
 | the Gate (Kiln's conflict resolver) | Gate (name, no article) |
 | conflict / overlap | konflikt / nakładanie się |
 | server windows | okna serwera |
@@ -157,8 +159,10 @@ X {x} · Z {z}, {name} ({id}), compass letters). Machine translation by an AI ag
 7. **Compass letters** on the admin map stay N, NE, E... (Polish "Pn-Wsch" was too wide for the map); "W" there means west.
 8. Polish quotes „…” are used where English has “…”; straight quotes where English has straight ones.
 9. Kiln terms kept as English loanwords: loader, hook, modpack, launcher, tick, proxy, preset, Rich Presence.
-10. **The 2026-12-06 fill** (1,173 launcher and 455 in-game texts that showed in English) is unreviewed machine text.
-   Look first at: "najazd" (raid) and "przyzywacz" (spawner, the game's word for its own spawner object),
+10. **The 2026-12-06 fill** (1,173 launcher and 455 in-game texts that showed in English) has had an English-source,
+   glossary, game-table and structural review, but is still machine text awaiting a native-speaker review. All 38
+   newly added plural groups were read in full, as were the added game terms and UI labels. Look first at: "najazd"
+   (raid) and "przyzywacz" (spawner, the game's word for its own spawner object),
    "Ogień sojuszniczy" (friendly fire), "prostopadłościan" (box zone; long on the map), "Bilans walk" (combat tally),
    "Funkcje przycisków" (the in-game key bindings page, after the game's menu) and "Krzyżak w górę"... (D-pad),
    keyspage.pad.back "Widok" (the Xbox View button), servers.silent.* "Preferuj obrazy systemowe" (check the real

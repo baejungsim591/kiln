@@ -1029,7 +1029,7 @@
     "unbind": "Usuń przypisanie",
     "reset": "Przywróć domyślne",
     "reset_owner": "Przywróć klawisze: {owner}",
-    "reset_group_ask": "Przywrócić domyślne wszystkie klawisze {owner}?",
+    "reset_group_ask": "Przywrócić domyślne przypisania wszystkich klawiszy dla {owner}?",
     "keep": "Zostaw klawisze",
     "reset_group": "Przywróć klawisze",
     "show_raw": "# Pokaż surowe ID",
