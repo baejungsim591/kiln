@@ -109,7 +109,7 @@ feature pages; they are not worst-case runtime guarantees.
 | Public block-kind compilation | 32 levels, 4,096 nodes, 64 KiB per product, 1 MiB per plan; one primary product and at most 32 effects. | [Block kinds](block-kinds.md); application has its own expansion budget. |
 | Station menus | 15 tabs, 28 sets per tab, 512 recipes per tab. | [Station menus](world-blocks.md#menus-with-tabs-of-their-own-since-020-dev31). |
 | Terrain plans and shared work | 256 cells (128 m) per axis, 1,048,576 cells per plan, 64 kept plans per mod/world. Per process/server step: 4,096 write cells, 32,768 read cells, 2 ms cooperative admission. | [Terrain](../services/terrain.md); not a hard frame-time cap. |
-| Markers and map menus | 128 local markers per mod, 512 local and 512 received; on the game's map as many as its list has room for after its own markers (since 0.2.0-dev.32.12; it was 128 per step); map menu registrations 64/mod, entries 32/mod and 128/menu, actions 64/mod. | [Markers](../services/markers.md), [map](../services/map.md); transport, text and frame budgets also apply. |
+| Markers and map menus | Local markers: no limit (since 0.2.0-dev.32.25; 128 per mod and 512 in all before); received: 512, and a server sends one player at most 512 and keeps 128 per mod (what the marker link carries); on the game's map as many as its list has room for after its own markers (since 0.2.0-dev.32.12; it was 128 per step); map menu registrations 64/mod, entries 32/mod and 128/menu, actions 64/mod. | [Markers](../services/markers.md), [map](../services/map.md); transport, text and frame budgets also apply. |
 
 ### Native inventory tints (since 0.2.17)
 

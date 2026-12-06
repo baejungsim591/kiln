@@ -24,8 +24,9 @@
  * smaller than its v1 prefix is KILN_ERR_INVALID_ARGUMENT, a larger one is accepted. Optional tails are checked
  * field by field against size (Spec v1 prefix: 96 bytes; Peer v1 prefix: 40 bytes).
  *
- * Limits (policy, not engine limits): 128 records per namespace and source, 512 local and 512 received records, 1024
- * on a client in all; at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
+ * Limits (policy, not engine limits): no count limit on local records (since 0.2.0-dev.32.25; 128 per namespace, 512
+ * local and 1024 on a client in all before); 512 received records and 128 of one namespace (what kiln:markers v1
+ * carries); at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
  * dispatch, the next one is FULL; 64 distinct namespaces per process. Text is interned in a process-lifetime arena:
  * 4 MiB in all and 256 KiB of new text per namespace; the same text again costs nothing, and nothing is given back on
  * removal (FULL when exhausted). Nothing is ever evicted.
