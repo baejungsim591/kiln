@@ -533,6 +533,65 @@ bool call_fog(uintptr_t fn, uintptr_t fow, const float* xz, float range) {
         return false;
     }
 }
+// kiln.map v4 (ui_map_layers.cpp, kiln#184): from kiln.map's MapCanvasDraw link, after the game drew the map, inside
+// MapCanvas: the game's sub-layer push SubLayerScope(scratch, sub) and its pop (a tail jump that ignores its argument),
+// its DrawImageSubUv(widget, rect, id, uv0, uv1, colour), and a layer's draw and release callbacks.
+using SubLayerPushFn = void*(__fastcall*)(void* scratch, uint8_t sub);
+using SubLayerPopFn = void(__fastcall*)(void* scratch);
+bool call_map_sublayer(uintptr_t fn, void* scratch, uint8_t sub, bool push) {
+    crash::Capture cap{};
+    unsigned long code = 0;
+    __try {
+        if (push) reinterpret_cast<SubLayerPushFn>(fn)(scratch, sub);
+        else reinterpret_cast<SubLayerPopFn>(fn)(scratch);
+        return true;
+    } __except (crash::filter(GetExceptionInformation(), &cap, &code)) {
+        crash::report(cap, push ? "kiln.map: the game's map sub-layer push" : "kiln.map: the game's map sub-layer pop",
+                      reinterpret_cast<const void*>(fn));
+        return false;
+    }
+}
+using DrawImageSubUvFn = void(__fastcall*)(const void* widget, const float* rect, uint32_t id, uint64_t uv0, uint64_t uv1,
+                                           uint64_t colour);
+bool call_map_image(uintptr_t fn, const void* widget, const float* rect, uint32_t id, uint64_t uv0, uint64_t uv1,
+                    uint64_t colour) {
+    crash::Capture cap{};
+    unsigned long code = 0;
+    __try {
+        reinterpret_cast<DrawImageSubUvFn>(fn)(widget, rect, id, uv0, uv1, colour);
+        return true;
+    } __except (crash::filter(GetExceptionInformation(), &cap, &code)) {
+        crash::report(cap, "kiln.map: the game's map image draw (a map layer's tile)", reinterpret_cast<const void*>(fn));
+        return false;
+    }
+}
+bool call_map_layer(KilnMapLayerDrawFn fn, const KilnMapLayerFrame* f, void* user) {
+    crash::Capture cap{};
+    unsigned long code = 0;
+    __try {
+        fn(f, user);
+        return true;
+    } __except (crash::filter(GetExceptionInformation(), &cap, &code)) {
+        crash::report(cap, "kiln.map: a map layer's draw callback", reinterpret_cast<const void*>(fn));
+        return false;
+    }
+}
+bool call_map_layer_release(KilnMapLayerReleaseFn fn, void* user) {
+    crash::Capture cap{};
+    unsigned long code = 0;
+    __try {
+        fn(user);
+        return true;
+    } __except (crash::filter(GetExceptionInformation(), &cap, &code)) {
+        crash::report(cap, "kiln.map: a map layer's release callback", reinterpret_cast<const void*>(fn));
+        return false;
+    }
+}
+const KilnNativeImageApi* native_image() {
+    const auto* s = static_cast<const KilnNativeImageApi*>(api()->service(
+        KilnStr{KILN_NATIVE_IMAGE_SERVICE, sizeof(KILN_NATIVE_IMAGE_SERVICE) - 1}, KILN_NATIVE_IMAGE_VERSION));
+    return s && s->header.size >= sizeof(KilnNativeImageApi) ? s : nullptr;
+}
 bool call_map_done(KilnMapDoneFn fn, const KilnMapResult* r, void* user) {
     crash::Capture cap{};
     unsigned long code = 0;
@@ -836,6 +895,11 @@ void wire() {
     e.call_map_done = &call_map_done;
     e.call_map_focus = &call_map_focus;
     e.call_fog = &call_fog;
+    e.call_map_sublayer = &call_map_sublayer;  // kiln.map v4: map layers
+    e.call_map_image = &call_map_image;
+    e.call_map_layer = &call_map_layer;
+    e.call_map_layer_release = &call_map_layer_release;
+    e.native_image = &native_image;
     e.features = [] { return sigdb::features(); };
     e.hook_mid_user = &hook_mid_user;
     e.draw_screen_value = &draw_screen_value;

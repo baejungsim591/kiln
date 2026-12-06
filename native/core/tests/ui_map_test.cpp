@@ -29,6 +29,8 @@
 #include "../src/services/ui_native_chest.cpp"
 #include "../src/services/ui_map.cpp"
 #include "../src/services/ui_map_native.cpp"
+#include "../src/services/ui_map_layers_core.cpp"
+#include "../src/services/ui_map_layers.cpp"
 
 using namespace kiln::uivalues;
 
@@ -272,7 +274,7 @@ KilnMapView view_now(KilnResult* rc) {
 void table_and_gate() {
     const KilnMapApi* t = map_table();
     CHECK(t && t->header.size == sizeof(KilnMapApi) && t->header.version == KILN_MAP_VERSION && t->view,
-          "the table is v1 with view");
+          "the table is the current version (v4) with view");
     CHECK(t->view(nullptr) == KILN_ERR_INVALID_ARGUMENT, "view(null) is an invalid argument");
     KilnMapView small{};
     small.size = KILN_MAP_VIEW_V1_SIZE - 4;
@@ -524,6 +526,7 @@ void unmeasured_layout() {
 
 #include "ui_map_control_test.inc"
 #include "ui_map_native_test.inc"
+#include "ui_map_layers_test.inc"
 
 // ---- map.hover (ge-map-bits, 0.2.0-dev.32.12): the game's own marker under the cursor ----
 // The game's MapCanvas is faked as one UI frame: the map's draw, then the mid at the hover-card entry (rcx = the map
@@ -772,6 +775,7 @@ int main() {
     ctl::run();
     hov::run();
     nat::run();
+    lay::run();
     std::printf("ui map: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

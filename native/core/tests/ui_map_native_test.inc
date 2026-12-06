@@ -87,9 +87,9 @@ void fog_read_and_reveal() {
     ctl::reset();
     measured();
     const KilnMapApi* t = map_table();
-    CHECK(t->header.version == 3 && t->header.size >= offsetof(KilnMapApi, zoom_steps) + sizeof(void*) && t->fog &&
+    CHECK(t->header.version >= 3 && t->header.size >= offsetof(KilnMapApi, zoom_steps) + sizeof(void*) && t->fog &&
               t->fog_read && t->fog_reveal && t->fog_range && t->zoom_steps,
-          "the table is v3 with the explored map and the zoom steps at its tail");
+          "the table has v3 (v4 since kiln#184) with the explored map and the zoom steps at its tail");
     ctl::ready();
     DiscoverHook hk = link();
     bool innermost = false;
