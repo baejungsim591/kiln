@@ -60,6 +60,11 @@ internal static unsafe class ItemCatalog
     /// thread.</summary>
     public static bool Ships(uint id) => ShippedNames().ContainsKey(id);
 
+    /// <summary>The shipped catalog's row of an item: its debug name, English name ("" when it has none of its own) and
+    /// category ("" when none), or null. Any thread. Since 0.2.0-dev.32.23 (GameItemCatalog).</summary>
+    public static (string Debug, string Name, string Category)? ShippedRow(uint id) =>
+        ShippedNames().TryGetValue(id, out var s) ? (s.Debug, s.Name, s.Category) : null;
+
     public static IReadOnlyList<ItemInfo> Load(ItemsNative.Table* t)
     {
         if (t == null) return _all;

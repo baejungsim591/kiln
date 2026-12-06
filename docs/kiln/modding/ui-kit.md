@@ -207,6 +207,40 @@ not (never cut: a cut count reads as another number); `UiKit.CountText(count)` m
 then 12.4k, 3.1M), in the player's culture. It is a new string each call: keep it while the count stays the same.
 `rarity:` tints the slot, `disabled: true` dims it.
 
+## Picking an item (since 0.2.0-dev.32.23)
+
+`UiItemPicker` is a search box over a list of the game's items with their icons and names in the player's language,
+grouped under category captions. It reads `GameItemCatalog`, the items of the player's own game data, so it works on a
+client that joined another's world (where `Items.All` is empty) and in the main menu alike; mods' new items are in it too.
+Keep one in a field and draw it each frame into the space left in your window or panel (a `BeginGamePanel`, an inspector
+body, a dialog of your own); `Draw` answers `Picked` with the item in `Picked`, and `Moved` when the selection moved (a
+preview may follow `Selection`).
+
+- **Search:** every word must be in the item's name, its English name or its debug name (case and accents ignored), so
+  "copper" finds Copper Ore in any language.
+- **Keys:** Y / Triangle or Ctrl+F to the search box, the d-pad and the arrows through the rows (the captions are skipped),
+  A, Enter or a click picks; Enter in the search box picks the selected row.
+- **Which items:** every item with a real name (`GameItemCatalog.Named`: no character looks named after their debug
+  names); narrow it with `Filter`. `GroupByCategory = false` lists by name with the category under each name.
+  `Select(item)` selects the item your setting holds now.
+- While the game's items are read (a few seconds after the game starts) it says so; with nothing matching, it says that.
+
+```csharp
+private readonly UiItemPicker _picker = new() { Filter = i => i.Category is ItemCategory.Materials or ItemCategory.Consumables };
+
+private void DrawPick(UiDraw ui)
+{
+    if (_picker.Draw(ui, "ledger.track") == UiItemPickerResult.Picked)
+    {
+        _tracked = _picker.Picked;
+        Save();
+    }
+}
+```
+
+For a picker of your own, `GameItemCatalog.Search(text, category)` gives the matching items and `Ui.ItemImage(id)` their
+icons ([items.md](../services/items.md)).
+
 ## Amounts: the stepper (since 0.2.0-dev.32.23)
 
 An amount the player sets (a production run, a stock target, a count to keep) is a stepper, not a text field:
@@ -292,9 +326,9 @@ Kiln's pages follow a few rules; follow them and your window reads like theirs.
 - **Names, never ids, in rows.** A row shows what the player knows: an item's, creature's or ability's `DisplayName`
   (`Items.DisplayName(item)`, [display-names.md](display-names.md)), never `game:wood_logs` or `0x1a2b3c4d` and never an id
   line under the name. Show an id only on hover (`ui.InfoTip`) or in a raw view the player opens on purpose.
-- **Pick, don't type.** A choice is a `Dropdown`, a `Toggle`, a `ValueSlider`, item slots (`ItemSlotTile`, `k.ItemSlot`)
-  or a list to pick from, not a text field the player types an id, an enum or a time into. Text fields are for words that
-  are the player's own (a name, a search).
+- **Pick, don't type.** A choice is a `Dropdown`, a `Toggle`, a `ValueSlider`, item slots (`ItemSlotTile`, `k.ItemSlot`),
+  an item picker (`UiItemPicker`) or a list to pick from, not a text field the player types an id, an enum or a time into.
+  Text fields are for words that are the player's own (a name, a search).
 - **Send when the player is done.** A slider's value goes to the server or the disk when `ui.LastWidget.Committed`
   (a drag or a held key let go, a typed value, a wheel notch; since 0.2.0-dev.32.23), not on every frame it changes.
   A range that spans tenfolds (1 m to 10 km) takes a `UiSliderScale.Log` so its low end is not a few pixels

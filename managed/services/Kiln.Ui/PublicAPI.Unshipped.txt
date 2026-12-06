@@ -15,6 +15,24 @@
 [KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
 [KILNX033]Kiln.UiDraw.ListCaption(string! caption, string? trailing = null) -> void
 [KILNX033]Kiln.UiDraw.ValueSlider(string! label, ref float value, Kiln.UiSliderScale! scale, float step = 0, string! format = "", Kiln.UiWidgetOptions options = default(Kiln.UiWidgetOptions)) -> bool
+[KILNX033]Kiln.UiItemPicker
+[KILNX033]Kiln.UiItemPicker.Count.get -> int
+[KILNX033]Kiln.UiItemPicker.Draw(Kiln.UiDraw! ui, string! id, string? placeholder = null, float rowUnits = 64) -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPicker.Filter.get -> System.Func<Kiln.GameItemEntry!, bool>?
+[KILNX033]Kiln.UiItemPicker.Filter.set -> void
+[KILNX033]Kiln.UiItemPicker.GroupByCategory.get -> bool
+[KILNX033]Kiln.UiItemPicker.GroupByCategory.set -> void
+[KILNX033]Kiln.UiItemPicker.Picked.get -> Kiln.ItemId
+[KILNX033]Kiln.UiItemPicker.Search.get -> string!
+[KILNX033]Kiln.UiItemPicker.Search.set -> void
+[KILNX033]Kiln.UiItemPicker.Select(Kiln.ItemId item) -> void
+[KILNX033]Kiln.UiItemPicker.Selection.get -> Kiln.GameItemEntry?
+[KILNX033]Kiln.UiItemPicker.Shown.get -> System.Collections.Generic.IReadOnlyList<Kiln.GameItemEntry!>!
+[KILNX033]Kiln.UiItemPicker.UiItemPicker() -> void
+[KILNX033]Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.Moved = 1 -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.None = 0 -> Kiln.UiItemPickerResult
+[KILNX033]Kiln.UiItemPickerResult.Picked = 2 -> Kiln.UiItemPickerResult
 [KILNX033]Kiln.UiKey.A = 23 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.B = 24 -> Kiln.UiKey
 [KILNX033]Kiln.UiKey.C = 25 -> Kiln.UiKey
