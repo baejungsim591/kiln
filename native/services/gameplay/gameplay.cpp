@@ -17,6 +17,7 @@
 #include "services/kiln_players.h"
 #include "services/kiln_spawn.h"
 #include "services/kiln_world.h"
+#include "../owner_retire.h"
 
 namespace kg {
 
@@ -187,6 +188,7 @@ namespace {
 KilnResult KILN_CALL t_subscribe(KilnOwner owner, uint32_t mask, KilnGameplayFn f, void* user, KilnHandle* out) {
     if (!f || !mask) return KILN_ERR_INVALID_ARGUMENT;
     if (g_api->on_tick_thread && !g_api->on_tick_thread() && g_step != 0) return KILN_ERR_WRONG_THREAD;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (subs_owner_retiring)
     if (!hooks_interest(mask,owner)) return KILN_ERR_UNAVAILABLE;
     Sub s{g_next_handle++, owner, mask, f, user, true};
     g_subs.push_back(s);
@@ -205,6 +207,19 @@ KilnResult KILN_CALL t_unsubscribe(KilnHandle h) {
             return KILN_OK;
         }
     return KILN_ERR_NOT_FOUND;
+}
+
+// bugs-1206 (services/owner_retire.h): a revoked owner's subscribers go as on unsubscribe, on the tick thread (the list's
+// thread; from elsewhere a task posted there, before the next Pre), and its later subscribe answers KILN_ERR_REVOKED.
+void subs_owner_retired(KilnOwner owner) {
+    bool any = false;
+    for (auto& s : g_subs)
+        if (s.live && s.owner == owner) s.live = false, any = true;
+    if (any) recompute_mask();
+}
+void KILN_CALL subs_owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    kiln::retire::on_tick<&subs_owner_retired>(g_api, g_owner, owner);
 }
 
 bool tick_ok() { return !g_api->on_tick_thread || g_api->on_tick_thread() || g_step == 0; }
@@ -643,6 +658,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
          H.craft_request, H.accept_offer, H.loot, H.pickup, H.accepted, H.declined);
     if (!F.intercept && !F.craft && !F.build && !F.terraform && !F.spawn && !F.components && !entity_hooks)
         return KILN_ERR_UNAVAILABLE;
+    if (!kiln::retire::attach(api, owner, &subs_owner_retiring))
+        KG_W("kiln.gameplay: kiln.hooks has no owner cleanup: a revoked owner's subscribers stay until it unsubscribes");
     const KilnResult rc = api->register_service(owner, KilnStr{KILN_GAMEPLAY_SERVICE, sizeof(KILN_GAMEPLAY_SERVICE) - 1}, &kTable);
     if (rc == KILN_OK && protect_register(owner) != KILN_OK) KG_W("kiln.gameplay.protect could not be published");
     if (rc == KILN_OK && hammer_register(owner) != KILN_OK) KG_W("kiln.gameplay.hammer could not be published");

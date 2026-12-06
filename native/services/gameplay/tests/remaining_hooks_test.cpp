@@ -103,6 +103,16 @@ int main(int argc,char** argv) {
     CHECK(rows["gameplay.craft_hooks"]==KILN_CAP_PENDING); CHECK(rows["gameplay.terraform_hooks"]==KILN_CAP_PENDING);
     CHECK(rows["gameplay.spawn_hooks"]==KILN_CAP_PENDING); CHECK(rows["gameplay.entities_hooks"]==KILN_CAP_PENDING);
     CHECK(rows["gameplay.spawn_replace"]==KILN_CAP_AVAILABLE); CHECK(rows["gameplay.entity_events"]==KILN_CAP_AVAILABLE);
+    if(mode=="owner-retire") {  // bugs-1206: a revoked owner's subscriber no longer runs; its later subscribe is refused
+        static int runs=0; KilnHandle h=0,kept=0;
+        const KilnGameplayFn counted=[](KilnGameplayEvent*,void*)->uint32_t { ++runs; return 0; };
+        CHECK(kg::t_subscribe(77,1,counted,nullptr,&h)==KILN_OK); CHECK(kg::t_subscribe(78,1,counted,nullptr,&kept)==KILN_OK);
+        kg::tick_subscribers(); CHECK(runs==2);
+        kg::subs_owner_retiring(77,nullptr);  // the core revokes owner 77 (on the tick thread here)
+        kg::tick_subscribers(); CHECK(runs==3);
+        CHECK(kg::t_subscribe(77,1,counted,nullptr,&h)==KILN_ERR_REVOKED); CHECK(kg::t_unsubscribe(kept)==KILN_OK);
+        std::printf("remaining %s: %u checks, %u failures\n",mode.c_str(),checks,failed); return failed ? 1 : 0;
+    }
     if(mode.starts_with("r4-")) {
         if(mode=="r4-legacy-retry" || mode=="r4-legacy-retry-noworld") {
             retry_each=true; ready=mode=="r4-legacy-retry" ? 1 : 2;
