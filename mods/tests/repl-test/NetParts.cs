@@ -7,9 +7,9 @@
 //   touch       Replication.Touch: queued for the can, "entity gone" for a free id; a filter with Sources = ["Fuel"]
 //               re-sends the can when only Fuel changes (NetworkFuel's filter output depends on it)
 //   remap       two Kiln-only items (clones of the watering can, one with VanillaLook = the can, one without) in the
-//               chest: a vanilla fake decodes the can's id in place of the first, 0 in place of the second, and every
-//               other item id unchanged, in Inventory and in the items' own entities (ItemState, UsedItem); a bound fake
-//               (Kiln, content acknowledged) decodes the real ids
+//               chest: a vanilla fake decodes the can's id in place of the first, 0 in place of the second (and its
+//               whole slot empty: no count, no item entity), and every other item id unchanged, in Inventory and in the
+//               items' own entities (ItemState, UsedItem); a bound fake (Kiln, content acknowledged) decodes the real ids
 //   blank       the part sets kiln/config/repl-lab.json {"forceBlank": true} (kiln.repl's lab-only switch): a vanilla
 //               fake's state of the chest is blanked and still decodes with the game's decoder, all zero
 // The parts to run: kiln/config/repl-test.json {"parts": ["filter", "touch", "remap", "blank"]}; without the file, all.
@@ -327,6 +327,7 @@ public sealed partial class ReplTestMod
             var problems = new List<string>();
             var seenLook = 0;
             var seenNone = 0;
+            var emptied = 0;
             void Compare(EntityId e, string component)
             {
                 var hash = Replication.Component(component)?.Hash ?? 0;
@@ -351,6 +352,16 @@ public sealed partial class ReplTestMod
                             if (l == none.Id.Value) seenNone++;
                             if (v != expect)
                                 problems.Add($"{component} of {e} fake {f.Machine}{(isVanilla ? " (vanilla)" : "")} +{off}: live 0x{l:x8} decoded 0x{v:x8} want 0x{expect:x8}");
+                            else if (expect == 0 && l != 0 && s.Clear > 4)
+                            {
+                                // since 0.2.0-dev.32.25 a zeroed id takes its slot with it (an ItemStack's count and item
+                                // entity): the peer decodes an empty slot, never an item entity without its item
+                                var end = Math.Min(off + s.Clear, d.Bytes.Length);
+                                if (d.Bytes.Span[off..end].IndexOfAnyExcept((byte)0) >= 0)
+                                    problems.Add($"{component} of {e} fake {f.Machine} +{off}: the slot of a zeroed id is not empty " +
+                                                 $"({Convert.ToHexString(d.Bytes.Span[off..end])})");
+                                else emptied++;
+                            }
                         }
                 }
             }
@@ -358,9 +369,10 @@ public sealed partial class ReplTestMod
             foreach (var e in entities)
                 foreach (var c in new[] { "ItemState", "UsedItem" }) Compare(e, c);
             var after = Replication.RemapStats();
-            Result(problems.Count == 0 && seenLook > 0 && seenNone > 0 && after.Active, "remap",
+            Result(problems.Count == 0 && seenLook > 0 && seenNone > 0 && after.Active && (emptied > 0 || vanilla.Count == 0), "remap",
                 $"{checkedSites} site values checked on {fakes.Count} fakes ({vanilla.Count} vanilla), the look-alike item seen {seenLook}x, " +
-                $"the one without {seenNone}x; {problems.Count} wrong{(problems.Count > 0 ? ": " + string.Join("; ", problems.Take(6)) : "")}; stats {after}");
+                $"the one without {seenNone}x, {emptied} zeroed slot(s) decoded empty; {problems.Count} wrong" +
+                $"{(problems.Count > 0 ? ": " + string.Join("; ", problems.Take(6)) : "")}; stats {after}");
             Result(after.Remapped > 0 && after.Zeroed > 0 && after.Faults == 0, "remap-zero",
                 $"remapped {after.Remapped}, zeroed {after.Zeroed} (the item without a look-alike), faults {after.Faults}; give {g1.Changes.Count}+{g2.Changes.Count} slots");
         }
