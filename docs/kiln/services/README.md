@@ -214,8 +214,9 @@ One more is the core's own, resolves through the services' `KilnApi` only, and n
 server world's tick-stats.jsonl line (`add_section(owner, key, fn, user, &handle)`; fn writes one JSON object once a
 minute on the tick thread; a broken one is left out of that line). kiln.net's `net` section is the first.
 Its sibling `kiln.internal.tickstats.host` (same header, since 0.2.0-dev.32.17) is the core's own, resolves through the
-managed host's `KilnApi` only, and nobody may publish it: `note_slow(name, len, ms)`, Kiln.Host's slowest handler of a step
-(50 ms or more), which the world's worst step writes as `worst.hostSlow` ([architecture.md](../architecture.md)).
+managed host's `KilnApi` and (since 0.2.0-dev.32.25) the services' `KilnApi`, never the plugins', and nobody may publish
+it: `note_slow(name, len, ms)`, Kiln.Host's slowest handler of a step or a slow part of kiln.content's Pre (50 ms or
+more), which the world's worst step writes as `worst.hostSlow` ([architecture.md](../architecture.md)).
 One more is the core's own and resolves through the services' `KilnApi` and the managed host's `KilnApi`, and nobody may
 publish it: `kiln.internal.owners` (`native/core/src/owners_internal.h`), what the managed host admitted an owner to. Kiln.Host
 grants the owner of a C# mod whose kiln.mod.json says `"steamMessages": true`, and kiln.net's `steam_open` admits it

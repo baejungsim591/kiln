@@ -340,8 +340,8 @@ void registry_host_view() {
 }
 
 // kiln.internal.tickstats (since 0.2.0-dev.32.9): the services' view only. kiln.internal.tickstats.host (since
-// 0.2.0-dev.32.17): the managed host's view only (Kiln.Host names its slowest handler of a step for worst.hostSlow).
-// Nobody publishes either name.
+// 0.2.0-dev.32.17): the managed host's view (Kiln.Host names its slowest handler of a step for worst.hostSlow) and, since
+// 0.2.0-dev.32.25, the services' (kiln.content names a slow part of its Pre); never the plugins'. Nobody publishes either name.
 void tickstats_views() {
     using namespace kiln;
     g_hooks = true;
@@ -354,8 +354,9 @@ void tickstats_views() {
           "the host's tick-stats note has a Kiln-internal name");
     check(api_service_managed_host(host, 1) == &tick::host_own, "the managed host's view resolves kiln.internal.tickstats.host");
     check(api_service_managed_host(host, 2) == nullptr, "...not for a later version");
-    check(api_service(host, 1) == nullptr && api_service_services(host, 1) == nullptr,
-          "the plugins' and the services' views never resolve it");
+    check(api_service_services(host, 1) == &tick::host_own && api_service_services(host, 2) == nullptr,
+          "the services' view resolves it too (kiln.content's Pre parts), not for a later version");
+    check(api_service(host, 1) == nullptr, "the plugins' view never resolves it");
     const KilnServiceHeader spoof{sizeof(KilnServiceHeader), 1};
     alive.insert(10);
     service_owner_add(10);
@@ -364,7 +365,8 @@ void tickstats_views() {
               api_register_service(2, host, &spoof) == KILN_ERR_INVALID_ARGUMENT &&
               api_register_service_services(10, sections, &spoof) == KILN_ERR_INVALID_ARGUMENT,
           "nobody publishes either name, not even a Kiln service owner");
-    check(api_service_managed_host(host, 1) == &tick::host_own && api_service_services(host, 1) == nullptr,
+    check(api_service_managed_host(host, 1) == &tick::host_own && api_service_services(host, 1) == &tick::host_own &&
+              api_service(host, 1) == nullptr,
           "and the views still say the same after the attempts");
     alive.erase(10);
 }
