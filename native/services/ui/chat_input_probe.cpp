@@ -1052,7 +1052,12 @@ KilnResult chat_completion_io(KilnUiChatCompletion* io) {
         io->focused = 0;
         std::lock_guard lock(g_completion_mu);
         const auto& s = g_completion_snapshot;
-        if (!s.focused || !s.has_rect || s.text.size() > 256) return KILN_OK;
+        if (!s.focused || !s.has_rect || s.text.size() > 256) {
+            // No drawable, safe field snapshot: never leave an invisible panel holding the player's input.
+            g_keys.log_close();
+            io->action = io->suggestions = io->list_open = 0;
+            return KILN_OK;
+        }
         io->focused = 1; io->field = s.field; io->revision = s.revision;
         io->cursor = s.cursor; io->text_len = static_cast<uint32_t>(s.text.size());
         std::memset(io->text, 0, sizeof io->text);

@@ -125,6 +125,15 @@ int main(int argc, char** argv) {
         assert(put() == KILN_OK);
         completion_before(&native_cursor, true);
         assert(applied == "chosen");
+    } else if (test == "lost-snapshot") {
+        assert(on_key(0x21, 0, true, false, 0));
+        g_completion_snapshot.has_rect = false; // the field still has focus, but the panel cannot be placed or edited
+        KilnUiChatCompletion io{};
+        io.size = sizeof io; io.operation = 7;
+        assert(chat_completion_io(&io) == KILN_OK);
+        assert(io.focused == 0 && io.list_open == 0 && io.action == 0);
+        assert(!g_keys.log_open());
+        assert(!on_key('A', 0, true, false, 0));
     } else if (test == "ime-release") {
         assert(on_key(0x21, 0, true, false, 0));
         on_ime(true);
@@ -185,7 +194,7 @@ subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                 '-I' + str(here.parent), '-I' + str(here.parents[2] / 'core' / 'abi'),
                 '-fsanitize=address,undefined', '-fno-sanitize-recover=all', str(cpp), '-o', str(exe)], check=True)
 failed = []
-for case in ('demand', 'cursor', 'swallowed-edit', 'safety', 'session', 'ime-release', 'ime-character'):
+for case in ('demand', 'cursor', 'swallowed-edit', 'safety', 'session', 'ime-release', 'ime-character', 'lost-snapshot'):
     if subprocess.run([str(exe), case]).returncode:
         failed.append(case)
 assert not failed, f'failed: {failed}'
