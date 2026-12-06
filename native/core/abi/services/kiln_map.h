@@ -85,10 +85,10 @@
  * Availability: sigdb features map.fog (fog, fog_read), map.fog.reveal (fog_reveal, fog_range) and map.zoom
  * (zoom_steps), each with its measured-build qualification; fog()'s flags and reason say what is missing.
  *
- * v4 (kiln#184, mod API 0.2.48; check header.size >= KILN_MAP_V4_SIZE before calling layer_*): map layers. A mod adds a
- * layer to the game's world map (the M map and the in-game menu's map tab); Kiln draws it inside the game's own map,
- * over the terrain and under every marker icon, under the explored-map fog (KILN_MAP_LAYER_BELOW_FOG, the default) or
- * over it (KILN_MAP_LAYER_ABOVE_FOG). Evidence: docs/re/map.md "Map layers" (clients 26430625, 27054636, 27063612,
+ * v4 (kiln#184, since 0.2.0-dev.32.25; check header.size >= KILN_MAP_V4_SIZE before calling layer_*): map layers. A mod
+ * adds a layer to the game's world map (the M map and the in-game menu's map tab); Kiln draws it inside the game's own
+ * map, over the terrain and under every marker icon, under the explored-map fog (KILN_MAP_LAYER_BELOW_FOG, the default)
+ * or over it (KILN_MAP_LAYER_ABOVE_FOG). Evidence: docs/re/map.md "Map layers" (clients 26430625, 27054636, 27063612,
  * 27093864; static only).
  *   - Where: kiln.map's link on the map's own draw (MapCanvasDraw), when the game's draw returns into MapCanvas, still in
  *     the map's "mapScaled" scope; in every call of the UI pass that records draws. BelowFog layers draw in the game's
@@ -105,12 +105,13 @@
  *     the GPU images (Kiln's native images, kiln-ui): an image is never reused while the GPU may still read it, evicted
  *     only when the game cannot make another one, dropped at a world change and freed when the layer goes. A key's
  *     pixels never change (supplying a held key again does nothing); new pixels take a new key.
- *   - Tile generations: each layer counts its generations from 1; a world change and layer_clear start the next.
- *     The draw frame carries the current one and layer_supply takes it back: pixels painted for an older generation
- *     are refused before Kiln reads them (STALE). A renderer change drops the tiles (they read MISSING) and keeps the
- *     generation: pixels painted for this world are still right.
+ *   - Tile generations: each layer counts its generations from 1. layer_clear starts the layer's next; a world change,
+ *     a renderer change and anything else that drops Kiln's native images (their epoch moving) start every layer's
+ *     next and drop its tiles. The draw frame carries the current one and layer_supply takes it back: pixels painted
+ *     for an older generation are refused before Kiln reads them (STALE).
  *   - No cap of Kiln's on layers, tiles or GPU bytes: those limits are the game's (GPU memory, its image table, its
- *     upload memory). Only pixels still waiting for upload have a budget: over it, layer_supply answers DEFERRED (BUSY).
+ *     upload memory). Only pixels still waiting for upload have a budget: over it, layer_supply answers DEFERRED with
+ *     BUSY, or with OUT_OF_MEMORY where Kiln's native images do not tell the two apart (kiln-ui's v1 does not).
  *   - Teardown: layer_destroy never blocks; the optional release(user) runs once after the layer's last draw callback.
  * Availability: sigdb feature map.layers (needs map.view, map.view.clip and Kiln's native images, ui.native_images);
  * layer_info(0, ...) says whether layers draw here and why not.
@@ -492,13 +493,13 @@ typedef struct KilnMapApi {
     /* Copies the pixels of `key` for the layer's tile generation `generation` (a draw frame's) and queues them for
      * upload. rgba8 holds `bytes` bytes; Kiln reads (height - 1) * stride + width * 4 of them before it returns (stride
      * 0: rows packed, width * 4) and keeps no pointer. Checked before any byte is read: a generation that is not the
-     * layer's now (REFUSED, STALE: a world change or layer_clear came since), key 0 (BAD_KEY), width
+     * layer's now (REFUSED, STALE: layer_clear, a world change or a renderer change came since), key 0 (BAD_KEY), width
      * or height 0 or a row past 4 GiB (BAD_SIZE), a stride below width * 4 (BAD_STRIDE), fewer bytes than that
      * (SHORT_BUFFER). Keys are immutable: supplying a key the layer holds (pending or ready) again is ACCEPTED and
      * copies nothing; new pixels take a new key (or release the old one first). OK: *status and *why
      * (KILN_MAP_SUPPLY_*; DEFERRED: not ready, out of memory, or BUSY: Kiln's pixels waiting for upload are over its
-     * budget; supply again later). INVALID_ARGUMENT: rgba8, status or why NULL. NOT_FOUND: the layer is unknown.
-     * REVOKED: its owner is retiring. Any thread. */
+     * budget, which kiln-ui's v1 answers as out of memory; supply again later). INVALID_ARGUMENT: rgba8, status or why
+     * NULL. NOT_FOUND: the layer is unknown. REVOKED: its owner is retiring. Any thread. */
     KilnResult(KILN_CALL* layer_supply)(KilnHandle layer, uint64_t generation, uint64_t key, uint32_t width,
                                         uint32_t height, const uint8_t* rgba8, uint64_t bytes, uint32_t stride,
                                         uint32_t* status, uint32_t* why);

@@ -252,7 +252,7 @@
     "native/core/src/services/ui_map_layers.cpp:70-76": "bool push(uint8_t sub",
     "native/core/src/services/ui_map_layers.cpp:118-158": "void map_layers_plan",
     "native/core/src/services/ui_map_layers.cpp:182-199": "void map_layers_draw",
-    "native/core/src/services/ui_map_layers_core.cpp:488-516": "if (!e_.push(sub)) {",
+    "native/core/src/services/ui_map_layers_core.cpp:524-552": "if (!e_.push(sub)) {",
     "native/core/src/services/ui_map_native.cpp:1": "// SPDX-License-Identifier",
     "native/core/src/services/ui_map_native.cpp:173-201": "bool fog_now(uintptr_t",
     "native/core/src/services/ui_map_native.cpp:222-258": "void hk_discover(void",

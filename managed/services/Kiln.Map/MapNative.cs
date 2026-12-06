@@ -51,7 +51,7 @@ internal static unsafe class MapNative
         public delegate* unmanaged[Cdecl]<uint, int> InvalidateMarkers;
         public delegate* unmanaged[Cdecl]<double*, double*, int> Cursor;
         public delegate* unmanaged[Cdecl]<FogExtent*, int> ReadFogExtent;
-        // v4 (kiln#184, mod API 0.2.48): map layers; check Header.Size first (MapLayersNative.T4)
+        // v4 (kiln#184, since 0.2.0-dev.32.25): map layers; check Header.Size first (MapLayersNative.T4)
         public delegate* unmanaged[Cdecl]<ulong, MapLayersNative.Desc*, delegate* unmanaged[Cdecl]<MapLayersNative.Frame*, void*, void>,
             delegate* unmanaged[Cdecl]<void*, void>, void*, ulong*, int> LayerCreate;
         public delegate* unmanaged[Cdecl]<ulong, MapLayersNative.Desc*, int> LayerUpdate;

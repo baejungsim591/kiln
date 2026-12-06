@@ -12,7 +12,7 @@ mod writes networking for it. Kiln provides the framework for map mods: players 
 | `kiln.map` v1 | the core (`native/core/abi/services/kiln_map.h`, `src/services/ui_map.cpp`) | the view of each UI frame, read only |
 | `kiln.map` v2 | the same table's tail (since 0.2.0-dev.32.11, GitHub issue 178) | the map's screen state; close, open, the menu's tab |
 | `kiln.map` v3 | the same table's tail (since 0.2.0-dev.32.13, lane gel-native-map) | the explored map (fog of war): read, reveal, discovery range; the map's zoom steps |
-| `kiln.map` v4 | the same table's tail (kiln#184, mod API 0.2.48; `src/services/ui_map_layers*.cpp`) | map layers: a mod's tiles drawn inside the game's map, under its icons, below or above the fog |
+| `kiln.map` v4 | the same table's tail (kiln#184, since 0.2.0-dev.32.25; `src/services/ui_map_layers*.cpp`) | map layers: a mod's tiles drawn inside the game's map, under its icons, below or above the fog |
 | `kiln.markers.map` v1 | kiln-markers.dll (`kiln_markers_map.h`) | the Kiln markers a client step put on the map (for the hit test) |
 | `kiln.markers.map` v3 | appended `game_rows_detail` (upcoming native API) | the same game rows with entity identity and never-empty display names; v1/v2 prefixes unchanged |
 | `kiln.markers.map` v2 | the same table's tail (since 0.2.0-dev.32.13) | rules on the game's own map markers (hide, show hidden, re-type) and their rows |
@@ -606,10 +606,10 @@ kiln.map checks its game sites at the first use, on any thread, and puts its hoo
 
 ## Map layers (`Map.AddLayer`, kiln#184)
 
-Since mod API 0.2.48. A mod draws its own pictures **inside the game's world map**: over the terrain, under every marker
-icon, and under the explored-map fog (the default) or over it. Roads, regions, a route, a heat map: the mod paints tiles,
-Kiln places them. It works on the M map and on the in-game menu's map tab. Players see nothing new until they run a mod
-that uses it.
+Since 0.2.0-dev.32.25. A mod draws its own pictures **inside the game's world map**: over the terrain, under every
+marker icon, and under the explored-map fog (the default) or over it. Roads, regions, a route, a heat map: the mod
+paints tiles, Kiln places them. It works on the M map and on the in-game menu's map tab. Players see nothing new until
+they run a mod that uses it.
 
 ```csharp
 MapLayer? roads;
@@ -645,14 +645,15 @@ void Draw(MapLayerFrame f)
   the tile's north edge, and queues it for upload; the span can be reused at once. 256 x 256 tiles are a good default.
   - **Keys are immutable.** A key is one version of some pixels: supplying a key the layer holds again is accepted and
     copies nothing. New pixels take a new key (or `ReleaseTile` the old one first).
-  - **Generations.** Each layer counts tile generations from 1. Leaving or changing world and `ClearLayer` start the
-    next one, and drop the tiles. `Supply` takes the generation of the frame the pixels were painted for; an older one
-    is refused (`Stale`) before any byte is read, so pixels painted for the last world never show in this one. A
-    renderer change drops the tiles too (they read `Missing` and are painted again) but keeps the generation: pixels
-    painted for this world are still right.
+  - **Generations.** Each layer counts tile generations from 1. `ClearLayer` starts the layer's next one; leaving or
+    changing world, a renderer change (a graphics change that rebuilds it) and anything else that drops Kiln's images
+    start every layer's next one and drop the tiles. `Supply` takes the generation of the frame the pixels were painted
+    for; an older one is refused (`Stale`) before any byte is read, so pixels painted for the last world never show in
+    this one.
   - **Answers.** `Accepted`; `Deferred` with `NotReady` (no world, the renderer not ready, layers still starting),
-    `OutOfMemory` (the game is out of image room and nothing could be evicted) or `Busy` (the pixels waiting for upload
-    are over Kiln's pending budget): supply again later; `Refused` with `BadKey`, `BadSize`, `BadStride`, `ShortBuffer`,
+    `OutOfMemory` (the game is out of image room and nothing could be evicted, or Kiln's pending budget below) or `Busy`
+    (the pixels waiting for upload are over Kiln's pending budget; this release answers that as `OutOfMemory`): supply
+    again later; `Refused` with `BadKey`, `BadSize`, `BadStride`, `ShortBuffer`,
     `TooLarge` or `Stale` (the call can never work as given; checked before any byte is read) or `LayerRemoved`. An
     accepted tile whose upload fails later reads `Missing` again.
 - **GPU images are Kiln's.** It uploads a few tiles a frame below the game's own upload limit (tiles drawn in the last

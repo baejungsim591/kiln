@@ -113,7 +113,8 @@ public:
     void set_state(State s, const std::string& why);  // why: the reason layer_info gives while not on (no-op once faulted)
     State state() const;
     void owner_retired(KilnOwner owner);  // ends its layers as layer_destroy does (no game call)
-    void next_generation(const char* why);  // every layer's next tile generation (a world change)
+    // every layer's next tile generation and every pool cleared (a world change, the native images' epoch moving)
+    void next_generation(const char* why);
     uint64_t generation(KilnHandle layer) const;  // tests: the layer's tile generation now, 0 unknown
     void draw(const DrawPass& pass);      // one drawing call of the map (main thread)
     bool any_visible() const;             // a visible layer exists (the host's early out)
@@ -156,6 +157,7 @@ private:
     void end(const LayerPtr& l);            // dead (out of the table already); finished now unless its callback runs
     void finish(const LayerPtr& l);         // once: its pool destroyed, its release run (no lock held)
     bool usable_seam(const KilnNativeImageApi** out);
+    void seen_epoch(uint32_t epoch);  // main thread: one resolve's epoch; a move starts the next generation
     std::string reason_locked() const;
     void fault_off(const char* why);
 
@@ -171,6 +173,9 @@ private:
     const KilnMapLayerFrame* cur_frame_ = nullptr;
     const Drawn* cur_ = nullptr;
     const DrawPass* cur_pass_ = nullptr;
+    // main thread: the native images' epoch (kiln_native_image.h "Epoch") last read, and whether one was read yet
+    uint32_t epoch_ = 0;
+    bool epoch_known_ = false;
 };
 
 // Validates a desc as layer_create / layer_update do (size, name, fog, transparency); the name it keeps (at most

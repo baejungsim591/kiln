@@ -16,7 +16,7 @@ pub struct KilnNativeImageUse {
     pub ui_id: u32,
     pub width: u32,
     pub height: u32,
-    pub reserved: u32,
+    pub epoch: u32,
 }
 
 #[repr(C)]

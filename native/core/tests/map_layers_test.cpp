@@ -42,7 +42,9 @@ struct FakeSeam {
     std::set<KilnHandle> destroyed;
     std::map<std::pair<KilnHandle, uint64_t>, uint32_t> tiles;  // state per (pool, key)
     std::map<KilnHandle, uint32_t> idle;
-    int resolves = 0, supplies = 0;
+    int resolves = 0, supplies = 0;  // resolves: of tile keys (the epoch's read, key 0, is counted in epoch_reads)
+    int epoch_reads = 0, clears = 0;
+    uint32_t epoch = 0;  // kiln_native_image.h "Epoch": every resolve answer carries it
     uint32_t supply_status = KILN_MAP_SUPPLY_ACCEPTED, supply_why = KILN_MAP_SUPPLY_WHY_NONE;
     uint32_t available = 1;
     const void* last_widget = nullptr;
@@ -86,18 +88,20 @@ KilnResult KILN_CALL s_release(KilnHandle pool, uint64_t key) {
 }
 KilnResult KILN_CALL s_clear(KilnHandle pool) {
     std::lock_guard l(seam.mu);
+    ++seam.clears;
     std::erase_if(seam.tiles, [&](const auto& t) { return t.first.first == pool; });
     return KILN_OK;
 }
 KilnResult KILN_CALL s_resolve(KilnHandle pool, uint64_t key, const void* widget, KilnNativeImageUse* out) {
     std::lock_guard l(seam.mu);
-    ++seam.resolves;
+    ++(key ? seam.resolves : seam.epoch_reads);
     seam.last_widget = widget;
     const auto it = seam.tiles.find({pool, key});
     out->size = sizeof *out;
     out->state = it == seam.tiles.end() || !seam.pools.count(pool) ? KILN_NIMG_MISSING : it->second;
     out->ui_id = out->state == KILN_NIMG_READY ? static_cast<uint32_t>(0x7000 + key) : 0;
     out->width = out->height = 256;
+    out->epoch = seam.epoch;
     return KILN_OK;
 }
 KilnResult KILN_CALL s_set_idle(KilnHandle pool, uint32_t idle) {
@@ -270,6 +274,8 @@ void reset() {
         seam.tiles.clear();
         seam.idle.clear();
         seam.resolves = seam.supplies = 0;
+        seam.epoch_reads = seam.clears = 0;
+        seam.epoch = 0;
         seam.supply_status = KILN_MAP_SUPPLY_ACCEPTED;
         seam.supply_why = KILN_MAP_SUPPLY_WHY_NONE;
         seam.available = 1;
@@ -1022,6 +1028,128 @@ void supply_bytes() {
           "...and their need is counted exactly");
 }
 
+// The native images' epoch (kiln_native_image.h "Epoch", coordinator decision 1): read once a frame before any callback
+// (and with every tile's resolve); a move starts every layer's next generation and clears every pool.
+size_t tiles_of(KilnHandle layer_pool) {
+    std::lock_guard l(seam.mu);
+    size_t n = 0;
+    for (const auto& [k, st] : seam.tiles) n += k.first == layer_pool;
+    return n;
+}
+KilnHandle only_pool() {
+    std::lock_guard l(seam.mu);
+    return seam.pools.size() == 1 ? seam.pools.begin()->first : 0;
+}
+
+void epochs() {
+    reset();
+    Want w, w2;
+    KilnHandle h, h2;
+    auto d = desc("Epoch");
+    g_layers->create(1, &d, &draw_cb, nullptr, &w, &h);
+    g_layers->create(1, &d, &draw_cb, nullptr, &w2, &h2);
+    std::vector<uint8_t> px(16 * 16 * 4, 1);
+    uint32_t st = 0, why = 0;
+    seam.epoch = 7;
+    g_layers->draw(pass());
+    CHECK(seam.epoch_reads == 0, "no pool yet: nothing to read the epoch from (no layer holds an image)");
+    CHECK(g_layers->supply(h, 1, 7, 16, 16, px.data(), px.size(), 0, &st, &why) == KILN_OK && st == KILN_MAP_SUPPLY_ACCEPTED,
+          "a tile supplied (the layer's pool made)");
+    const KilnHandle pool = only_pool();
+    g_layers->draw(pass());
+    CHECK(seam.epoch_reads == 1 && seam.last_widget == &g_view, "one epoch read a frame, with the frame's widget");
+    CHECK(g_layers->generation(h) == 1 && g_layers->generation(h2) == 1 && w.copy.generation == 1,
+          "the first read is the baseline: generation 1 stays");
+    g_layers->draw(pass());
+    CHECK(seam.epoch_reads == 2 && g_layers->generation(h) == 1 && tiles_of(pool) == 1,
+          "the same epoch: no new generation, nothing cleared");
+    // a renderer change (or a world change, the UI registry's end, the images off): the seam moved its epoch; a tile
+    // supplied for the old generation landed after the seam dropped its images
+    seam.epoch = 8;
+    const int clears = seam.clears;
+    w.copy = {};
+    w2.copy = {};
+    g_layers->draw(pass());
+    CHECK(g_layers->generation(h) == 2 && g_layers->generation(h2) == 2,
+          "a moved epoch: every layer's next generation");
+    CHECK(w.copy.generation == 2 && w2.copy.generation == 2, "...before this frame's callbacks (they carry the new one)");
+    CHECK(seam.clears == clears + 1 && tiles_of(pool) == 0, "...and every layer's pool cleared (an old tile never shows)");
+    CHECK(g_layers->supply(h, 1, 7, 16, 16, px.data(), px.size(), 0, &st, &why) == KILN_OK &&
+              st == KILN_MAP_SUPPLY_REFUSED && why == KILN_MAP_SUPPLY_WHY_STALE,
+          "a supply painted for the generation before it: refused, stale");
+    // the epoch moving inside a frame: seen at the next tile's resolve
+    w.tiles = {{7, KilnMapWorldBounds{3000, 2600, 3256, 2856}}};
+    seam.during_supply = nullptr;
+    g_layers->draw(pass());
+    CHECK(g_layers->generation(h) == 2, "the epoch unchanged: a tile's resolve starts nothing");
+    struct Mover {
+        static void KILN_CALL cb(const KilnMapLayerFrame* f, void* user) {
+            seam.epoch = 9;  // as if the seam moved it while this callback ran
+            draw_cb(f, user);
+        }
+    };
+    KilnHandle hm;
+    Want wm;
+    wm.tiles = {{3, KilnMapWorldBounds{3000, 2600, 3256, 2856}}};
+    auto dm = desc("Mover", KILN_MAP_LAYER_ABOVE_FOG);
+    g_layers->create(1, &dm, &Mover::cb, nullptr, &wm, &hm);
+    g_layers->supply(hm, g_layers->generation(hm), 3, 16, 16, px.data(), px.size(), 0, &st, &why);
+    g_layers->draw(pass());
+    CHECK(g_layers->generation(h) == 3 && g_layers->generation(hm) == 2,
+          "a move a tile's resolve sees: every layer's next generation at once");
+    g_layers->draw(pass());
+    CHECK(g_layers->generation(h) == 3, "...once (the next frame reads the same epoch)");
+    // a world change Kiln sees itself (the map's session) clears the pools too
+    g_layers->supply(h, 3, 11, 16, 16, px.data(), px.size(), 0, &st, &why);
+    const int c2 = seam.clears;
+    g_layers->next_generation("a world change");
+    CHECK(g_layers->generation(h) == 4 && seam.clears >= c2 + 2 && tiles_of(pool) == 0,
+          "a world change: every layer's next generation and every pool cleared");
+    // the seam gone: no epoch read, nothing breaks
+    eng.have_seam = false;
+    const int reads = seam.epoch_reads;
+    g_layers->draw(pass());
+    CHECK(seam.epoch_reads == reads && g_layers->generation(h) == 4, "no seam: no epoch read, the generation stays");
+}
+
+// The seam's supply answers are kiln.map's public numbers (kiln_native_image.h): passed through, and an unknown one is
+// not ready rather than a number no caller knows (coordinator decision 4: over the pending budget the seam answers
+// DEFERRED with OUT_OF_MEMORY, or BUSY where it tells the budget apart).
+void seam_answers() {
+    reset();
+    Want w;
+    KilnHandle h;
+    auto d = desc("Answers");
+    g_layers->create(1, &d, &draw_cb, nullptr, &w, &h);
+    std::vector<uint8_t> px(16 * 16 * 4, 1);
+    uint32_t st = 0, why = 0;
+    uint64_t key = 20;
+    auto answer = [&](uint32_t s_st, uint32_t s_why) {
+        seam.supply_status = s_st;
+        seam.supply_why = s_why;
+        st = why = 0xdead;
+        return g_layers->supply(h, g_layers->generation(h), ++key, 16, 16, px.data(), px.size(), 0, &st, &why);
+    };
+    CHECK(answer(KILN_MAP_SUPPLY_DEFERRED, KILN_MAP_SUPPLY_WHY_OUT_OF_MEMORY) == KILN_OK &&
+              st == KILN_MAP_SUPPLY_DEFERRED && why == KILN_MAP_SUPPLY_WHY_OUT_OF_MEMORY,
+          "deferred, out of memory (the game's memory, Kiln's, or the pending budget of a seam that says no more)");
+    CHECK(answer(KILN_MAP_SUPPLY_DEFERRED, KILN_MAP_SUPPLY_WHY_BUSY) == KILN_OK && st == KILN_MAP_SUPPLY_DEFERRED &&
+              why == KILN_MAP_SUPPLY_WHY_BUSY,
+          "deferred, busy (a seam that tells the pending budget apart)");
+    CHECK(answer(KILN_MAP_SUPPLY_REFUSED, KILN_MAP_SUPPLY_WHY_TOO_LARGE) == KILN_OK && st == KILN_MAP_SUPPLY_REFUSED &&
+              why == KILN_MAP_SUPPLY_WHY_TOO_LARGE,
+          "refused, too large: passed through");
+    CHECK(answer(9, KILN_MAP_SUPPLY_WHY_NONE) == KILN_OK && st == KILN_MAP_SUPPLY_DEFERRED &&
+              why == KILN_MAP_SUPPLY_WHY_NOT_READY,
+          "a status kiln.map does not know: deferred, not ready");
+    CHECK(answer(KILN_MAP_SUPPLY_DEFERRED, 77) == KILN_OK && st == KILN_MAP_SUPPLY_DEFERRED &&
+              why == KILN_MAP_SUPPLY_WHY_NOT_READY,
+          "a reason kiln.map does not know: deferred, not ready");
+    CHECK(answer(KILN_MAP_SUPPLY_REFUSED, 77) == KILN_OK && st == KILN_MAP_SUPPLY_DEFERRED &&
+              why == KILN_MAP_SUPPLY_WHY_NOT_READY,
+          "...also on a refusal (never a refusal the caller cannot read)");
+}
+
 // Every slot from several threads while the main thread draws (TSan's run finds the races).
 void threads() {
     reset();
@@ -1071,6 +1199,8 @@ int main() {
     teardown();
     generations();
     supply_bytes();
+    epochs();
+    seam_answers();
     threads();
     std::printf("map layers: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

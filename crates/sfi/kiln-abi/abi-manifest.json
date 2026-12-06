@@ -6226,7 +6226,7 @@
           "size": 32
         }
       },
-      "sha256": "dc3a5467b69b51d3830788faaa388d7fe9a514d8c1a209cd3f4d94c2d7b18e5b"
+      "sha256": "8bf279d46c1594822452f784699c7b9ff9bd6f03c854a94936e1de0308f40f71"
     },
     "native/core/abi/services/kiln_map_actions.h": {
       "function_macros": [],
@@ -6748,8 +6748,8 @@
         "KilnNativeImageUse": {
           "align": 4,
           "fields": {
+            "epoch": 20,
             "height": 16,
-            "reserved": 20,
             "size": 0,
             "state": 4,
             "ui_id": 8,
@@ -6758,7 +6758,7 @@
           "size": 24
         }
       },
-      "sha256": "47a1e1f611a4542238368e6352a1efbfa9536e1537cc23dae624d60875e4e42a"
+      "sha256": "2f3285725133b788a8f7a861338ec53234ee54e22c9f6667d8259d8792a51d58"
     },
     "native/core/abi/services/kiln_net.h": {
       "function_macros": [],
@@ -14040,7 +14040,7 @@
   },
   "outputs": {
     "src/bindings.rs": "3fe0fba7a8a906f56219d758365fff33d232e60dfd6a0b3e516fcad68feaaa59",
-    "src/layout.rs": "c3df18d9d86dc8dc16f6e3e4f611c72c44c71313b7c8ca41494ea5ba83160e17",
+    "src/layout.rs": "cdce3c0785768a1fa5008f433e87f139e8c4cc6c9d5d91b844fc7b77f607e2c0",
     "src/services/kiln_abilities.rs": "c3da9af67f24ca6cda6df041b818c75a8f9e4f4f3a09d731ae8901f116cf01db",
     "src/services/kiln_action_speed.rs": "a06289a6762a788439d26ef4beb86f3918103f0db1492a41f3e1441dfef246b2",
     "src/services/kiln_assets.rs": "4bdaf9fca201118cf90cf8b8c93d0db7f7e46e855bf2ee08829c28057e3ea426",
@@ -14100,7 +14100,7 @@
     "src/services/kiln_markers_lab.rs": "e03f1722b7550af2260b4c0092d25a8df38d98222faa6d1b5b2980dbb35e0c3e",
     "src/services/kiln_markers_map.rs": "c01bcf1efd9dbd3e0679eb58d9c38ac7ad787982d7cdcf2322d210f2d30de764",
     "src/services/kiln_mod_values.rs": "b8ffa4c778b215cf6b6a9137e8b1ec0925ccdc0a9b23a916c352d9aeee00af90",
-    "src/services/kiln_native_image.rs": "d219c63eb877406e84a4aeb9aebf01eefcd481ef14fd16a47c564491683b8fc1",
+    "src/services/kiln_native_image.rs": "aa3b807751ad15163a3b7b681d3dff359f416a5c94b455076d5ea87268470fae",
     "src/services/kiln_net.rs": "a80d9ff754549a78c03fdc6423f97a582bacbcc11a114ce68a75ecefd873b9ca",
     "src/services/kiln_net_holds.rs": "e8cc62ce376786acb56cabbeb9e47878dcade75684e46008acb1161223619ec5",
     "src/services/kiln_npcai.rs": "479ad37b5babfc928b3cbb617ca391a623f64a11f3e4f8cf24e42e8a9241cdfa",

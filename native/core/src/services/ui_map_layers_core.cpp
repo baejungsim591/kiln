@@ -286,9 +286,27 @@ void Layers::owner_retired(KilnOwner owner) {
 }
 
 void Layers::next_generation(const char* why) {
-    std::lock_guard g(mu_);
-    for (auto& [h, l] : layers_) l->generation.fetch_add(1);
+    // The generation first, then the seam's clear (as layer_clear): a supply racing this is refused or taken back
+    // (supply), and a tile of the older generation that landed after the seam dropped its images never shows.
+    std::vector<KilnHandle> pools;
+    {
+        std::lock_guard g(mu_);
+        for (auto& [h, l] : layers_) {
+            l->generation.fetch_add(1);
+            if (const KilnHandle p = l->dead.load() ? 0 : l->pool.load()) pools.push_back(p);
+        }
+    }
+    const KilnNativeImageApi* s = nullptr;
+    if (!pools.empty() && usable_seam(&s))
+        for (const KilnHandle p : pools) s->clear(p);
     (void)why;
+}
+
+void Layers::seen_epoch(uint32_t epoch) {
+    const bool moved = epoch_known_ && epoch != epoch_;  // inequality: the epoch wraps
+    epoch_ = epoch;
+    epoch_known_ = true;
+    if (moved) next_generation("Kiln's native images dropped their images (their epoch moved)");
 }
 
 uint64_t Layers::generation(KilnHandle layer) const {
@@ -343,6 +361,10 @@ KilnResult Layers::supply(KilnHandle layer, uint64_t generation, uint64_t key, u
         s->release(pool, key);
         return answer(KILN_MAP_SUPPLY_REFUSED, KILN_MAP_SUPPLY_WHY_STALE);
     }
+    // the seam answers in kiln.map's own numbers (kiln_native_image.h); one kiln.map does not know is "not now"
+    // (decision 4: over its pending budget the seam answers DEFERRED with OUT_OF_MEMORY, or BUSY where it tells them apart)
+    if (st < KILN_MAP_SUPPLY_ACCEPTED || st > KILN_MAP_SUPPLY_REFUSED || wy > KILN_MAP_SUPPLY_WHY_BUSY)
+        return answer(KILN_MAP_SUPPLY_DEFERRED, KILN_MAP_SUPPLY_WHY_NOT_READY);
     return answer(st, wy);
 }
 
@@ -452,6 +474,8 @@ void Layers::reset() {
     cur_frame_ = nullptr;
     cur_ = nullptr;
     cur_pass_ = nullptr;
+    epoch_ = 0;
+    epoch_known_ = false;
 }
 
 // ---- the draw pass (main thread) ----
@@ -466,6 +490,18 @@ void Layers::draw(const DrawPass& p) {
         }
     }
     if (list.empty()) return;
+    // The native images' epoch, once a frame before any callback (from any drawn layer's pool: one number for every
+    // pool): when it moved, every image a layer drew is gone, so every layer starts its next generation now and this
+    // frame's callbacks carry it. No pool yet: no layer holds an image, nothing to read.
+    {
+        const KilnNativeImageApi* s = nullptr;
+        KilnHandle pool = 0;
+        for (const Drawn& d : list)
+            if ((pool = d.layer->pool.load()) != 0) break;
+        KilnNativeImageUse use{};
+        use.size = sizeof use;
+        if (pool && usable_seam(&s) && s->resolve(pool, 0, p.widget, &use) == KILN_OK) seen_epoch(use.epoch);
+    }
     std::sort(list.begin(), list.end(), [](const Drawn& a, const Drawn& b) {
         if (a.fog != b.fog) return a.fog < b.fog;  // BelowFog (0) first
         if (a.sort_order != b.sort_order) return a.sort_order < b.sort_order;
@@ -541,7 +577,12 @@ KilnResult Layers::draw_tile(const KilnMapLayerFrame* frame, uint64_t key, const
     // resolved also when nothing of it shows: the seam stamps the image's use (it stays held while the layer draws it)
     KilnNativeImageUse use{};
     use.size = sizeof use;
-    if (s->resolve(pool, key, p.widget, &use) != KILN_OK || use.state == KILN_NIMG_MISSING) {
+    if (s->resolve(pool, key, p.widget, &use) != KILN_OK) {
+        *tile = KILN_MAP_TILE_MISSING;
+        return KILN_OK;
+    }
+    seen_epoch(use.epoch);  // moved during this frame (a renderer change, the images off): the next generation now
+    if (use.state == KILN_NIMG_MISSING) {
         *tile = KILN_MAP_TILE_MISSING;
         return KILN_OK;
     }

@@ -60,7 +60,7 @@ KILN_TEST_ASSERT(KILN_NATIVE_IMAGE_VERSION == 1u && KILN_NIMG_MISSING == 0u && K
                  KILN_NIMG_READY == 2u, "kiln.ui.native_image v1");
 KILN_TEST_ASSERT(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, state) == 4 &&
                  offsetof(KilnNativeImageUse, ui_id) == 8 && offsetof(KilnNativeImageUse, width) == 12 &&
-                 offsetof(KilnNativeImageUse, height) == 16 && offsetof(KilnNativeImageUse, reserved) == 20, "KilnNativeImageUse");
+                 offsetof(KilnNativeImageUse, height) == 16 && offsetof(KilnNativeImageUse, epoch) == 20, "KilnNativeImageUse");
 KILN_TEST_ASSERT(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, available) == 4 &&
                  offsetof(KilnNativeImageStatus, images) == 8 && offsetof(KilnNativeImageStatus, pending) == 12 &&
                  offsetof(KilnNativeImageStatus, gpu_bytes) == 16 && offsetof(KilnNativeImageStatus, uploaded) == 24 &&

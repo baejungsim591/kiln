@@ -104,7 +104,7 @@ internal static unsafe class MapLayersRuntime
         {
             why = MapNative.T == null && MapLayersNative.TableOverride == null
                 ? "kiln.map is not here (no kiln-core)"
-                : "this kiln-core's kiln.map is older than v4 (map layers need mod API 0.2.48)";
+                : "this kiln-core's kiln.map is older than v4 (map layers need Kiln 0.2.0-dev.32.25 or later)";
             return false;
         }
         MapLayersNative.Info i = default;

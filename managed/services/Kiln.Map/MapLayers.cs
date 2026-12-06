@@ -13,12 +13,12 @@ public static partial class Map
     /// <summary>Map layers draw on this client and game version (capability <c>map.layers</c>). False on a dedicated
     /// server, with a kiln-core older than kiln.map v4, while map layers are still starting (before the first map frame
     /// of a world) and where this game build's map is not measured. <see cref="LayersUnavailableReason"/> says why. Since
-    /// mod API 0.2.48.</summary>
+    /// 0.2.0-dev.32.25.</summary>
     [AnyThread]
     public static bool LayersAvailable => MapLayersRuntime.Available(out _);
 
-    /// <summary>Why <see cref="LayersAvailable"/> is false, in plain words; "" when it is true. Since mod API
-    /// 0.2.48.</summary>
+    /// <summary>Why <see cref="LayersAvailable"/> is false, in plain words; "" when it is true. Since
+    /// 0.2.0-dev.32.25.</summary>
     [AnyThread]
     public static string LayersUnavailableReason => MapLayersRuntime.Available(out var why) ? "" : why;
 
@@ -26,7 +26,7 @@ public static partial class Map
     /// layer exists while the map is closed, before a world is loaded and while map layers are still starting; it starts
     /// drawing on its own once they work, so add it at load. Where map layers can never draw here (a dedicated server, an
     /// older kiln-core) it is still made and never draws (<see cref="LayersAvailable"/>). Removed when the mod unloads or
-    /// with <see cref="MapLayer.Dispose"/>. Since mod API 0.2.48.</summary>
+    /// with <see cref="MapLayer.Dispose"/>. Since 0.2.0-dev.32.25.</summary>
     /// <param name="options">Its display name (required), fog placement, sort order, visibility and opacity.</param>
     /// <param name="draw">Its draw handler (the game's main thread, in its UI frame, while the map shows the layer).</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> or <paramref name="draw"/> is null.</exception>
@@ -36,7 +36,7 @@ public static partial class Map
     public static MapLayer AddLayer(MapLayerOptions options, MapLayerDrawHandler draw) => MapLayersRuntime.Add(options, draw);
 }
 
-/// <summary>Where a map layer draws against the explored-map fog. Since mod API 0.2.48.</summary>
+/// <summary>Where a map layer draws against the explored-map fog. Since 0.2.0-dev.32.25.</summary>
 public enum MapFogPlacement
 {
     /// <summary>Over the terrain and under the fog (the default): a road that crosses into unexplored land fades under the
@@ -49,7 +49,7 @@ public enum MapFogPlacement
 }
 
 /// <summary>How a new map layer looks (<see cref="Map.AddLayer"/>). Every value can be changed later on the
-/// <see cref="MapLayer"/>. Since mod API 0.2.48.</summary>
+/// <see cref="MapLayer"/>. Since 0.2.0-dev.32.25.</summary>
 /// <param name="DisplayName">The layer's name for players, e.g. "Roads": shown wherever a mod or Kiln lists layers.
 /// Never null or empty.</param>
 public sealed record MapLayerOptions(string DisplayName)
@@ -72,7 +72,7 @@ public sealed record MapLayerOptions(string DisplayName)
 /// <summary>A map layer's draw handler: on the game's main thread, in its UI frame, each time the map draws while it shows
 /// the layer (the map can draw more than once a frame). Keep it short: no waiting, no file or network work. The frame
 /// object is valid only during the call. An exception is logged under the mod and skips the layer for that call; after
-/// three in a row the layer stops drawing until the next world. Since mod API 0.2.48.</summary>
+/// three in a row the layer stops drawing until the next world. Since 0.2.0-dev.32.25.</summary>
 /// <param name="frame">This frame: the view, the visible part of the world, the tile generation and
 /// <see cref="MapLayerFrame.DrawTile"/>.</param>
 [ClientMainThread]
@@ -80,7 +80,7 @@ public delegate void MapLayerDrawHandler(MapLayerFrame frame);
 
 /// <summary>What a layer's draw handler gets: the map's view in this frame and <see cref="DrawTile"/>. Valid only during
 /// the handler's call: <see cref="DrawTile"/> throws after it, and Kiln reuses the object for the layer's next call.
-/// Since mod API 0.2.48.</summary>
+/// Since 0.2.0-dev.32.25.</summary>
 public sealed class MapLayerFrame
 {
     private MapView? _view;
@@ -103,9 +103,9 @@ public sealed class MapLayerFrame
     public bool InMenuTab { get; internal set; }
 
     /// <summary>The layer's tile generation now (from 1): pass it to <see cref="MapLayer.Supply"/> with the pixels painted
-    /// for this frame. A world change and <see cref="MapLayer.ClearLayer"/> start the next generation: a Supply for an
-    /// older one is refused (<see cref="MapSupplyReason.Stale"/>), so pixels painted for the last world never show in
-    /// this one. A renderer change drops the tiles (DrawTile says Missing) and keeps the generation.</summary>
+    /// for this frame. <see cref="MapLayer.ClearLayer"/>, a world change and a renderer change start the next generation
+    /// (the last two drop every layer's tiles): a Supply for an older one is refused (<see cref="MapSupplyReason.Stale"/>),
+    /// so pixels painted for the last world never show in this one.</summary>
     public ulong Generation { get; internal set; }
 
     /// <summary>Draws the tile <paramref name="key"/> over <paramref name="bounds"/> this frame: Kiln projects it onto the
@@ -130,7 +130,7 @@ public sealed class MapLayerFrame
     public override string ToString() => $"{Layer.DisplayName} (frame {FrameNumber}, generation {Generation})";
 }
 
-/// <summary>What <see cref="MapLayerFrame.DrawTile"/> did with a tile. Since mod API 0.2.48.</summary>
+/// <summary>What <see cref="MapLayerFrame.DrawTile"/> did with a tile. Since 0.2.0-dev.32.25.</summary>
 public enum MapTileResult
 {
     /// <summary>Ready and drawn this frame.</summary>
@@ -144,7 +144,7 @@ public enum MapTileResult
 }
 
 /// <summary>An axis-aligned rectangle of the world in metres: x grows east, z grows north (the numbers of
-/// <see cref="WorldPosition"/> and <see cref="MapView"/>). Since mod API 0.2.48.</summary>
+/// <see cref="WorldPosition"/> and <see cref="MapView"/>). Since 0.2.0-dev.32.25.</summary>
 /// <param name="MinX">The west edge.</param>
 /// <param name="MinZ">The south edge.</param>
 /// <param name="MaxX">The east edge.</param>
@@ -166,8 +166,8 @@ public readonly record struct MapWorldBounds(double MinX, double MinZ, double Ma
         MinX < other.MaxX && other.MinX < MaxX && MinZ < other.MaxZ && other.MinZ < MaxZ;
 }
 
-/// <summary>A mod's layer on the game's world map (<see cref="Map.AddLayer"/>). Every member works on any thread. Since mod
-/// API 0.2.48.</summary>
+/// <summary>A mod's layer on the game's world map (<see cref="Map.AddLayer"/>). Every member works on any thread. Since
+/// 0.2.0-dev.32.25.</summary>
 /// <remarks>
 /// <para>Keys are immutable: a key names one version of some pixels. Supplying a key the layer already holds (pending or
 /// ready) is accepted and copies nothing; new pixels take a new key (or <see cref="ReleaseTile"/> the old one
@@ -316,7 +316,7 @@ public sealed class MapLayer : IDisposable
     }
 }
 
-/// <summary>What <see cref="MapLayer.Supply"/> did. Since mod API 0.2.48.</summary>
+/// <summary>What <see cref="MapLayer.Supply"/> did. Since 0.2.0-dev.32.25.</summary>
 public enum MapSupplyStatus
 {
     /// <summary>Copied and queued (or the layer holds the key already: nothing copied). DrawTile says Pending until it is on
@@ -331,7 +331,7 @@ public enum MapSupplyStatus
     Refused = 3,
 }
 
-/// <summary>Why <see cref="MapLayer.Supply"/> deferred or refused. Since mod API 0.2.48.</summary>
+/// <summary>Why <see cref="MapLayer.Supply"/> deferred or refused. Since 0.2.0-dev.32.25.</summary>
 public enum MapSupplyReason
 {
     /// <summary>Accepted.</summary>
@@ -349,7 +349,9 @@ public enum MapSupplyReason
     /// <summary>Deferred: no client world, the game's renderer is not ready, or map layers are still starting.</summary>
     NotReady = 4,
 
-    /// <summary>Deferred: the game is out of GPU or image room and nothing could be evicted.</summary>
+    /// <summary>Deferred: the game is out of GPU or image room and nothing could be evicted, Kiln could not hold the
+    /// copy, or the pixels waiting for upload are over Kiln's budget where Kiln does not tell that apart
+    /// (<see cref="Busy"/>); supply again later.</summary>
     OutOfMemory = 5,
 
     /// <summary>Refused: the layer was disposed or its mod is unloading.</summary>
@@ -358,18 +360,19 @@ public enum MapSupplyReason
     /// <summary>Refused: key 0.</summary>
     BadKey = 7,
 
-    /// <summary>Refused: the generation is not the layer's now (a world change or <see cref="MapLayer.ClearLayer"/> came
-    /// since the frame it was painted for). Paint it again when DrawTile asks.</summary>
+    /// <summary>Refused: the generation is not the layer's now (<see cref="MapLayer.ClearLayer"/>, a world change or a
+    /// renderer change came since the frame it was painted for). Paint it again when DrawTile asks.</summary>
     Stale = 8,
 
     /// <summary>Refused: the span holds fewer bytes than the size and stride need.</summary>
     ShortBuffer = 9,
 
-    /// <summary>Deferred: the pixels waiting for upload (every layer's) are over Kiln's budget; supply again later.</summary>
+    /// <summary>Deferred: the pixels waiting for upload (every layer's) are over Kiln's budget; supply again later. Kiln's
+    /// native images of 0.2.0-dev.32.25 answer this as <see cref="OutOfMemory"/>.</summary>
     Busy = 10,
 }
 
-/// <summary><see cref="MapLayer.Supply"/>'s answer. Since mod API 0.2.48.</summary>
+/// <summary><see cref="MapLayer.Supply"/>'s answer. Since 0.2.0-dev.32.25.</summary>
 /// <param name="Status">Accepted, Deferred or Refused.</param>
 /// <param name="Reason">Why it was deferred or refused (<see cref="MapSupplyReason.None"/> when accepted).</param>
 public readonly record struct MapSupplyResult(MapSupplyStatus Status, MapSupplyReason Reason)
@@ -378,7 +381,7 @@ public readonly record struct MapSupplyResult(MapSupplyStatus Status, MapSupplyR
     public bool Accepted => Status == MapSupplyStatus.Accepted;
 }
 
-/// <summary>A layer's tiles (<see cref="MapLayer.Stats"/>). Since mod API 0.2.48.</summary>
+/// <summary>A layer's tiles (<see cref="MapLayer.Stats"/>). Since 0.2.0-dev.32.25.</summary>
 /// <param name="Tiles">Tiles held (ready or pending).</param>
 /// <param name="Pending">Tiles waiting for upload.</param>
 /// <param name="GpuBytes">GPU bytes the tiles hold.</param>
