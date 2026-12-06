@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The mod profile this process boots with (service kiln.profile, abi/services/kiln_profile.h; format
 // schema/profile.schema.json; rules docs/kiln/profiles.md). Read once, right after kiln.json:
-//   play-once no-mods            -> NO_MODS: nothing of any kind, configs in kiln/config
+//   play-once no-mods            -> NO_MODS: no mods of any kind, configs in kiln/config; Kiln's own data writers
+//                                   (kiln-eml, kiln-shroudforge) still restore clean game data (early_plugins.h)
 //   play-once profile            -> ONCE: the file the proxy passed (kiln/profile.once.json by default)
 //   <game>/kiln/profile.json     -> ACTIVE
 //   none                         -> LEGACY: the drop-in folders (kiln/mods, kiln/native, kiln/plugins, emf/mods)
