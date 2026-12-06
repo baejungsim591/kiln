@@ -278,7 +278,11 @@ Content, Permissions), Files (Settings, Configs, Mods, Backups, Saves, Modpack, 
 (`ServerLayout.tsx`) shows the server's name (a button: change server), its live sentence (state, uptime, players, the
 admin connection) and Start or Restart and Stop; Update the game, Install Kiln (Update Kiln once the folder has Kiln:
 `ServerStatus.installed` or a running Kiln), the admin transport and Remove sit in its `···` menu (Install Kiln only for
-local servers). It holds the shared admin session while the server runs.
+local servers). It holds the shared admin session while the server runs. (0.2.0-dev.32.26, owner: "an easy way to see
+where the server's folder is"; `pages/servers/ServerFolder.tsx`) Under the live sentence, the server's folder: the path
+in mono, shortened in the middle (the whole path on hover), with Open folder and Copy path; a remote or rented server
+shows its host and the folder there, with Copy. Overview shows it too, labelled, and the `···` menu and the server
+list's right-click menu have Open folder for a server on this PC.
 - **overview**: the Console (above) and an aside: step p99 over the last minutes (tick stats), steps per second, max
   step, run by, port, admin endpoint, policy, game and Kiln versions, pid. A local server without Kiln gets a banner
   above them, "Kiln isn't installed" with Install Kiln (the same dialog as the menu; held, with "Stop the server to
@@ -311,14 +315,78 @@ local servers). It holds the shared admin session while the server runs.
 - **configs**: while the server runs, the live configs (admin ops `config_list`, `config_set`, `config_reload`: Kiln
   checks each change and applies it at once, except entries marked Restart); while it is stopped, the shared
   ConfigEditor on `{server: id}` (offline JSONC edits).
-- **mods**: one table for `kiln/mods/*` and `kiln/native/*` and what the running Kiln says about each (admin op
-  `mods`: state, tick cost, faults); the flame writes or removes an empty `.disabled` file (the next start); the aside
-  acts on the selected mod (`mod_reload`, `mod_unload`, `mod_load`, `mod_test`; Kiln.Admin can't unload itself).
-  Sync from the library: each synced folder gets `.kiln-source.json` (`{format, library: {kind, id, version, hash},
-  synced, by}`); sync replaces/deletes only folders with that marker; a hand-placed folder of the same id is reported
-  as a conflict and left alone. The copy is checked against the library entry's kdh1 first, staged next to the
-  target, then swapped in (a `.disabled` flag is kept). A running server gets `mod_unload` before a removal,
-  `mod_reload` after a change, `mod_load` for a new folder.
+- **mods** (0.2.0-dev.32.26, owner: "a simple 'add from library' where you can drag mods in and out and manage
+  them"; `pages/servers/ServerModsPage.tsx`, `ServerModsPanes.tsx`, `serverModsModel.ts`, `serverModsFlows.ts`,
+  `kiln_manage::server::{manage, effects}`). Two panes:
+  - **The server's mods**: one table of every mod in the server folder the page knows (`kiln/mods/*` folders and `.kiln`
+    packages, `kiln/native/*`, the engines' mods, switched-off ones under `kiln/disabled/`) and what the running Kiln
+    says about each (admin op `mods`: state, tick cost, faults): icon, name and id, version, a `.kiln` badge, the kind
+    when it is not Kiln, "Client only" for a mod made for the game client, and the warnings below as badges ("Skill
+    costs", "Changes characters"). The flame switches a mod on or off for the next start (`server_mod_enable`: an empty
+    `.disabled` file, or the package or engine copy moved into `kiln/disabled/<kind>/`). Clicking a row opens its facts
+    below the list (`mod_reload`, `mod_unload`, `mod_load`, `mod_test` while the server runs; Close hides them, so the
+    list keeps the room). Rows have checkboxes: the picked ones are switched on or off, removed, or dragged together.
+  - **The Library**: the Library's mods with icons, a search and the version a server would get (`defaultVersion`, the
+    server copy of a download that has both). Each says what it is to this server: nothing (not there yet: Add), "On
+    the server", "On the server: <version>" (Update), or "Not needed on a server" (made for the game client only, or a
+    package for Enshrouded ModLoader; these sort last and can't be dragged). Plugin DLLs, EMF and XHL mods are not
+    listed (a server folder does not take them from here).
+  - **Drag in and out.** A Library mod dragged onto the server's pane goes on the server (a new one, or an update of
+    the one there); a server mod dragged onto the Library comes off it. Picked rows go together. The drag is the page's
+    own (pointer events, 5 px before it starts, so a click stays a click; Esc drops it): the desktop window's file drop
+    is HTML drag and drop, which the Windows webview does not give pages for in-page drags. Files dropped from the
+    desktop still go through the Add mods dialog below.
+  - **Add / Update** (Library row, its button or menu: Add to <server>, Add another version..., Show in Library) and
+    **Update to...** (server row menu) go through `server_mods_check` (the add's plan for Library entries: where each goes,
+    `new`/`update`/`same`/`refused`, `live`, `byHand`, `effects`), then `server_mods_add`. "Update to..." and "another
+    version" pick from the Library's versions as cards (version, when it came in, its side, the server's own marked).
+    A copy put there by hand with that id is replaced only after a yes (`AddOptions.replaceByHand`), into the
+    launcher's backups as a removal is (the result's `backup`); so are the other copies of a Kiln id (a folder and a
+    `.kiln` of the same id, `alsoReplaces`). A running server loads a Kiln mod at once; a change that needs it stopped
+    (an engine mod, a native mod's update) is one flow: stop, change, start again (flow kind `mods`).
+  - **Remove** (row menu, the picked rows' Remove, a drag out) never deletes: `server_mods_remove` moves each mod
+    (folder, `.kiln` on or off, native or engine copy) into `<data>/backups/server-mods/<server>-<time>/`
+    (`backup.json` + `files/<its path in the server folder>`), and the toast has **Undo** for 20 s
+    (`server_mods_undo`; `server_mods_backups` lists them). The mod's settings and data (`kiln/config`, `kiln/data`)
+    stay on the server. A running server unloads a Kiln mod first (`mod_unload`); when it can't let go of one,
+    Kiln.Admin stages the removal for the next start (`update_remove`; Undo cancels it with `update_cancel`). A native
+    or engine mod needs the server stopped: the toast offers "Stop, remove and start". A removed Kiln entry's staged
+    update, rollback request, kept earlier version, probation and attempts go into the same backup, and a staged
+    install of the same id is canceled when no copy is left (docs/kiln/staged-updates.md). A copy put there by hand
+    is removed after a yes (`RemoveOptions.byHand`). **Kiln.Admin** can't be removed or switched off (its menu items
+    are greyed with the reason: it runs the launcher's live pages and Kiln's updates on the server and comes and goes
+    with Kiln); neither can the files Kiln's receipt lists.
+  - **`.kiln` packages** are mods like folders: listed, switched, updated, removed and put back. A folder and a
+    package of one id on the server is a conflict: Kiln loads the folder (`folderConflict`, the row says "Folder
+    wins"), and a banner over the list offers "Remove the package" (into the backups, with Undo).
+  - **Right-click** on a server row (or its `...`): Switch on/off, Update to..., Remove, Show in files (the mod's file
+    or folder selected in the file manager), Copy path, Copy id, Open its settings (Configs with its file picked),
+    Open its log (Logs, Mods tab, its log picked), and while the server runs Reload, Unload, Load (or Try again for a
+    failed one). On a Library row: Add to <server>, Add another version..., Show in Library.
+  - **Match a profile...** (header): the player's profiles as cards, then `server_mods_match` (`manage::match_plan`):
+    what goes on (adds and updates of the profile's enabled mods a server runs), what comes off (the server's mods not
+    in the profile, or off in it; never Kiln.Admin), and as notes what is there already, what players only need, and
+    what can't go on a server. Each change is a row with a switch; Apply runs the ticked ones (removals into the
+    backups with Undo, then the adds; a flow when the server must stop). A server-only mod (Kilnwarden and the like:
+    profiles for players rarely have it) starts unticked when it would come off.
+  - **What a change does to players' characters** (`server::effects`, work-2d 12-06: the owner's server lost
+    free-airborne-architect and both players' talent trees were reset at their next join). Each server mod and each
+    add's plan carries `effects`:
+    - `skillCosts`: the mod changes what skill nodes cost: a data pack's `skills` section with `costs`
+      (`{"skills": {"0x4475e8dd": {"costs": 0}}}`), a `skills` registry edit of `cost`, or code that sets
+      `PlayerRules.SkillCost` (Kiln.Rules) or edits the skills' `costs`; read from its JSON and DLLs (a `.kiln`'s
+      entries, never extracted). Removing or switching off such a mod asks first: "Players whose talent trees rely on
+      this mod's cheaper skills will have their whole tree reset by the game when they next join." "Keep the mod" is
+      the first button; with other mods in the change, "Keep <mod>, remove the rest".
+    - `changesCharacters`: the mod writes into every character that joins. A manifest has no field for it, so these
+      are a short list in `effects::CHANGES_CHARACTERS`, with what each does: `kiln-kindred-flame` (Kindred Flame
+      merges the world's shared progression into each joining character). Adding or switching on such a mod says what
+      it does and asks first; with other mods in the change, "Add only the others".
+    The backend checks the same (`server_mods_add` and `server_mods_remove` refuse with `consent_required`, detail
+    `{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`, until the options say yes), so
+    a list that changed since the page read it still asks. In Match a profile both are warning rows under their change,
+    and those rows start unticked. A rented server asks the same before its plan.
+  - The page's head shows the server's folder (above): where the mods are.
   - **Add mods: drag and drop** (0.2.0-dev.31.31, Genshi; `pages/servers/ServerModsDrop.tsx`, `serverAddMods.ts`,
     `kiln_manage::server::add`). Archives, folders and DLLs dropped anywhere on the page (or picked with "Add mods",
     desktop app only) go to this server, not to the game: the page is marked `data-drop`, so the window's own drop
@@ -351,9 +419,13 @@ local servers). It holds the shared admin session while the server runs.
     native mod's update (its DLL is loaded), which must not change while the server runs. With a `stop` mod the
     install is one flow, as a running server's Kiln update is: stop, install (`server_mods_add`), start again (flow
     kind `mods`, in the server's activity and the Recent list).
-  - `server_mods_add` installs the confirmed entries with the copy, checks and markers of Sync from the library
-    (`control::sync_add`: sync without its removals, so nothing else in the folder changes), after checking the plan
-    again: one refused entry, or a `stop` entry while the server runs, refuses the whole list and nothing is written.
+  - `server_mods_add` installs the confirmed entries (`control::sync_add`): each copy is checked against the Library
+    entry's kdh1 first, staged next to the target, then swapped in (a `.disabled` flag is kept), and gets
+    `.kiln-source.json` (`{format, library: {kind, id, version, hash}, synced, by}`, how the page tells the launcher's
+    copies from ones put there by hand); nothing else in the folder changes. The plan is checked again first: one
+    refused entry, or a `stop` entry while the server runs, refuses the whole list and nothing is written. (Up to
+    0.2.0-dev.32.25 the page also had "Sync from the library", which made the folder the profile's; Match a profile
+    replaces it, with every change shown and ticked first. `server_mods_sync` stays as a command.)
   - The player's own profile: a mod players need (`clients: "mod"`) is offered as "Also add <mod> to <profile>"
     (on by default: players need it to join), and a client-only mod as "Add <mod> to <profile> instead" (off by
     default). Both use `library_add_to_profile` on the game's active profile, with the drop's game copy
@@ -616,6 +688,13 @@ every topic; `false`: final, after admin_disconnect or an auth failure), `error 
   only with the rest listed, a pack made for players, a format-1 modpack, an unreadable pack), `bun test
   unit/server-dragdrop.test.tsx` (the drop zone, the plan's rows and choices, a pack's section),
   `tests/server-dragdrop.spec.ts` (the page on the mock, a .kilnpack drop).
+- The Mods page's panes (0.2.0-dev.32.26): `cargo test -p kiln-manage --features full --test server_mods_manage`
+  (removal into the backups and Undo for folders, `.kiln` on and off, native and engine mods, by-hand copies, a Kiln
+  entry's staged state, Kiln.Admin and receipt files refused, the skill-cost and character asks, match a profile),
+  `--test server_add` (by-hand replace, the other copies of an id), `--features full,rented --test rented` (a rented
+  `change`), `--lib server::effects`; `bun test unit/server-mods-panes.test.ts` (the Library's states, paths, the asks,
+  Match a profile's defaults); `tests/server-mods-panes.spec.ts` (drag in and out with Undo, right-click menus, the
+  skill-cost and character asks, Match a profile's warning rows, the server folder, a rented server's ask).
 - `tools/nettest/kaptest.py --lab <lab>`: the server side of KAP/1 (37 checks), including every op over TCP against
   the file bridge.
 - Console and windowless starts: unit tests `server::console::`, `server::proton::`; ignored lab tests
