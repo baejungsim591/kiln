@@ -178,9 +178,9 @@ fn server_started_here(s: &mut Session) -> Result<bool> {
     let bytes = match s.read(&RPath::new(crate::paths::game::BOOT_JSON)?, 1 << 20) {
         Ok(Some(b)) => b,
         Ok(None) => return Ok(false),
-        // a folder of that name, or a file too large for a boot record: no proof
-        Err(e) if matches!(e.code, ErrorCode::InvalidArgument | ErrorCode::Refused | ErrorCode::NotFound) => return Ok(false),
-        Err(e) => return Err(e),
+        Err(e) if e.code == ErrorCode::Canceled => return Err(e),
+        // Missing, unreadable, not a plain file, or too large: none proves this is the game folder.
+        Err(_) => return Ok(false),
     };
     Ok(serde_json::from_slice::<Boot>(&bytes).is_ok_and(|b| {
         b.side == crate::manifest::RunSide::Server
