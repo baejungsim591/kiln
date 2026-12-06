@@ -40,6 +40,16 @@ public sealed class PackageFilesTests : ModsFixture
     }
 
     [Fact]
+    public void File_id_info_matches_the_windows_abi()
+    {
+        // FILE_ID_128 is 16 bytes at offset 8, not a 16-byte-aligned field at offset 16.
+        Assert.Equal(24, System.Runtime.InteropServices.Marshal.SizeOf<ModFileDirectory.FileIdInfo>());
+        Assert.Equal((nint)0, System.Runtime.InteropServices.Marshal.OffsetOf<ModFileDirectory.FileIdInfo>("Volume"));
+        Assert.Equal((nint)8, System.Runtime.InteropServices.Marshal.OffsetOf<ModFileDirectory.FileIdInfo>("Low"));
+        Assert.Equal((nint)16, System.Runtime.InteropServices.Marshal.OffsetOf<ModFileDirectory.FileIdInfo>("High"));
+    }
+
+    [Fact]
     public void File_identity_prefers_the_128_bit_id_and_falls_back_only_where_it_is_unsupported()
     {
         var legacyCalls = 0;
@@ -76,6 +86,18 @@ public sealed class PackageFilesTests : ModsFixture
         Assert.Null(ModFileDirectory.IdentityOf(Path.Combine(dir, "missing"), followLinks: true));
         Assert.Null(ModFileDirectory.IdentityOf(Path.Combine(dir, "file"), followLinks: true));
         Assert.NotEqual(ModFileDirectory.IdentityOf(dir, true), ModFileDirectory.IdentityOf(Root, true));
+    }
+
+    [Fact]
+    public void Identity_only_lookups_follow_folder_links_but_refuse_strict_root_links()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(Root, "identity-target")).FullName;
+        var alias = Path.Combine(Root, "identity-alias");
+        try { Directory.CreateSymbolicLink(alias, target); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        { Assert.Skip("this platform or account cannot create links: " + e.Message); }
+        Assert.Equal(ModFileDirectory.IdentityOf(target, true), ModFileDirectory.IdentityOf(alias, true));
+        Assert.Throws<IOException>(() => ModFileDirectory.IdentityOf(alias, false));
     }
 
     [Fact]
