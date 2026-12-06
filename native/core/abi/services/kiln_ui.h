@@ -539,7 +539,11 @@ enum {
     KILN_UI_KEY_GAMEPAD_LT = 20,        /* left trigger pulled (from 30 of 255) */
     KILN_UI_KEY_GAMEPAD_RT = 21,        /* right trigger pulled */
     KILN_UI_KEY_GAMEPAD_B = 22,         /* face button right (Xbox B): Back, for a host that claims it (claim_back) */
-    KILN_UI_KEY_COUNT = 23,             /* 20 before 0.2.0-dev.32.2 */
+    /* 0.2.0-dev.32.23 (an older kiln-ui.dll answers false for these): the letters, by the key's place on the player's
+     * layout as Dear ImGui names it (ImGuiKey_A..Z); KILN_UI_KEY_A + 5 is F as KILN_UI_KEY_F is */
+    KILN_UI_KEY_A = 23,
+    KILN_UI_KEY_Z = 48,
+    KILN_UI_KEY_COUNT = 49,             /* 20 before 0.2.0-dev.32.2, 23 before 0.2.0-dev.32.23 */
 };
 
 /* key_pressed flags */

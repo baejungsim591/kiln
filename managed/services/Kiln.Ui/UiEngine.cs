@@ -76,7 +76,7 @@ internal static class UiModCalls
     }
 }
 
-internal static unsafe class UiEngine
+internal static unsafe partial class UiEngine
 {
     private static readonly object Lock = new();
     private static int _started;
@@ -1126,6 +1126,7 @@ internal static unsafe class UiEngine
                 continue;
             }
             if (b.Key.Mods != mods) continue;
+            if (b.WindowOnly && !WindowKeyFires(b.Owner, k.Captured != 0)) continue;  // a mod's window key: in its window only
             // bindings keep working while a mod's own window has the input (its toggle key must close it); only the
             // Kiln menu takes the keys for itself
             if (k.Captured != 0 && !b.WhileCapturing && Ui.MenuOpen) continue;

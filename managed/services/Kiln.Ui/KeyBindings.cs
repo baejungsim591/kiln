@@ -324,7 +324,7 @@ internal static class PadKeys
 }
 
 /// <summary>One registered key binding (Forge: a KeyMapping).</summary>
-public sealed class KeyBinding : IDisposable
+public sealed partial class KeyBinding : IDisposable
 {
     internal KeyBinding(string id, KeyChord defaultKey, Action? onPress, string description, string category, ModContext? owner)
     {
@@ -397,7 +397,7 @@ public sealed class KeyBinding : IDisposable
 
 /// <summary>Key bindings: register, remap, persist (<c>&lt;configDir&gt;/keybinds.json</c>: kiln/config or the profile's configDir).</summary>
 [ClientOnly]
-public static class KeyBindings
+public static partial class KeyBindings
 {
     private static readonly object Lock = new();
     private static KeyBinding[] _all = [];

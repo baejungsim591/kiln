@@ -209,6 +209,81 @@ public enum UiKey : uint
     /// <summary>The right face button (Xbox B, PlayStation Circle): Back. Experimental (KILNX033).</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     GamepadB,
+    /// <summary>The letter A (the key in its place on the player's layout). Since 0.2.0-dev.32.23, not while a text field has the keyboard; prefer a window key the player can change (<see cref="KeyBindings.RegisterWindowKey"/>). Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    A = 23,
+    /// <summary>The letter B, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    B = 24,
+    /// <summary>The letter C, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    C = 25,
+    /// <summary>The letter D, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    D = 26,
+    /// <summary>The letter E, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    E = 27,
+    /// <summary>The letter G, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    G = 29,
+    /// <summary>The letter H, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    H = 30,
+    /// <summary>The letter I, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    I = 31,
+    /// <summary>The letter J, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    J = 32,
+    /// <summary>The letter K, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    K = 33,
+    /// <summary>The letter L, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    L = 34,
+    /// <summary>The letter M, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    M = 35,
+    /// <summary>The letter N, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    N = 36,
+    /// <summary>The letter O, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    O = 37,
+    /// <summary>The letter P, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    P = 38,
+    /// <summary>The letter Q, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    Q = 39,
+    /// <summary>The letter R, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    R = 40,
+    /// <summary>The letter S, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    S = 41,
+    /// <summary>The letter T, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    T = 42,
+    /// <summary>The letter U, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    U = 43,
+    /// <summary>The letter V, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    V = 44,
+    /// <summary>The letter W, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    W = 45,
+    /// <summary>The letter X, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    X = 46,
+    /// <summary>The letter Y, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    Y = 47,
+    /// <summary>The letter Z, as <see cref="A"/>. Experimental (KILNX033).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    Z = 48,
 }
 
 /// <summary>Where the next widget goes (<see cref="UiDraw.Cursor"/>). X/Y are window-local (for
@@ -429,7 +504,10 @@ public sealed unsafe partial class UiDraw
     public bool KeyPressed(UiKey key, bool repeat = false, bool claim = false)
     {
         var t = T3;
-        return t != null && t->KeyPressed((uint)key, (repeat ? 1u : 0u) | (claim ? 2u : 0u)) != 0;
+        if (t == null) return false;
+        // a letter (0.2.0-dev.32.23) is text while a field has the keyboard, never a shortcut
+        if (key is >= UiKeyLetters.First and <= UiKeyLetters.Last && UiWidgets.Input.TextActive) return false;
+        return t->KeyPressed((uint)key, (repeat ? 1u : 0u) | (claim ? 2u : 0u)) != 0;
     }
 
     /// <summary>The modifier keys held now: Ctrl, Shift and Alt as Dear ImGui's io has them this frame (<c>KeyCtrl</c>,

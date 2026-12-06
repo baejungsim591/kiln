@@ -758,6 +758,28 @@ when you give none), with a Keyboard and a Controller column. The player rebinds
 an owner's, or unbinds; actions that share a key are marked "Shared binding". Give each binding a description: it is
 the action's name there (without one, the id in words).
 
+**Window keys (since 0.2.0-dev.32.23).** A shortcut that belongs inside your windows ("R: refresh", "P: pause the
+queue") is `KeyBindings.RegisterWindowKey(id, "R", "Refresh the ledger")`. It is on the Keys page with your other keys,
+so the player can move it, reset it or unbind it, and it fires only while one of your screens is on top, or, with no
+Kiln screen open, while one of your interactive windows is open: never in play, on the game's screens, in another mod's
+window, in Kiln's menu or while a text field has the keyboard. Two mods' window keys on one key are not a clash on the
+Keys page (they never fire together); a window key on a key another binding uses everywhere is. Read it in your draw
+callback with `ui.KeyPressed(binding)` (or give it an `OnPress`), and show it in your hint bar with
+`KeyBindings.HintKey(binding)`, which follows the player's choice (null when it is unbound or moved to a controller).
+A controller button bound to it does not fire: a controller moves through your window.
+
+```csharp
+_refresh = KeyBindings.RegisterWindowKey("ledger.refresh", "R", "Refresh the ledger");
+...
+if (ui.KeyPressed(_refresh)) Refresh();
+ui.HintBar([new UiHint(UiHintAction.Alt, "Refresh", KeyBindings.HintKey(_refresh)), ...]);
+```
+
+For a letter the player is not meant to change, `ui.KeyPressed(UiKey.R)` reads it straight from Dear ImGui (since
+0.2.0-dev.32.23, `UiKey.A` to `UiKey.Z`; `UiKey.F` is older and is the same key). A letter never answers true while a
+text field has the keyboard (it is typing then). These keys are not on the Keys page and do not take part in its clash
+marks, so prefer a window key for anything a player could want elsewhere.
+
 ### Confirmations
 
 `await Ui.Confirm(title, body, yes, no, token)` asks the player a yes / no question ([ui.md](../ui.md)). While Kiln's

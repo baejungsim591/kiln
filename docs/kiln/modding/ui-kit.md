@@ -259,6 +259,8 @@ Kiln's pages follow a few rules; follow them and your window reads like theirs.
 - **Pick, don't type.** A choice is a `Dropdown`, a `Toggle`, a `ValueSlider`, item slots (`ItemSlotTile`, `k.ItemSlot`)
   or a list to pick from, not a text field the player types an id, an enum or a time into. Text fields are for words that
   are the player's own (a name, a search).
+- **Window shortcuts are keys.** A letter that does something in your window is `KeyBindings.RegisterWindowKey`, so it is
+  on the Keys page and the player can move it ([Your keys](game-look-ui.md#your-keys)).
 - **Words with colour.** A state is a badge with its words (`StateBadge`, `ListRow`'s `Badge` and `Tone`), never a colour
   alone.
 - **The controller works everywhere.** Every action is a widget or a `k.Hit` area, so the d-pad reaches it; give the safe

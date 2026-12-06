@@ -1,4 +1,33 @@
 #nullable enable
+[KILNX033]Kiln.KeyBinding.WindowOnly.get -> bool
+[KILNX033]static Kiln.KeyBindings.HintKey(Kiln.KeyBinding! binding) -> string?
+[KILNX033]static Kiln.KeyBindings.RegisterWindowKey(string! id, string! defaultKey, string? description = null, string? category = null) -> Kiln.KeyBinding!
+[KILNX033]Kiln.UiDraw.KeyPressed(Kiln.KeyBinding! binding) -> bool
+[KILNX033]Kiln.UiKey.A = 23 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.B = 24 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.C = 25 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.D = 26 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.E = 27 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.G = 29 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.H = 30 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.I = 31 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.J = 32 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.K = 33 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.L = 34 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.M = 35 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.N = 36 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.O = 37 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.P = 38 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Q = 39 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.R = 40 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.S = 41 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.T = 42 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.U = 43 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.V = 44 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.W = 45 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.X = 46 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Y = 47 -> Kiln.UiKey
+[KILNX033]Kiln.UiKey.Z = 48 -> Kiln.UiKey
 [KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
 [KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
