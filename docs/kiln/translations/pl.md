@@ -12,8 +12,8 @@ Below: the choices the translation made, its glossary, and what a native speaker
 pl-PL text table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
 "(game)" rows below are the game's wording; change them only if the game changes them.
 
-As of the 2026-12-06 fill, `launcher/src/i18n/pl.json` contains 7715 text values and `runtime/locales/pl.json` contains
-1510 text values (including additional Polish plural forms). Every source text is translated: 0 of 7122 launcher texts and
+As of the 2026-12-06 fill and source review, `launcher/src/i18n/pl.json` contains 7719 text values and `runtime/locales/pl.json` contains
+1513 text values (including additional Polish plural forms). Every source text is translated: 0 of 7122 launcher texts and
 0 of 1447 in-game texts are left out (plural groups counted once). 264 launcher and 57 in-game values equal English on
 purpose: names (Kiln, Steam, Steam Deck, Nexus Mods, ShroudForge, Pack Studio, Crucible, Discord, Rich Presence, Xbox,
 PlayStation, Nintendo Switch, AMD FSR, Intel XeSS, OptiScaler, DLSSTweaks, Wine, kilnctl, umu-launcher, Valve), words
@@ -32,8 +32,8 @@ X {x} · Z {z}, {name} ({id}), compass letters). Machine translation by an AI ag
 
 ## Plurals
 - Polish CLDR uses `one` for 1; `few` for integers ending in 2–4 except 12–14; `many` for other integers; and `other`
-  for fractions. Counted nouns normally have all four forms. Some count-neutral groups instead use an `other` fallback;
-  for example, `buildFeatures.otherSideCount` has "Liczba funkcji: {count}" outside the singular.
+  for fractions. All 199 launcher and 22 in-game plural groups explicitly have all four forms. Count-neutral groups
+  repeat their wording; for example, `buildFeatures.otherSideCount` has "Liczba funkcji: {count}" outside the singular.
 - `other` is not always the same as `many`: `crucible.preview.downloadSome` uses "{count} moda" for fractions and
   "{count} modów" for `many`. Most counts in the UI are whole numbers; the existing fraction forms still need a native read.
 - Where English counts without a plural object ("{count} skipped", "{n} found"), Polish uses "Label: {count}" to avoid

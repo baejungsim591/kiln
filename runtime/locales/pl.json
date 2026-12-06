@@ -779,7 +779,7 @@
         "one": "Przywrócić domyślną wartość ustawienia?",
         "few": "Przywrócić domyślne wartości {count} ustawień?",
         "many": "Przywrócić domyślne wartości {count} ustawień?",
-        "other": "Przywrócić domyślne wartości {count} ustawień?"
+        "other": "Przywrócić domyślne wartości {count} ustawienia?"
       },
       "keep": "Zostaw ustawienia",
       "confirm": "Przywróć"
@@ -1194,6 +1194,9 @@
       "other": "Kiln: {count} moda się nie uruchomiło."
     },
     "names_more": {
+      "one": "{names} i jeszcze {count}",
+      "few": "{names} i jeszcze {count}",
+      "many": "{names} i jeszcze {count}",
       "other": "{names} i jeszcze {count}"
     },
     "where": "Zobacz Mody w menu Kiln lub stronę Graj w launcherze."

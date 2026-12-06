@@ -9,6 +9,8 @@
     "serverFeatures": "Funkcje serwera (to normalne w kliencie gry)",
     "otherSideCount": {
       "one": "{count} funkcja",
+      "few": "Liczba funkcji: {count}",
+      "many": "Liczba funkcji: {count}",
       "other": "Liczba funkcji: {count}"
     },
     "pending": "Oczekujące na sesję: {count}",
@@ -20,6 +22,8 @@
     "noReason": "Kiln nie podał wyjaśnienia (przyczyna: {reason}).",
     "off": {
       "one": "{count} funkcja wyłączona",
+      "few": "Wyłączone funkcje: {count}",
+      "many": "Wyłączone funkcje: {count}",
       "other": "Wyłączone funkcje: {count}"
     }
   },
