@@ -367,7 +367,8 @@ plain DLL.
 - Activation renders each engine's own state files from the profile (EMF ini, `shroudtopia.json` mods block, Greeneye
   `enabled`, Enshwick folder presence), so the engines' own loaders, if present, agree with the profile.
 - Play-once `no-mods` and `vanilla` must cover every engine. That is automatic for hosted ones; set-aside loaders
-  stay set aside.
+  stay set aside. Since 0.2.0-dev.32.25 a `no-mods` start also restores the game data the data writers wrote
+  (kiln-eml, kiln-shroudforge, restore-only); a `vanilla` start runs no Kiln code and restores nothing.
 
 ### 3.4 Settings UIs for every format
 

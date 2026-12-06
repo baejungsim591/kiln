@@ -1105,6 +1105,52 @@ unverified-build prompt is unchanged. Test: `native/plugins/shroudforge/tests/te
 red with the check stubbed to "always load": 27 of 35 checks failed). The Wine suites (`run.py`, `launch.py`) were
 not run for this change; their fake host has no `build_info`, so they take the "check skipped" path.
 
+### 5.10 Play once without mods puts the clean game data back (0.2.0-dev.32.25)
+
+A player's "Play once: Without mods" ran on game data that ShroudForge's startup pass of his last modded start had
+written (93,194 resources against the game's 92,960), and the game crashed: Kiln loaded no plugin in that mode, so
+nothing put the clean data back. The owner's decision (2026-12-06): the button does what it says, with no warning or
+offer before the start.
+- **The core** (`native/core/src/early_plugins.h` `own_plugin_loads`): in a no-mods start Kiln's early step loads only
+  its two game-data writers, `kiln-eml.dll` and `kiln-shroudforge.dll`, and its plugin step loads none, as before.
+  kiln-eml's `kiln_plugin_early` and `on_ready` run first (`provider_before`).
+- **kiln-eml** runs its no-EML-mods restore with its ownership checks and keeps the install lock
+  ([eml.md](eml.md)). With a ShroudForge pass on record, output it cannot prove it wrote, or a `.kfc.bak` pair of an
+  earlier game build, is ShroudForge's (the two share the pair), and kiln-eml leaves it to this plugin (`playOnce`
+  `shroudforge`, an info line).
+- **kiln-shroudforge** (`src/play_once.h`; `kiln_plugin_early` defers to its early `on_ready`, which then comes after
+  kiln-eml's): with no ShroudForge pass on record (`<paths.state>/state.json` `assets` status `applied`, `preparing` or
+  `failed`) it loads no runtime: nothing to put back. Otherwise it picks the runtime as for a hosted start (kiln.json,
+  the game build check), takes only one that exports `shroudforge_host_skip_all_packages` (the fork's
+  `kiln/abi/host_skip.h`, fork commit `a5c71407`; an older or installed runtime would run the switched-on packages),
+  checks that kiln-eml's run is over (`kiln.eml` phase done, idle or failed: kiln-eml holds the install lock; it is
+  never asked to stand aside) or takes the lock itself without kiln-eml, has every package off, and calls
+  `shroudforge_prepare_startup` once. With no startup mod on after an earlier pass, ShroudForge puts its clean copy
+  back byte for byte and records `applied` with `mods: []`, as when the last startup mod is switched off (the fork's
+  `every_package_off_at_the_hosts_request_puts_the_clean_copy_back_and_the_next_start_applies_again`). Nothing more:
+  no `shroudforge_create`, no `KfcRuntimeInitialize`, no engine hooks, no helper, no key feed, no worker. No package's
+  files or switches change, so the next start with mods runs the pass with them again, as after any profile change.
+- **What it says:** one kiln.log line and `kiln/state/shroudforge.json` `playOnce` `{restore, mayBeModified, reason}`
+  (the support report carries `kiln/state/*.json`): `restored` (`ShroudForge's startup pass ran with every mod off and
+  put the clean copy of the game data back`), `clean` (no pass on record, or an earlier start's pass with no startup mod
+  left the clean copy and nothing changed since), or `not-restored` with the reason, as a warning: `Play once without
+  mods: ShroudForge could not put the clean game data back (<reason>); the game starts anyway, and its data may still
+  be modified by the ShroudForge mods of an earlier start. Steam's "Verify integrity of game files" puts the original
+  files back`. The start always goes on (owner): a pass that failed or refused its clean copy (stale game data after an
+  update; `mode` `failed` with `startupPrepared` false, so kiln-manage's `sf_startup.rs` reads ShroudForge's record for
+  the launcher as after any failed preparation), a runtime without the export, a refused skip list, kiln-eml's run not
+  over, the game build check, ShroudForge's own loader in the process, kiln.json's `"backend": "kiln"` or
+  `KILN_SHROUDFORGE=0`. `mode` is `off` with the reason `play-once without mods` otherwise.
+- **Not covered:** a no-mods start on a game build Kiln has not verified is safe idle (the core runs no early plugin),
+  so nothing is restored there; ShroudForge's own loader (its `dbghelp.dll` proxy) runs its mods in any start; with kiln.json
+  `"backend": "kiln"` (Kiln's interpreter, kiln-sfi) this plugin hosts no runtime, so a kiln-mode pass's output is not
+  put back by it (whether kiln-eml's restore covers it was not checked).
+- **Tests:** `native/plugins/shroudforge/tests/run.py` `KILN_SF_ONLY=play-once` (9 cases under Wine: restored, nothing on
+  record, already clean, the stale-copy refusal, an old runtime, a refused skip list, kiln-eml not done, without
+  kiln-eml, `KILN_SHROUDFORGE=0`; each asserts no `create`, `update`, `init` or kiln-eml stand-aside and an unchanged
+  package switch); the fork's `kiln_host_skip` tests and the pass test above; kiln-eml
+  `plugin::tests::play_once_without_mods_runs_only_the_restore`; the core's `native/core/tests/test-early-plugins.sh`.
+
 ## 6. What other agents need to do (detect, launcher)
 
 - **Installer** (agent `detect`, `install.rs`): when ShroudForge is installed, install "next to ShroudForge" by default.
@@ -1432,7 +1478,8 @@ Review regressions: `native/plugins/shroudforge/tests/review_test.py` uses isola
 recursive source export (including nested gitlinks and spaces), reproducibility, incomplete notices, stale outputs,
 failed EML/SF builds and archive builds without Git. `tests/early_test.cpp` checks PE bounds and runtime versions.
 `tests/run.py` drives fake DLLs under Wine to check fallback, ABI rejection, writer reservation, update faults,
-serial shutdown and the host key feed (`KILN_SF_ONLY=<prefix>` runs some cases only); it never loads a game binary.
+serial shutdown, the host key feed and the play-once restore (`KILN_SF_ONLY=<prefix>` runs some cases only); it never
+loads a game binary.
 `tests/real_keys.py` runs the built component behind the adapter (section 5.6); it reads copies of the client's
 `enshrouded.exe` and archive and never runs them:
 `real_keys.py <tests bin> <kiln-shroudforge.dll> <out>/shroudforge-build/shroudforge <game client folder>`. A source-archive release also needs the reviewed fork's `kiln/build.sh`
