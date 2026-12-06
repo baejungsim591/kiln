@@ -5637,7 +5637,7 @@
         },
         {
           "title": "Less stutter on busy servers",
-          "text": "When players are together, the server checks shared mod data once instead of once per player, and character mod values only re-send what changed.",
+          "text": "When players are together, the server checks shared mod data once instead of once per player, and character mod values only re-send what changed. Servers also spend less time each tick re-reading the player list, crafting-stock clients and skill-tree owners.",
           "area": "servers",
           "kind": "improved"
         }
