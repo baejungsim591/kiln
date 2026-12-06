@@ -617,6 +617,31 @@ int main() {
         constants = {{"build/cursor.material", 0x68}, {"build/client.row_group_stride", 0x648}};
         g_build = before; g_build_feat = true; api.symbol = nullptr; api.feature = nullptr;
     }
+    // Snapshot transitions must format the count only when enabled, and preserve the rate-limit suffix either way.
+    struct SnapshotLogCase {
+        decltype(&t_set_build_stock) set;
+        LogLimit* limit;
+        const char* enabled;
+        const char* cleared;
+    };
+    for (const auto& c : {
+             SnapshotLogCase{t_set_lock_stock, &g_log_lock_snap, "locks: the server counts lock items from linked sources: 1 item row(s)",
+                             "locks: lock snapshot cleared: the game's own lock checks again"},
+             SnapshotLogCase{t_set_respec_stock, &g_log_respec_snap, "respec: the server counts the respec item from linked sources: 1 item row(s)",
+                             "respec: respec snapshot cleared: the game's own respec counts again"},
+             SnapshotLogCase{t_set_build_stock, &g_log_build_snap, "build: the server counts building materials from linked sources: 1 item row(s)",
+                             "build: building snapshot cleared: the game's own material checks again"}}) {
+        c.set(0, nullptr, 0);
+        for (const char* suffix : {"", " (more held back)"}) {
+            KilnStationStack row{STONE, 35};
+            for (uint32_t on : {1u, 0u}) {
+                c.limit->budget.store(*suffix ? 0 : 1); c.limit->last.store(-10000); c.limit->held.store(2);
+                logs.clear();
+                CHECK(c.set(on, on ? &row : nullptr, on ? 1 : 0) == KILN_OK);
+                CHECK(logs.size() == 1 && logs[0] == std::string(on ? c.enabled : c.cleared) + suffix);
+            }
+        }
+    }
     std::printf("build sources: %d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

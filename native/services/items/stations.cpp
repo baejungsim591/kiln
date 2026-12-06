@@ -4838,10 +4838,13 @@ KilnResult KILN_CALL t_set_lock_stock(uint32_t on, const KilnStationStack* rows,
         g_lock_on.store(on != 0, std::memory_order_release);
     }
     if (on != static_cast<uint32_t>(was))
-        if (const uint32_t n = g_log_lock_snap.take())
-            LOGI(on ? "locks: the server counts lock items from linked sources: %u item row(s)%s"
-                    : "locks: lock snapshot cleared: the game's own lock checks again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_lock_snap.take()) {
+            if (on)
+                LOGI("locks: the server counts lock items from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("locks: lock snapshot cleared: the game's own lock checks again%s", n > 1 ? " (more held back)" : "");
+        }
     return KILN_OK;
 }
 KilnResult KILN_CALL t_lock_asks(KilnItemId* out, uint32_t capacity, uint32_t* out_count) {
@@ -5007,10 +5010,13 @@ KilnResult KILN_CALL t_set_respec_stock(uint32_t on, const KilnStationStack* row
     }
     if (on != static_cast<uint32_t>(was)) {
         for (auto& last : g_respec_last) last.store(0, std::memory_order_relaxed);
-        if (const uint32_t n = g_log_respec_snap.take())
-            LOGI(on ? "respec: the server counts the respec item from linked sources: %u item row(s)%s"
-                    : "respec: respec snapshot cleared: the game's own respec counts again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_respec_snap.take()) {
+            if (on)
+                LOGI("respec: the server counts the respec item from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("respec: respec snapshot cleared: the game's own respec counts again%s", n > 1 ? " (more held back)" : "");
+        }
     }
     return KILN_OK;
 }
@@ -5669,10 +5675,13 @@ KilnResult KILN_CALL t_set_build_stock(uint32_t on, const KilnStationStack* rows
         g_build_on.store(on != 0, std::memory_order_release);
     }
     if (on != static_cast<uint32_t>(was))
-        if (const uint32_t n = g_log_build_snap.take())
-            LOGI(on ? "build: the server counts building materials from linked sources: %u item row(s)%s"
-                    : "build: building snapshot cleared: the game's own material checks again%s",
-                 static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+        if (const uint32_t n = g_log_build_snap.take()) {
+            if (on)
+                LOGI("build: the server counts building materials from linked sources: %u item row(s)%s",
+                     static_cast<unsigned>(kept), n > 1 ? " (more held back)" : "");
+            else
+                LOGI("build: building snapshot cleared: the game's own material checks again%s", n > 1 ? " (more held back)" : "");
+        }
     return KILN_OK;
 }
 
