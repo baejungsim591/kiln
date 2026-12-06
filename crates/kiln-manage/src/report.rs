@@ -15,7 +15,7 @@
 //! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, XHL-Core's XHL-Native-Plugin-Host.log,
 //! other mods' logs in the game folder (BuildingTools.log, shroudlink.log, auto-loot-plus.log: OTHER_MOD_LOGS; Advanced Terrain
 //! Edit's AdvancedTerrainEdit/*.log: FOLDER_MOD_LOGS), the newest crash
-//! report; `kiln/state/*.json`, `kiln/profile.json`,
+//! report; `kiln/state/*.json`, `kiln/state/overlay-start.guard`, `kiln/profile.json`,
 //! `kiln/chain.ini`, `kiln/kiln.json`, `kiln/.install.json`), `greeneye-mods/<id>/<game|library>/*.log|*.status` (tails of each Greeneye
 //! mod's own log and status files, with Greeneye Loader's logs under `game/`), `mod-data/<id>/*.log` (tails of each enabled
 //! Kiln and native mod's own logs in its data folder: [`mod_data_logs`]), `launcher/launcher.log` (tail), `listings/*.txt` (names,
@@ -1238,6 +1238,26 @@ pub fn os_info() -> OsInfo {
 
 // ---------------------------------------------------------------- reading helpers
 
+/// kiln.ui's overlay crash guard record (native/services/ui/overlay_guard.h `encode`, format 5 since 0.2.0-dev.32.8).
+const OVERLAY_GUARD: &str = "kiln/state/overlay-start.guard";
+
+/// The record in words: phase, the overlay's start stage it last reached, earlier closes. "trying" with a stage before
+/// "first frame presented" and the game not running: that start ended there without a normal exit.
+fn overlay_guard_line(text: &str) -> String {
+    const PHASES: [&str; 5] = ["complete", "trying", "guarded (drawing off for one start)", "retry",
+        "locked (drawing off until the record is deleted)"];
+    const STAGES: [&str; 8] = ["before hooks", "hooks installed", "instance seen", "device seen", "swapchain created",
+        "the overlay's first draw", "the game stalled after the overlay's first frame", "first frame presented"];
+    let n: Vec<usize> = text.split_whitespace().take(5).map_while(|w| w.parse().ok()).collect();
+    match n[..] {
+        [5, phase, stage, failed, count] if phase < PHASES.len() && stage < STAGES.len() && failed < STAGES.len() => {
+            let earlier = if count > 0 { format!("; {count} earlier close at {}", STAGES[failed]) } else { String::new() };
+            format!("{}, stage {}{earlier}", PHASES[phase], STAGES[stage])
+        }
+        _ => "a record this launcher does not read".into(),
+    }
+}
+
 fn rel(game: &Path, r: &str) -> PathBuf {
     r.split('/').fold(game.to_path_buf(), |p, c| p.join(c))
 }
@@ -1963,6 +1983,9 @@ pub fn build(input: &ReportInput) -> Report {
             let _ = writeln!(ls, "boot.json:     none (Kiln has not started in this game, or this is not where it writes)");
         }
     }
+    if let Ok(Some((bytes, _))) = head(&rel(&game, OVERLAY_GUARD), 512) {
+        let _ = writeln!(ls, "Overlay guard: {}", overlay_guard_line(&String::from_utf8_lossy(&bytes)));
+    }
     let mods = crate::state::read_mods(&game).unwrap_or_else(|e| {
         cx.err("kiln/state/mods.json", e.message);
         None
@@ -2314,7 +2337,7 @@ pub fn build(input: &ReportInput) -> Report {
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".json") && !n.starts_with('.'))
+        .filter(|n| (n.ends_with(".json") && !n.starts_with('.')) || format!("kiln/state/{n}") == OVERLAY_GUARD)
         .collect();
     state_files.sort();
     for n in state_files {

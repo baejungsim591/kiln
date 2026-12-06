@@ -1734,6 +1734,23 @@ fn failed_mods_and_crash() {
     assert!(crash.contains("-- Tasks --") && crash.contains("task=\"loot-scan\""), "the crash report's task lines are kept: {crash}");
 }
 
+/// KR-8AF9 (2026-12-06): a start that took two tries, the first closing after the game made its Vulkan device. Kiln's
+/// overlay crash guard had the answer (the next start leaves the overlay's drawing off), but its record was not in the
+/// report. It is collected, and the last start's section says what it holds.
+#[test]
+fn overlay_crash_guard_record_is_in_the_report() {
+    let f = Fx::healthy("overlay-guard");
+    assert!(!build(&f.input()).summary.contains("Overlay guard:"));
+    f.w("kiln/state/overlay-start.guard", "5 1 3 3 1 0 0.2.0-dev.32.20 w2-1f2e\n");
+    let r = build(&f.input());
+    assert!(file(&r, "game/kiln/state/overlay-start.guard").is_some_and(|t| t.starts_with("5 1 3 3 1 0")), "the record is collected");
+    assert!(r.summary.contains("Overlay guard: trying, stage device seen; 1 earlier close at device seen"), "{}", r.summary);
+    f.w("kiln/state/overlay-start.guard", "5 2 3 3 1 0 0.2.0-dev.32.20 w2-1f2e\n");
+    assert!(build(&f.input()).summary.contains("Overlay guard: guarded (drawing off for one start), stage device seen; 1 earlier close"));
+    f.w("kiln/state/overlay-start.guard", "garbage");
+    assert!(build(&f.input()).summary.contains("Overlay guard: a record this launcher does not read"));
+}
+
 /// Player report (Nexus, 2026-11-11): a client's server mods (Loot Leveler) are "skipped" in the menu's mods.json and
 /// start with the player's own world. The report says so in words, and does not count them as failed.
 #[test]
