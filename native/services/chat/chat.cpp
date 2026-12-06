@@ -431,12 +431,14 @@ void KILN_CALL on_world(const KilnWorldEvent* ev, void*) {
 KilnResult KILN_CALL subscribe(KilnOwner owner, KilnChatReceiveFn fn, void* user, KilnHandle* out) {
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     if (!g_can_receive) return KILN_ERR_UNAVAILABLE;
-    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     auto s = std::make_shared<Sub>();
     s->owner = owner;
     s->fn = fn;
     s->user = user;
     std::lock_guard lock(g_subs_mutex);
+    // bugs-1206: under the list's lock, which the owner-retiring observer takes after its mark: a subscribe racing the
+    // revoke is refused here, or listed before the observer takes the lock and removed by it
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;
     s->handle = g_next_handle++;
     g_subs.push_back(s);
     g_sub_count.store(static_cast<uint32_t>(g_subs.size()));
@@ -454,8 +456,8 @@ KilnResult KILN_CALL unsubscribe(KilnHandle handle) {
     return KILN_OK;
 }
 
-// bugs-1206 (services/owner_retire.h): a revoked owner's subscribers go as on unsubscribe (any thread, the list's lock):
-// a delivery that took its copy of the list before skips them (live), none after has them.
+// bugs-1206 (services/owner_retire.h): a revoked owner's subscribers go as on unsubscribe (any thread, the list's lock,
+// never waits): a delivery that took its copy of the list before skips them (live), none after has them.
 void KILN_CALL owner_retiring(KilnOwner owner, void*) {
     kiln::retire::mark(owner);
     std::lock_guard lock(g_subs_mutex);
