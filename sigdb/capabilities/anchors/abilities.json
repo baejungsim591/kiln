@@ -18,7 +18,7 @@
     "managed/services/Kiln.Abilities/Harvest/HarvestTargets.cs:209-229": "internal static (CapabilityState",
     "managed/services/Kiln.Abilities/Harvest/Harvesting.cs:131": "public const string Capability",
     "native/core/abi/services/kiln_abilities.h:28": "#define KILN_ABILITIES_SERVICE",
-    "native/core/src/tick.cpp:228-230": "if (!sigdb::feature(\"impact",
+    "native/core/src/tick.cpp:230-232": "if (!sigdb::feature(\"impact",
     "native/services/abilities/abilities.cpp:766-781": "uint64_t __fastcall hk_register",
     "native/services/abilities/abilities.cpp:796-811": "uint32_t __fastcall hk_create",
     "native/services/abilities/abilities.cpp:878-896": "void __fastcall hk_run",
