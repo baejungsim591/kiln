@@ -3767,15 +3767,15 @@
         {
           "symbol": "ui/GameUiFrame",
           "mode": "observe",
-          "at": "native/services/ui/game.cpp:620"
+          "at": "native/services/ui/game.cpp:622"
         }
       ],
       "evidence": [
         "sigdb/symbols/client.d/ui.json:572",
-        "native/services/ui/game.cpp:586-596",
-        "native/services/ui/game.cpp:535-539",
-        "native/services/ui/game.cpp:442-476",
-        "native/services/ui/game.cpp:618-624",
+        "native/services/ui/game.cpp:588-598",
+        "native/services/ui/game.cpp:536-540",
+        "native/services/ui/game.cpp:443-477",
+        "native/services/ui/game.cpp:620-626",
         "managed/services/Kiln.Ui/HudScreenNames.cs:46"
       ],
       "confidence": "checked",
@@ -3958,7 +3958,7 @@
         {
           "symbol": "ui/SystemMenuEntry",
           "mode": "steer",
-          "at": "native/services/ui/game.cpp:633"
+          "at": "native/services/ui/game.cpp:635"
         }
       ],
       "writes": [
@@ -3968,14 +3968,14 @@
             "ui/SystemMenuEntry",
             "ui/SystemMenuSettings"
           ],
-          "at": "native/services/ui/game.cpp:413"
+          "at": "native/services/ui/game.cpp:414"
         }
       ],
       "evidence": [
         "sigdb/symbols/client.d/ui.json:595",
-        "native/services/ui/game.cpp:402-422",
-        "native/services/ui/game.cpp:605",
-        "native/services/ui/game.cpp:632-635"
+        "native/services/ui/game.cpp:403-423",
+        "native/services/ui/game.cpp:607",
+        "native/services/ui/game.cpp:634-637"
       ],
       "confidence": "checked"
     },
@@ -4852,7 +4852,8 @@
       "inputs": {
         "capabilities": [
           "map.view",
-          "map.view.clip"
+          "map.view.clip",
+          "ui.native_images"
         ],
         "symbols": [
           "ui/MapCanvasDraw",
@@ -4904,14 +4905,14 @@
         "kiln.map layer_info"
       ],
       "evidence": [
-        "sigdb/symbols/client.d/map-layers.json:94",
+        "sigdb/symbols/client.d/map-layers.json:88",
         "native/core/src/services/ui_map_layers.cpp:118-158",
         "native/core/src/services/ui_map_layers.cpp:182-199",
         "native/core/src/services/ui_map_layers_core.cpp:524-552",
         "native/core/tests/map_layers_sigdb_test.py:106"
       ],
       "confidence": "checked",
-      "note": "kiln#184 lane b: a mod's tiles drawn inside the game's world map, from kiln.map's link on ui/MapCanvasDraw after the game's draw returned (map.view, the visible map's clip: map.view.clip). The game's own calls under structured-exception guards; a fault turns the row off for the session. The tiles' images are Kiln's native images (kiln-ui's internal kiln.ui.native_image, lane a): at the merge add lane a's row as an input. Qualified static for clients 26430625, 27054636, 27063612, 27093864 with their measured sub-layers and offsets."
+      "note": "kiln#184 lane b: a mod's tiles drawn inside the game's world map, from kiln.map's link on ui/MapCanvasDraw after the game's draw returned (map.view, the visible map's clip: map.view.clip). The game's own calls under structured-exception guards; a fault turns the row off for the session. The tiles' images are Kiln's native images (kiln-ui's internal kiln.ui.native_image, lane a; its row ui.native_images is an input). Qualified static for clients 26430625, 27054636, 27063612, 27093864 with their measured sub-layers and offsets."
     },
     "map.fog.reveal": {
       "kind": "sigdb-feature",

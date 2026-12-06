@@ -19,6 +19,7 @@ void footer_after_frame(uintptr_t) {}
 void scale_after_frame(uintptr_t, uint64_t) {}
 void scroll_after_frame(uint64_t) {}
 void chat_rich_after_frame() {}
+void native_images::ui_frame() {}
 bool in_frame() { return false; }
 KilnResult input_feed_subscribe(KilnOwner, KilnUiWindowInputFn, void*, KilnHandle*) { return KILN_ERR_UNAVAILABLE; }
 void retire_test_owner(KilnOwner owner) {

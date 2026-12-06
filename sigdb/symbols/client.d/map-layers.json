@@ -1,7 +1,7 @@
 {
   "format": 1,
   "side": "client",
-  "comment": "kiln.map v4: map layers (kiln#184 lane b, 0.2.0-dev.32): a mod's tiles drawn inside the game's own world map, from kiln.map's existing link on ui/MapCanvasDraw (map.view) when the game's draw returns into MapCanvas, still in the map's mapScaled scope. BelowFog layers in the sub-layer MapCanvas opens right after that return (map/layer.below_fog: after the terrain's, before the fog's), AboveFog layers in the fog's (map/layer.fog), both under every marker icon (map/layer.icons and up). The game's own calls Kiln makes there: its sub-layer push (ui/SubLayerPush) and pop (ui/SubLayerPop), and its sub-UV image draw (ui/DrawImageSubUv) with the scope as the widget; the draw-capable context's gate (the scope's node, its owner, the owner's context, the context's kind and draw list) is read from DrawImageSubUv's own prologue. Clients 26430625 (5d9ef2f1), 27054636 (9dc2f50d), 27063612 (20f1d447), 27093864 (12360f80); static analysis only, nothing of it run. Evidence: dev32/out/map-layer-design/RE.md sections 2-5 and 10, docs/re/map.md \"Map layers\"; proofs: native/core/tests/map_layers_sigdb_test.py. ui/ctx.draw_list is captured, not declared here (kiln-ui's native images declare it with ui/GetUiDrawList); ui/scope.node is map.view's.",
+  "comment": "kiln.map v4: map layers (kiln#184 lane b, 0.2.0-dev.32): a mod's tiles drawn inside the game's own world map, from kiln.map's existing link on ui/MapCanvasDraw (map.view) when the game's draw returns into MapCanvas, still in the map's mapScaled scope. BelowFog layers in the sub-layer MapCanvas opens right after that return (map/layer.below_fog: after the terrain's, before the fog's), AboveFog layers in the fog's (map/layer.fog), both under every marker icon (map/layer.icons and up). The game's own calls Kiln makes there: its sub-layer push (ui/SubLayerPush) and pop (ui/SubLayerPop), and its sub-UV image draw (ui/DrawImageSubUv) with the scope as the widget; the draw-capable context's gate (the scope's node, its owner, the owner's context, the context's kind and draw list) is read from DrawImageSubUv's own prologue. Clients 26430625 (5d9ef2f1), 27054636 (9dc2f50d), 27063612 (20f1d447), 27093864 (12360f80); static analysis only, nothing of it run. Evidence: dev32/out/map-layer-design/RE.md sections 2-5 and 10, docs/re/map.md \"Map layers\"; proofs: native/core/tests/map_layers_sigdb_test.py. ui/ctx.kind, ui/ctx.kind_draw and ui/ctx.draw_list are captured, not declared here (kiln-ui's native images declare them with ui/GetUiDrawList); ui/scope.node is map.view's.",
   "symbols": {
     "ui/MapCanvasDrawReturn": {
       "comment": "MapCanvas's call of MapCanvasDraw (26430625 0xc36406, 27054636 0xc436d6, 27063612 0xc43666, 27093864 0xc43c66) and what follows at once: mov dl, map/layer.below_fog (0x81) and the call of SubLayerPush for the sub-layer MapCanvas draws its under-fog markers in. Kiln's BelowFog layers draw in that sub-layer before MapCanvas's own batches in it (lower record order), so the game's under-fog markers stay on top of them.",
@@ -82,12 +82,6 @@
     },
     "ui/owner.ctx": {
       "min_votes": 2
-    },
-    "ui/ctx.kind": {
-      "min_votes": 1
-    },
-    "ui/ctx.kind_draw": {
-      "min_votes": 1
     }
   },
   "features": {
