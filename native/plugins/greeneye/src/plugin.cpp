@@ -73,15 +73,17 @@ void note_jump(const std::string& id, uintptr_t at, const uint8_t* before, const
 // package while it lives, and the next generation starts (and asks) while the one it replaces still runs.
 KilnOwner generation_owner(const std::string& id) { return kcompat::gate::plain_owner(H.api, "greeneye", id); }
 
+bridge::IdleRevokes g_idle_revokes;  // greeneye-run-idle: revokes a live world held back, tried again in the main menu
+void retry_idle() { g_idle_revokes.retry(H.owner); }  // hot.cpp RetireDue: every safe point, after the retirements
+
 // A stopped generation's owner (hot.cpp RetireDue): the hooks and patches it installed through kiln.hooks now, the owner
 // with everything else it registered on Kiln's tick where Kiln runs mods (bridge.h release: the server world's tick thread,
-// or on a client without a server world the client world's step; at once while on_ready runs).
+// or on a client without a server world the client world's step; at once while on_ready runs or in the main
+// menu (KilnApi.run_idle)).
 // `successor` (a hot reload's swap: the mod's active generation) gets its own owner first, if it has none yet: a live
 // owner named greeneye:<id> is how kiln.gate tells a reload from an unload (gate_core.cpp live_owner_of), so the values
 // the mod wrote once stay with the generation that took over, even one that never calls the bridge (as for a Kiln mod's
 // reload). A failed start names none: its values go back unless the mod's running generation has an owner.
-bridge::IdleRevokes g_idle_revokes;  // greeneye-run-idle: revokes a live world held back, tried again in the main menu
-void retry_idle() { g_idle_revokes.retry(H.owner); }  // hot.cpp RetireDue: every safe point, after the retirements
 const char* revoke_generation(KilnOwner owner, const void* successor, bool direct) {
     static const KilnHooksApi* const hooks = [] {
         if (!H.api || !H.api->service) return static_cast<const KilnHooksApi*>(nullptr);
