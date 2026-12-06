@@ -116,10 +116,12 @@ Log.Info(_ammo.ToString());   // "... shown", or why not here (a dedicated serve
   the game's own rows (`new PlayerStorageAmmoOptions { Replace = true }` shows only the storage's).
 - On the server it takes the player's pick of such a row: Kiln checks that the storage is the sender's, the item is in
   it and is ammunition of that list, at most 4 picks a second per player, then equips the first slot holding the item
-  with `Items.Equip` (the stack stays in the storage).
-- `PlayerStorageAmmoOptions.Activate` uses `PlayerStorage.Activate` instead: the stack moves into the backpack and is
-  equipped there, and the one activated before goes back (if the equip fails, the stack goes back instead). Use it if
-  the game does not fire from a stack outside the backpack. Your own commands can call `Activate(player, index)` too.
+  with `Items.Equip`. That does not equip in place: the game selects ammunition where it lies only in the player's own
+  inventories, so it moves the stack out of the storage into the backpack (the cell that slot's selection names, or the
+  first free one) and selects it there. Nothing moves it back.
+- `PlayerStorageAmmoOptions.Activate` uses `PlayerStorage.Activate` instead: Kiln moves the stack into the backpack and
+  equips it there, and the one it activated before goes back into the storage (if the equip fails, the stack goes back
+  instead). Use it to keep the backpack tidy. Your own commands can call `Activate(player, index)` too.
 
 A client half that reads `PlayerStorage.Client.Rows` itself on a game that joined another's world cannot ask
 `Items.Get` what an item is (that game has no item catalog): `PlayerStorageRow.Flags` carries the item's `AmmoKinds` as

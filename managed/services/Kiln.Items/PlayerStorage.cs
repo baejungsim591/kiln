@@ -398,10 +398,11 @@ public sealed class PlayerStorage
     /// <summary>
     /// Makes the arrows or spell in slot <paramref name="index"/> the player's active ammunition through the backpack: the
     /// stack moves into the backpack (<see cref="Items.Move"/>) and is equipped there (<see cref="Items.Equip"/>), and the
-    /// stack this storage activated before for that slot goes back into the storage. For a game that does not fire from a
-    /// stack outside the backpack; where it does, equip the storage slot itself (<see cref="Items.Equip"/> with
-    /// <see cref="Slot"/>), which moves nothing. <see cref="PlayerStorageAmmoOptions.Activate"/> makes the HUD's picks use
-    /// this. Since 0.2.0-dev.30.7 (mod API 0.2.16).
+    /// stack this storage activated before for that slot goes back into the storage. Equipping the storage slot itself
+    /// (<see cref="Items.Equip"/> with <see cref="Slot"/>) does not equip in place either: the game selects arrows and
+    /// spells where they lie only in the player's own inventories, so it moves the stack into the backpack and selects it
+    /// there, and nothing moves it back. <see cref="PlayerStorageAmmoOptions.Activate"/> makes the HUD's picks use this.
+    /// Since 0.2.0-dev.30.7 (mod API 0.2.16).
     /// </summary>
     /// <returns>The equip's result, one step after the last move: <see cref="ItemsStatus.NoInventory"/> while the storage is
     /// not ready, <see cref="ItemsStatus.SlotChanged"/> for an empty slot, <see cref="ItemsStatus.Refused"/> for an item
@@ -495,9 +496,11 @@ public sealed class PlayerStorage
         /// <summary>
         /// Shows the arrows and spells of your mod's storage <paramref name="fullKey"/> in the HUD's ammunition and spell
         /// lists (<c>Ui.AmmoList</c>, GitHub issue 127), and takes the player's pick of such a row on the server: it equips
-        /// the stack from its storage slot (<see cref="Items.Equip"/>), or with <see cref="PlayerStorageAmmoOptions.Activate"/>
-        /// swaps it into the backpack first (<see cref="PlayerStorage.Activate"/>). Both halves of the common case in one
-        /// call: make it on both sides, in <c>OnLoad</c> of a mod with side <c>both</c>.
+        /// its storage slot (<see cref="Items.Equip"/>), which makes the game move the stack into the backpack and select it
+        /// there (the game selects ammunition in place only in the player's own inventories), or with
+        /// <see cref="PlayerStorageAmmoOptions.Activate"/> moves it into the backpack itself and puts the stack it activated
+        /// before back (<see cref="PlayerStorage.Activate"/>). Both halves of the common case in one call: make it on both
+        /// sides, in <c>OnLoad</c> of a mod with side <c>both</c>.
         /// </summary>
         /// <remarks>
         /// <para>On a game client the rows come from the client copy: one row per item (the counts of its slots added up),

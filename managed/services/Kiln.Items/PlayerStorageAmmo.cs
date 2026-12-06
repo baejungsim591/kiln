@@ -17,9 +17,10 @@ public sealed record PlayerStorageAmmoOptions
     /// game's rows (Append).</summary>
     public bool Replace { get; init; }
 
-    /// <summary>A pick swaps the chosen stack into the backpack and equips it there (<see cref="PlayerStorage.Activate"/>),
-    /// instead of equipping it from its storage slot. For a game that does not fire from a stack outside the backpack;
-    /// default false.</summary>
+    /// <summary>A pick swaps the chosen stack into the backpack and equips it there, and puts the stack it activated before
+    /// back into the storage (<see cref="PlayerStorage.Activate"/>), instead of equipping the storage slot with
+    /// <see cref="Items.Equip"/>, where the game moves the stack into the backpack and nothing moves it back; default
+    /// false.</summary>
     public bool Activate { get; init; }
 }
 
