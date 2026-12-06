@@ -7,7 +7,7 @@
 //   - a requested rollback; the automatic rollback of a mod that failed to load (or whose start ended while it loaded)
 //     and of a Kiln update whose next start did not confirm it, once and never in a loop;
 //   - every crash point: a child process runs the start and ends itself at the k-th change (each rename and journal
-//     write), for every k, in six scenarios; the next start must see the old version before it tries again (or the
+//     write), for every k, in nine scenarios (0.2.0-dev.32.26: the folder/package switches); the next start must see the old version before it tries again (or the
 //     new one when the crash came after the commit) and end with the new version; a crash while putting back too;
 //   - a change interrupted three times is dropped; a rename that fails puts everything back; a damaged or foreign
 //     journal is left alone;

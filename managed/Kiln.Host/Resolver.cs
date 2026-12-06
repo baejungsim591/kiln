@@ -35,6 +35,14 @@ internal sealed class ModCandidate
     }
 
     public override string ToString() => Manifest is { } m ? $"{m.Id} {m.Version}" : $"folder {Folder}";
+
+    /// <summary>A <c>.kiln</c>'s id and version as the loader reads them (<see cref="Kiln.ModPackageReader"/>).</summary>
+    internal static (string Id, string Version) ReadPackageManifest(string path)
+    {
+        var c = Read(path);
+        if (c.Package is null || c.Manifest is not { } m) throw new InvalidDataException(c.Error ?? $"{System.IO.Path.GetFileName(path)} is not a .kiln file");
+        return (m.Id, m.Version);
+    }
 }
 
 /// <summary>What the resolver checks against.</summary>

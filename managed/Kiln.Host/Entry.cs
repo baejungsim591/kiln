@@ -327,6 +327,7 @@ internal sealed unsafe class HostRuntime : IHostServices, IKilnBackend
         Instance = host;
         Backend.Current = host;
         ModsBackend.Current = host._mods;
+        ModPackageReader.Read = ModCandidate.ReadPackageManifest;  // Kiln.Admin's staged updates of .kiln packages
         Kiln.Testing.Tests.Starter = host.RequestTests;
         ServiceTick.HostDriven = true;  // Kiln's service tick runs from the host's Pre, not from a mod's
         host.StartTasks();  // C# tasks on the core's task pool, through the private view's lease table (Tasks.cs)

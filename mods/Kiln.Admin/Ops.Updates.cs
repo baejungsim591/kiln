@@ -20,9 +20,15 @@ internal static partial class Ops
 
     static partial void RegisterUpdates(Bridge bridge, Logger log)
     {
-        bridge.Register("update_list", _ => Guard(() => Staging.List(KilnFolder)));
-        // {kind: "mod" | "kiln", source (a folder under kiln/staged/incoming), id?, folder?, files? [{path, sha256}], label?,
-        //  sha256? (a Kiln bundle's zip, for the receipt), by?}: copied and hashed off the tick thread
+        // off the tick thread: it reads every installed .kiln's manifest (0.2.0-dev.32.26)
+        bridge.RegisterAsync("update_list", _ =>
+        {
+            var kiln = KilnFolder;
+            return Task.Run<JsonNode?>(() => Guard(() => Staging.List(kiln)));
+        });
+        // {kind: "mod" | "kiln", source (a folder under kiln/staged/incoming; a mod may be one .kiln file there, 0.2.0-dev.32.26),
+        //  id?, folder?, files? [{path, sha256}], label?, sha256? (a Kiln bundle's zip, for the receipt), by?}: copied and hashed
+        //  off the tick thread
         bridge.RegisterAsync("update_stage", async req =>
         {
             Guard(() =>
@@ -48,7 +54,8 @@ internal static partial class Ops
             log.Info($"update staged for the next start: {result["unit"]} {result["staged"]?["version"]} ({by}{(label is null ? "" : ", " + label)})");
             return result;
         });
-        // {folder (a folder under kiln/mods), id? (must be its kiln.mod.json's), label?, by?}: the folder goes at the next start,
+        // {folder (a folder or, 0.2.0-dev.32.26, a .kiln file under kiln/mods or kiln/disabled/kiln), id? (must be its
+        // manifest's), label?, by?}: it goes at the next start,
         // kept for one rollback (0.2.0-dev.31.31); nothing is removed while the server runs. Off the tick thread: it lists the
         // folder's files (the paths the kept copy will have)
         bridge.RegisterAsync("update_remove", async req =>
