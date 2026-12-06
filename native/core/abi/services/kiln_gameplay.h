@@ -19,7 +19,7 @@
  *     applied (the game removes it without moving), and a subscriber may change the destination.
  *
  * Threads: every callback runs on the tick thread (KILN_GAMEPLAY_PHASE_* says Pre or Post); game state may be read.
- * Native subscribers must unsubscribe (and remove their zones) before they unload. Since 0.2.0-dev.32.25 (bugs-1206)
+ * Native subscribers must unsubscribe (and remove their zones) before they unload. Since 0.2.0-dev.32.24 (bugs-1206)
  * the service also sees owner_revoke (kiln.hooks' owner cleanup: a mod unloading, a plugin whose start failed, a
  * stopped Greeneye generation): from the revoke on, none of that owner's subscribers is called (also in the step that
  * is running when another thread revokes it), they are removed as unsubscribe does, and the owner's later subscribe

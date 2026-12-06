@@ -140,5 +140,29 @@ int main() {
         CHECK_EQ(g_subs.count(), 0u);
     }
     kmk_test::end("release_owner after the observer still waits for a running callback; either order is idempotent");
+    kmk_test::begin();
+    {
+        int late = 0;
+        for (int trial = 0; trial < 200; ++trial) {
+            kmk::Subscribers subs;
+            Held h;
+            KilnHandle sub = 0;
+            CHECK_EQ(subs.subscribe(20, &held, nullptr, nullptr, &h, &sub), KILN_OK);
+            for (int i = 0; i < 128; ++i)
+                CHECK_EQ(subs.subscribe(20, &counted, nullptr, nullptr, &late, &sub), KILN_OK);
+            std::thread delivering([&] { subs.dispatch(&one_change); });
+            h.wait_inside();
+            std::thread releasing([&] { subs.remove_owner(20); });
+            // The explicit release has detached the list and is draining the first callback.
+            while (subs.count() != 0) std::this_thread::yield();
+            subs.close_owner(20);
+            h.release();
+            delivering.join();
+            releasing.join();
+        }
+        CHECK_EQ(late, 0);
+        std::printf("  overlapping release/revoke: %d late callback starts (expected 0)\n", late);
+    }
+    kmk_test::end("a revoke closes every callback while explicit release_owner is already draining");
     return kmk_test::finish("retire_test");
 }

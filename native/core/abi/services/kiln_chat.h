@@ -83,7 +83,7 @@ typedef struct KilnChatLineInfo {
 
 typedef struct KilnChatApi {
     KilnServiceHeader header; /* { sizeof(KilnChatApi), KILN_CHAT_VERSION } */
-    /* Players' typed lines. Any thread; delivery on the tick thread. Since 0.2.0-dev.32.25 (bugs-1206), when the core
+    /* Players' typed lines. Any thread; delivery on the tick thread. Since 0.2.0-dev.32.24 (bugs-1206), when the core
      * revokes an owner (owner_revoke: a mod unloading, a plugin whose start failed, a stopped Greeneye generation;
      * kiln.hooks' owner cleanup) its subscriptions end at once, as unsubscribe does (no line reaches them after the
      * revoke), and its later subscribe answers KILN_ERR_REVOKED. */

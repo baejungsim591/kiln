@@ -339,7 +339,7 @@ typedef struct KilnCombatApi {
     KilnResult(KILN_CALL* set_invulnerable)(KilnOwner owner, KilnEntity entity, bool on);
     bool(KILN_CALL* invulnerable)(KilnEntity entity);
     /* Drops everything `owner` holds: its god-mode entries and its queued hits (call when the owner goes away).
-     * Since 0.2.0-dev.32.25 (bugs-1206) the service also does this by itself when the core revokes an owner (owner_revoke:
+     * Since 0.2.0-dev.32.24 (bugs-1206) the service also does this by itself when the core revokes an owner (owner_revoke:
      * a mod unloading, a plugin whose start failed, a stopped Greeneye generation; kiln.hooks' owner cleanup): on the
      * revoking thread, without waiting, the owner's hit and environment callbacks start no more (also in the step that is
      * running); the rest (draining a callback still running, god mode, max-health raises, queued hits) follows on the tick

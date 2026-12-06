@@ -83,7 +83,7 @@ typedef struct KilnCombatHostilityApi {
     /* Declares (hostile = true) or withdraws `owner`'s pair (group_a, group_b), symmetric; group_a == group_b is
      * friendly fire inside a group. INVALID_ARGUMENT: a group outside 1..KILN_HOSTILITY_MAX_GROUP. */
     KilnResult(KILN_CALL* set_hostile)(KilnOwner owner, uint32_t group_a, uint32_t group_b, bool hostile);
-    /* Withdraws every group and pair of `owner`. Since 0.2.0-dev.32.25 (bugs-1206) the service also does this by itself
+    /* Withdraws every group and pair of `owner`. Since 0.2.0-dev.32.24 (bugs-1206) the service also does this by itself
      * on the tick thread when the core revokes an owner (owner_revoke; kiln.hooks' owner cleanup), and from then on the
      * owner's set_group and set_hostile answer KILN_ERR_REVOKED. */
     KilnResult(KILN_CALL* clear_owner)(KilnOwner owner);
