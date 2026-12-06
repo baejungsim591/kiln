@@ -3213,6 +3213,17 @@ fn review_k1k3_allocator_does_not_name_a_later_pass_for_an_old_log() {
 }
 
 #[test]
+fn review_k1k3_game_log_respects_the_last_bytes_of_report_budget() {
+    let f = Fx::healthy("review-game-log-budget");
+    let red = red(&f.root);
+    let mut cx = Ctx { game: Some(&f.game), red: &red, exclude: &[], files: Vec::new(), left_out: Vec::new(),
+        total: TOTAL_MAX - 8, errors: Vec::new(), findings: Vec::new() };
+    let log = GameLog { name: GAME_LOGS[0], content: read_game_log(&f.game, GAME_LOGS[0]) };
+    cx.add_game_log(&log);
+    assert!(cx.total <= TOTAL_MAX, "the truncation note must fit too: {} > {TOTAL_MAX}", cx.total);
+}
+
+#[test]
 fn review_k1k3_game_log_does_not_leak_short_common_or_overlong_names() {
     let f = Fx::healthy("review-game-log-name-length");
     for name in ["Al".to_string(), "Q".to_string(), "root".to_string(), "👻".to_string(), "LongPrivateName".repeat(8)] {

@@ -1711,12 +1711,15 @@ impl Ctx<'_> {
         }
         let left = TOTAL_MAX.saturating_sub(self.total);
         if t.len() > left {
-            let mut cut = left.saturating_sub(64);
+            const NOTE: &str = "\n... (the report's size limit cut this file)\n";
+            let mut cut = left.saturating_sub(NOTE.len());
             while cut > 0 && !t.is_char_boundary(cut) {
                 cut -= 1;
             }
             t.truncate(cut);
-            t.push_str("\n... (the report's size limit cut this file)\n");
+            if left >= NOTE.len() {
+                t.push_str(NOTE);
+            }
             self.errors.push(format!("{name}: cut, the report reached its size limit"));
         }
         self.total += t.len();
