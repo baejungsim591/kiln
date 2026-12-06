@@ -779,7 +779,7 @@
       "world": "Świat"
     },
     "group": {
-      "building": "Budowanie i kopanie",
+      "building": "Budowanie i wydobywanie",
       "crafting": "Wytwarzanie i przedmioty",
       "player": "Gracz",
       "movement": "Latanie i szybowanie"
@@ -804,7 +804,7 @@
       },
       "build_outside": {
         "label": "Budowanie poza bazami",
-        "help": "Stawiaj bloki z dala od Flame Altar. To, co zbudujesz poza bazami, zostaje w zapisie."
+        "help": "Stawiaj bloki z dala od Ołtarza Płomienia. To, co zbudujesz poza bazami, zostaje w zapisie."
       },
       "no_build_zones": {
         "label": "Budowanie w strefach zakazu",
@@ -815,8 +815,8 @@
         "help": "Stawiaj bloki nawet wtedy, gdy wrogowie są blisko."
       },
       "build_in_shroud": {
-        "label": "Budowanie w Shroud",
-        "help": "Stawiaj bloki wewnątrz Shroud."
+        "label": "Budowanie we Mgle",
+        "help": "Stawiaj bloki wewnątrz Mgły."
       },
       "base_permissions": {
         "label": "Budowanie w bazach innych graczy",
@@ -835,7 +835,7 @@
         "help": "Strzały, przedmioty do rzucania, amunicja do lasek, jedzenie, mikstury i bandaże nie są zużywane."
       },
       "mining": {
-        "label": "Obrażenia przy kopaniu",
+        "label": "Obrażenia przy wydobywaniu",
         "help": "Twoje narzędzia niszczą teren i bloki znacznie szybciej."
       },
       "invulnerability": {
@@ -855,8 +855,8 @@
         "help": "Twoja mana się nie kończy."
       },
       "shroud_timer": {
-        "label": "Zamrożenie zegara Shroud",
-        "help": "Zegar przestaje odliczać, więc Shroud nie może cię zabić."
+        "label": "Zamrożenie licznika Mgły",
+        "help": "Licznik przestaje odliczać, więc Mgła nie może cię zabić."
       },
       "unlimited_gliding": {
         "label": "Nieograniczone szybowanie",
@@ -938,19 +938,19 @@
       "all": "Wszystko",
       "materials": "Materiały",
       "building": "Budowanie",
-      "consumables": "Zużywalne",
+      "consumables": "Jednorazowe",
       "ammunition": "Amunicja",
       "weapons": "Broń",
-      "equipment": "Ekwipunek",
+      "equipment": "Wyposażenie",
       "tools": "Narzędzia",
       "instruments": "Instrumenty",
-      "fishing": "Wędkowanie",
+      "fishing": "Łowienie ryb",
       "customization": "Wygląd postaci",
       "gems": "Klejnoty",
       "palettes": "Palety kolorów",
       "animal_food": "Karma dla zwierząt",
       "collectibles": "Kolekcjonerskie",
-      "blueprints": "Projekty",
+      "blueprints": "Schematy",
       "currency": "Waluta"
     },
     "backpack": {
@@ -976,8 +976,8 @@
       "technical": "Nazwa wewnętrzna: {name} ({id})"
     },
     "rarity": {
-      "common": "Pospolity",
-      "uncommon": "Niepospolity",
+      "common": "Powszechny",
+      "uncommon": "Niespotykany",
       "rare": "Rzadki",
       "epic": "Epicki",
       "legendary": "Legendarny"
