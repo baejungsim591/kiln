@@ -37,7 +37,7 @@ pub(super) fn engine_copies(server: &Path) -> Result<EngineCopies> {
     Ok(crate::util::read_json(&file)?.unwrap_or_default())
 }
 
-fn save_engine_copies(server: &Path, copies: &EngineCopies) -> Result<()> {
+pub(super) fn save_engine_copies(server: &Path, copies: &EngineCopies) -> Result<()> {
     let file = server.join(ENGINE_RECEIPT);
     crate::engine_mods::refuse_symlink_path(server, &file)?;
     let parent = file.parent().expect("receipt parent");
@@ -48,7 +48,7 @@ fn save_engine_copies(server: &Path, copies: &EngineCopies) -> Result<()> {
     std::fs::rename(&tmp, &file).map_err(crate::util::io_at(&file, "saving receipt"))
 }
 
-fn server_library_lock(server: &Path) -> Result<crate::util::LockedFile> {
+pub(super) fn server_library_lock(server: &Path) -> Result<crate::util::LockedFile> {
     let path = server.join("kiln/state/server-library.lock");
     crate::engine_mods::refuse_symlink_path(server, &path)?;
     std::fs::create_dir_all(path.parent().expect("lock parent"))?;
@@ -109,7 +109,7 @@ pub(super) fn owned_engine(server: &Path, dir: &Path, kind: ModKind, copies: &En
 /// changed settings files (engine_mods::settings_files). None: not the launcher's copy, or a synced file changed.
 /// A receipt from before the file list is read against its Library entry when `dirs` is given and that entry still
 /// matches the receipt's payload.
-fn engine_player_files(server: &Path, dir: &Path, kind: ModKind, copies: &EngineCopies, dirs: Option<&DataDirs>)
+pub(super) fn engine_player_files(server: &Path, dir: &Path, kind: ModKind, copies: &EngineCopies, dirs: Option<&DataDirs>)
                        -> Result<Option<Vec<String>>> {
     crate::engine_mods::refuse_symlink_path(server, dir)?;
     let Some(saved) = copies.get(dir) else { return Ok(None) };
@@ -135,7 +135,7 @@ fn engine_player_files(server: &Path, dir: &Path, kind: ModKind, copies: &Engine
     })
 }
 
-fn refuse_running_engine(running: bool) -> Result<()> {
+pub(super) fn refuse_running_engine(running: bool) -> Result<()> {
     if running { Err(Error::new(ErrorCode::GameRunning, "stop the server before changing engine mods")) } else { Ok(()) }
 }
 
@@ -180,7 +180,7 @@ pub(super) fn server_kinds() -> impl Iterator<Item = ModKind> {
 }
 
 /// The folders of `kind` in `dir` (a root several engines may share: each folder is checked for the kind).
-fn kind_dirs(server: &Path, dir: &Path, kind: ModKind) -> Vec<PathBuf> {
+pub(super) fn kind_dirs(server: &Path, dir: &Path, kind: ModKind) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut dirs: Vec<PathBuf> = rd
         .flatten()
@@ -193,7 +193,7 @@ fn kind_dirs(server: &Path, dir: &Path, kind: ModKind) -> Vec<PathBuf> {
     dirs
 }
 
-fn package_file(path: &Path) -> bool {
+pub(super) fn package_file(path: &Path) -> bool {
     crate::mod_package::is_package(path) && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !crate::quick::import_is_link(&m))
 }
 
@@ -207,7 +207,7 @@ pub(super) fn package_target(server: &Path, name: &str) -> Result<(PathBuf, bool
 }
 
 // An admin reload/unload is addressed by id. Never send it for the losing package: it would act on the folder.
-fn folder_wins(server: &Path, id: &str) -> bool {
+pub(super) fn folder_wins(server: &Path, id: &str) -> bool {
     kind_dirs(server, &server.join("kiln/mods"), ModKind::Kiln).iter()
         .any(|d| crate::manifest::read_kiln(d).is_ok_and(|m| m.id == id))
 }
@@ -227,7 +227,7 @@ pub(super) fn folder_ok(f: &str) -> bool {
 
 /// A folder a player placed by hand in an engine's folder may have any plain Windows name (EML's `Hoarders Helper`,
 /// `antisocialian's tweaks`): one path component, no hidden, reserved or trailing-dot names.
-fn hand_placed_ok(f: &str) -> bool {
+pub(super) fn hand_placed_ok(f: &str) -> bool {
     !f.is_empty() && f.len() <= 255 && !f.starts_with('.') && !f.ends_with(['.', ' '])
         && !f.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
 }
@@ -245,17 +245,20 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
             let off = crate::engine_mods::server_disabled_root(kind, server);
             for (d, enabled) in kind_dirs(server, &r, kind).into_iter().map(|d| (d, true)).chain(kind_dirs(server, &off, kind).into_iter().map(|d| (d, false))) {
                 let folder = d.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-                let (id, version, _) = crate::engine_mods::identity(&d);
+                let (id, version, name) = crate::engine_mods::identity(&d);
+                let (side, clients) = crate::engine_mods::clients_of(kind, &d);
+                let id_of = id.clone();
                 out.push(ServerMod {
                     id,
                     version,
                     enabled,
                     source: if owned_engine(server, &d, kind, &copies)? { read_marker(&d).map(|m| m.library) } else { None },
-                    clients: Some(crate::engine_mods::clients_of(kind, &d).1),
+                    clients: Some(clients),
                     state: None,
                     folder,
                     kind: Some(kind),
                     folder_conflict: false, steam_messages: false,
+                    name, side: Some(side), effects: super::effects::ModEffects { skill_costs: Vec::new(), changes_characters: super::effects::known(&id_of) },
                 });
             }
             continue;
@@ -269,8 +272,10 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
                     let m = crate::mod_package::manifest(&d).ok();
                     let id = m.as_ref().map_or_else(|| folder.clone(), |m| m.id.clone());
                     let state = states.iter().find(|s| s.id == id).map(|s| s.state);
-                    out.push(ServerMod { id, folder, folder_conflict: false, kind: Some(kind), version: m.as_ref().map(|m| m.version.clone()),
-                        clients: m.as_ref().map(|m| m.clients), steam_messages: m.is_some_and(|m| m.steam_messages),
+                    let effects = super::effects::of(kind, &id, &d);
+                    out.push(ServerMod { id, folder, folder_conflict: false, kind: Some(kind), version: m.as_ref().map(|m| m.version.clone()), effects,
+                        clients: m.as_ref().map(|m| m.clients), steam_messages: m.as_ref().is_some_and(|m| m.steam_messages),
+                        name: m.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty()), side: m.as_ref().map(|m| m.side),
                         source: package_owner(&copies, &d).cloned(), enabled, state });
                 }
             }
@@ -279,18 +284,24 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
         let mut folder_ids = std::collections::HashSet::new();
         for d in kind_dirs(server, &r, kind) {
             let folder = d.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-            let (id, version, clients, steam_messages) = match kind {
+            let (id, version, clients, steam_messages, name, side) = match kind {
                 ModKind::Kiln => match crate::manifest::read_kiln(&d) {
-                    Ok(m) => { folder_ids.insert(m.id.clone()); (m.id, Some(m.version), Some(m.clients), m.steam_messages) },
-                    Err(_) => (folder.clone(), None, None, false),
+                    Ok(m) => {
+                        folder_ids.insert(m.id.clone());
+                        let name = Some(m.name).filter(|n| !n.is_empty());
+                        (m.id, Some(m.version), Some(m.clients), m.steam_messages, name, Some(m.side))
+                    }
+                    Err(_) => (folder.clone(), None, None, false, None, None),
                 },
                 _ => match crate::manifest::read_native(&d) {
-                    Ok(m) => (m.id, Some(m.version), Some(m.clients.unwrap_or_else(|| Clients::default_for(m.side))), false),
-                    Err(_) => (folder.clone(), None, None, false),
+                    Ok(m) => (m.id, Some(m.version), Some(m.clients.unwrap_or_else(|| Clients::default_for(m.side))), false, m.name.filter(|n| !n.is_empty()), Some(m.side)),
+                    Err(_) => (folder.clone(), None, None, false, None, None),
                 },
             };
             let state = if kind == ModKind::Kiln { states.iter().find(|s| s.id == id).map(|s| s.state) } else { None };
+            let effects = super::effects::of(kind, &id, &d);
             out.push(ServerMod {
+                effects,
                 id,
                 version,
                 enabled: !d.join(DISABLED).exists(),
@@ -300,6 +311,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
                 folder,
                 kind: Some(kind),
                 folder_conflict: false, steam_messages,
+                name, side,
             });
         }
         for package in &mut out[package_range] { package.folder_conflict = folder_ids.contains(&package.id); }
@@ -307,7 +319,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
     Ok(out)
 }
 
-fn admin(instance: &ServerInstance) -> Option<crate::admin::client::AdminClient> {
+pub(super) fn admin(instance: &ServerInstance) -> Option<crate::admin::client::AdminClient> {
     if super::run::pid(instance).is_none() {
         return None;
     }
@@ -328,23 +340,33 @@ fn op(c: &Option<crate::admin::client::AdminClient>, name: &str, key: &str, valu
 /// Makes `kiln/mods` + `kiln/native` hold exactly these library mods among the launcher-synced ones (folders with a
 /// marker); hand-placed folders stay. A folder of the same id without a marker is a conflict (left alone, reported).
 pub fn sync(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], progress: &mut dyn Progress) -> Result<Vec<ServerMod>> {
-    sync_impl(dirs, instance, mods, true, progress).map(|(mods, _)| mods)
+    sync_impl(dirs, instance, mods, true, &[], progress).map(|(mods, _)| mods)
 }
 
 /// Installs or updates exactly these library mods and leaves every other folder of the server as it is (the drop on
 /// the server's Mods page, [`super::add`]): the same copy, checks, markers and live ops as [`sync`], without its
 /// removals. True with the list when Kiln.Admin answered (a Kiln mod went in with `mod_load` or `mod_reload`).
 pub fn sync_add(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], progress: &mut dyn Progress) -> Result<(Vec<ServerMod>, bool)> {
-    sync_impl(dirs, instance, mods, false, progress)
+    sync_impl(dirs, instance, mods, false, &[], progress)
+}
+
+/// (0.2.0-dev.32.26) [`sync_add`], with the entries of `keep_off` placed switched off when nothing is at their place
+/// (the copy they replace was put aside first, [`super::manage`], and was off: the new copy stays off, as an update of a
+/// switched-off launcher copy does). A running server does not load those.
+pub(super) fn sync_add_with(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], keep_off: &[LibraryRef], progress: &mut dyn Progress)
+                            -> Result<(Vec<ServerMod>, bool)> {
+    sync_impl(dirs, instance, mods, false, keep_off, progress)
 }
 
 /// `exact`: the list is the whole set of launcher-synced mods (synced folders not in it go); else only an addition.
-fn sync_impl(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], exact: bool, progress: &mut dyn Progress) -> Result<(Vec<ServerMod>, bool)> {
+fn sync_impl(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], exact: bool, keep_off: &[LibraryRef], progress: &mut dyn Progress) -> Result<(Vec<ServerMod>, bool)> {
     // Kiln entries an older Kiln recorded with their cook outputs in the hash move to their identity first; a caller
     // that still names one by its old hash means the entry it became, whichever call moved it (library::moved_to)
     crate::library::migrate_identities(dirs)?;
     let renamed: Vec<LibraryRef> = mods.iter().map(|r| crate::library::moved_to(dirs, r)).collect();
     let mods = renamed.as_slice();
+    let keep_off: Vec<LibraryRef> = keep_off.iter().map(|r| crate::library::moved_to(dirs, r)).collect();
+    let off_now = |r: &LibraryRef| keep_off.iter().any(|k| k.kind == r.kind && k.id == r.id);
     let server = instance.local_dir()?.to_path_buf();
     let _lock = server_library_lock(&server)?;
     let mut copies = engine_copies(&server)?;
@@ -402,7 +424,13 @@ fn sync_impl(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], ex
         progress.report(Some(i as f32 / mods.len().max(1) as f32), &format!("{} {}", r.id, r.version));
         let rec = crate::library::record(dirs, r)?;
         if let Some(name) = crate::mod_package::payload(&rec) {
-            let (target, enabled) = package_target(&server, name)?;
+            let (mut target, mut enabled) = package_target(&server, name)?;
+            if off_now(r) && !target.exists() {
+                let off = crate::engine_mods::server_disabled_root(ModKind::Kiln, &server);
+                crate::engine_mods::refuse_symlink_path(&server, &off)?;
+                std::fs::create_dir_all(&off).map_err(crate::util::io_at(&off, "creating"))?;
+                (target, enabled) = (off.join(name), false);
+            }
             let exists = target.exists();
             if exists && package_owner(&copies, &target).is_none_or(|old| old.id != r.id) {
                 conflicts.push(format!("{}: {} is not an unchanged launcher copy", r.id, target.display()));
@@ -491,7 +519,7 @@ fn sync_impl(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], ex
             let body = crate::jsonc::set_value(&text, &crate::jsonc::split_path("enabled"), &serde_json::json!(true))?;
             crate::util::write_atomic(&file, body.as_bytes())?;
         }
-        let was_disabled = target.join(DISABLED).exists();
+        let was_disabled = target.join(DISABLED).exists() || (!r.kind.is_engine() && !target.exists() && off_now(r));
         if was_disabled {
             std::fs::write(tmp.join(DISABLED), b"")?;
         }
@@ -643,6 +671,7 @@ pub fn remove_folder(dirs: &DataDirs, instance: &ServerInstance, folder: &str, p
         None if kind == ModKind::Kiln => (crate::manifest::read_kiln(&d).map(|m| m.id).unwrap_or_else(|_| folder.to_string()), Vec::new()),
         None => (folder.to_string(), Vec::new()),
     };
+    refuse_admin_mod(kind, &id, &d, false)?;
     let live = admin(instance);
     progress.report(None, &format!("removing {rel}"));
     let r = remove_one(&server, &d, kind, &id, &player, &mut copies, &live, progress);
@@ -698,13 +727,34 @@ fn mods_of(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
     mods(instance)
 }
 
+/// Kiln's own admin mod (`kiln-admin`): Kiln.Admin serves the launcher's live pages and the update ops; it comes and goes
+/// with Kiln, never on its own (0.2.0-dev.32.26: refused here too, not only on the page). `enabled`: the switch.
+pub(super) fn refuse_admin_mod(kind: ModKind, id: &str, path: &Path, switching: bool) -> Result<()> {
+    let named = |n: &str| n.eq_ignore_ascii_case(super::manage::ADMIN_ID);
+    let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if kind == ModKind::Kiln && (named(id) || named(file) || named(file.trim_end_matches(".kiln"))) {
+        let what = if switching { "switched off" } else { "removed" };
+        return Err(Error::new(ErrorCode::Refused, format!(
+            "Kiln.Admin can't be {what}: it is part of Kiln. It runs the launcher's live pages (players, console, configs) and Kiln's updates on \
+             this server, and it is installed and updated with Kiln.")));
+    }
+    Ok(())
+}
+
 /// `.disabled` on (enabled false) or off. Works for any folder under kiln/mods or kiln/native (an empty marker file;
-/// other tools toggle it the same way). The server sees it at its next start (or a mod_load/mod_unload).
+/// other tools toggle it the same way). The server sees it at its next start (or a mod_load/mod_unload). Kiln.Admin
+/// can't be switched off ([`refuse_admin_mod`]).
 pub fn set_enabled(instance: &ServerInstance, folder: &str, enabled: bool) -> Result<()> {
     if !folder_ok(folder) && !hand_placed_ok(folder) {
         return Err(Error::invalid(format!("{folder:?} is not a mod folder name")));
     }
     let server = instance.local_dir()?;
+    if !enabled {
+        let on = server.join("kiln/mods").join(folder);
+        let id = if crate::mod_package::is_package(&on) { crate::mod_package::manifest(&on).ok().map(|m| m.id) }
+            else { crate::manifest::read_kiln(&on).ok().map(|m| m.id) };
+        if on.exists() { refuse_admin_mod(ModKind::Kiln, id.as_deref().unwrap_or(folder), &on, true)?; }
+    }
     let mut core: Vec<_> = [server.join("kiln/mods").join(folder), server.join("kiln/native").join(folder)].into_iter().filter(|d| d.is_dir()).collect();
     if crate::mod_package::is_package(Path::new(folder)) {
         let _lock = server_library_lock(server)?;

@@ -132,7 +132,7 @@ fn every_kind_goes_where_its_loader_reads_it_on_a_server_after_a_plan_that_chang
 }
 
 #[test]
-fn client_only_mods_other_tools_packages_and_hand_placed_folders_are_refused_with_the_reason() {
+fn client_only_mods_and_other_tools_packages_are_refused_with_the_reason_and_a_copy_put_there_by_hand_waits_for_a_yes() {
     let t = tmp("refused");
     let dirs = DataDirs::at(t.0.join("data"));
     let server = t.0.join("server");
@@ -158,15 +158,17 @@ fn client_only_mods_other_tools_packages_and_hand_placed_folders_are_refused_wit
     let carry = plan.items.iter().find(|i| i.entry.kind == ModKind::Dllmod).unwrap_or_else(|| panic!("{plan:#?}"));
     assert_eq!((carry.action, carry.client_only), (AddAction::Refused, true));
     assert!(carry.reason.as_deref().unwrap().contains("Enshrouded ModLoader"), "{carry:#?}");
+    // (0.2.0-dev.32.26) every mod in kiln/mods is the Mods page's to manage: a copy of this very mod put there by hand is
+    // an update that waits for the player's yes (tests/server_mods_manage.rs)
     let own = item(&plan.items, ModKind::Kiln, "owners-mod");
-    assert_eq!((own.action, own.to.as_deref()), (AddAction::Refused, Some("kiln/mods/owners-mod")));
-    assert!(own.reason.as_deref().unwrap().contains("by hand"), "{own:#?}");
+    assert_eq!((own.action, own.to.as_deref(), own.by_hand, own.replaces.as_deref()),
+        (AddAction::Update, Some("kiln/mods/owners-mod"), true, Some("0.9.0")), "{own:#?}");
 
     // installing a refused entry is refused as a whole, and nothing is written
     let all: Vec<LibraryRef> = plan.items.iter().map(|i| i.entry.clone()).collect();
     let e = add::add(&dirs, &inst, &all, &mut NoProgress).unwrap_err();
     assert_eq!(e.code, ErrorCode::Refused, "{e:?}");
-    assert!(e.message.contains("4 mod(s)"), "{}", e.message);
+    assert!(e.message.contains("3 mod(s)"), "{}", e.message);
     assert!(!server.join("kiln/mods/hud").exists());
     assert_eq!(std::fs::read(server.join("kiln/mods/owners-mod/M.dll")).unwrap(), b"the owner's own build");
     assert!(!server.join("kiln/mods/owners-mod/.kiln-source.json").exists());

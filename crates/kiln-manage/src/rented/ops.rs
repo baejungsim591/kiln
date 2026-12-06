@@ -222,6 +222,23 @@ pub enum Request {
     Enable { folder: String, enabled: bool },
     /// A backup of an earlier change put back.
     Restore { backup: String },
+    /// (0.2.0-dev.32.26) The Mods page's change of several mods at once (a multi-select removal, "Match a profile"):
+    /// `remove` first, then `add` installed or updated. `replaceByHand`: the player said yes to replacing copies put
+    /// there by hand (server::add::AddOptions). Every copy that goes is in the change's backup.
+    Change {
+        #[serde(default)]
+        add: Vec<LibraryRef>,
+        #[serde(default)]
+        remove: Vec<crate::server::manage::ModTarget>,
+        #[serde(default, rename = "replaceByHand")]
+        replace_by_hand: bool,
+        /// Remove copies put there by hand and mods that change skill costs; add mods that change characters when
+        /// players join (server::manage::RemoveOptions, server::add::AddOptions: the player said yes).
+        #[serde(default, rename = "removeOptions")]
+        remove_options: crate::server::manage::RemoveOptions,
+        #[serde(default, rename = "changesCharacters")]
+        changes_characters: bool,
+    },
 }
 
 /// Where a kind's mods sit on a server: refused for a rented one unless inside kiln/ or mods/.
@@ -252,6 +269,16 @@ fn title_of(req: &Request, dirs: &DataDirs) -> String {
         Request::Enable { folder, enabled: true } => format!("Switch {folder} on"),
         Request::Enable { folder, enabled: false } => format!("Switch {folder} off"),
         Request::Restore { backup } => format!("Put back the backup {backup}"),
+        Request::Change { add, remove, .. } => {
+            let mut parts = Vec::new();
+            if !add.is_empty() {
+                parts.push(title_of(&Request::Add { entries: add.clone() }, dirs));
+            }
+            if !remove.is_empty() {
+                parts.push(format!("Remove {}", remove.iter().map(|t| t.folder.as_str()).collect::<Vec<_>>().join(", ")));
+            }
+            if parts.is_empty() { "Change nothing".into() } else { parts.join("; ") }
+        }
     }
 }
 
@@ -288,6 +315,18 @@ pub fn plan_at(dirs: &DataDirs, id: &str, layout: Layout, s: &mut Session, req: 
             }
             Request::Enable { folder, enabled } => crate::server::control::set_enabled(&inst, folder, *enabled)?,
             Request::Restore { backup } => restore_into(dirs, id, backup, &m)?,
+            Request::Change { add, remove, replace_by_hand, remove_options, changes_characters } => {
+                for r in add {
+                    rented_kind_ok(r.kind, &m)?;
+                }
+                if !remove.is_empty() {
+                    crate::server::manage::remove(dirs, &inst, remove, *remove_options, progress)?;
+                }
+                if !add.is_empty() {
+                    let opts = crate::server::add::AddOptions { replace_by_hand: *replace_by_hand, changes_characters: *changes_characters };
+                    crate::server::add::add_with(dirs, &inst, add, opts, progress)?;
+                }
+            }
         }
         plan::diff(&here.base(), &m)
     })();
@@ -304,6 +343,8 @@ pub fn plan_at(dirs: &DataDirs, id: &str, layout: Layout, s: &mut Session, req: 
         Request::Enable { enabled: true, .. } => "enable",
         Request::Enable { enabled: false, .. } => "disable",
         Request::Restore { .. } => "restore",
+        Request::Change { add, .. } if add.is_empty() => "remove",
+        Request::Change { .. } => "change",
     };
     let mut p = Plan {
         format: 1,

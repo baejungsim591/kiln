@@ -245,3 +245,36 @@ fn kilnwarden_on_the_server_is_named_with_its_own_https_address_only() {
         assert_eq!(st.kilnwarden_url.as_deref(), want, "{public}");
     }
 }
+
+/// (0.2.0-dev.32.26) The Mods page's change of several mods at once on a rented server (a multi-select removal, "Match a
+/// profile"): one plan, removals and adds together, a backup of everything it removes or replaces; copies put there by
+/// hand and mods that change skill costs go on the player's yes only.
+#[test]
+fn a_change_of_several_mods_is_one_plan_and_asks_for_copies_put_there_by_hand_first() {
+    use kiln_manage::server::manage::{ModTarget, RemoveOptions};
+    let t = tmp("change");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let h = host(&t.0);
+    put(&h, "kiln/mods/free-arch/kiln.mod.json", br#"{ "id": "free-arch", "version": "1.0.0", "apiVersion": "0.2", "side": "both" }"#);
+    put(&h, "kiln/mods/free-arch/content/arch.json", br#"{ "skills": { "0x4475e8dd": { "costs": 0 } } }"#);
+    let layout = Layout::new(t.0.join("srv"));
+    let mut s = session(&h);
+    ops::status_at(&dirs, "gtx", &spec(), layout.clone(), &mut s, &mut NoProgress).unwrap();
+    let owl = import_kiln_mod(&dirs, &t.0, "night-owl", "1.0.0");
+    let remove = vec![ModTarget { kind: Some(ModKind::Kiln), folder: "by-hand".into() }, ModTarget { kind: None, folder: "free-arch".into() }];
+    let change = |opts: RemoveOptions| Request::Change { add: vec![owl.clone()], remove: remove.clone(), replace_by_hand: false,
+        remove_options: opts, changes_characters: false };
+    let e = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &change(RemoveOptions::default()), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert_eq!(e.detail.as_ref().unwrap()["skillCosts"][0]["id"], "free-arch");
+    assert!(layout.mirror().join("kiln/mods/by-hand").exists(), "a refused change leaves the mirror as the host has it");
+    let p = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &change(RemoveOptions { by_hand: true, skill_costs: true }), &mut NoProgress).unwrap();
+    assert_eq!(p.what, "change");
+    let places: Vec<String> = p.places().iter().map(|r| r.as_str().to_string()).collect();
+    assert_eq!(places, ["kiln/mods/by-hand", "kiln/mods/free-arch", "kiln/mods/night-owl"], "{p:#?}");
+    let a = ops::apply_at(&dirs, "gtx", &spec(), layout.clone(), &mut s, &p.id, &mut NoProgress).unwrap();
+    assert!(!h.join("kiln/mods/by-hand").exists() && !h.join("kiln/mods/free-arch").exists());
+    assert!(h.join("kiln/mods/night-owl/M.dll").is_file());
+    let kept = dirs.backups().join("rented/gtx").join(a.backup.unwrap()).join("files/kiln/mods/free-arch/content/arch.json");
+    assert!(kept.is_file(), "the backup keeps what the change removed");
+}
