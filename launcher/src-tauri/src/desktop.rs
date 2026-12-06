@@ -1422,7 +1422,7 @@ mod tests {
             l.split_once(' ').unwrap().1.split_once(' ').unwrap().1.trim_matches('"').to_owned()
         };
         let body = |m: &str| -> String {
-            let start = hooks.find(&format!("!macro {m}\n")).unwrap_or_else(|| panic!("{m}"));
+            let start = hooks.find(&format!("!macro {m}")).unwrap_or_else(|| panic!("{m}"));
             hooks[start..].split("!macroend").next().unwrap().to_owned()
         };
         assert_eq!(define("KILN_FILETYPE_ICONS"), "${__FILEDIR__}/../icons/filetypes");
@@ -1432,18 +1432,16 @@ mod tests {
             let ext = a["ext"][0].as_str().unwrap();
             // Tauri's APP_ASSOCIATE names the ProgID after the association
             assert_eq!(define(progid), a["name"].as_str().unwrap());
-            let p = format!("${{{progid}}}");
-            for line in [
-                format!("File \"${{KILN_FILETYPE_ICONS}}/{ico}\""),
-                format!("WriteRegStr SHCTX \"Software\\Classes\\{p}\\DefaultIcon\" \"\" \"$\\\"$INSTDIR\\filetypes\\{ico}$\\\",0\""),
-                format!("WriteRegStr SHCTX \"Software\\Classes\\.{ext}\\OpenWithProgids\" \"{p}\" \"\""),
-                format!("WriteRegStr SHCTX \"Software\\Classes\\.{ext}\" \"Content Type\" \"{}\"", a["mimeType"].as_str().unwrap()),
-            ] {
-                assert!(post.lines().any(|l| l.trim() == line), "{line} missing in\n{post}");
-            }
-            for line in [format!("Delete \"$INSTDIR\\filetypes\\{ico}\""), format!("DeleteRegValue SHCTX \"Software\\Classes\\.{ext}\\OpenWithProgids\" \"{p}\"")] {
-                assert!(un.lines().any(|l| l.trim() == line), "{line} missing in\n{un}");
-            }
+            assert!(post.contains(&format!("File \"${{KILN_FILETYPE_ICONS}}/{ico}\"")));
+            assert!(un.contains(&format!("Delete \"$INSTDIR\\filetypes\\{ico}\"")));
+            let register = body("APP_ASSOCIATE ");
+            assert!(register.contains(&format!("StrCpy $R3 \"$\\\"$INSTDIR\\filetypes\\{ico}$\\\",0\"")));
+            assert!(register.contains(a["mimeType"].as_str().unwrap()));
+            assert!(register.contains("WriteRegStr SHCTX \"Software\\Classes\\${FILECLASS}\\DefaultIcon\" \"\" \"$R3\""));
+            assert!(hooks.contains("!macroundef APP_ASSOCIATE") && hooks.contains("!macroundef APP_UNASSOCIATE"));
+            assert!(["kiln", "kilnpack"].contains(&ext));
+            // Registry transitions (updates, foreign choices and legacy backups) are exercised by
+            // nsis/test_associations.py; makensis compiles the real macro expansions separately.
             // the icon it installs: a real .ico with every size Explorer asks for, small (PNG entries)
             let bytes = std::fs::read(dir.join("icons/filetypes").join(ico)).unwrap();
             assert_eq!(&bytes[..4], &[0, 0, 1, 0]);

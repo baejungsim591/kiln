@@ -1345,7 +1345,11 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   only those defaults and unchanged Kiln assets, not preexisting defaults or customized XML/icons. Cache tools resolve
   through the host's cleaned PATH; missing or failing tools are non-fatal. Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and
   `kiln-pack.ico` beside the launcher, points the ProgIDs' `DefaultIcon` at them and tells Explorer
-  (SHChangeNotify); UserChoice is never written. Opening one runs the drop flow (commands/mod_files.rs).
+  (SHChangeNotify). The hooks override Tauri's association macros: existing default programs are kept, updates do not
+  overwrite legacy backups, and uninstall restores a backup only while Kiln still owns the extension and open command.
+  Only unchanged metadata added by Kiln is removed; UserChoice is never written. Opening one runs the drop flow
+  (commands/mod_files.rs). Registry-model tests: `python -I launcher/src-tauri/nsis/test_associations.py` (no Windows
+  executable is run); a compile-only makensis harness also checks the expanded installer/uninstaller macros.
 - **Windows**: `icons/icon.ico` (16, 24, 32, 48, 64, 256 px) is the exe's icon resource (Tauri), the window's icon,
   the NSIS setup's and uninstaller's icon, and the Start menu and desktop shortcuts' (they point at the exe). The
   shortcuts carry the AppUserModelID `io.frostdev.kiln.launcher` (Tauri's NSIS template); main.rs gives the process
