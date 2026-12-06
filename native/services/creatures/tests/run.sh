@@ -35,8 +35,12 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined -fno-s
     -I"$here/stubs" -I"$here/../../../core/abi" "$here/motion_test.cpp" -o "$KILN_OUT/creatures-tests/motion-test"
 "$KILN_OUT/creatures-tests/motion-test"
 
-# The replication-marks programs keep each write group in the engine's type order on the builds we have indices for
-# (0.2.0-dev.32.23: DynamicAggro, engine #7/#8, got kiln_creatures_marks refused in the world).
-g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined -fno-sanitize-recover=all -include cstdarg \
-    -I"$here/stubs" -I"$here/../../../core/abi" "$here/program_marks_test.cpp" -o "$KILN_OUT/creatures-tests/program-marks-test"
+# One-write replication programs: recorded and reordered type indices, partial registration failure and real pending
+# bits in layers.cpp, including concurrent programs/slices. GC drops the unrelated Windows-only layer operations.
+g++ -std=c++20 -O1 -g -Wall -Wextra -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -fsanitize=address,undefined -fno-sanitize-recover=all -include cstdarg \
+    -I"$here/stubs" -I"$here/../../../core/abi" "$here/program_marks_test.cpp" "$here/../layers.cpp" \
+    -o "$KILN_OUT/creatures-tests/program-marks-test"
 "$KILN_OUT/creatures-tests/program-marks-test"
+"$KILN_OUT/creatures-tests/program-marks-test" kiln_creatures_marks_aggro
+"$KILN_OUT/creatures-tests/program-marks-test" kiln_creatures_marks

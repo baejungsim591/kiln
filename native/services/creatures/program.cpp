@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 // gate: binder creatureState (kiln.creatures' commands and marks as ECS programs, the binder's own write path)
-// kiln.creatures: two ECS programs registered through kiln.world.
+// kiln.creatures: commands and replication-mark ECS programs registered through kiln.world.
 //  - kiln_creatures (SYSTEM): sends queued commands as the game's own events with the game's emitter (the same path
 //    kiln.gameplay's inject uses): AddThreatTargetEvent (enemy_threat_events), StartGuardingEvent /
 //    StopGuardingEvent (enemy01), RestoreEnemyHealthEvent (enemy01_pre_update), RegisterControlledCombatTargetEvent
 //    (control_combat_target). Delivered to their readers in the next sim step (docs/re/gameplay.md 1).
-//  - kiln_creatures_marks (raw): marks components Kiln wrote on the tick thread as written (MarkWritten), so the
-//    engine's change tracking replicates and saves them like a game write. It iterates only in steps with pending
-//    marks; otherwise it returns at once without touching the iterator.
-//  - kiln_creatures_marks_aggro (raw): the same for DynamicAggro alone (Creature.Calm), whose
-//    engine type index is out of name order with the others (see MarkProg).
+//  - kiln_creatures_marks* (raw): one program per component Kiln wrote on the tick thread, marking it as written
+//    (MarkWritten) so the engine replicates and saves it like a game write. Each iterates only with pending marks of
+//    its own component; a single write slot cannot disagree with any world's engine type-index order.
 #include <cstdio>
 
 #include "internal.h"
@@ -43,28 +41,35 @@ std::atomic<int> g_mark_logs{0};
 struct MarkName {
     uint32_t bit;
     const char* name;
+    const char* program;
 };
 const MarkName kMarks[] = {
-    {MK_FACTION, "Faction"},           {MK_SCALE, "ScaleComponent"},     {MK_TRANSFORM, "CurrentTransform"},
-    {MK_LEVEL, "Level"},               {MK_XP, "ExperienceSource"},      {MK_LOOT, "RandomLoot"},
-    {MK_LOOT_SLOTS, "RandomLootSlotCount"}, {MK_RESIST, "DamageSusceptibility"}, {MK_DAMAGE, "DamageMod"},
-    {MK_MOVEMENT, "Movement"},         {MK_AI, "DynamicEnemy01BehaviorState"}, {MK_AGGRO, "DynamicAggro"}, {MK_TARGETS, "SelectedTargets"},
+    {MK_FACTION, "Faction", "kiln_creatures_marks"},
+    {MK_SCALE, "ScaleComponent", "kiln_creatures_marks_scale"},
+    {MK_TRANSFORM, "CurrentTransform", "kiln_creatures_marks_transform"},
+    {MK_LEVEL, "Level", "kiln_creatures_marks_level"},
+    {MK_XP, "ExperienceSource", "kiln_creatures_marks_xp"},
+    {MK_LOOT, "RandomLoot", "kiln_creatures_marks_loot"},
+    {MK_LOOT_SLOTS, "RandomLootSlotCount", "kiln_creatures_marks_loot_slots"},
+    {MK_RESIST, "DamageSusceptibility", "kiln_creatures_marks_resist"},
+    {MK_DAMAGE, "DamageMod", "kiln_creatures_marks_damage"},
+    {MK_MOVEMENT, "Movement", "kiln_creatures_marks_movement"},
+    {MK_AI, "DynamicEnemy01BehaviorState", "kiln_creatures_marks_ai"},
+    {MK_AGGRO, "DynamicAggro", "kiln_creatures_marks_aggro"},
+    {MK_TARGETS, "SelectedTargets", "kiln_creatures_marks_targets"},
 };
 constexpr size_t kMarkCount = sizeof kMarks / sizeof kMarks[0];
-// Two raw programs. kiln.world lays a raw program's write slots out by name and refuses it in the world when the engine's
-// type-index order differs (layout.h validate). DynamicAggro's engine index (#7 client 27093864, #8 server) is below every
-// other marked component's, so with them it got the whole program refused (0.2.0-dev.32.23); alone it always agrees.
+// kiln.world hands raw slots out by name before any world exists; each world then validates them against its registry's
+// type indices (layout.h). No cross-build ordering is promised. One required write per program always agrees and also
+// marks entities without Faction. These process-lifetime records are immutable once on_ready publishes the programs.
 struct MarkProg {
-    const char* name;
-    uint32_t bits;  // the kMarks bits this program marks (its writes: the first required, the rest optional)
+    const MarkName* mark = nullptr;
     KilnHandle handle = 0;
     bool ok = false;
-    uint32_t iter_size = 0;
-    int32_t slot[kMarkCount] = {};
+    int32_t slot = -1;
     std::atomic<bool> first{true};
 };
-MarkProg g_marks{"kiln_creatures_marks", ~uint32_t{MK_AGGRO}};
-MarkProg g_marks_aggro{"kiln_creatures_marks_aggro", MK_AGGRO};
+MarkProg g_mark_programs[kMarkCount];
 
 bool emit(KilnProgramCtx* ctx, const uint64_t* iter, int which, uint8_t** out) {
     *out = nullptr;
@@ -163,15 +168,16 @@ void KILN_CALL cmd_each(KilnProgramCtx* ctx, uint64_t* iter, KilnEntity, void*) 
 
 void KILN_CALL mark_update(KilnProgramCtx* ctx, void* user) {
     MarkProg& P = *static_cast<MarkProg*>(user);
-    if (P.first.exchange(false)) KC_I("marks: program %s runs", P.name);
+    if (!P.ok) return;
+    if (P.first.exchange(false)) KC_I("marks: program %s runs", P.mark->program);
     if (!marks_pending()) return;  // nothing to mark: no iteration at all (allowed in raw mode)
     std::unordered_map<KilnEntity, uint32_t> todo;
     mark_snapshot(&todo);
-    for (auto it = todo.begin(); it != todo.end();) it = (it->second & P.bits) ? std::next(it) : todo.erase(it);
+    for (auto it = todo.begin(); it != todo.end();) it = (it->second & P.mark->bit) ? std::next(it) : todo.erase(it);
     if (todo.empty()) return;
     std::vector<KilnEntity> done;
-    alignas(16) uint64_t iter[512];
-    const uint32_t size = P.iter_size && P.iter_size <= sizeof iter ? P.iter_size : static_cast<uint32_t>(sizeof iter);
+    alignas(16) uint64_t iter[7];  // ctx + one six-qword write record, unchanged across worlds
+    constexpr uint32_t size = sizeof iter;
     const KilnResult br = W->iter_begin(ctx, iter, size);
     g_mark_runs.fetch_add(1, std::memory_order_relaxed);
     if (br != KILN_OK) {
@@ -188,25 +194,22 @@ void KILN_CALL mark_update(KilnProgramCtx* ctx, void* user) {
         if (it == todo.end()) continue;
         --left;
         done.push_back(e);
-        const uint32_t want = it->second & P.bits;
-        for (size_t k = 0; k < kMarkCount; ++k)
-            if ((want & kMarks[k].bit) && P.slot[k] >= 0 && !iter[P.slot[k]]) ++absent;
-        for (size_t k = 0; k < kMarkCount; ++k) {
-            if (!(want & kMarks[k].bit) || P.slot[k] < 0) continue;
-            if (!iter[P.slot[k]]) continue;  // optional component absent
-            if (!iter[P.slot[k] + 5]) {      // no change tracker in the write record: MarkWritten would not run
-                ++untracked;
-                continue;
-            }
-            W->mark_written(ctx, &iter[P.slot[k]]);
-            g_marked.fetch_add(1, std::memory_order_relaxed);
+        if (!iter[P.slot]) {
+            ++absent;
+            continue;
         }
+        if (!iter[P.slot + 5]) {  // no change tracker in the write record: MarkWritten would not run
+            ++untracked;
+            continue;
+        }
+        W->mark_written(ctx, &iter[P.slot]);
+        g_marked.fetch_add(1, std::memory_order_relaxed);
     }
-    if (!done.empty()) mark_done(done, P.bits);
+    if (!done.empty()) mark_done(done, P.mark->bit);
     if (!done.empty() && g_mark_logs.fetch_add(1) < 3)
         KC_I("marks: %s: %zu entity(ies) to mark, %zu iterated, %zu not found, %llu component(s) marked, %zu absent, %zu "
              "without a tracker",
-             P.name, todo.size(), seen, left, static_cast<unsigned long long>(g_marked.load() - before), absent, untracked);
+             P.mark->program, todo.size(), seen, left, static_cast<unsigned long long>(g_marked.load() - before), absent, untracked);
 }
 
 }  // namespace
@@ -256,52 +259,42 @@ void program_register(const void* api) {
         }
     }
     // replication marks
-    for (MarkProg* P : {&g_marks, &g_marks_aggro}) {
-        KilnStr names[kMarkCount];
-        uint32_t n = 0;
-        for (size_t k = 0; k < kMarkCount; ++k) {
-            P->slot[k] = -1;
-            if (P->bits & kMarks[k].bit) names[n++] = kstr(kMarks[k].name);
-        }
+    for (size_t k = 0; k < kMarkCount; ++k) {
+        MarkProg& P = g_mark_programs[k];
+        P.mark = &kMarks[k];
+        KilnStr name = kstr(P.mark->name);
         KilnProgramDesc d{};
         d.size = sizeof d;
         d.flags = KILN_PROGRAM_HOST_ONLY;
-        d.name = kstr(P->name);
+        d.name = kstr(P.mark->program);
         d.update = &mark_update;
-        d.user = P;
-        d.write = KilnNames{names, 1, 0};
-        d.write_optional = KilnNames{names + 1, n - 1, 0};
-        if (W->register_program(g_owner, &d, &P->handle) == KILN_OK) {
-            bool all = true;
-            for (size_t k = 0; k < kMarkCount; ++k) {
-                if (!(P->bits & kMarks[k].bit)) continue;
-                P->slot[k] = W->program_slot(P->handle, KILN_SLOT_WRITE, kstr(kMarks[k].name));
-                all &= P->slot[k] >= 0;
-            }
-            P->ok = all;
-            KC_I("program %s accepted (%u write slots%s)", P->name, n, all ? "" : ", some missing");
+        d.user = &P;
+        d.write = KilnNames{&name, 1, 0};
+        if (W->register_program(g_owner, &d, &P.handle) == KILN_OK) {
+            P.slot = W->program_slot(P.handle, KILN_SLOT_WRITE, name);
+            P.ok = P.slot >= 0;
+            KC_I("program %s accepted (1 write slot%s)", P.mark->program, P.ok ? "" : ", missing");
         } else {
-            KC_W("program %s was refused by kiln.world: Kiln's writes of its components replicate only where the game "
-                 "copies them itself (Level -> NetworkLevel)", P->name);
+            KC_W("program %s was refused by kiln.world: Kiln's writes of %s replicate only where the game "
+                 "copies them itself (Level -> NetworkLevel)", P.mark->program, P.mark->name);
         }
     }
 }
 
 namespace {
-bool active(KilnHandle h, bool ok, uint32_t* iter_size = nullptr) {
+bool active(KilnHandle h, bool ok) {
     if (!ok || !W) return false;
     KilnProgramInfo info{};
     info.size = sizeof info;
-    if (W->program_info(h, &info) != KILN_OK || info.state != KILN_PROGRAM_ACTIVE) return false;
-    if (iter_size && !*iter_size) *iter_size = info.iter_size;
-    return true;
+    return W->program_info(h, &info) == KILN_OK && info.state == KILN_PROGRAM_ACTIVE;
 }
 }  // namespace
 
 bool program_commands_active() { return active(g_cmd_prog, g_cmd_ok); }
 bool program_marks_active() {
-    active(g_marks_aggro.handle, g_marks_aggro.ok, &g_marks_aggro.iter_size);  // Creature.Calm's DynamicAggro only
-    return active(g_marks.handle, g_marks.ok, &g_marks.iter_size);
+    for (const MarkProg& P : g_mark_programs)
+        if (!active(P.handle, P.ok)) return false;
+    return true;
 }
 uint64_t program_commands_sent() { return g_sent.load(); }
 uint64_t program_marks_written() { return g_marked.load(); }
