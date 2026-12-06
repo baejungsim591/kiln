@@ -69,6 +69,13 @@ bool g_pending_valid = false;
 for signature in ('uint32_t codepoints(', 'bool safe_line(', 'void completion_before(',
                   'KilnResult chat_completion_io(', 'bool on_text(', 'bool on_key('):
     code += function(signature) + '\n'
+code += function('void invalidate_completion_snapshot(') + '\n'
+if 'void chat_input_log_reset() {' in source:
+    code += function('void chat_input_log_reset(') + '\n'
+log_source = (here.parent / 'chat_log.cpp').read_text()
+start = log_source.index('void chat_log_session(')
+code += 'std::atomic<bool> g_on{true}; std::mutex g_mu; struct { uint32_t at = 0; uint32_t link() const { return at; } void session(uint32_t n) { at = n; } } g_store;\n'
+code += log_source[start:log_source.index('\n}', start) + 2] + '\n'
 start = source.index('const bool visible = active && snap.focused')
 code += 'bool wants_chat_frame(bool active, const CompletionSnapshot& snap) {\n'
 code += source[start:source.index(';', start) + 1] + '\nreturn visible;\n}\n'
@@ -118,6 +125,17 @@ int main(int argc, char** argv) {
         assert(put() == KILN_OK);
         completion_before(&native_cursor, true);
         assert(applied == "chosen");
+    } else if (test == "session") {
+        assert(on_key(0x21, 0, true, false, 0));
+        assert(put() == KILN_OK);
+        chat_log_session(2);
+        assert(!g_keys.log_open());
+        chat_keys::Action action{};
+        assert(!g_keys.take_log(action));
+        assert(!g_pending_valid);
+        assert(!g_completion_snapshot.focused);
+        completion_before(&native_cursor, true);
+        assert(applied.empty());
     } else if (test == "safety") {
         assert(put("other") == KILN_ERR_UNAVAILABLE);
         assert(put("draft", "chosen", 2) == KILN_ERR_UNAVAILABLE);
@@ -152,7 +170,7 @@ subprocess.run(['g++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                 '-I' + str(here.parent), '-I' + str(here.parents[2] / 'core' / 'abi'),
                 '-fsanitize=address,undefined', '-fno-sanitize-recover=all', str(cpp), '-o', str(exe)], check=True)
 failed = []
-for case in ('demand', 'cursor', 'swallowed-edit', 'safety'):
+for case in ('demand', 'cursor', 'swallowed-edit', 'safety', 'session'):
     if subprocess.run([str(exe), case]).returncode:
         failed.append(case)
 assert not failed, f'failed: {failed}'

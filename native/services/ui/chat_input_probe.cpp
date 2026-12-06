@@ -897,6 +897,12 @@ bool on_pad(uint32_t vk, uint32_t mods, bool down) {
 const ChatInputSink kSink{&on_key, &on_text, &on_ime, &on_blur};
 } // namespace
 
+// Any thread, from the chat log's server/world generation reset. No game pointers are read here.
+void chat_input_log_reset() {
+    g_keys.focus(false);
+    invalidate_completion_snapshot();
+}
+
 // UI thread, after the game finishes each GameUiFrame.
 void chat_input_frame_end(uintptr_t sys10) {
     if (!g_history_on.load(std::memory_order_acquire) &&
