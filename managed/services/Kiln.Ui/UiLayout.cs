@@ -500,13 +500,16 @@ public sealed unsafe partial class UiDraw
     /// <summary><paramref name="key"/> went down this frame (only while Kiln has the input). <paramref name="claim"/> takes it
     /// from ImGui's own navigation (Tab then stops moving the focus): claim it every frame you use it. An Escape or B that
     /// closed one of ImGui's pop-ups (a <c>Combo</c>'s list) is that press's one effect: false that frame, claimed or
-    /// not.</summary>
+    /// not. Escape and B are false too while a <see cref="UiLetterBoard"/> is open and drawn, and in the frame it cancels
+    /// (since 0.2.0-dev.32.23: the board closes first, not your window).</summary>
     public bool KeyPressed(UiKey key, bool repeat = false, bool claim = false)
     {
         var t = T3;
         if (t == null) return false;
         // a letter (0.2.0-dev.32.23) is text while a field has the keyboard, never a shortcut
         if (key is >= UiKeyLetters.First and <= UiKeyLetters.Last && UiWidgets.Input.TextActive) return false;
+        // Escape and B close an open letter board first (0.2.0-dev.32.23); the board reads them itself (BoardKeyPressed)
+        if (key is UiKey.Escape or UiKey.GamepadB && UiLetterBoard.HoldsBack(FrameNumber)) return false;
         return t->KeyPressed((uint)key, (repeat ? 1u : 0u) | (claim ? 2u : 0u)) != 0;
     }
 

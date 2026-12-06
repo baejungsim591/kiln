@@ -49,6 +49,8 @@
 [KILNX033]Kiln.UiKit.LastStepper.get -> Kiln.UiRect
 [KILNX033]Kiln.UiKit.Stepper(string! id, float x, float y, ref long value, long min, long max, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> bool
 [KILNX033]Kiln.UiKit.StepperWidth(string! text, Kiln.UiStepperOptions options = default(Kiln.UiStepperOptions)) -> float
+[KILNX033]Kiln.UiLetterBoard.Close() -> void
+[KILNX033]Kiln.UiLetterBoard.IsOpen.get -> bool
 [KILNX033]Kiln.UiScrollList.Captions.get -> System.Collections.Generic.IReadOnlyList<int>!
 [KILNX033]Kiln.UiScrollList.IsCaption(int row) -> bool
 [KILNX033]Kiln.UiScrollList.SetCaptions(System.Collections.Generic.IEnumerable<int>? rows) -> void

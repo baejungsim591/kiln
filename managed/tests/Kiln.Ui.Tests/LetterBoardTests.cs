@@ -20,12 +20,14 @@ public sealed class LetterBoardTests : IDisposable
         FakeUiTable.Install();
         Backend.Current = new FakeUiTable.Backend();
         UiNative.ResetForTests();
+        UiLetterBoard.ResetForTests();
     }
 
     public void Dispose()
     {
         Backend.Current = _previous;
         UiNative.ResetForTests();
+        UiLetterBoard.ResetForTests();
         FakeUiTable.Free();
     }
 
@@ -216,6 +218,91 @@ public sealed class LetterBoardTests : IDisposable
         FakeUiTable.Pressed.Add(UiKey.Escape);
         Assert.Equal(UiLetterBoardResult.Cancelled, b.Draw(_ui, "Go"));
         Assert.Equal("A ", b.Text);  // a cancel leaves the text as it was: the caller drops it
+    }
+
+    // ---- Back: the board's before the window's (0.2.0-dev.32.23) ----
+
+    [Fact]
+    public void An_open_board_has_B_and_Escape_before_the_window_around_it()
+    {
+        var b = new UiLetterBoard();
+        Assert.False(b.IsOpen);
+        b.Open("AB");
+        Assert.True(b.IsOpen);
+        _ui.Frame.Number = 10;
+        Assert.Equal(UiLetterBoardResult.None, b.Draw(_ui, "Go"));
+        // the next frame: B is pressed; the window reads it before the board draws, and after
+        _ui.Frame.Number = 11;
+        FakeUiTable.Pressed.Add(UiKey.GamepadB);
+        FakeUiTable.Pressed.Add(UiKey.Escape);
+        Assert.False(_ui.KeyPressed(UiKey.GamepadB));
+        Assert.False(_ui.KeyPressed(UiKey.Escape, claim: true));
+        FakeUiTable.Pressed.Add(UiKey.GamepadY);
+        Assert.True(_ui.KeyPressed(UiKey.GamepadY));  // other keys are the window's as ever
+        FakeUiTable.Pressed.Remove(UiKey.GamepadY);
+        Assert.Equal(UiLetterBoardResult.Cancelled, b.Draw(_ui, "Go"));
+        Assert.False(b.IsOpen);
+        Assert.False(_ui.KeyPressed(UiKey.GamepadB));  // the cancelling press is the board's alone, all frame
+        // the press after it is the window's again
+        _ui.Frame.Number = 12;
+        Assert.True(_ui.KeyPressed(UiKey.GamepadB));
+        Assert.True(_ui.KeyPressed(UiKey.Escape));
+    }
+
+    [Fact]
+    public void A_board_not_drawn_any_more_lets_Back_go()
+    {
+        var b = new UiLetterBoard();
+        _ui.Frame.Number = 20;
+        b.Draw(_ui, "Go");  // drawn without Open: showing all the same
+        Assert.True(b.IsOpen);
+        FakeUiTable.Pressed.Add(UiKey.GamepadB);
+        _ui.Frame.Number = 22;  // a frame went by without it: the window closed it some other way
+        Assert.True(_ui.KeyPressed(UiKey.GamepadB));
+        // closed by the caller: Back is the window's at once
+        _ui.Frame.Number = 23;
+        b.Draw(_ui, "Go");
+        b.Close();
+        Assert.False(b.IsOpen);
+        Assert.False(UiLetterBoard.KeyBack());
+        _ui.Frame.Number = 24;
+        Assert.True(_ui.KeyPressed(UiKey.GamepadB));
+    }
+
+    [Fact]
+    public void Escape_on_the_window_thread_is_the_boards_and_not_its_screens()
+    {
+        Assert.False(UiLetterBoard.KeyBack());  // no board: the screen closes as before
+        var b = new UiLetterBoard();
+        b.Open();
+        Assert.False(UiLetterBoard.KeyBack());  // opened but never drawn
+        _ui.Frame.Number = 30;
+        b.Draw(_ui, "Go");
+        Assert.True(UiLetterBoard.KeyBack());
+        // the board's next frame cancels on it, even when Dear ImGui did not see the press
+        _ui.Frame.Number = 31;
+        Assert.Equal(UiLetterBoardResult.Cancelled, b.Draw(_ui, "Go"));
+        Assert.False(UiLetterBoard.KeyBack());
+        // an Escape for its last showing never cancels the next one
+        b.Open();
+        _ui.Frame.Number = 32;
+        b.Draw(_ui, "Go");
+        Assert.True(UiLetterBoard.KeyBack());
+        b.Open("again");
+        Assert.Equal(UiLetterBoardResult.None, b.Draw(_ui, "Go"));
+    }
+
+    [Fact]
+    public void Kiln_menus_Back_waits_for_the_board()
+    {
+        var b = new UiLetterBoard();
+        _ui.Frame.Number = 40;
+        b.Draw(_ui, "Go");
+        Assert.True(UiWidgets.HeldBack(41));  // drawn last frame: this frame's Esc / B is the board's
+        _ui.Frame.Number = 41;
+        FakeUiTable.Pressed.Add(UiKey.GamepadB);
+        Assert.Equal(UiLetterBoardResult.Cancelled, b.Draw(_ui, "Go"));
+        Assert.True(UiWidgets.HeldBack(41));
     }
 
     [Fact]

@@ -594,7 +594,8 @@ Kiln's widgets, and the plain ImGui in your windows, work with the mouse, the ke
   thing per press: a confirmation, then the page's own layer, then up one level, then the menu. Where the focus is never
   counts: with nothing open the first press closes the menu (since 0.2.0-dev.32.14; it moved the focus to the section
   list first before). Since 0.2.0-dev.32.14 an Esc or B that closed a `Combo`'s list is that press's only effect:
-  `KeyPressed` answers false for it that frame, claimed or not. Esc still closes a `Ui.Screen` of yours as before.
+  `KeyPressed` answers false for it that frame, claimed or not. Esc still closes a `Ui.Screen` of yours as before,
+  except over an open letter board, which closes first (since 0.2.0-dev.32.23).
 - **Texts.** On a controller, use the letter board.
 
 ### The letter board
@@ -604,6 +605,14 @@ then Capitals, Space, Delete, Clear and your main action. X / Square deletes, Y 
 capitals, Start / Options submits, B cancels. A keyboard types into its text too. It keeps its own copy of the text
 until it answers `Submitted`. Open it when a controller player activates your text field (`UiWidgets.Input.Device` is
 `UiInputDevice.Gamepad`).
+
+**B and Escape close the board first (since 0.2.0-dev.32.23).** While the board is open (`IsOpen`: opened or drawn, and
+not yet answered `Submitted` or `Cancelled`) and you draw it each frame, the press of B or Escape is the board's alone:
+`ui.KeyPressed(UiKey.GamepadB)` and `ui.KeyPressed(UiKey.Escape)` answer false everywhere else in your window, before
+the board draws and after it, in the frame it cancels too; Escape does not close the `Ui.Screen` it is on; and Kiln's
+menu takes no Back for that press. So the usual "B closes my window" check needs no change: the first press closes the
+board, the next one your window. If your window closes the board another way, call `Close()`, and the keys are your
+window's again at once (a board you stop drawing lets them go after a frame on its own).
 
 ```csharp
 private readonly UiLetterBoard _board = new(80);
@@ -631,6 +640,9 @@ private void DrawGreeting(UiDraw ui)
         case UiLetterBoardResult.Cancelled: _typing = false; break;
     }
 }
+
+// elsewhere in the window: B or Escape closes it, but never while the board above is open
+if (ui.KeyPressed(UiKey.GamepadB) || ui.KeyPressed(UiKey.Escape)) _window.Open = false;
 ```
 
 ## Your mod in Kiln's menu
