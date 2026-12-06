@@ -2099,7 +2099,7 @@ fn only_a_launcher_test_build_counts_as_one() {
     let receipt = |installer: Option<&str>| install::InstallReceipt {
         format: 1, install_id: "x".into(), installed: "2026-11-15T00:00:00Z".into(), updated: None, installer: installer.map(String::from),
         runtime: install::ReceiptRuntime { version: "0.2.0-dev+20261115.0000000".into(), sha256: None, components: vec![], deselected: None },
-        side: kiln_manage::manifest::RunSide::Client, platform: None, game: None, files: vec![], replaced: vec![],
+        side: kiln_manage::manifest::RunSide::Client, platform: None, game: None, files: vec![], replaced: vec![], emf_content: None,
     };
     assert!(install::installed_by_test_build(&receipt(Some("kiln-launcher 0.2.0-dev beta 3"))));
     assert!(install::installed_by_test_build(&receipt(Some("kiln-launcher 0.2.0-dev.29 beta 12"))));
@@ -2611,4 +2611,132 @@ fn repair_leaves_a_linked_shared_list_under_its_owners_control() {
     install::install(&DataDirs::at(t.0.join("data")), &client(&game), &b, &InstallOptions::default(), &mut NoProgress).unwrap();
     assert!(game.join("dinput8-chain.ini").is_symlink());
     assert_eq!(std::fs::read(t.0.join("shared.ini")).unwrap(), bytes);
+}
+
+/// fix-emf-beside (0.2.0-dev.32.25): EMF's loader builds the EML mods' content itself unless `[content] mode=off` in
+/// emf/emf_core.ini, and Kiln builds that content. Install (and Repair, the same install again) switches EMF's off when
+/// the game has an emf/ folder, records what was there, and Uninstall puts that back.
+mod emf_content {
+    use super::*;
+    use kiln_manage::emf_content::Prior;
+
+    const INI: &str = "emf/emf_core.ini";
+
+    /// A game folder with EMF's folder and, when given, its emf_core.ini; installed with Kiln.
+    fn installed(t: &Tmp, tag: &str, ini: Option<&[u8]>) -> (DataDirs, PathBuf, GameInstall, PathBuf, install::InstallReceipt) {
+        let dirs = DataDirs::at(t.0.join(format!("data-{tag}")));
+        let game = t.0.join(tag);
+        put(&game, "enshrouded.exe", b"MZ");
+        put(&game, "emf/emf_core.dll", b"EMF core");
+        if let Some(bytes) = ini { put(&game, INI, bytes); }
+        let b = bundle::create(&stage(&t.0, "a", false), &t.0.join("out"), &opts(1_793_793_600, "aaaaaaa")).unwrap();
+        let inst = client(&game);
+        let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
+        (dirs, game, inst, b, r)
+    }
+
+    #[test]
+    fn install_creates_the_ini_and_uninstall_removes_it() {
+        let t = tmp("emf-ini-create");
+        let (dirs, game, inst, _, r) = installed(&t, "g", None);
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\nmode=off\r\n");
+        assert_eq!(r.emf_content, Some(Prior::FileAbsent));
+        assert_eq!(install::read_receipt(&game).unwrap().unwrap().emf_content, Some(Prior::FileAbsent));
+        install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+        assert!(!game.join(INI).exists());
+        assert_eq!(std::fs::read(game.join("emf/emf_core.dll")).unwrap(), b"EMF core", "EMF's own files stay");
+
+        // no emf/ folder: nothing is created or recorded
+        let bare = t.0.join("bare");
+        put(&bare, "enshrouded.exe", b"MZ");
+        let b = bundle::create(&stage(&t.0, "a", false), &t.0.join("out"), &opts(1_793_793_600, "aaaaaaa")).unwrap();
+        let r = install::install(&dirs, &client(&bare), &b, &InstallOptions::default(), &mut NoProgress).unwrap();
+        assert!(!bare.join("emf").exists());
+        assert_eq!(r.emf_content, None);
+    }
+
+    #[test]
+    fn install_edits_only_the_mode_value_and_uninstall_restores_each_prior_state() {
+        let t = tmp("emf-ini-edit");
+        // (file before, file after Install, the record)
+        let cases: [(&[u8], &[u8], Prior); 4] = [
+            // a value: UTF-8 BOM, a comment, other sections, a key in another case, spaces and a comment after the value
+            (b"\xef\xbb\xbf; EMF settings\r\n[backup]\r\non_start=1\r\n\r\n[Content]\r\nlog_opens=0\r\n  Mode = auto ; default\r\n[chat]\nadmins=Steam_1\n",
+             b"\xef\xbb\xbf; EMF settings\r\n[backup]\r\non_start=1\r\n\r\n[Content]\r\nlog_opens=0\r\n  Mode = off ; default\r\n[chat]\nadmins=Steam_1\n",
+             Prior::Value { value: "auto".into() }),
+            // an empty value (EMF reads it as auto)
+            (b"[content]\r\nmode=\r\n", b"[content]\r\nmode=off\r\n", Prior::Value { value: String::new() }),
+            // no mode in [content] (LF line endings): added right after the section line
+            (b"[content]\nlog_opens=1\n[chat]\nadmins=x\n", b"[content]\nmode=off\nlog_opens=1\n[chat]\nadmins=x\n", Prior::KeyAbsent),
+            // no [content] at all, last line without a line ending: the section goes at the end
+            (b"[backup]\r\non_start=1", b"[backup]\r\non_start=1\r\n[content]\r\nmode=off\r\n", Prior::KeyAbsent),
+        ];
+        for (i, (before, after, prior)) in cases.into_iter().enumerate() {
+            let (dirs, game, inst, _, r) = installed(&t, &format!("g{i}"), Some(before));
+            assert_eq!(std::fs::read(game.join(INI)).unwrap(), after, "case {i}");
+            assert_eq!(r.emf_content.as_ref(), Some(&prior), "case {i}");
+            install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+            let back = std::fs::read(game.join(INI)).unwrap();
+            if i == 3 {
+                // the section Kiln added stays, empty: EMF reads no mode there, as before
+                assert_eq!(back, b"[backup]\r\non_start=1\r\n[content]\r\n", "case {i}");
+            } else {
+                assert_eq!(back, before, "case {i}: byte for byte");
+            }
+        }
+        // UTF-16 (EMF's own settings files are UTF-16 once a value needs it): edited in UTF-16, BOM kept
+        let utf16 = |s: &str| [b"\xff\xfe".as_slice(), &s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>()].concat();
+        let (dirs, game, inst, _, r) = installed(&t, "utf16", Some(&utf16("[content]\r\nmode=on\r\n[chat]\r\nadmins=Zoë\r\n")));
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), utf16("[content]\r\nmode=off\r\n[chat]\r\nadmins=Zoë\r\n"));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), utf16("[content]\r\nmode=on\r\n[chat]\r\nadmins=Zoë\r\n"));
+    }
+
+    #[test]
+    fn repair_is_idempotent_and_keeps_the_first_record() {
+        let t = tmp("emf-ini-repair");
+        let (dirs, game, inst, b, r) = installed(&t, "g", Some(b"[content]\r\nmode=on\r\n"));
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        let off = b"[content]\r\nmode=off\r\n";
+        // Repair: nothing to change, the record of what was there before Kiln stays
+        let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), off);
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        // EMF.exe set it back to auto: Repair switches it off again and still remembers "on"
+        put(&game, INI, b"[content]\r\nmode=auto\r\n");
+        let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), off);
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        // the file is gone: Repair writes it again, the record stays the first one
+        std::fs::remove_file(game.join(INI)).unwrap();
+        let r = install::install(&dirs, &inst, &b, &InstallOptions::default(), &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\nmode=off\r\n");
+        assert_eq!(r.emf_content, Some(Prior::Value { value: "on".into() }));
+        install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\nmode=on\r\n");
+    }
+
+    #[test]
+    fn uninstall_leaves_a_mode_the_player_changed_since() {
+        let t = tmp("emf-ini-changed");
+        // (file before Install, the player's file after it)
+        let cases: [(Option<&[u8]>, &[u8]); 4] = [
+            (Some(b"[content]\r\nmode=auto\r\n"), b"[content]\r\nmode=on\r\n"),
+            (None, b"[content]\r\nmode=auto\r\n"),
+            (Some(b"[chat]\r\nadmins=x\r\n"), b"[chat]\r\nadmins=x\r\n[content]\r\nmode=OFF\r\n"),
+            (Some(b"[content]\r\nmode=auto\r\n"), b"[content]\r\n"),
+        ];
+        for (i, (before, changed)) in cases.into_iter().enumerate() {
+            let (dirs, game, inst, _, _) = installed(&t, &format!("g{i}"), before);
+            put(&game, INI, changed);
+            install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+            assert_eq!(std::fs::read(game.join(INI)).unwrap(), changed, "case {i}: the player's setting stays");
+        }
+        // created by Kiln, then the player added a section: only Kiln's line goes, the file and the rest stay
+        let (dirs, game, inst, _, _) = installed(&t, "added", None);
+        put(&game, INI, b"[content]\r\nmode=off\r\n[backup]\r\non_start=1\r\n");
+        install::uninstall(&dirs, &inst, &mut NoProgress).unwrap();
+        assert_eq!(std::fs::read(game.join(INI)).unwrap(), b"[content]\r\n[backup]\r\non_start=1\r\n");
+    }
 }

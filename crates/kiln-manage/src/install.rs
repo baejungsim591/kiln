@@ -37,6 +37,11 @@ pub struct InstallReceipt {
     pub files: Vec<ReceiptFile>,
     #[serde(default)]
     pub replaced: Vec<ReplacedFile>,
+    /// EMF's own content building (`[content] mode` in emf/emf_core.ini) as it was before an install first switched it
+    /// off (emf_content.rs, 0.2.0-dev.32.25). Later installs keep this first record; Uninstall puts it back while the
+    /// value is still Kiln's `off`. None: no install met an emf/ folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emf_content: Option<crate::emf_content::Prior>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -882,6 +887,67 @@ fn disable_emf_chain(install: &GameInstall, steps: &mut Vec<Step>, warnings: &mu
     Ok(())
 }
 
+/// EMF builds the EML mods' content itself unless `[content] mode=off` in emf/emf_core.ini, and Kiln builds it: switched
+/// off when the game has EMF's folder (emf_content.rs). `first`: an earlier install's record, kept as it is (it says what
+/// was there before Kiln). The record for the receipt. A file Kiln cannot read or write is left as it is with a warning:
+/// it is EMF's file, and the install goes on.
+fn emf_content_off(game: &Path, first: Option<crate::emf_content::Prior>, steps: &mut Vec<Step>, warnings: &mut Vec<String>,
+                   progress: &mut dyn Progress) -> Option<crate::emf_content::Prior> {
+    use crate::emf_content::{self as ec, INI};
+    if !std::fs::symlink_metadata(game.join(ec::DIR)).is_ok_and(|m| m.is_dir()) { return first; }
+    let path = game.join(INI);
+    let before = match std::fs::symlink_metadata(&path) {
+        Ok(m) if m.is_file() && m.len() <= ec::MAX_BYTES => match std::fs::read(&path) {
+            Ok(b) => Some(b),
+            Err(e) => {
+                warnings.push(format!("{INI}: Kiln could not read it ({e}), so EMF may still build EML mod content next to Kiln."));
+                return first;
+            }
+        },
+        Ok(_) => {
+            warnings.push(format!("{INI}: Left it as it is (a link, a folder or a large file), so EMF may still build EML mod content next to Kiln."));
+            return first;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            warnings.push(format!("{INI}: Kiln could not read it ({e}), so EMF may still build EML mod content next to Kiln."));
+            return first;
+        }
+    };
+    let (after, prior) = ec::switch_off(before.as_deref());
+    if let Some(bytes) = after {
+        if let Err(e) = crate::config::atomic_write(&path, &bytes) {
+            warnings.push(format!("{INI}: {}. EMF may still build EML mod content next to Kiln.", e.message));
+            return first;
+        }
+        steps.push(Step::Edited { target: path, previous: before });
+        let record = first.as_ref().unwrap_or(&prior);
+        progress.report(None, &format!("{INI}: switched EMF's own content building off ([content] mode=off, was {}): Kiln \
+            builds the EML mods' content. Uninstalling Kiln puts back {}.", ec::describe(&prior), ec::describe(record)));
+    }
+    Some(first.unwrap_or(prior))
+}
+
+/// Uninstall: EMF's own content building as it was before Kiln (emf_content.rs), unless the player changed it since.
+/// What happened, for the log; Err: a file Kiln could not write (a warning for the player).
+fn emf_content_put_back(game: &Path, prior: &crate::emf_content::Prior) -> std::result::Result<Option<String>, String> {
+    use crate::emf_content::{self as ec, INI, PutBack};
+    let path = game.join(INI);
+    let now = match std::fs::symlink_metadata(&path) {
+        Ok(m) if m.is_file() && m.len() <= ec::MAX_BYTES => Some(std::fs::read(&path).map_err(|e| format!("{INI}: Kiln could not read it ({e})"))?),
+        Ok(_) => return Ok(Some(format!("{INI}: left as it is (a link, a folder or a large file)"))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{INI}: Kiln could not read it ({e})")),
+    };
+    let what = format!("{INI}: put EMF's own content building back as it was before Kiln ({})", ec::describe(prior));
+    match ec::put_back(now.as_deref(), prior) {
+        PutBack::Nothing => Ok(None),
+        PutBack::Keep(why) => Ok(Some(why)),
+        PutBack::Write(bytes) => crate::config::atomic_write(&path, &bytes).map(|_| Some(what)).map_err(|e| e.message),
+        PutBack::Remove => std::fs::remove_file(&path).map(|_| Some(what)).map_err(|e| format!("{INI}: Kiln could not remove it ({e})")),
+    }
+}
+
 /// Installs or upgrades (an existing receipt: deletes obsolete files only when unchanged).
 pub fn install(dirs: &DataDirs, install: &GameInstall, bundle: &Path, options: &InstallOptions,
                progress: &mut dyn Progress) -> Result<InstallReceipt> {
@@ -1015,9 +1081,11 @@ fn install_staged(dirs: &DataDirs, install: &GameInstall, bundle: &Path, bundle_
     let mut changed_backed_up: Vec<String> = Vec::new();
     let mut restored_shroudforge = Vec::new();
     let mut warnings = Vec::new();
+    let mut emf_content = old.as_ref().and_then(|o| o.emf_content.clone());
 
     let outcome: Result<()> = (|| {
         disable_emf_chain(install, &mut steps, &mut warnings)?;
+        emf_content = emf_content_off(game_dir, emf_content.take(), &mut steps, &mut warnings, progress);
         // Older switch-from-SF installs displaced all three DLLs. Restore only missing helpers with proven original
         // hashes. Never chain them or overwrite a helper the player has since installed. This is a courtesy for files
         // Kiln does not own: only while ShroudForge itself is still in the game folder, and a backup that is gone is a
@@ -1467,6 +1535,7 @@ fn install_staged(dirs: &DataDirs, install: &GameInstall, bundle: &Path, bundle_
                 .map(|f| ReceiptFile { path: f.path.clone(), sha256: f.sha256.clone(), size: Some(f.size), component: Some(f.component.clone()), config: f.config })
                 .collect(),
             replaced,
+            emf_content,
         };
         crate::util::write_json_atomic(&game_dir.join(crate::paths::game::RECEIPT), &receipt)?;
         write_record(dirs, install, &receipt);
@@ -1686,6 +1755,18 @@ pub fn uninstall_report(dirs: &DataDirs, install: &GameInstall, progress: &mut d
             return Err(Error::new(ErrorCode::HashMismatch, format!("restored {} does not match its receipt sha256", r.path)));
         }
         report.restored.push(r.path.clone());
+    }
+    if let Some(prior) = &receipt.emf_content {
+        match emf_content_put_back(game_dir, prior) {
+            Ok(Some(note)) => progress.report(None, &note),
+            Ok(None) => {}
+            Err(e) => {
+                let warning = format!("{e}. EMF's own content building stays off: set [content] mode in {} yourself if you want it back ({}).",
+                    crate::emf_content::INI, crate::emf_content::describe(prior));
+                progress.report(None, &warning);
+                report.warnings.push(warning);
+            }
+        }
     }
     let chain_dir = game_dir.join(crate::paths::game::CHAIN_DIR);
     let _ = std::fs::remove_dir(&chain_dir);

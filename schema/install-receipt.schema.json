@@ -63,6 +63,15 @@
         }
       },
       "default": []
+    },
+    "emfContent": {
+      "type": "object",
+      "required": ["was"],
+      "properties": {
+        "was": { "enum": ["file-absent", "key-absent", "value"], "description": "file-absent: there was no emf/emf_core.ini (Kiln created it with only [content] mode=off); key-absent: no mode in [content] (Kiln added the line); value: mode had `value`." },
+        "value": { "type": "string", "description": "was = value: the value as written, without spaces around it or a comment after it." }
+      },
+      "description": "Since 0.2.0-dev.32.25: EMF's own content building ([content] mode in emf/emf_core.ini) as it was before an install first switched it off (kiln-manage emf_content.rs). Later installs keep this first record; uninstall puts it back while the value is still Kiln's `off`. Absent: no install met an emf/ folder."
     }
   },
   "additionalProperties": true

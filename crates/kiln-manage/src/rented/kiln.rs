@@ -179,6 +179,7 @@ pub fn plan_at(dirs: &DataDirs, id: &str, layout: Layout, s: &mut Session, versi
         game: None,
         files: files.iter().map(|f| ReceiptFile { path: f.path.clone(), sha256: f.sha256.clone(), size: Some(f.size), component: Some(f.component.clone()), config: f.config }).collect(),
         replaced: old.as_ref().map(|o| o.replaced.clone()).unwrap_or_default(),
+        emf_content: old.as_ref().and_then(|o| o.emf_content.clone()),
     };
     // stage the files on this PC
     let pd = layout.plan();

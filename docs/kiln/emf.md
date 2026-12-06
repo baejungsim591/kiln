@@ -272,6 +272,11 @@ shows one note: **"EMF's own loader is not needed: Kiln runs EMF mods itself"**.
   `kiln.log` gets one warning and the game shows one note: **"EMF's own loader is running next to Kiln. Press Repair
   in the Kiln launcher to fix this."** `kiln/state/eml.json` names the loader's file as `emfLoader`. Kiln's EML layer
   and kiln-emf keep running.
+- Since **0.2.0-dev.32.25**, Install and Repair also switch off EMF's own EML content building when the game has an
+  `emf\` folder: `[content] mode=off` in `emf\emf_core.ini` (the file is created with just that when it is missing).
+  Only that one value changes; other lines, comments, line endings and the encoding stay. The install receipt records
+  what was there before (the value, no `mode`, or no file), and a later Repair keeps that first record. Uninstall puts
+  it back while the value is still Kiln's `off`; a value you changed since stays as you set it.
 
 This fixes kiln#187's tick loss caused by EMF's foreign trampoline. It does not fill missing API functions: see
 [the parity report](emf-parity.md). A foreign hook's entry jump alone cannot prove that its trampoline reaches
