@@ -60,9 +60,10 @@ public static unsafe partial class Ui
         public static bool FocusPanel(IDisposable panel)
         {
             ArgumentNullException.ThrowIfNull(panel);
-            if (!Handles.TryGetValue(panel, out var p) || !Focusable(p)) return false;
+            if (!Handles.TryGetValue(panel, out var p)) return false;
             lock (Lock)
             {
+                if (!Focusable(p)) return false;  // disposal/unload uses the same lock
                 _focus = p;
                 _focusFrames = 2;  // the window's focus, then the outline once it is the focused window
             }
@@ -110,7 +111,6 @@ public static unsafe partial class Ui
         private static uint FocusBefore(UiDraw ui, Panel p, uint flags)
         {
             if (!ReferenceEquals(_focus, p)) return flags;
-            _focusDrawn = true;
             flags &= ~ImGuiFlags.NoFocusOnAppearing;
             if (_focusFrames == 2) ui.FocusNextWindow();
             return flags;
@@ -121,6 +121,8 @@ public static unsafe partial class Ui
         private static void FocusAfter(UiDraw ui, Panel p)
         {
             if (!ReferenceEquals(_focus, p)) return;
+            _focusDrawn = true;
+            if (!Focusable(p)) { ReturnFocus(); return; }
             if (_focusFrames > 0 && --_focusFrames == 0) ui.ShowFocus();
             var back = ui.KeyPressed(UiKey.Escape) | ui.KeyPressed(UiKey.GamepadB, claim: true);
             var button = ui.ButtonHeld(UiMouseButton.Left) || ui.ButtonHeld(UiMouseButton.Right);

@@ -78,7 +78,7 @@ public static unsafe partial class Ui
             public readonly CraftingPanelOptions Options = options;
             public readonly ModContext? Owner = owner;
             public readonly string Id = $"###kiln.craft{Interlocked.Increment(ref _ids)}";
-            public bool Disposed;
+            public volatile bool Disposed;
         }
 
         private static int _ids;
@@ -175,6 +175,11 @@ public static unsafe partial class Ui
             lock (Lock)
             {
                 mine = Additions.Where(a => ReferenceEquals(a.Owner, mod)).ToArray();
+                foreach (var p in _panels.Where(p => ReferenceEquals(p.Owner, mod)))
+                {
+                    p.Disposed = true;
+                    LetGo(p);
+                }
                 _panels = _panels.Where(p => !ReferenceEquals(p.Owner, mod)).ToArray();
             }
             foreach (var a in mine) a.Dispose();
@@ -237,10 +242,10 @@ public static unsafe partial class Ui
         // render thread
         internal static void DrawPanels(UiDraw ui)
         {
-            if (!_visible) return;
+            if (!_visible) { FocusFrameEnd(); return; }
             Panel[] ps;
             lock (Lock) ps = _panels;
-            if (ps.Length == 0) return;
+            if (ps.Length == 0) { FocusFrameEnd(); return; }
             if (_factory && !ps.Any(p => p.Options.AtFactories))  // no panel for factory screens: nothing at all
             {
                 FocusFrameEnd();

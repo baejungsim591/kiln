@@ -28,6 +28,7 @@ public sealed unsafe class PanelFocusTests : IDisposable
     private static void DrawPanels(UiDraw ui) => Call("DrawPanels", ui);
 
     private static int _drawn;
+    private static byte _beginDrawn = 1;
     private static readonly List<uint> Begun = [];
 
     private static IDisposable AddPanel(CraftingPanelOptions? options = null) =>
@@ -37,7 +38,7 @@ public sealed unsafe class PanelFocusTests : IDisposable
     private static byte Begin(NativeStr title, byte* open, uint flags)
     {
         lock (Begun) Begun.Add(flags);
-        return 1;
+        return _beginDrawn;
     }
 
     private readonly IKilnBackend _previous = Backend.Current;
@@ -51,6 +52,7 @@ public sealed unsafe class PanelFocusTests : IDisposable
         UiNative.ScreenTargetOverride = () => 12205;
         FakeUi.FakeUiTable.Table->Base.Base.Base.Begin = &Begin;
         _drawn = 0;
+        _beginDrawn = 1;
         lock (Begun) Begun.Clear();
     }
 
@@ -133,6 +135,38 @@ public sealed unsafe class PanelFocusTests : IDisposable
         Assert.True(FocusPanel(panel));
         FakeUi.FakeUiTable.Pressed.Add(UiKey.GamepadB);
         DrawPanels(_ui);
+        Assert.False(PanelFocused(panel));
+    }
+
+    [Fact]
+    public void UnloadingTheFocusedPanelsModReleasesCaptureAndRetiresItsHandle()
+    {
+        var mod = HostAccess.CreateContext(new ModInfo("focused-panel", "Panel", "1.0.0", Path.GetTempPath()), 955, Path.GetTempPath());
+        var previous = HostAccess.Current;
+        IDisposable panel;
+        HostAccess.Current = mod;
+        try { panel = AddPanel(); }
+        finally { HostAccess.Current = previous; }
+        using (panel)
+        {
+            ScreenChanged(Bench);
+            Assert.True(FocusPanel(panel));
+            Call("RemoveOwnedBy", mod);
+            Assert.False(PanelFocused(panel));
+            Assert.Equal(0u, FocusCapture);
+            Assert.False(FocusPanel(panel));
+        }
+    }
+
+    [Fact]
+    public void APanelWhoseWindowIsNotDrawnLetsGo()
+    {
+        using var panel = AddPanel();
+        ScreenChanged(Bench);
+        Assert.True(FocusPanel(panel));
+        _beginDrawn = 0;
+        DrawPanels(_ui);
+        Assert.Equal(0, _drawn);
         Assert.False(PanelFocused(panel));
     }
 
