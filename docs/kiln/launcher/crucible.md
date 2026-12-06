@@ -185,21 +185,25 @@ updates, with the value it left), theirs = the new file, mine = the profile, its
 Owner 12-06: "allow the user to update the pack without launching the game". `pack::update_now(dirs, UpdateRequest,
 running, progress) -> UpdateOutcome` (a file) and `crucible::update_now` (Crucible) are the launcher's Update button;
 neither starts the game. `running(game)` asks whether a game the profile is loaded on runs (`proc::find_game` in the
-launcher; a fake in tests).
+launcher; a fake in tests); Crucible's asks after the download, which may take minutes.
 - **No game runs with the profile**: the update as above, then the profile written into each game it is loaded on
   (`pack::activate_loaded` = `profile::activate`; stage `game`): the game folder is ready and Play's `refresh_active`
   finds nothing to write. A game that cannot take it now is named in `UpdateOutcome.notActivated` with why; the update
   stands and the next Play writes the profile as after any change.
 - **A game runs with the profile**: only the safe part, `pack::stage_update`: the file read and checked, the new mods and
-  the layer imported into the Library (new, immutable entries). The profile, its config folder, the instance, base/
-  and the game folder are not touched. The update is queued (`profiles/<pid>/pack/queued.json`, `pack::Queued
-  {version, source (pinned by sha256), versionId?, optional, resolve, all?, drop}`; one per instance, a later one
-  replaces it); `UpdateOutcome.waiting {game, version, imported}` says so.
+  the layer imported into the Library, entries new there only (an entry whose folder is there but reads as changed is
+  left for the apply: on Windows the game runs mods from the Library, and an import would put its files back). The
+  profile, its config folder, the instance, base/ and the game folder are not touched. The update is queued
+  (`profiles/<pid>/pack/queued.json`, `pack::Queued {version, source (pinned by sha256), versionId?, optional, resolve,
+  all?, drop}`; one per instance, a later one replaces it and its thin pack); `UpdateOutcome.waiting {game, version,
+  imported}` says so.
 - **The next Play** applies it first (`pack_apply_queued`, launcher `shell/play.ts` `applyQueuedBeforePlay`, before the
   cook): `pack::apply_queued` runs the update from the pinned file and the Library (nothing downloaded) and writes the
-  profile into the game. Refused while the game runs. A failure leaves the version the player had, the update still
-  queued, and the start goes on with a toast. An update that stands (from the queue or a later Update) removes the
-  queue entry and a thin pack Crucible put together for it.
+  profile into the game. Refused while the game runs. A failure leaves the version the player had and the start goes
+  on with a toast; a conflict new since keeps the update queued, one that can never apply (its file gone or no longer
+  the one pinned, a mod it leaves out gone from the Library) is dropped with "open the pack's update and press Update
+  again". An update that stands (from the queue or a later Update) removes the queue entry and a thin pack Crucible put
+  together for it; so does uninstalling the instance.
 - `UpdateOutcome {updated?: UpdateResult, waiting?, activated[], notActivated[], downloaded, tookMs}`.
 - **Progress per step** (`Task.stage`): `download`, `check`, `import`, `apply`, `game`; the launcher's update screen shows
   them as a list with the bar and the task's line, then one result line (Close, Undo, Play).

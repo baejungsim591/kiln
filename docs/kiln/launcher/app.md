@@ -525,10 +525,12 @@ Optional slots for server pages (picked up by `import.meta.glob`, no route edit 
 ### Updating a pack without the game (0.2.0-dev.32.26)
 Owner 12-06: "crucible pack updates need to be quicker and allow the user to "update" the pack without launching the
 game". The update screen (`src/crucible/Update.tsx` `UpdateModal`, opened by See changes on Play's banner, in Settings >
-Profiles and in the pack preview; with a `path` for a dropped .kilnpack of another version of an installed pack: the
-preview's "Update to <version>", `PackPreview.installed`) has one primary button, **Update**, never "Update and play".
-It opens on the plan without downloading a mod (`crucible_update_plan` / `pack_update_plan`; "Download <size>" is what
-Update fetches). Update runs `crucible_update` / `pack_update`, which never start the game:
+Profiles and in the pack preview; with a `path` for a dropped .kilnpack of a newer version of an installed pack: the
+preview's `Update to <version>`, from `PackPreview.installed`; an older file loads or repairs as before) has one primary
+button, **Update**, never "Update and play". It opens on the plan without downloading a mod (`crucible_update_plan` /
+`pack_update_plan`; `Download <size>` is what Update fetches). Update runs `crucible_update` / `pack_update`, which
+never start the game, and waits while a start of the game is under way and the game does not run yet ("The game is
+starting."; the cook and the profile write of that start read the profile):
 - while it runs: the steps as a list (Download what changed, Check the files, Add new mods to your Library, Apply it to
   your profile, Get the game folder ready; from `Task.stage`) with the bar and the task's line;
 - then one result line: "Ready: Play starts the game right away. Took 3 s." (the profile was written into the game),
@@ -536,10 +538,11 @@ Update fetches). Update runs `crucible_update` / `pack_update`, which never star
   next Play with why; with Undo (`pack_undo`), Close and Play (the loaded profile only).
 - While the game runs with the pack, Update stays on and says so first ("Update downloads it now and finishes when you
   next press Play"): only the download and the Library part run, nothing the game uses is touched, the result is
-  "<name> <version> is downloaded", and the update waits (`pack_queued`; the screen then shows "Version <v> is
-  downloaded and waits for your next Play"). Play's `beforeStart` (`applyQueuedBeforePlay`, `shell/play.ts`) applies it
+  `<name> <version> is downloaded`, and the update waits (`pack_queued`; the screen then shows `Version <v> is
+  downloaded and waits for your next Play`). Play's `beforeStart` (`applyQueuedBeforePlay`, `shell/play.ts`) applies it
   first as the task `pack_apply_queued`, then cooks and starts; a failure keeps the version the player had, says so in
-  a toast and starts anyway.
+  a toast and starts anyway (a waiting update that can never apply, its file gone or changed, stops waiting then:
+  Update fetches it again).
 - As in 0.2.0-dev.32.24, Play never takes a new pack version on its own (an update can need the player's choice for a
   setting): a pack the player never pressed Update for stays on its version and the banner stays. The old "Update and
   play" is now Update, then Play on the result line.
