@@ -62,6 +62,30 @@ int main(int argc, char** argv) {
     fs::remove_all(root);
     const fs::path cooked = root / "mod-a" / "assets" / "cooked";
 
+    // ReFS ids can share their low 64 bits: keep the whole 128-bit id and volume serial in the cooked-alias set.
+    const FileId refs_a{0x1234ull, 0x100000001ull, 0x55ull};
+    const FileId refs_b{0x1234ull, 0x200000001ull, 0x55ull};
+    CHECK(refs_a != refs_b);
+    CHECK((FileIds{refs_a, refs_b}.size() == 2));
+    CHECK((FileId{0x100001234ull, 1ull, 0x55ull} != FileId{0x200001234ull, 1ull, 0x55ull}));
+    int legacy_calls = 0;
+    const FileId legacy_id{0x1234, 0, 0x55, true};
+    const auto legacy = [&]() -> std::optional<FileId> { ++legacy_calls; return legacy_id; };
+    CHECK(choose_file_id(refs_a, 0, legacy) == refs_a && legacy_calls == 0);
+    for (int unsupported : {1, 50, 87, 120, 124})
+        CHECK(choose_file_id(std::nullopt, unsupported, legacy) == legacy_id);
+    CHECK(choose_file_id(FileId{0x1234, 0, 0}, 0, legacy) == legacy_id);
+    const int calls = legacy_calls;
+    for (int error : {5, 6, 64, 1117})
+        CHECK(!choose_file_id(std::nullopt, error, legacy) && legacy_calls == calls);
+    CHECK(!choose_file_id(std::nullopt, 50, [] { return std::optional<FileId>(); }));
+    CHECK((legacy_id != FileId{0x1234, 0, 0x55}));
+    for (auto policy : {CookedPolicy::Local, CookedPolicy::Warn, CookedPolicy::Any}) {
+        const FileIds cooked_refs{refs_a};
+        CHECK(alias_verdict(false, cooked_refs.count(refs_a) != 0, true, policy) == AliasVerdict::Alias);
+        CHECK(alias_verdict(false, cooked_refs.count(refs_b) != 0, true, policy) == AliasVerdict::Ok);
+    }
+
     // a cooked file 20 folders deep is found (the walk has no depth limit), and the scan is complete
     fs::path deep = cooked;
     for (int i = 0; i < 20; ++i) deep /= "d" + std::to_string(i);

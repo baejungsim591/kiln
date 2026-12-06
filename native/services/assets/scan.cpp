@@ -14,6 +14,14 @@ std::string utf8(const std::filesystem::path& p) {
 
 }  // namespace
 
+std::optional<FileId> choose_file_id(const std::optional<FileId>& id, int error,
+                                    const std::function<std::optional<FileId>()>& legacy) {
+    if (id && (id->high | id->low) != 0) return id;
+    // ERROR_INVALID_FUNCTION, NOT_SUPPORTED, INVALID_PARAMETER, CALL_NOT_IMPLEMENTED, INVALID_LEVEL.
+    if (!id && error != 1 && error != 50 && error != 87 && error != 120 && error != 124) return std::nullopt;
+    return legacy();
+}
+
 bool scan_tree(const std::filesystem::path& root, const ListFn& list, const IdFn& id, size_t budget, FileIds* ids, std::string* why) {
     namespace fs = std::filesystem;
     std::vector<fs::path> stack{root};

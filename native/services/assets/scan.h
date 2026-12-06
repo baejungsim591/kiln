@@ -2,6 +2,7 @@
 // kiln.assets: the portable half of reading a mod's files from its own folder (contained.cpp is the Windows half).
 // Pure C++ with the file system behind callbacks, so the host test (tests/test_scan.cpp) runs it on real folders.
 #pragma once
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -16,9 +17,19 @@
 
 namespace ka {
 
-// A file's identity (volume serial number, file index): the same file under any name, a link's target included.
-using FileId = std::tuple<uint32_t, uint32_t, uint32_t>;
+// A file's identity: the full volume serial and 128-bit file id (ReFS), or a tagged legacy 64-bit index.
+// The same file under any name, a link's target included. The two formats cannot accidentally match.
+struct FileId {
+    uint64_t volume, high, low;
+    bool legacy = false;
+    auto operator<=>(const FileId&) const = default;
+};
 using FileIds = std::set<FileId>;
+
+// Prefer FileIdInfo unless unsupported (Win32 errors 1, 50, 87, 120, 124) or its id is all zero.
+// Other failures are not a reason to change identity formats: no identity, so callers fail closed.
+std::optional<FileId> choose_file_id(const std::optional<FileId>& id, int error,
+                                    const std::function<std::optional<FileId>()>& legacy);
 
 // The identities of the cooked files of the mods of a load order, and whether every cooked folder was scanned whole.
 struct CookedIds {

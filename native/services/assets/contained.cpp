@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <cstring>
 #include <optional>
 
 #include "assets.h"
@@ -22,9 +23,22 @@ std::wstring final_path(HANDLE h) {
 }
 
 bool id_of(HANDLE h, FileId* id) {
-    BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(h, &info)) return false;
-    *id = {info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow};
+    FILE_ID_INFO info{};
+    static_assert(sizeof(info) == 24 && offsetof(FILE_ID_INFO, FileId) == 8);
+    const bool ok = GetFileInformationByHandleEx(h, FileIdInfo, &info, sizeof(info)) != 0;
+    const int error = ok ? 0 : static_cast<int>(GetLastError());
+    FileId full{info.VolumeSerialNumber, 0, 0};
+    // FILE_ID_128 is a byte array, not an aligned pair of integers. Windows x64 is little-endian.
+    std::memcpy(&full.low, info.FileId.Identifier, sizeof(full.low));
+    std::memcpy(&full.high, info.FileId.Identifier + sizeof(full.low), sizeof(full.high));
+    const auto chosen = choose_file_id(ok ? std::optional<FileId>(full) : std::nullopt, error, [&]() -> std::optional<FileId> {
+        BY_HANDLE_FILE_INFORMATION legacy{};
+        if (!GetFileInformationByHandle(h, &legacy)) return std::nullopt;
+        return FileId{legacy.dwVolumeSerialNumber, 0,
+                      (uint64_t{legacy.nFileIndexHigh} << 32) | legacy.nFileIndexLow, true};
+    });
+    if (!chosen) return false;
+    *id = *chosen;
     return true;
 }
 
@@ -116,8 +130,13 @@ bool read_contained(const std::filesystem::path& base, const std::filesystem::pa
     //    name for a cook's output (a link to a file, which Wine cannot show; a hard link). When the cooked folders were
     //    not all scanned, a file outside its own assets/cooked cannot be shown to be no such name (scan.cpp)
     if (cooked_ids) {
-        const AliasVerdict v = alias_verdict(named_in_cooked(rel), cooked_ids->ids.count({info.dwVolumeSerialNumber, info.nFileIndexHigh,
-                                                                                          info.nFileIndexLow}) != 0,
+        FileId id{};
+        if (!id_of(h, &id)) {
+            CloseHandle(h);
+            *why = "cannot read the identity of " + narrow(file.wstring());
+            return false;
+        }
+        const AliasVerdict v = alias_verdict(named_in_cooked(rel), cooked_ids->ids.count(id) != 0,
                                              cooked_ids->complete, policy);
         if (v == AliasVerdict::Alias || v == AliasVerdict::Unproven) {
             CloseHandle(h);
