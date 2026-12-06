@@ -60,10 +60,10 @@
       "1": { "wrap": "file" }
     } },
     "docs/kiln/ui.md": { "cover": "listed", "fences": {
-      "26": { "wrap": "method", "stubs": ["void OnWandKey(KeyPress p) { }", "void Resize(int by) { }", "void PutAway(ToolInputEnd why) { }", "void Warn(string? why) { }"] },
-      "30": { "wrap": "method", "stubs": ["void BurnLetter() { }", "void AskInKilnsOwnWindow(string? why) { }"] },
-      "31": { "wrap": "method", "stubs": ["EntityId villager", "void TellPlayer(string? text) { }"] },
-      "32": { "wrap": "method", "stubs": ["EntityId[] CraftingSurvivors() => System.Array.Empty<EntityId>()", "string SurvivorName(EntityId survivor) => \"\"", "void TellPlayer(string? text) { }"] }
+      "27": { "wrap": "method", "stubs": ["void OnWandKey(KeyPress p) { }", "void Resize(int by) { }", "void PutAway(ToolInputEnd why) { }", "void Warn(string? why) { }"] },
+      "31": { "wrap": "method", "stubs": ["void BurnLetter() { }", "void AskInKilnsOwnWindow(string? why) { }"] },
+      "32": { "wrap": "method", "stubs": ["EntityId villager", "void TellPlayer(string? text) { }"] },
+      "33": { "wrap": "method", "stubs": ["EntityId[] CraftingSurvivors() => System.Array.Empty<EntityId>()", "string SurvivorName(EntityId survivor) => \"\"", "void TellPlayer(string? text) { }"] }
     } },
     "docs/kiln/modding/inventory.md": { "cover": "listed", "fences": {
       "2": { "wrap": "method", "method": "public override void OnLoad()" },
@@ -221,7 +221,7 @@
     } },
     "docs/kiln/modding/ui-kit.md": { "cover": "all", "fences": {
       "1": { "wrap": "members" },
-      "2": { "wrap": "method", "stubs": ["UiKit k", "UiRect info", "UiImage? picture", "Station station", "void Run(Station s) { }"], "types": ["public sealed record QueueLine(string Name, int Count);", "public sealed record Station(string Name, string Notes, List<QueueLine> Queue);"] },
+      "2": { "wrap": "method", "method": "public void DrawStation()", "stubs": ["UiKit k", "UiRect info", "UiImage? picture", "Station station", "void Run(Station s) { }"], "types": ["public sealed record QueueLine(string Name, int Count);", "public sealed record Station(string Name, string Notes, List<QueueLine> Queue);"] },
       "3": { "wrap": "method", "stubs": ["UiDraw ui", "UiKit k", "UiRect book", "UiScrollList _rows", "List<Stack> shown"], "types": ["public sealed record Stack(ItemId Item, long Count);"], "before": ["string _term = \"\";"] },
       "4": { "wrap": "method", "stubs": ["UiKit k", "int i", "float x0", "float x1", "float y", "float h", "Chest chest"], "types": ["public sealed record Chest(string Name);"], "before": ["int _chosen = -1;"] },
       "5": { "wrap": "method", "stubs": ["UiKit k", "float x0", "float y", "float side", "List<Slot> slots", "bool _dragging", "bool PointerOver(float x, float y, float side) => false"], "types": ["public sealed record Slot(ItemId Item, long Count);"], "before": ["int _chosen = -1;"] },

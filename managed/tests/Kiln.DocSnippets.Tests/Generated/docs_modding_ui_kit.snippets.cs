@@ -34,7 +34,7 @@ namespace DocSnippets.docs_modding_ui_kit_2
     public sealed record Station(string Name, string Notes, List<QueueLine> Queue);
     public sealed partial class Snippet : Mod
     {
-        public async Task Run()
+        public void DrawStation()
         {
 #line 106 "docs/kiln/modding/ui-kit.md"
 var top = k.InspectorTop(info, picture, "Station", station.Name);
