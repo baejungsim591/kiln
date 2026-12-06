@@ -1161,7 +1161,7 @@
     "cooldown": "{ability} [{key}]: {seconds:F1} s"
   },
   "gemforge": {
-    "outcome": "Kuźnia Klejnotów: {message}"
+    "outcome": "Kuźnia klejnotów: {message}"
   },
   "dev": {
     "window_key": "Okno {window}",
