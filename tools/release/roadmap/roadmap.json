@@ -5644,8 +5644,52 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.33",
+      "version": "0.2.0-dev.32.25",
       "status": "next",
+      "title": "Follow-ups to 32.24",
+      "summary": "Kiln in full Italian and Polish, .kiln mods that read the game's data at startup work, and reloading a mod cleans up its creature changes, sounds and screen effects. Mods can add their own drop tables for custom crops and draw inside the game's world map. Mod API 0.2.49.",
+      "patch": true,
+      "features": [
+        {
+          "title": "Italian and Polish, complete",
+          "text": "The launcher and the in-game Kiln menu are fully translated into Italian and Polish, with the game's own words for its terms.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": ".kiln mods that read game data at startup",
+          "text": "Mods installed as a single .kiln file that read the game's data while it starts no longer find it unavailable.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Cleaner mod reloads",
+          "text": "Reloading or stopping a mod also removes its creature AI changes, death guards, sounds and screen effects, so the new copy can set them up again at once.",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": "\"Open saves folder\" button",
+          "text": "The Saves page's open-folder action is a labelled button in every language (thanks HTR).",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": "Drop tables of a mod's own",
+          "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
+          "area": "api"
+        },
+        {
+          "title": "Map layers",
+          "text": "Mods draw their own tiles inside the game's world map, below or above the fog (kiln#184, thanks bisdat).",
+          "area": "api",
+          "gamePending": true
+        }
+      ]
+    },
+    {
+      "version": "0.2.0-dev.33",
+      "status": "planned",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
