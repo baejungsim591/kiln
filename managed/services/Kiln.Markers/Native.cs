@@ -12,7 +12,7 @@ internal static unsafe class MarkersNative
     public const uint Version = 1, BridgeVersion = 1;
 
     // KilnResult
-    public const int Ok = 0, InvalidArgument = 1, NotFound = 2, Unavailable = 3, WrongThread = 4, BufferTooSmall = 5;
+    public const int Ok = 0, InvalidArgument = 1, NotFound = 2, Unavailable = 3, WrongThread = 4, BufferTooSmall = 5, Revoked = 6;
 
     // KilnMarkerResult.status
     public const uint Accepted = 0, StatusNotFound = 1, Full = 2, RequiresClient = 3, NotReady = 4, Partial = 5,

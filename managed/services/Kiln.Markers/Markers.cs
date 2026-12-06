@@ -199,6 +199,13 @@ public static unsafe partial class Markers
                     false, 0, 0, 0);
                 return false;
             }
+            if (rc == MarkersNative.Revoked)
+            {
+                // bugs-1206: the core revoked this mod's native owner (it is unloading or its generation stopped)
+                refusal = new MarkerResult(false, $"Revoked: kiln.markers no longer takes markers from '{mod.Info.Id}' (its owner was revoked: the mod is unloading)",
+                    false, 0, 0, 0);
+                return false;
+            }
             if (rc != MarkersNative.Ok)
             {
                 refusal = new MarkerResult(false, $"NamespaceInUse: kiln.markers refused the namespace '{mod.Info.Id}' (another publisher holds it)",
