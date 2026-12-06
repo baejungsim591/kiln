@@ -81,7 +81,49 @@ std::string_view trim(std::string_view s) {
     return s;
 }
 
-IniDoc parse_ini(const std::string& text) {
+// EMF's own <id>.ini becomes UTF-16LE with a BOM once a value is not ASCII (upstream src/core/settings.cpp
+// make_unicode). Kiln reads it as UTF-8; it still writes its files as UTF-8. Anything else is returned as it is.
+std::string ini_utf8(const std::string& raw) {
+    if (raw.size() < 2 || static_cast<unsigned char>(raw[0]) != 0xFF || static_cast<unsigned char>(raw[1]) != 0xFE) return raw;
+    auto unit = [&](size_t i) { return static_cast<uint32_t>(static_cast<unsigned char>(raw[i]) | static_cast<unsigned char>(raw[i + 1]) << 8); };
+    std::string out;
+    for (size_t i = 2; i + 1 < raw.size(); i += 2) {
+        uint32_t c = unit(i);
+        if (c >= 0xD800 && c < 0xDC00 && i + 3 < raw.size() && unit(i + 2) >= 0xDC00 && unit(i + 2) < 0xE000) {
+            c = 0x10000 + ((c - 0xD800) << 10) + (unit(i + 2) - 0xDC00);
+            i += 2;
+        } else if (c >= 0xD800 && c < 0xE000) {
+            c = 0xFFFD;  // an unpaired surrogate
+        }
+        if (c < 0x80) {
+            out += static_cast<char>(c);
+        } else if (c < 0x800) {
+            out += static_cast<char>(0xC0 | c >> 6);
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            out += static_cast<char>(0xE0 | c >> 12);
+            out += static_cast<char>(0x80 | (c >> 6 & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else {
+            out += static_cast<char>(0xF0 | c >> 18);
+            out += static_cast<char>(0x80 | (c >> 12 & 0x3F));
+            out += static_cast<char>(0x80 | (c >> 6 & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        }
+    }
+    return out;
+}
+
+// Kiln writes its ini files as UTF-8 with "\n" line ends (render_ini). Windows' WritePrivateProfileStringW, which EMF's
+// loader uses, ends lines with "\r\n", and make_unicode makes a file UTF-16: such a file was last written by EMF (or a
+// text editor), not by Kiln.
+bool written_by_emf(const std::string& raw) {
+    return raw.find('\r') != std::string::npos ||
+           (raw.size() >= 2 && static_cast<unsigned char>(raw[0]) == 0xFF && static_cast<unsigned char>(raw[1]) == 0xFE);
+}
+
+IniDoc parse_ini(const std::string& raw) {
+    const std::string text = ini_utf8(raw);
     IniDoc d;
     d.sections.push_back({"", {}});
     size_t i = 0;
@@ -361,17 +403,24 @@ const SettingDef* def_of(const Store* st, std::string_view key) {
     return nullptr;
 }
 
+bool file_newer(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code ea, eb;
+    const auto ta = std::filesystem::last_write_time(a, ea), tb = std::filesystem::last_write_time(b, eb);
+    return !ea && !eb && ta > tb;
+}
+
 Store& make_store(const std::string& id, bool profile_entry = false) {
     Store& st = g_stores[id];
     if (st.mod.empty()) {
         st.mod = id;
         st.ini = P.config / L"emf" / to_wide(id + ".ini");
         st.mirror = P.emf / L"config" / to_wide(id + ".ini");
-        std::string text;
-        std::error_code ec;
-        const bool have = read_file(st.ini, &text);
-        if (!have && read_file(st.mirror, &text))
+        std::string text, emf;
+        const bool have = read_file(st.ini, &text), have_emf = read_file(st.mirror, &emf);
+        if (!have && have_emf) {
+            text = emf;
             logf(KILN_LOG_INFO, "settings: %s: imported EMF's %s", id.c_str(), path_utf8(st.mirror).c_str());
+        }
         if (!text.empty()) {
             IniDoc d = parse_ini(text);
             if (Section* s = d.find(id))
@@ -379,6 +428,18 @@ Store& make_store(const std::string& id, bool profile_entry = false) {
         }
         // The game-wide mirror may hold another profile's switch, not this profile's choice.
         if (!have && profile_entry) st.values.erase("enabled");
+        // A drop-in switched in EMF's own Mods tab since Kiln's last start: EMF's switch is taken once (persist then
+        // rewrites the mirror as Kiln's, and Kiln's file wins again). Profile entries keep their own switch.
+        if (have && have_emf && !profile_entry && written_by_emf(emf) && file_newer(st.mirror, st.ini)) {
+            IniDoc d = parse_ini(emf);
+            if (Section* s = d.find(id))
+                for (const auto& [k, v] : *s)
+                    if (iequals(k, "enabled")) {
+                        st.values["enabled"] = v;
+                        logf(KILN_LOG_INFO, "settings: %s: enabled=%s from EMF's %s (EMF's loader ran after Kiln)", id.c_str(),
+                             v.c_str(), path_utf8(st.mirror).c_str());
+                    }
+        }
     }
     return st;
 }
