@@ -437,6 +437,63 @@ fn a_folder_without_the_server_executable_is_not_an_empty_server() {
     required_game_path_error("missing-exe", "/", "enshrouded_server.exe");
 }
 
+/// What Kiln running inside a game process writes beside itself (native/core/src/boot.cpp), `side` as given.
+fn boot_json(side: &str, exe: &str) -> Vec<u8> {
+    format!(r#"{{"format":1,"kiln":"0.2.0-dev.32.22","pid":4242,"written":"2026-12-06T13:40:00Z","side":"{side}",
+"exe":{{"name":"{exe}","sha256":"00","verified":true}},"hooks":true,"profile":{{"mode":"legacy"}}}}"#).into_bytes()
+}
+
+/// A G-Portal login (Mech, 12-06): the game folder lists Config, Kiln, Logs, mods, Savegame, shroudforge and
+/// _CommonRedist, but neither enshrouded_server.exe nor enshrouded_server.json.
+fn gportal_like(tag: &str, no_mlsd: bool) -> Host {
+    let h = Host::new(tag, Rules { missing_reply: Some("501 No such directory"), no_mlsd, ..Default::default() });
+    for f in ["enshrouded_server.exe", "enshrouded_server.json"] {
+        std::fs::remove_file(h.game().join(f)).unwrap();
+    }
+    for f in ["Config/enshrouded_server.json", "Logs/enshrouded_server.log", "Savegame/3ad85aea", "shroudforge/state.json", "_CommonRedist/x.txt"] {
+        put(&h.game(), f, b"{}");
+    }
+    put(&h.game(), "kiln/mods/auto-loot/kiln.mod.json", br#"{ "id": "auto-loot", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "A.dll" }"#);
+    put(&h.game(), "kiln/mods/auto-loot/A.dll", b"auto loot");
+    h
+}
+
+#[test]
+fn a_hidden_server_executable_is_proven_by_kilns_own_server_start_in_that_folder() {
+    for no_mlsd in [false, true] {
+        let h = gportal_like(&format!("gportal-{no_mlsd}"), no_mlsd);
+        put(&h.game(), "kiln/state/boot.json", &boot_json("server", "enshrouded_server.exe"));
+        let st = ops::status_at(&h.dirs, "gp", &spec(h.srv.port), h.layout.clone(), &mut session(h.srv.port), &mut NoProgress).unwrap();
+        assert!(st.mods.iter().any(|m| m.folder == "auto-loot"), "{:?}", st.mods);
+        assert!(st.last_boot.as_deref().is_some_and(|b| b.contains("0.2.0-dev.32.22")), "{:?}", st.last_boot);
+    }
+}
+
+#[test]
+fn a_folder_with_neither_the_executable_nor_kilns_server_start_is_still_refused() {
+    // a Kiln receipt or a client's start is no proof: the receipt's writer did not check the folder, a client is not a server
+    let cases: [(&str, Option<Vec<u8>>); 4] = [
+        ("none", None),
+        ("receipt", None),
+        ("client", Some(boot_json("client", "enshrouded.exe"))),
+        ("broken", Some(b"{ not json".to_vec())),
+    ];
+    for (tag, boot) in cases {
+        let h = gportal_like(&format!("wrong-{tag}"), false);
+        if tag == "receipt" {
+            put(&h.game(), "kiln/.install.json", b"{\"format\":1}");
+        }
+        if let Some(b) = &boot {
+            put(&h.game(), "kiln/state/boot.json", b);
+        }
+        put(&h.layout.mirror(), "mods/keep/config.json", b"old");
+        let e = ops::status_at(&h.dirs, "gp", &spec(h.srv.port), h.layout.clone(), &mut session(h.srv.port), &mut NoProgress).unwrap_err();
+        assert_eq!(e.code, ErrorCode::NotFound, "{tag}: {}", e.message);
+        assert!(e.message.contains("enshrouded_server.exe") && e.message.contains("kiln/state/boot.json"), "{tag}: {}", e.message);
+        assert_eq!(std::fs::read(h.layout.mirror().join("mods/keep/config.json")).unwrap(), b"old", "{tag}: the mirror is untouched");
+    }
+}
+
 #[test]
 fn missing_path_replies_agree_for_listing_stat_and_downloads() {
     for (i, reply) in ["550 not found", "501 No such directory.", "450 File doesn't exist", "553 Cannot find the file"].iter().enumerate() {
