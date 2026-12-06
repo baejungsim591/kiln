@@ -34,18 +34,54 @@ internal sealed class ModFileDirectory : IDisposable
     }
 
     // The identity of the opened directory, not the spelling used to reach it (an ancestor can be a link).
+    // In-memory only (loop detection in ModFiles.Enumerate, ModFiles' cache-view keys): nothing persists it.
     internal string Identity()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            if (!GetFileInformationByHandle(Handle, out var info)) throw Error(Marshal.GetLastPInvokeError(), _path);
-            return $"{info.Volume}:{info.IndexHigh}:{info.IndexLow}";
-        }
+        if (OperatingSystem.IsWindows()) return HandleIdentity(Handle, _path);
         var p = realpath(_path, 0);
         if (p == 0) throw Error(Marshal.GetLastPInvokeError(), _path);
         try { return Marshal.PtrToStringUTF8(p)!; }
         finally { free(p); }
     }
+
+    // CreateFileW parameters. A pin lists its directory and refuses delete sharing (an attributes-only handle does not
+    // enforce it), so the directory cannot be renamed under a lookup; a file is read with replacement shared. Folder mods open through links (backup semantics only); strict
+    // package views also open the reparse point itself (FILE_FLAG_OPEN_REPARSE_POINT), so a link there is seen and refused.
+    internal const uint PinAccess = 0x81;             // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+    internal const uint FileReadAccess = 0x80000000;  // GENERIC_READ
+    internal const FileShare PinShare = FileShare.Read;
+    internal const FileShare FileReadShare = FileShare.ReadWrite | FileShare.Delete;
+    internal static uint OpenFlags(bool followLinks) => followLinks ? 0x02000000u : 0x02200000u;
+
+    // A handle's file identity: the 128-bit FILE_ID_INFO (volume serial + FILE_ID_128) where the file system gives it, as
+    // ReFS (Dev Drive) does not keep the 64-bit file index unique; the 64-bit GetFileInformationByHandle index otherwise.
+    private static string HandleIdentity(SafeFileHandle h, string name)
+    {
+        var ok = GetFileInformationByHandleEx(h, 18, out FileIdInfo id, 24); // FileIdInfo
+        var error = ok ? 0 : Marshal.GetLastPInvokeError();
+        return ChooseIdentity(ok ? id : null, error, () =>
+        {
+            if (!GetFileInformationByHandle(h, out var info)) throw Error(Marshal.GetLastPInvokeError(), name);
+            return LegacyIdentity(info.Volume, info.IndexHigh, info.IndexLow);
+        }, name);
+    }
+
+    // Which identity a handle gets. A FILE_ID_INFO answer wins unless its id is all zero (a redirector that has none); a
+    // file system without FileIdInfo falls back to the 64-bit index; any other failure is an error, never a silent
+    // fallback (a handle must not get one identity now and the other later). The two formats cannot collide.
+    internal static string ChooseIdentity(FileIdInfo? id, int error, Func<string> legacy, string name)
+    {
+        if (id is { } v && (v.Low | v.High) != 0) return FileIdIdentity(v);
+        if (id is null && !FileIdUnsupported(error)) throw Error(error, name);
+        return legacy();
+    }
+    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_INVALID_PARAMETER, ERROR_CALL_NOT_IMPLEMENTED, ERROR_INVALID_LEVEL
+    internal static bool FileIdUnsupported(int error) => error is 1 or 50 or 87 or 120 or 124;
+    internal static string FileIdIdentity(FileIdInfo id) => $"{id.Volume:x16}:{id.High:x16}{id.Low:x16}";
+    internal static string LegacyIdentity(uint volume, uint high, uint low) => $"{volume}:{high}:{low}";
+
+    private static string LongPath(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path :
+        path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
 
     internal static ModFileDirectory? OpenPackage(string root, string relative)
     {
@@ -101,17 +137,12 @@ internal sealed class ModFileDirectory : IDisposable
         {
             // Folder mods may follow deployment links. Strict package views open the reparse point itself.
             // Opened directories stay pinned against rename; the actual file remains shareable for replacement.
-            var path = Path.Combine(_path, name);
-            if (!path.StartsWith(@"\\?\", StringComparison.Ordinal))
-                path = path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
-            // Include FILE_LIST_DIRECTORY: attributes-only handles do not enforce delete sharing.
-            var h = CreateFileW(path, directory ? 0x81u : 0x80000000u,
-                directory ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete, 0, 3,
-                _followLinks ? 0x02000000u : 0x02200000u, 0);
+            var h = CreateFileW(LongPath(Path.Combine(_path, name)), directory ? PinAccess : FileReadAccess,
+                directory ? PinShare : FileReadShare, 0, 3, OpenFlags(_followLinks), 0);
             if (h.IsInvalid) { var e = Marshal.GetLastPInvokeError(); h.Dispose(); return MissingOrThrow(e, name); }
             try
             {
-                if (!GetFileInformationByHandleEx(h, 9, out var info, 8)) throw Error(Marshal.GetLastPInvokeError(), name);
+                if (!GetFileInformationByHandleEx(h, 9, out TagInfo info, 8)) throw Error(Marshal.GetLastPInvokeError(), name);
                 if (!_followLinks && (info.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("mod file path crosses a link: " + name);
                 if (((info.Attributes & FileAttributes.Directory) != 0) == directory) return h;
                 h.Dispose(); return null;
@@ -139,6 +170,10 @@ internal sealed class ModFileDirectory : IDisposable
     private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share, nint security, uint disposition, uint flags, nint template);
     [DllImport("kernel32", ExactSpelling = true, SetLastError = true)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, out TagInfo info, uint bytes);
+    // FILE_ID_INFO: ULONGLONG VolumeSerialNumber; FILE_ID_128 FileId (16 bytes, read here as two little-endian halves).
+    [StructLayout(LayoutKind.Sequential)] internal struct FileIdInfo { public ulong Volume, Low, High; }
+    [DllImport("kernel32", ExactSpelling = true, SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, out FileIdInfo info, uint bytes);
     [StructLayout(LayoutKind.Sequential)] private struct FileInfoByHandle
     {
         public uint Attributes;

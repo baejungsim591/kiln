@@ -24,6 +24,43 @@ public sealed class PackageFilesTests : ModsFixture
     }
 
     [Fact]
+    public void Windows_open_parameters_keep_pins_strict()
+    {
+        // follow mode is backup semantics only; strict also opens the reparse point itself (int3223 had them inverted)
+        Assert.Equal(0x02000000u, ModFileDirectory.OpenFlags(followLinks: true));
+        Assert.Equal(0x02200000u, ModFileDirectory.OpenFlags(followLinks: false));
+        // a real pin lists its directory and refuses delete sharing, so a lookup's directory cannot be renamed under it
+        Assert.Equal(0x81u, ModFileDirectory.PinAccess);
+        Assert.Equal(FileShare.Read, ModFileDirectory.PinShare);
+        Assert.Equal(0x80000000u, ModFileDirectory.FileReadAccess);
+        Assert.Equal(FileShare.Read | FileShare.Write | FileShare.Delete, ModFileDirectory.FileReadShare);
+    }
+
+    [Fact]
+    public void File_identity_prefers_the_128_bit_id_and_falls_back_only_where_it_is_unsupported()
+    {
+        var legacyCalls = 0;
+        string Legacy() { legacyCalls++; return ModFileDirectory.LegacyIdentity(0x1234u, 7u, 9u); }
+        // ReFS: two directories whose 128-bit ids share their low 64 bits are still told apart
+        var a = new ModFileDirectory.FileIdInfo { Volume = 0x00000000DEADBEEF, Low = 0x55, High = 0x1 };
+        var b = new ModFileDirectory.FileIdInfo { Volume = 0x00000000DEADBEEF, Low = 0x55, High = 0x2 };
+        Assert.Equal("00000000deadbeef:00000000000000010000000000000055", ModFileDirectory.ChooseIdentity(a, 0, Legacy, "a"));
+        Assert.NotEqual(ModFileDirectory.ChooseIdentity(a, 0, Legacy, "a"), ModFileDirectory.ChooseIdentity(b, 0, Legacy, "b"));
+        Assert.Equal(0, legacyCalls);
+        // the 64-bit fallback keeps its old Volume:IndexHigh:IndexLow form, which the 128-bit form can never equal
+        Assert.Equal("4660:7:9", ModFileDirectory.ChooseIdentity(null, 87, Legacy, "fat"));
+        foreach (var unsupported in new[] { 1, 50, 87, 120, 124 })
+            Assert.Equal("4660:7:9", ModFileDirectory.ChooseIdentity(null, unsupported, Legacy, "x"));
+        // a redirector that answers with no id at all is not trusted either
+        Assert.Equal("4660:7:9", ModFileDirectory.ChooseIdentity(new ModFileDirectory.FileIdInfo { Volume = 1 }, 0, Legacy, "smb"));
+        // a real failure (access denied, a lost share) is an error, never a quiet switch to the other identity
+        var calls = legacyCalls;
+        Assert.Throws<IOException>(() => ModFileDirectory.ChooseIdentity(null, 5, Legacy, "denied"));
+        Assert.Throws<IOException>(() => ModFileDirectory.ChooseIdentity(null, 64, Legacy, "gone"));
+        Assert.Equal(calls, legacyCalls);
+    }
+
+    [Fact]
     public void A_folder_replacing_a_package_source_does_not_inherit_its_cache_view()
     {
         var path = Path.Combine(ModsDir, "dev.kiln");
