@@ -292,6 +292,31 @@ public sealed class LetterBoardTests : IDisposable
         Assert.Equal(UiLetterBoardResult.None, b.Draw(_ui, "Go"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheFirstEscapeClosesTheBoardAndTheNextClosesItsScreen(bool textInput)
+    {
+        using var screen = UiEngine.AddScreen(new UiScreen("Letter board", _ => { }, new UiScreenOptions(), null));
+        screen.Open();
+        var board = new UiLetterBoard();
+        board.Open();
+        _ui.Frame.Number = 50;
+        board.Draw(_ui, "Go");
+        var key = new UiNative.Key { Size = 24, Vk = 0x1B, Down = 1, Captured = 1, TextInput = textInput ? (byte)1 : (byte)0 };
+        UiEngine.Key(key);
+        Assert.True(screen.IsOpen);
+        // The native input path also feeds Escape into ImGui, even when the managed subscriber consumes it.
+        FakeUiTable.Pressed.Add(UiKey.Escape);
+        _ui.Frame.Number = 51;
+        Assert.Equal(UiLetterBoardResult.Cancelled, board.Draw(_ui, "Go"));
+        Assert.True(screen.IsOpen);
+        FakeUiTable.Pressed.Clear();
+        UiEngine.Key(key with { Down = 0 });
+        UiEngine.Key(key with { TextInput = 0 });
+        Assert.False(screen.IsOpen);
+    }
+
     [Fact]
     public void Kiln_menus_Back_waits_for_the_board()
     {
