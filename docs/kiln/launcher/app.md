@@ -332,9 +332,9 @@ the game loads only the ones a cook on this PC made ([../modding/cooking.md](../
 them (dev.27, `shell/cook.ts`, `cook_plan` / `cook_run`, `kiln_manage::cook`):
 
 - **Before the game starts.** Play (desktop and Deck: the shared `usePlayControl`) runs `cook_run` before `launch_play`
-  for a start with the profile (0.2.0-dev.32.26: after a pack update that waited for the game to close, `pack_apply_queued`,
+  for a start with the profile (0.2.0-dev.32.25: after a pack update that waited for the game to close, `pack_apply_queued`,
   "Updating a pack without the game" below); so does Launch in a server's modpack offer (`ModpackOffer.tsx`), which starts the
-  modpack's profile the install made active (0.2.0-dev.32.26: installed while the game ran, the offer takes the mods and
+  modpack's profile the install made active (0.2.0-dev.32.25: installed while the game ran, the offer takes the mods and
   the profile without loading it, `activate: false`, and says so; Launch loads it after a save backup, then starts). The cook first writes the active profile again when it changed since its activation
   (kilnctl, another window), so it cooks the mods the start then loads, and ends at once when nothing needs a cook. A mod
   needs a cook when it was never cooked for this game (it was installed, or switched on), when it was updated (its
@@ -499,7 +499,7 @@ window, Play. The mod is in the list on Play, switched on.
   ("Installing Kiln…" for `runtime_install` and `runtime_rollback`, "Removing Kiln…" for `runtime_uninstall`) and is
   off, and so are Vanilla and Without mods (a Vanilla or Play once dialog opened before says the guard's sentence
   instead of starting); it comes back when the activation ends or fails. `src/shell/applying.ts` decides it from two
-  places only: the task list (`library_add`, `modpack_install`, `found_add`, `nexus_install`, (0.2.0-dev.32.26) the pack
+  places only: the task list (`library_add`, `modpack_install`, `found_add`, `nexus_install`, (0.2.0-dev.32.25) the pack
   updates `crucible_update`, `pack_update` and `pack_apply_queued`, `runtime_install`, `runtime_rollback`,
   `runtime_uninstall` queued or running; tasks name no game, so one holds Play in every game; the
   list is read once the `kiln://task` listener is in, so a task that ends in between is not left running) and the
@@ -522,7 +522,7 @@ Optional slots for server pages (picked up by `import.meta.glob`, no route edit 
 `src/pages/servers/ServersPage.tsx` (the `/servers` index), `ServerLayout.tsx` (wraps `/servers/:id/*`),
 `ModpackOffer.tsx` (props `{gameId, lastServer, open, onClose}`; Play opens it from the refusal banner).
 
-### Updating a pack without the game (0.2.0-dev.32.26)
+### Updating a pack without the game (0.2.0-dev.32.25)
 Owner 12-06: "crucible pack updates need to be quicker and allow the user to "update" the pack without launching the
 game". The update screen (`src/crucible/Update.tsx` `UpdateModal`, opened by See changes on Play's banner, in Settings >
 Profiles and in the pack preview; with a `path` for a dropped .kilnpack of a newer version of an installed pack: the

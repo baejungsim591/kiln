@@ -1646,7 +1646,7 @@ impl Progress for Clock {
 
 /// Where an update of a big pack spends its time (owner 12-06: "crucible pack updates need to be quicker"). Not a gate:
 /// `cargo test -p kiln-manage --features full --lib crucible::tests::timing -- --ignored --nocapture` prints where the
-/// time goes (0.2.0-dev.32.26 on win1: screen + Update 34 s before, 2.4 s after; a file's plan + update 23 s before,
+/// time goes (0.2.0-dev.32.25 on win1: screen + Update 34 s before, 2.4 s after; a file's plan + update 23 s before,
 /// 8.6 s after). A friend has version 1 of an 18-mod, ~118 MB pack; the
 /// creator's version 2 updates two mods, adds one and removes one. Downloads over a modelled network: 60 ms a request,
 /// 30 MB/s a connection.

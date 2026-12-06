@@ -5681,6 +5681,12 @@
           "kind": "fix"
         },
         {
+          "title": "Quicker modpack updates without the game",
+          "text": "A Crucible modpack update downloads only the mods that changed and gets your profile ready without starting the game; while the game runs, it finishes at the next Play. Server modpacks also install while the game runs.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
           "title": "Drop tables of a mod's own",
           "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
           "area": "api"

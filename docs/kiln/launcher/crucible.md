@@ -173,7 +173,7 @@ updates, with the value it left), theirs = the new file, mine = the profile, its
 - **Undo**: once the update stands, `pack/undo.new/` becomes `pack/undo/` (replacing the last one);
   `pack::undo(dirs, pid)` (`kilnctl pack undo`) puts it back (once; the next update replaces it), the player layer's
   working copy and its Library entry in the profile included.
-- **Read once, only new mods imported** (0.2.0-dev.32.26): the file is read and checked once (`stage_read`); only the
+- **Read once, only new mods imported** (0.2.0-dev.32.25): the file is read and checked once (`stage_read`); only the
   client mods the Library does not have as imported (`library_has`: its record and the cheap changed check, never every
   file) and the layer are unpacked and imported (`stage_import`); an unchanged mod is hashed inside the zip as always
   but never written out, copied or imported again. Before, an update read the file up to four times and unpacked and
@@ -181,7 +181,7 @@ updates, with the value it left), theirs = the new file, mine = the profile, its
 - The game folder follows at the profile's next activation, as for any profile change; the launcher's Update does
   that activation itself (below), so Play just starts.
 
-### Update without the game (0.2.0-dev.32.26)
+### Update without the game (0.2.0-dev.32.25)
 Owner 12-06: "allow the user to update the pack without launching the game". `pack::update_now(dirs, UpdateRequest,
 running, progress) -> UpdateOutcome` (a file) and `crucible::update_now` (Crucible) are the launcher's Update button;
 neither starts the game. `running(game)` asks whether a game the profile is loaded on runs (`proc::find_game` in the
@@ -309,7 +309,7 @@ Tauri commands (launcher/src-tauri/src/commands/pack.rs; the network side is "Th
 | `pack_instances` | | `[profileId, Instance][]` | `pack::instances` |
 | `pack_lacking` | `profileId` | `Lacking {version, missing[], names[], download}` | `pack::lacking_of` (read-only) |
 | `pack_update_plan` | `profileId, source, optional?` | `UpdatePlan {profile, pack, from, to, changes?, mods{added, updated, removed, yours, keptSwitches}, layer{from, to, changed}, files[{path, side, mode, taken[], kept[], conflicts[{key, base, pack, mine}]}], conflicts}` | `pack::plan_update` |
-| `pack_update` (task) | `UpdateRequest {profile, source, consent, allowHttp?, optional?, resolve{"path#key": "pack"\|"mine"}, all?, drop?[]}` | `UpdateOutcome` (0.2.0-dev.32.26; was `UpdateResult`); error `conflict` with the plan in `detail` | `pack::update_now` |
+| `pack_update` (task) | `UpdateRequest {profile, source, consent, allowHttp?, optional?, resolve{"path#key": "pack"\|"mine"}, all?, drop?[]}` | `UpdateOutcome` (0.2.0-dev.32.25; was `UpdateResult`); error `conflict` with the plan in `detail` | `pack::update_now` |
 | `pack_queued` | | `[profileId, Queued][]` (updates waiting for the game to close) | `pack::queued` |
 | `pack_apply_queued` (task) | `gameId` | `UpdateOutcome[]` (the queued updates of the profiles loaded on that game); refused while it runs | `pack::apply_queued` |
 | `pack_undo` | `profileId` | `Profile` | `pack::undo` |
@@ -397,7 +397,7 @@ Code: `crates/kiln-manage/src/crucible/` (`mod.rs` client and flows, `sign.rs` t
   signed headers, or multipart parts with their ETags), `POST /uploads/<id>/complete`. `<data>/crucible/shared.json`
   remembers the pack per profile (the "Pack changed" pill: mods added, updated or switched, removed); a share stopped
   midway is finished by the next press (`POST /uploads` for the same files).
-- **Updates**: `GET /packs/<id>/head` per Crucible instance (cached 5 minutes in the launcher). (0.2.0-dev.32.26) The
+- **Updates**: `GET /packs/<id>/head` per Crucible instance (cached 5 minutes in the launcher). (0.2.0-dev.32.25) The
   update screen (`update_plan`) downloads the index, the layer and the overrides only (`fetch_update(.., mods: false)`:
   a thin `<vid>.plan.kilnpack`, removed after) and plans with `pack::plan_update_with` (mods may be absent); its
   `download` is what Update will fetch: the client mods the Library lacks (`pack::lacking_cheap`, no full hash).
