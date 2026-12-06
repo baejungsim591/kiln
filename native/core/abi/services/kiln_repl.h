@@ -354,7 +354,10 @@ typedef struct KilnReplItemSite {
     uint16_t offset;               /* byte offset of the first item id in the component */
     uint16_t count;                /* ids at offset, offset + stride, ... (1 for a single field) */
     uint16_t stride;               /* 0 when count is 1 */
-    uint16_t pad;
+    uint16_t clear;                /* since 0.2.0-dev.32.25 (was pad, 0): the bytes from the id to the end of its slot
+                                    * struct (an ItemStack's id, count and item entity: 12), all zeroed with an id the remap
+                                    * turns into 0, so the peer reads an empty slot; 0 (or under 4): the id alone. Each id's
+                                    * clear must lie inside the component and, in an array, be no longer than stride. */
 } KilnReplItemSite;
 typedef struct KilnReplItemMap {
     uint32_t from;                 /* a Kiln-only item id */
@@ -447,8 +450,9 @@ typedef struct KilnReplNetApi {
 
     /* The item remap. Replaces the whole table: item-id sites, the game's own item ids (game_ids, sorted), and the
      * Kiln-only ids' look-alikes (map, sorted by from). For a remapped peer every id at a site that is not a game
-     * item becomes its look-alike or 0. Touches what changes. Tick thread. KILN_ERR_UNAVAILABLE also when the remap
-     * does not work now (remap_stats' running and reason say why): it fails closed and never reports otherwise. */
+     * item becomes its look-alike or 0 (an id that becomes 0 takes its site's clear with it). Touches what changes. Tick
+     * thread. KILN_ERR_INVALID_ARGUMENT: a site (or its clear) outside its component. KILN_ERR_UNAVAILABLE also when the
+     * remap does not work now (remap_stats' running and reason say why): it fails closed and never reports otherwise. */
     KilnResult(KILN_CALL* remap_set)(const KilnReplItemSite* sites, uint32_t site_count, const uint32_t* game_ids,
                                      uint32_t game_id_count, const KilnReplItemMap* map, uint32_t map_count);
     /* The peers the remap applies to (vanilla peers, Kiln peers without the content); touches what changes. Tick thread. */

@@ -7,8 +7,12 @@
 // as its LAST step, after every mod filter, on every component that has an item-id site: each id at a site that is not
 // one of the game's own items becomes its declared look-alike, or 0 (the empty item: an empty slot). It fails closed:
 //   - an id that is neither a game item nor in the map becomes 0 (a table that lags behind a new item hides it);
-//   - a fault inside the step zeroes every site of that component (plain stores at offsets checked when the table was
-//     built) and counts it;
+//   - an id that becomes 0 takes the rest of its slot with it (the site's clear: an ItemStack's count and item entity,
+//     an ItemInstanceInfo's item entity and state): the game reads an empty slot, never an item entity whose item it
+//     cannot find (the 12-06 client crash: a zeroed wand kept its item entity, and the armour step read its perks
+//     through a null ItemInfo);
+//   - a fault inside the step zeroes every site of that component with its clear (plain stores at offsets checked when
+//     the table was built) and counts it;
 // and the managed side (Remap.cs) refuses clients without Kiln while Kiln-only items exist and the remap is not working.
 // The table is immutable once published (built on the tick thread, read by the replication jobs); a replaced table is
 // freed at the second Pre after it left the hot set, when no job can read it.
@@ -168,16 +172,15 @@ KilnResult KILN_CALL t_remap_set(const KilnReplItemSite* sites, uint32_t site_co
             continue;
         }
         const uint32_t count = in.count ? in.count : 1;
-        const uint32_t last = in.offset + (count - 1) * uint32_t{in.stride} + 4;
-        if ((count > 1 && in.stride < 4) || last > reg->at[idx].size) {
+        if (!site_fits(in.offset, count, in.stride, in.clear, reg->at[idx].size)) {
             ++bad;
             continue;
         }
-        v.push_back({static_cast<uint16_t>(idx), RemapSite{in.offset, static_cast<uint16_t>(count), in.stride}});
+        v.push_back({static_cast<uint16_t>(idx), RemapSite{in.offset, static_cast<uint16_t>(count), in.stride, in.clear}});
     }
     if (bad) {
         delete t;
-        logf(KILN_LOG_WARN, "repl: remap table refused: %u site(s) outside their component", bad);
+        logf(KILN_LOG_WARN, "repl: remap table refused: %u site(s) outside their component (an id or its slot)", bad);
         return KILN_ERR_INVALID_ARGUMENT;
     }
     std::stable_sort(v.begin(), v.end(), [](const S& a, const S& b) { return a.idx < b.idx; });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // kiln.repl.net host tests (no game; clang-cl, run under plain Wine by tests/run.sh, so SEH is the real thing): the
 // layout of kiln.repl.net's records; the item remap over a component's sites (game ids and 0 stay, a mapped Kiln-only id
-// becomes its look-alike, anything else becomes 0, arrays by stride, never past the component); the list-1 mask test
+// becomes its look-alike, anything else becomes 0 with the rest of its slot, arrays by stride, never past the component);
+// the list-1 mask test
 // of the snapshot hook (versioned components, a malformed list); a filter call under its own guard (a forced access
 // violation and a filter that says it failed both count as a failure, a normal one does not).
 #include <windows.h>
@@ -41,7 +42,8 @@ void abi() {
                   offsetof(KilnReplNetApi, schema_encode) == 128 && offsetof(KilnReplNetApi, peers) == 136);
     static_assert(offsetof(KilnReplFilterCtx, entity) == 12 && offsetof(KilnReplFilterCtx, component_hash) == 20 &&
                   offsetof(KilnReplFilterCtx, failed) == 32);
-    static_assert(offsetof(KilnReplItemSite, offset) == 4 && offsetof(KilnReplItemSite, stride) == 8);
+    static_assert(offsetof(KilnReplItemSite, offset) == 4 && offsetof(KilnReplItemSite, stride) == 8 &&
+                  offsetof(KilnReplItemSite, clear) == 10);
     CHECK(KILN_REPL_NET_CAP_FILTER == 4 && KILN_REPL_NET_CAP_REMAP == 16 && KILN_REPL_TRACK_GAP == 5);
 }
 
@@ -83,6 +85,98 @@ void remap() {
     repl::zero_ids(sites, 3, z.data(), 40);
     CHECK(u32(z, 0) == 0 && u32(z, 8) == 0 && u32(z, 16) == 0 && u32(z, 24) == 0 && u32(z, 36) == 0);
     CHECK(u32(z, 4) == 0x11111111u && u32(z, 12) == 0x11111111u);
+}
+
+// The item remap's slots (the 12-06 client crash: an id the remap turned into 0 kept its slot's count and item entity, and
+// the game's armour step read that item's perks from a null ItemInfo): a site's clear, the bytes from the id to the end of
+// its slot struct, goes to 0 with an id that becomes 0, so the game reads an empty slot. A look-alike or a game id leaves
+// the slot as it is; never past the component.
+void remap_slots() {
+    // keen::ecs::Inventory: 8 x keen::ItemStack {ItemId id; ItemData {u32 count; EntityId pide}} (96 bytes)
+    const repl::RemapSite inv[] = {{0, 8, 12, 12}};
+    const uint32_t game[] = {100, 200};                        // sorted
+    const KilnReplItemMap map[] = {{5000, 200}, {6000, 0}};    // sorted
+    std::vector<uint8_t> d(100, 0);                            // 96 bytes and 4 the remap must never touch
+    const auto stack = [&](int i, uint32_t id, uint32_t count, uint32_t pide) {
+        put(d, i * 12, id);
+        put(d, i * 12 + 4, count);
+        put(d, i * 12 + 8, pide);
+    };
+    const auto is = [&](int i, uint32_t id, uint32_t count, uint32_t pide) {
+        return u32(d, i * 12) == id && u32(d, i * 12 + 4) == count && u32(d, i * 12 + 8) == pide;
+    };
+    stack(0, 100, 5, 0);      // a game item: stays
+    stack(1, 5000, 1, 7001);  // a look-alike: the id changes, its count and item entity stay
+    stack(2, 6000, 1, 7167);  // no look-alike (the crash's wand: Level 2, one perk): an empty slot
+    stack(3, 8000, 20, 0);    // neither a game item nor mapped (fails closed): an empty slot, count too
+    stack(4, 0, 3, 7400);     // id 0 is the game's own: not the remap's to touch
+    stack(7, 6000, 1, 7300);  // the last slot: its clear ends at the component's end
+    put(d, 96, 0xabababab);
+    uint64_t remapped = 0, zeroed = 0;
+    repl::remap_ids(inv, 1, game, 2, map, 2, d.data(), 96, &remapped, &zeroed);
+    CHECK(is(0, 100, 5, 0));
+    CHECK(is(1, 200, 1, 7001));
+    CHECK(is(2, 0, 0, 0));
+    CHECK(is(3, 0, 0, 0));
+    CHECK(is(4, 0, 3, 7400));
+    CHECK(is(7, 0, 0, 0));
+    CHECK(u32(d, 96) == 0xababababu);
+    CHECK(remapped == 1 && zeroed == 3);  // the counters count ids, not cleared bytes
+
+    // keen::ecs::SlotSelection.actionItem at 168: keen::ItemInstanceInfo {InventorySlotId slotId; ItemId itemId @8;
+    // EntityId pide @12; ItemStateMask stateMask @16} (20 bytes): the id at 176 clears 12 bytes, the slot it names stays
+    std::vector<uint8_t> sel(216, 0xcc);
+    const repl::RemapSite act[] = {{176, 1, 0, 12}};
+    put(sel, 168, 7174);
+    put(sel, 172, 2);
+    put(sel, 176, 6000);
+    put(sel, 180, 7167);
+    put(sel, 184, 1);
+    remapped = zeroed = 0;
+    repl::remap_ids(act, 1, game, 2, map, 2, sel.data(), 216, &remapped, &zeroed);
+    CHECK(u32(sel, 168) == 7174 && u32(sel, 172) == 2);
+    CHECK(u32(sel, 176) == 0 && u32(sel, 180) == 0 && u32(sel, 184) == 0);
+    CHECK(sel[188] == 0xcc && sel[167] == 0xcc);
+    CHECK(zeroed == 1 && remapped == 0);
+
+    // never past the component: a clear that would run out of a 20-byte component stops at its end
+    std::vector<uint8_t> cut(24, 0x11);
+    const repl::RemapSite over[] = {{8, 1, 0, 40}};
+    put(cut, 8, 6000);
+    remapped = zeroed = 0;
+    repl::remap_ids(over, 1, game, 2, map, 2, cut.data(), 20, &remapped, &zeroed);
+    CHECK(u32(cut, 4) == 0x11111111u && u32(cut, 8) == 0 && u32(cut, 16) == 0 && u32(cut, 20) == 0x11111111u);
+
+    // clear 0 (and anything below an id's 4 bytes): the id alone, as before
+    std::vector<uint8_t> one(12, 0);
+    const repl::RemapSite bare[] = {{0, 1, 0, 0}, {0, 1, 0, 3}};
+    for (const repl::RemapSite& s : bare) {
+        put(one, 0, 6000);
+        put(one, 4, 1);
+        put(one, 8, 7167);
+        repl::remap_ids(&s, 1, game, 2, map, 2, one.data(), 12, &remapped, &zeroed);
+        CHECK(u32(one, 0) == 0 && u32(one, 4) == 1 && u32(one, 8) == 7167);
+    }
+
+    // zero_ids (a fault's fail-closed path): every slot empty, nothing past the component
+    std::vector<uint8_t> z(100, 0x11);
+    repl::zero_ids(inv, 1, z.data(), 96);
+    bool empty = true;
+    for (size_t i = 0; i < 96; ++i) empty = empty && z[i] == 0;
+    CHECK(empty && u32(z, 96) == 0x11111111u);
+    std::vector<uint8_t> zs(216, 0xcc);
+    repl::zero_ids(act, 1, zs.data(), 216);
+    CHECK(zs[175] == 0xcc && u32(zs, 176) == 0 && u32(zs, 180) == 0 && u32(zs, 184) == 0 && zs[188] == 0xcc);
+
+    // the table's check of a site (remap_set): an id and its clear inside the component; in an array a clear no longer
+    // than the stride, so one slot's clear never reaches the next slot's id
+    CHECK(repl::site_fits(0, 8, 12, 12, 96));
+    CHECK(!repl::site_fits(0, 8, 12, 12, 95));
+    CHECK(!repl::site_fits(0, 8, 12, 13, 120));  // past its own slot
+    CHECK(repl::site_fits(176, 1, 0, 12, 216) && repl::site_fits(204, 1, 0, 12, 216) && !repl::site_fits(205, 1, 0, 12, 216));
+    CHECK(repl::site_fits(212, 1, 0, 0, 216) && !repl::site_fits(213, 1, 0, 0, 216));  // no clear: the id alone
+    CHECK(!repl::site_fits(0, 3, 2, 0, 96));     // an array with a stride under an id
+    CHECK(repl::site_fits(0, 3, 0, 0, 96) == false);
 }
 
 // a state blob {u16 size, u16 count, u32 tick, list 1 (u16 index [+ u8 version])...}
@@ -209,6 +303,7 @@ int main() {
     blanking();
     abi();
     remap();
+    remap_slots();
     mask_test();
     filter_calls();
     std::printf("repl.net host tests: %d checks, %d failed\n", g_checks, g_failed);
