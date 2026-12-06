@@ -37,6 +37,13 @@ namespace kui::gpu_frames {
 static std::vector<uintptr_t> noted;
 void note_application(uintptr_t app) { noted.push_back(app); }
 }
+// kiln.ui.native_image's glue (native_images.cpp; its own tests: native_images_test.cpp, native_images_sigdb_test.py):
+// the applications the RecordHook link handed its pump
+namespace kui::native_images {
+static std::vector<uintptr_t> pumped;
+bool busy() { return false; }
+void frame(uintptr_t app) { pumped.push_back(app); }
+}
 
 static int checks = 0, failures = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -1166,11 +1173,14 @@ static void glue() {
     CHECK(total() == 0);
     refresh();
     // a hook call without its own entry capture, the wrong application, a null frame context: nothing
+    kui::native_images::pumped.clear();
     { KilnRegisters exit{}; exit.r14 = r14; exit.rbp = rbp; mid(0x140861f7f, exit); }
     frame(a, r14 + 8, rbp);
     static uint8_t empty[0x200] = {};
     frame(a, r14, reinterpret_cast<uintptr_t>(empty) + 0x100);
     CHECK(total() == 0);
+    // native images' pump (kiln.ui.native_image) runs for this call's application only, ahead of the context check
+    CHECK(kui::native_images::pumped.size() == 1 && kui::native_images::pumped[0] == a);
     // the first real frame: instance, slot 0 target, update + render with the borrowed context, publication
     frame(a, r14, rbp);
     CHECK(game::calls.factory == 1 && game::calls.allocate == 1 && game::calls.update == 1 && game::calls.render == 1);

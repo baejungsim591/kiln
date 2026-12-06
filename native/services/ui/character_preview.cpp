@@ -31,6 +31,7 @@
 #include "character_preview_backend.h"
 #include "character_preview_core.h"
 #include "gpu_frames.h"
+#include "native_images.h"
 #include "services/kiln_caps.h"
 #include "services/kiln_client.h"
 #include "services/kiln_hooks.h"
@@ -667,13 +668,17 @@ void preview_frame(uintptr_t app, uintptr_t context) {
 
 void hk_record_entry(KilnRegisters& regs) {
     kui::gpu_frames::note_application(regs.rcx);  // kiln.render's GPU frame clock reaches the graphics device from it
-    t_record_app = g_preview_work.load(std::memory_order_relaxed) ? regs.rcx : 0;
+    // the preview's work, or Kiln's native images' pump (kiln.ui.native_image, native_images.cpp)
+    const bool work = g_preview_work.load(std::memory_order_relaxed) || kui::native_images::busy();
+    t_record_app = work ? regs.rcx : 0;
 }
 void hk_record_hook(KilnRegisters& regs) {
     const uintptr_t app = t_record_app;
     t_record_app = 0;
-    if (!app || !g_preview_work.load(std::memory_order_acquire)) return;
+    if (!app) return;
     if (regs.r14 != app + g_sites.app_options) return;  // not this call's application (static: R14 = app+0x34428)
+    kui::native_images::frame(app);  // its own lock and guards; nothing when it has no pools or images
+    if (!g_preview_work.load(std::memory_order_acquire)) return;
     uintptr_t context = 0;
     if (!seh_ptr(regs.rbp + static_cast<intptr_t>(g_sites.context), &context) || !context) return;
     preview_frame(app, context);

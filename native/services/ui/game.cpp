@@ -32,6 +32,7 @@
 #include "kiln_hook.hpp"
 #include "menu_rows.h"
 #include "menu_site.h"
+#include "native_images.h"
 #include "overlay_guard_runtime.h"
 #include "ui.h"
 #include "ui_text.h"
@@ -538,6 +539,7 @@ void __fastcall hk_frame(void* sys10, void* p2) {
     popups_frame_begin();
     g_frame_hook.call<void>(sys10, p2);
     after_frame(reinterpret_cast<uintptr_t>(sys10));
+    kui::native_images::ui_frame();  // the UI ids of Kiln's native images going back (nothing when it has none)
 }
 
 // ---- kiln.craftmenu: the workshop of the crafting menu being built ----
