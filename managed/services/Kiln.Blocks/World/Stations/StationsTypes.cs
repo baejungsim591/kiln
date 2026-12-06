@@ -270,6 +270,26 @@ public sealed record FillOptions
     /// false: a mod's fill never takes from a player's links unless it asks. Needs <see cref="Player"/>. The station
     /// screen's own "+1" / "+10" set it for the pressing player. Since 0.2.0-dev.31.12.</summary>
     public bool UseLinkedSources { get; init; }
+
+    /// <summary>Refuse unless <see cref="Recipe"/> is still the station's selected recipe when the fill runs. The check is
+    /// made in the fill's own transaction, so a recipe a player or another mod selects between your read and the fill never
+    /// gets the old recipe's inputs loaded: the result is <see cref="StationActionStatus.Refused"/> (nothing moved) and its
+    /// <see cref="StationResult.Reason"/> says "the station's recipe changed". <see cref="Recipe"/> null (the selected recipe)
+    /// always passes; <see cref="Choices"/> are not compared. <see cref="Stations.Plan"/> answers the same. Default false.
+    /// Since 0.2.0-dev.32.24.</summary>
+    /// <exception cref="InvalidOperationException">From <see cref="Stations.Fill"/> and <see cref="Stations.Plan"/> on a
+    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24), or while stations.fill is off.</exception>
+    public bool OnlyIfSelected { get; init; }
+
+    /// <summary>Refuse unless the station's "use all ingredient options" switch (<see cref="StationInfo.UseAllOptions"/>) is
+    /// on when the fill runs, checked in the fill's own transaction as <see cref="OnlyIfSelected"/> is: a fill that loads
+    /// another ingredient option (<see cref="Choices"/>) because the switch was on is refused, nothing moved, when the
+    /// player has turned it off meanwhile; the result is <see cref="StationActionStatus.Refused"/> and its
+    /// <see cref="StationResult.Reason"/> says "use all ingredient options is off". <see cref="Stations.Plan"/> answers the
+    /// same. Default false. Since 0.2.0-dev.32.24.</summary>
+    /// <exception cref="InvalidOperationException">From <see cref="Stations.Fill"/> and <see cref="Stations.Plan"/> on a
+    /// Kiln whose kiln-items.dll does not take it (older than 0.2.0-dev.32.24), or while stations.fill is off.</exception>
+    public bool OnlyIfUseAllOptions { get; init; }
 }
 
 /// <summary>What kept a fill below what was asked.</summary>
@@ -376,7 +396,9 @@ public enum StationActionStatus
     Unchanged = 8,
     /// <summary>Select: no one on the server has unlocked the recipe.</summary>
     Locked = 9,
-    /// <summary>The game refused it.</summary>
+    /// <summary>The game refused it, or Kiln did before the game's function ran (a category choice that does not fit the
+    /// recipe; <see cref="FillOptions.OnlyIfSelected"/> or <see cref="FillOptions.OnlyIfUseAllOptions"/> not met): the
+    /// message says which.</summary>
     Refused = 10,
     /// <summary>The capability went off after the call.</summary>
     Unavailable = 11,
