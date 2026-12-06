@@ -406,7 +406,7 @@ constants `impact/sys.pending`, `impact/sys.pending_count`, `impact/comp.instanc
 
 | Role | Server | Client | What it does |
 |---|---|---|---|
-| createImpactInstance | `0x993ea0` | `0x123cfc0` | its **one** direct caller is impact_initialize's update (S `0x1975eb`), which writes the new id to the entity's `Impact.impactId` (+0x14; `keen::ecs::Impact` is {program +0 (16 B), programId +0x10, impactId +0x14}, 24 B) and adds `ImpactInitialized` through the command buffer. The instance gets `Initialized` (0x01) at the end of a successful create |
+| createImpactInstance | `0x993ea0` | `0x123cfc0` | its **one** direct caller is impact_initialize's update (S `0x1975eb`), which writes the new id to the entity's `Impact.impactId` (+0x14; `keen::ecs::Impact` is {program +0 (16 B), programId +0x10, impactId +0x14}, 24 B) and adds `ImpactInitialized` through the command buffer. The instance gets `Initialized` (0x01) at the end of a successful create, before it returns (S `0x9943c9`, C `0x123d4e9`) |
 | `impact/ImpactDestroyed` | `0x985c0` | `0x287e70` | `keen::ecs::Impact`'s destroy callback. World setup registers it (S `0x234a7a`, the component registrar `0x67db10` stores it in the component type's record +0x80, user data = the world's ImpactSystem). It reads the component's impactId and, when that instance is Initialized, calls ScheduleEnd |
 | `impact/ScheduleEnd` | `0x98ee20` | `0x1237f40` | `(ImpactSystem*, impact id)`: checks the id's generation against its slot; unless the instance has `ShutdownSheduled` (0x80 at +0x1F2) puts the id on the ImpactSystem's pending list (a growable u32 array: data +0xE8, count +0xF0, capacity +0xF8, grow function +0x100) and sets 0x80. Its only direct caller is ImpactDestroyed |
 | impact_cleanup's worker | `0x98d400` | | walks every live slot; an instance with `Result_DestroyEntity` (0x40, DSELF) gets a destroy command for its entity (`items/CmdDestroyEntity` `0x5fbe20`) and goes on the same pending list with 0x80 (the list's push is inlined) |
@@ -417,28 +417,38 @@ So an instance ends only through its entity's Impact component (destroyed, or DS
 goes at the world's end (`0x98fdb0` frees every slot). Nothing else in the exe puts an id on the pending list. An
 instance becomes **orphaned**, alive until the world ends, when no live `Impact.impactId` names it any more:
 - its entity is gone without the callback having run for it (a destroy in mode 4, or an id the callback never saw);
-- or its entity's Impact component now holds another instance (impact_initialize ran again on an entity whose
-  `ImpactInitialized` was never added: the command buffer allocation `0x5f9f60` can fail, and then nothing marks the
-  entity initialized; the next run overwrites `impactId` and the earlier instance is orphaned).
+- or its entity's Impact component now holds another instance. The game itself does not do this (below: impact setup
+  never makes a second instance for an entity whose instance lives); only code outside the game that rewrites
+  `Impact.impactId`, or removes `Impact` and lets setup run again, would.
 
-**The command buffer refuses when full** [static]. `0x5f9f60(ctx, buffer, op, size, entity)` is how every program
-queues a structural change (add a component: op 3, remove: 4, destroy the entity: 1 through `items/CmdDestroyEntity`):
-the buffer is `{data +0, capacity +8, used +0x10, count +0x14}`; when `used` (16-aligned) plus the command's size is over
-`capacity` it returns 0, logs nothing and the caller goes on. impact_initialize (S `0x19768d`) adds `ImpactInitialized`
-this way right after `createImpactInstance` and its `impactId` store, and skips the add when the call returns 0: the
-entity then matches impact_initialize's query (`without ImpactHalted, ImpactInitialized`) in the next step, gets a second
-instance, and the first is orphaned while its entity lives, then with its entity gone. The other two users here fail
-soft: `lifetime` and impact_cleanup try their destroy again in the next step (nothing changed for them). A step that
-queues very many commands (a world load or a teleport streams a whole area in) is where a full buffer is likeliest;
-that it is what fills kiln#116's pool is the lead the second look (below) tests, not a finding.
+**The command buffer refuses when full, but that does not set an impact up twice** [static]. `0x5f9f60(ctx, buffer,
+op, size, entity)` is how every program queues a structural change (add a component: op 3, remove: 4, destroy the
+entity: 1 through `items/CmdDestroyEntity`): the buffer is `{data +0, capacity +8, used +0x10, count +0x14}`; when `used`
+(16-aligned) plus the command's size is over `capacity` it returns 0, logs nothing and the caller goes on.
+impact_initialize (S `0x19768d`) adds `ImpactInitialized` this way right after `createImpactInstance` and its `impactId`
+store, and skips the add when the call returns 0, so the entity matches impact_initialize's query (`without
+ImpactHalted, ImpactInitialized`) again in the next step. But impact_initialize first looks up the entity's
+`Impact.impactId`, and when that names a live instance that is `Initialized` it creates nothing and only queues
+`ImpactInitialized` again (S `0x1974d4` / `0x1974f9`, C `0x3f6234`, client 27093864 `0x3fb59a`). createImpactInstance
+sets `Initialized` before it returns (S `0x9943c9`, C `0x123d4e9`), so the instance of the first run always passes that
+check. A full buffer only delays the tag by a step; the "set up twice" path does not exist. (Up to 0.2.0-dev.32.23 this
+section named that path as the lead to kiln#116; the guard refutes it.) The other two users here fail soft: `lifetime`
+and impact_cleanup try their destroy again in the next step (nothing changed for them).
 
-Which of the two produced the leaks of kiln#116 is not known from the exe alone. Since 0.2.0-dev.31.33 kiln.abilities
-records, for each new instance, what its entity was in the next Pre (owned, its Impact already holding another instance,
-or gone; for an owned one, whether `ImpactInitialized` is there yet) and looks at the owned ones once more one step
-later (its entity now running another instance is the double initialization above), and counts the orphans by program
-and maker each minute; the opt-in cleanup (`kiln.json` `impacts.orphanCleanup`)
-ends orphans whose entity is gone through `impact/ScheduleEnd`, the call the destroy callback makes
-(docs/kiln/services/abilities.md "Makers and orphaned instances").
+What produced the leaks of kiln#116 is not known from the exe alone. The paths that remain [inferred]:
+- a mode-4 destroy, which skips the component callbacks (`0x6571a9`), so the Impact destroy callback never runs. Mode 4
+  is used only by `0x613c90`, reached only from `0x69de50`, which looks like a rollback over the 32-snapshot ring above;
+- code outside the game (another mod) that rewrites `Impact.impactId`, removes `Impact` from a live entity, or destroys
+  an entity in mode 4.
+
+Kiln itself does none of these (kiln#116 lane fix-116-impact: kiln.spawn destroys in mode 1, the other DestroyEntity
+hooks pass through or only observe, and nothing outside the lab mod writes `Impact.impactId`). Since 0.2.0-dev.31.33
+kiln.abilities records, for each new instance, what its entity was in the next Pre (owned, its Impact already holding
+another instance, or gone; for an owned one, whether `ImpactInitialized` is there yet) and looks at the owned ones once
+more one step later (its entity now running another instance: something rewrote its `impactId`; the log line still
+calls this "initialized again"), and counts the orphans by program and maker each minute; the opt-in cleanup
+(`kiln.json` `impacts.orphanCleanup`) ends orphans whose entity is gone through `impact/ScheduleEnd`, the call the
+destroy callback makes (docs/kiln/services/abilities.md "Makers and orphaned instances").
 
 **A LifeTime ends an impact entity the normal way** [static]. `lifetime_init` (S `0x217bf0`, an init program: new
 entities) sets `endOfLife` = now + `lifeTime` when `endOfLife` is 0 (saturating for the ±infinite values). `lifetime`
