@@ -62,7 +62,8 @@
        KilnPlugin.cmake, the C ABI headers and the real Linux toolchain. The repository's native/cmake/clang-cl-xwin.cmake
        replaces the wrapper of the same name that managed/Kiln.Sdk/native/cmake has for in-repository builds.
        The headers are Kiln's public C ABI only: kiln.launch (the start's ShroudForge backend, which Kiln's own loaders
-       read) and kiln-eml's startup seams (kiln.eml.archive, kiln.eml.values, kiln.eml.startup) stay out, and so does
+       read), kiln-eml's startup seams (kiln.eml.archive, kiln.eml.values, kiln.eml.startup) and kiln-ui's native images
+       (kiln.ui.native_image, the seam of kiln.map's layers, kiln#184) stay out, and so does
        every "kiln-internal begin" ... "kiln-internal end" block of the others (members Kiln keeps to itself in this
        release, such as kiln.client's building input): KilnStageAbiHeaders writes the
        headers without those blocks into obj/ and packs that copy. native/core/tests/test-abi-headers.sh checks the
@@ -71,7 +72,7 @@
     <None Include="native/cmake/KilnPlugin.cmake" Pack="true" PackagePath="native/cmake/" />
     <None Include="../../native/cmake/clang-cl-xwin.cmake" Pack="true" PackagePath="native/cmake/" Visible="false" />
     <KilnAbiHeader Include="../../native/core/abi/**/*.h;../../native/core/abi/**/*.hpp"
-                   Exclude="../../native/core/abi/services/kiln_launch.h;../../native/core/abi/services/kiln_eml_*.h" />
+                   Exclude="../../native/core/abi/services/kiln_launch.h;../../native/core/abi/services/kiln_eml_*.h;../../native/core/abi/services/kiln_native_image.h" />
   </ItemGroup>
   <UsingTask TaskName="KilnStripInternal" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">

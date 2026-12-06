@@ -1,19 +1,28 @@
 /* SPDX-License-Identifier: MIT
- * kiln.ui.native_image v1 (kiln#184; INTERNAL: not in the public docs or the API reference until the owner decides):
- * Kiln-owned native GPU images for the game's own UI. kiln-ui publishes it; kiln.map (the core) looks it up lazily, the
- * first time a map layer draws. The seam between the two lanes of kiln#184, built exactly as
- * dev32/out/map-layer-design/PLAN.md section 1 specifies. It follows the public ABI rules all the same: appended slots,
- * size guards, an owner on every call that creates state.
+ * kiln.ui.native_image v1 (client only, kiln#184): Kiln-owned native game images for Kiln's own services. kiln-ui
+ * publishes it (native/services/ui/native_images.cpp); kiln.map's layers (kiln-core) look it up the first time a layer
+ * draws. The seam of the map-layers design (dev32 map-layer-design PLAN.md section 1), built as written there.
  *
- *   supply   copies the pixels (8-bit RGBA, straight alpha, row 0 the top) for `key` of `pool` and queues them for
- *            upload; *status and *why are kiln.map's public KILN_MAP_SUPPLY_* / KILN_MAP_SUPPLY_WHY_* numbers.
- *   resolve  (the game's main thread, in a draw pass) finds the game's UI image registry from `widget` (MapCanvasDraw's
- *            scope), registers the image there once and binds it again on every use, stamps its last use with the GPU
- *            frame clock's next frame; answers READY with the UI image id for this UI frame, PENDING or MISSING. It never
- *            calls a draw function: the caller draws with ui_id.
- *   set_idle a hint: the pool's layer is hidden (its images are evicted first under pressure).
- * Pools and keys map one to one onto kiln.map's layers and tile keys.
- */
+ * Kiln-internal: it is not in the SDK's headers or the docs' API pages and is no mod API (the owner's decision for
+ * 0.2.0-dev.32: mods get map layers, kiln.map v4, not this table). Its layout follows the public ABI rules all the
+ * same: slots are only ever appended, every struct starts with its size, and every call that creates state takes an
+ * owner.
+ *
+ * What it does
+ *  - A pool (one per map layer) holds keyed RGBA8 pixels. supply copies them from any thread; kiln-ui uploads them into
+ *    the game's own GPU images on the game's render thread at a pace the game's upload memory takes, and recycles an
+ *    image only once the game's GPU frame clock (kiln.render gpu_frames) says no frame that drew it is in flight.
+ *  - resolve (the game's main thread, inside a UI draw pass) answers READY with the game's UI image id of the key's
+ *    image in the UI image registry of `widget` for this UI frame (registered once, bound again on every use, its last
+ *    use stamped), PENDING while the newest copy uploads, or MISSING. It never draws.
+ *  - Keys are the caller's (0 is none); a newer supply of a key replaces it with no gap: the held image keeps answering
+ *    READY until the new one is on the GPU.
+ *  - Images are dropped (keys answer MISSING) at a client world change, when the game's render-graph owner changes, at
+ *    eviction (only when the game cannot make another image) and with their pool (pool_destroy, or its owner retiring).
+ *  - supply's *status and *why are kiln.map's public KILN_MAP_SUPPLY_* numbers (kiln_map.h v4): 1 accepted,
+ *    2 deferred, 3 refused; why 0 none, 1 bad size, 2 bad stride, 3 too large, 4 not ready, 5 out of memory,
+ *    6 layer removed, 7 bad key.
+ * Threads: every call on any thread except resolve (the game's main thread, in a UI draw pass). */
 #ifndef KILN_NATIVE_IMAGE_H
 #define KILN_NATIVE_IMAGE_H
 #include "../kiln_api.h"
@@ -54,19 +63,46 @@ typedef struct KilnNativeImageApi {
     KilnResult(KILN_CALL* status)(KilnHandle pool, KilnNativeImageStatus* out);                   /* 64 any thread */
 } KilnNativeImageApi;                                                                              /* 72 bytes */
 
+/* The calls (KILN_ERR_* from kiln_api.h):
+ *  pool_create: KILN_OK and *out; INVALID_ARGUMENT for owner 0 or out NULL; REVOKED for an owner that is retiring. A
+ *    pool can be made while images are unavailable (it then holds nothing and every key is MISSING).
+ *  pool_destroy: KILN_OK (its keys go, its images retire once the GPU is done with them); NOT_FOUND for an unknown or
+ *    already destroyed pool.
+ *  supply: KILN_OK with *status and *why set (refusals and deferrals are KILN_OK too); INVALID_ARGUMENT for rgba8,
+ *    status or why NULL; NOT_FOUND for an unknown pool. Reads (height - 1) * stride + width * 4 bytes of rgba8 before
+ *    it returns (stride 0: width * 4) and keeps no pointer.
+ *  release, clear: KILN_OK, also for a key not held; NOT_FOUND for an unknown pool.
+ *  resolve: KILN_OK with *out filled (out->size >= 24, set by the caller); INVALID_ARGUMENT for out NULL, a short out or
+ *    widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
+ *  set_idle: KILN_OK; NOT_FOUND for an unknown pool.
+ *  status: KILN_OK with *out filled (out->size >= 208); pool 0 is the service as a whole; INVALID_ARGUMENT for out NULL
+ *    or a short out; NOT_FOUND for an unknown pool. */
+
 #ifdef __cplusplus
 }
 static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
                   offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, reserved) == 20,
-              "KilnNativeImageUse v1 layout");
+              "KilnNativeImageUse is 24 bytes");
 static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
                   offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
-                  offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 &&
-                  offsetof(KilnNativeImageStatus, reason) == 48,
-              "KilnNativeImageStatus v1 layout");
-static_assert(sizeof(KilnNativeImageApi) == 72 && offsetof(KilnNativeImageApi, pool_create) == 8 &&
-                  offsetof(KilnNativeImageApi, supply) == 24 && offsetof(KilnNativeImageApi, resolve) == 48 &&
-                  offsetof(KilnNativeImageApi, status) == 64,
-              "KilnNativeImageApi v1 layout");
+                  offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48,
+              "KilnNativeImageStatus is 208 bytes");
+static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNativeImageApi, supply) == 24 &&
+                  offsetof(KilnNativeImageApi, resolve) == 48 && offsetof(KilnNativeImageApi, status) == 64 &&
+                  sizeof(KilnNativeImageApi) == 72,
+              "KilnNativeImageApi v1 is 72 bytes");
+#else
+_Static_assert(sizeof(KilnNativeImageUse) == 24 && offsetof(KilnNativeImageUse, ui_id) == 8 &&
+                   offsetof(KilnNativeImageUse, width) == 12 && offsetof(KilnNativeImageUse, reserved) == 20,
+               "KilnNativeImageUse is 24 bytes");
+_Static_assert(sizeof(KilnNativeImageStatus) == 208 && offsetof(KilnNativeImageStatus, images) == 8 &&
+                   offsetof(KilnNativeImageStatus, gpu_bytes) == 16 &&
+                   offsetof(KilnNativeImageStatus, upload_bytes_last_frame) == 40 && offsetof(KilnNativeImageStatus, reason) == 48,
+               "KilnNativeImageStatus is 208 bytes");
+_Static_assert(offsetof(KilnNativeImageApi, pool_create) == 8 && offsetof(KilnNativeImageApi, supply) == 24 &&
+                   offsetof(KilnNativeImageApi, resolve) == 48 && offsetof(KilnNativeImageApi, status) == 64 &&
+                   sizeof(KilnNativeImageApi) == 72,
+               "KilnNativeImageApi v1 is 72 bytes");
 #endif
-#endif
+
+#endif /* KILN_NATIVE_IMAGE_H */
