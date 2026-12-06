@@ -17,11 +17,11 @@
             "combat/AttrAdd",
             "combat/AttrFind"
           ],
-          "at": "native/services/abilities/abilities.cpp:3573-3577"
+          "at": "native/services/abilities/abilities.cpp:3607-3611"
         }
       ],
       "evidence": [
-        "native/services/abilities/abilities.cpp:3573-3577"
+        "native/services/abilities/abilities.cpp:3607-3611"
       ],
       "confidence": "checked",
       "note": "attributes read and added through the game's AttrFind/AttrAdd"
@@ -113,11 +113,11 @@
       "writes": [
         {
           "what": "an event record emitted into the per-job buffer",
-          "at": "native/services/gameplay/gameplay.cpp:510"
+          "at": "native/services/gameplay/gameplay.cpp:541"
         }
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:507-513"
+        "native/services/gameplay/gameplay.cpp:538-544"
       ],
       "confidence": "guess",
       "note": "ECS events emitted into the job's event buffer"

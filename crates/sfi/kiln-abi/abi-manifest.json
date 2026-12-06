@@ -427,7 +427,7 @@
           "size": 88
         }
       },
-      "sha256": "e45737e518873abf7708bceaba75808e10081f8be3c0b69ee979dbd66d4f29d2"
+      "sha256": "28a0bcc933c29020ea596fa8aa5db41625facddb00a60e174a3e0e24cee1cb5e"
     },
     "native/core/abi/services/kiln_action_speed.h": {
       "function_macros": [],
@@ -1505,7 +1505,7 @@
           "size": 48
         }
       },
-      "sha256": "9ba80d648460d103ee3fc85a1a8057e0cea5e5627cc561a1bba63b221d8307cc"
+      "sha256": "c83236000b664ebe67363d86949fe2801c93e253ec5b59237d7d36a00e6234ed"
     },
     "native/core/abi/services/kiln_client.h": {
       "function_macros": [],
@@ -1995,7 +1995,7 @@
           "size": 32
         }
       },
-      "sha256": "17f277f589fe1359e5beabe0565a0050d7597e03f6cc54ee4d4323774b937dee"
+      "sha256": "9bdc0031d1524f3650ee3dea7c79aeb2e84ff0037e4b73f280114adbbbea7b4a"
     },
     "native/core/abi/services/kiln_combat_damage.h": {
       "function_macros": [],
@@ -2118,7 +2118,7 @@
           "size": 320
         }
       },
-      "sha256": "dd2fd13a799e19448ed61e8da8d376f9007ffa48eba7fcad324aec31c29a1841"
+      "sha256": "9f986f6ecb5f5e1247baa0108a0b87efd54ecb0faa7f097186958003fbb99cd5"
     },
     "native/core/abi/services/kiln_combat_shelter.h": {
       "function_macros": [],
@@ -2157,7 +2157,7 @@
           "size": 256
         }
       },
-      "sha256": "6e9902434d6c40f07f12a200ccbeafb907a39542ad8e06e0b3c275f5a4bc09e6"
+      "sha256": "dd33be0e5f59f151e84b327a84b5b2553a005fc5bf63f9c612a161ae93ac2c62"
     },
     "native/core/abi/services/kiln_component_changes.h": {
       "function_macros": [],
@@ -3677,7 +3677,7 @@
           "size": 128
         }
       },
-      "sha256": "2afa06b92d2cdb1a34856cf3d56e95216a7416cd0b98e506b55a844098bf6b64"
+      "sha256": "b1ca3ef8c2219bee3ef3790f9f369f61dcf01c5c482f86017db291740961268f"
     },
     "native/core/abi/services/kiln_gameplay_hammer.h": {
       "function_macros": [],
@@ -6412,7 +6412,7 @@
           "size": 48
         }
       },
-      "sha256": "61b545f3a106702fb3dff5f78c3dadb3e7695c666e7a044e41007960b62379e4"
+      "sha256": "b44ceed119bdd8b63ff1f859c813496bc63dd0ee262bd1cef8aeb3e5458850a4"
     },
     "native/core/abi/services/kiln_markers_lab.h": {
       "function_macros": [],

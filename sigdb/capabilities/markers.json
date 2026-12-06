@@ -25,8 +25,8 @@
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_markers.h:45",
-        "native/core/abi/services/kiln_markers.h:79"
+        "native/core/abi/services/kiln_markers.h:49",
+        "native/core/abi/services/kiln_markers.h:83"
       ],
       "confidence": "guess",
       "note": "markers on the map, compass, world and nameplates; highest class: the map list writes"
@@ -44,7 +44,7 @@
         ]
       },
       "evidence": [
-        "native/core/abi/services/kiln_markers.h:80"
+        "native/core/abi/services/kiln_markers.h:84"
       ],
       "confidence": "guess",
       "note": "the managed bridge to kiln.markers (Kiln calls only)"
@@ -201,7 +201,7 @@
       },
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "the game's map and compass icon catalog read"
@@ -249,7 +249,7 @@
       },
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "markers drawn on Kiln's compass surface from an immutable snapshot (Kiln's overlay)"
@@ -265,7 +265,7 @@
       "game": false,
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "the client world's own markers (Kiln data)"
@@ -294,7 +294,7 @@
       ],
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "guess",
       "note": "Kiln's markers on the game's map (the map list rows of markers.client_map)"
@@ -324,7 +324,7 @@
       ],
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "guess",
       "note": "a row's pin colour in its map entry (markers.map_pin_color)"
@@ -421,7 +421,7 @@
       ],
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "guess",
       "note": "a NativeTooltip row's text in its map entry (markers.map_tooltip_text)"
@@ -470,7 +470,7 @@
       },
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "nameplates drawn in Kiln's overlay"
@@ -516,7 +516,7 @@
       },
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "server markers sent to clients over Kiln's channel"
@@ -532,7 +532,7 @@
       "game": false,
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "marker text styles (Kiln data)"
@@ -552,7 +552,7 @@
       },
       "evidence": [
         "native/services/markers/surfaces.cpp:5-10",
-        "native/core/abi/services/kiln_markers.h:45-51"
+        "native/core/abi/services/kiln_markers.h:49-55"
       ],
       "confidence": "checked",
       "note": "markers drawn at world positions in Kiln's overlay"

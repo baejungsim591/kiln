@@ -47,8 +47,8 @@
         "kiln.combat get_health"
       ],
       "evidence": [
-        "native/services/combat/combat.cpp:2930",
-        "native/services/combat/combat.cpp:2422-2448",
+        "native/services/combat/combat.cpp:2956",
+        "native/services/combat/combat.cpp:2425-2451",
         "native/services/combat/engine.cpp:28-72",
         "native/services/combat/combat_internal.h:26-27"
       ],
@@ -720,7 +720,7 @@
             "gameplay/record.size"
           ],
           "literals": [
-            "native/services/gameplay/gameplay.cpp:499 record.size must be 6, buffer.used 0x10, stride >= 0x18"
+            "native/services/gameplay/gameplay.cpp:530 record.size must be 6, buffer.used 0x10, stride >= 0x18"
           ],
           "at": "native/services/gameplay/intercept.cpp:181-216"
         }
@@ -729,7 +729,7 @@
         "Gameplay.Intercept"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:495-503",
+        "native/services/gameplay/gameplay.cpp:526-534",
         "native/services/gameplay/intercept.cpp:1-6",
         "native/services/gameplay/intercept.cpp:181-216"
       ],
