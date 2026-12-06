@@ -272,8 +272,8 @@
     "note": {
       "aside_emf": "EMF: lascia il posto al vero EMF.",
       "aside_emf_why": "EMF: lascia il posto al vero EMF ({reason}).",
-      "aside": "Messo da parte: un altro loader {engine} esegue queste mod.",
-      "aside_why": "Messo da parte: un altro loader {engine} esegue queste mod ({reason}).",
+      "aside": "Si è fatto da parte: un altro loader {engine} esegue queste mod.",
+      "aside_why": "Si è fatto da parte: un altro loader {engine} esegue queste mod ({reason}).",
       "emf_idle": "EMF è inattivo su questa build del gioco: {reason}",
       "eml_patched": {
         "one": "Dati del gioco modificati prima dell'avvio ({count} modifica).",
@@ -507,7 +507,7 @@
     "value_on": "attivo",
     "value_off": "spento",
     "shortcut": "Scorciatoia: {key}",
-    "shortcut_off": "nessuno (disattivato)",
+    "shortcut_off": "nessuna (disattivata)",
     "shortcut_help": "Fai clic sulla casella, poi premi il tasto o il pulsante del mouse che vuoi, con Ctrl, Shift o Alt se vuoi (Kiln salva la posizione del tasto sulla tastiera, che ShroudForge legge con qualsiasi layout). Fai di nuovo clic per smettere di aspettare; Esc annulla e chiude il menu; Backspace, Canc o Rimuovi lo lasciano senza tasto. Puoi anche scriverlo qui sotto: Ctrl+G, F5, Mouse4 o la forma di ShroudForge come Ctrl+SDL:10.",
     "capture_wheel": "{setting}: una scorciatoia di ShroudForge non può essere un giro della rotellina. Premi un tasto o il pulsante centrale o uno laterale del mouse.",
     "capture_pad": "{setting}: una scorciatoia di ShroudForge non può essere un pulsante del controller: le scorciatoie di ShroudForge leggono solo tastiera e mouse. Premi un tasto o un pulsante del mouse, oppure fai di nuovo clic sulla casella per smettere.",
@@ -1048,7 +1048,7 @@
     "verdict": {
       "pass": "OK",
       "fail": "KO",
-      "skip": "SALTA"
+      "skip": "SALTATO"
     },
     "run": "Esegui",
     "item": {
