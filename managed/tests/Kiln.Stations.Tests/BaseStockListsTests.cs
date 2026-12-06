@@ -200,6 +200,77 @@ public sealed class BaseStockListsTests : IDisposable
     }
 
     [Fact]
+    public void Prefiltered_peers_send_exactly_the_base_loop_under_retry_rejoin_list_changes_and_step_rollback()
+    {
+        var players = new List<EntityId> { new(5), new(6), new(7) };
+        var peers = new HashSet<uint> { 5, 6 };
+        Guid[] add = [], remove = [];
+        var rc = StationsNative.Ok;
+        var ok = true;
+        var sent = new Dictionary<uint, string?>();
+        var tried = new Dictionary<uint, (string Key, ulong Step)>();
+        var current = BaseStockNet.None;
+        var key = BaseStockNet.Key(current);
+        ulong lastStep = 0;
+        var looked = false;
+        var actual = new List<(uint Player, string Key)>();
+        BaseStockNet.ListsHook = () => (rc, add, remove);
+        BaseStockNet.PlayersHook = () => players;
+        BaseStockNet.KilnPeerHook = p => peers.Contains(p.Value);
+        BaseStockNet.SendHook = (p, m) => { actual.Add((p.Value, BaseStockNet.Key(m))); return ok; };
+
+        void ResetPlayer(uint entity, bool joined)
+        {
+            if (joined) BaseStockNet.Joined(new(entity));
+            else BaseStockNet.Gone(new(entity));
+            sent.Remove(entity);
+            tried.Remove(entity);
+        }
+
+        // A replay against the pre-optimization algorithm, not against Settled or its helper methods.
+        void Pump(ulong step)
+        {
+            if (!looked || step >= lastStep + 30 || step < lastStep)
+            {
+                looked = true;
+                lastStep = step;
+                current = rc == StationsNative.Ok ? new(add.ToArray(), remove.ToArray()) : BaseStockNet.None;
+                key = BaseStockNet.Key(current);
+            }
+            var expected = new List<(uint Player, string Key)>();
+            foreach (var player in players.Where(p => peers.Contains(p.Value)))
+            {
+                if (sent.TryGetValue(player.Value, out var last) ? last == key : key == "+-") continue;
+                if (tried.TryGetValue(player.Value, out var retry) && retry.Key == key && step >= retry.Step && step - retry.Step < 30) continue;
+                tried[player.Value] = (key, step);
+                expected.Add((player.Value, key));
+                sent[player.Value] = ok ? key : null;
+            }
+            actual.Clear();
+            BaseStockNet.Pump(step);
+            Assert.Equal(expected, actual);
+        }
+
+        for (ulong step = 0; step < 240; step++)
+        {
+            if (step == 5) add = [Chest];
+            if (step == 31) peers.Add(7);  // late channel
+            if (step == 40) { ok = false; ResetPlayer(5, joined: true); }  // rejoin during retry
+            if (step == 55) { add = [Plant]; remove = [Magic]; }
+            if (step == 70) { ResetPlayer(6, joined: false); players.Remove(new(6)); }
+            if (step == 75) { players.Insert(0, new(6)); ResetPlayer(6, joined: true); }
+            if (step == 85) { add = []; remove = []; }  // empty lists following a failed nonempty send
+            if (step == 95) ok = true;
+            if (step == 120) { add = [Chest, Plant]; }
+            if (step == 155) add = [Plant, Chest];  // ordering is part of the key
+            if (step == 190) rc = StationsNative.Unavailable;
+            if (step == 220) { rc = StationsNative.Ok; remove = [Magic]; }
+            Pump(step);
+            if (step is 42 or 71 or 125) Pump(step - 40);  // retry and refresh clocks can go backwards
+        }
+    }
+
+    [Fact]
     public void The_client_hands_the_lists_to_kiln_items_only_from_a_Kiln_server_and_never_when_hosting()
     {
         var applied = new List<(Guid[] Add, Guid[] Remove)>();

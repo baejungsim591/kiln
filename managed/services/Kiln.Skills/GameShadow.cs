@@ -120,6 +120,7 @@ internal static unsafe class GameShadow
         if (!TalentNet.ServerSide)
         {
             // this process stopped hosting (or never did): nothing here may keep a hosted world's players
+            Skills.ForgetInGameHolders();
             if (Loaded.Count > 0 || Effects.Count > 0) ForgetServerSide();
             return;
         }
@@ -172,10 +173,11 @@ internal static unsafe class GameShadow
             }
             LoadTable(p.Entity, holder, p.ToString() ?? $"entity {p.Entity}");
         }
+        // Reload may already have removed Loaded[e]; cache eviction must follow the roster, not Loaded's keys.
+        Skills.ForgetAbsentInGameHolders(inGame);
         foreach (var gone in Loaded.Keys.Where(e => !inGame.Contains(e)).ToArray())
         {
             Loaded.Remove(gone);
-            Skills.ForgetInGameHolder(gone);
             SentTo.Remove(gone);
             BudgetPending.Remove(gone);
             FromSave.Remove(gone);
@@ -478,6 +480,7 @@ internal static unsafe class GameShadow
 
     private static void ForgetServerSide()
     {
+        Skills.ForgetInGameHolders();
         foreach (var e in Loaded.Keys.ToArray()) Set(0, new EntityId(e), new Dictionary<uint, int>());
         Loaded.Clear();
         SentTo.Clear();

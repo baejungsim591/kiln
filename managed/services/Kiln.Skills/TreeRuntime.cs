@@ -206,6 +206,15 @@ public static partial class Skills
             {
                 SkillsInternals.Warn($"ability gate: {ex.Message}");
             }
+            try
+            {
+                // Evict even if all trees were unloaded or the shadow table has no work this step.
+                Events.On<PlayerLeftEvent>(static e => ForgetInGameHolder(e.Player.Entity.Value));
+            }
+            catch (Exception ex)
+            {
+                SkillsInternals.Warn($"holder cache: {ex.Message}");
+            }
             var step = 0UL;
             ServiceTick.Add("skills", (in TickInfo _) =>
             {
@@ -266,6 +275,7 @@ public static partial class Skills
         ulong CharacterAccount);
 
     private static readonly Dictionary<uint, (HolderKey Key, TalentHolder Holder)> InGameHolders = new();
+    private static uint _holderWorldSession;
     private static long _holderReads;
 
     /// <summary>Tests: how many times <see cref="HolderOfInGame"/> read the holder in full (kiln.players, kiln.characters).</summary>
@@ -275,6 +285,13 @@ public static partial class Skills
     /// read in full only when the player's row or character changed.</summary>
     internal static TalentHolder HolderOfInGame(Player p)
     {
+        // A host can start another world without a service tick in the menu. Connection fields may repeat there.
+        var session = Kiln.Client.ServerWorldSession;
+        if (_holderWorldSession != session)
+        {
+            ForgetInGameHolders();
+            _holderWorldSession = session;
+        }
         // a local game's host with no Steam or account id: the holder also depends on whether this client hosts (AccountOf,
         // CharacterData's legacy ids): read in full every time
         if (p.SteamId == 0 && p.AccountId == 0 && p.Slot == 0)
@@ -292,13 +309,27 @@ public static partial class Skills
         }
         _holderReads++;
         var h = HolderOf(p.Entity, out var known);
-        if (known) InGameHolders[p.Entity.Value] = (key, h);
+        // Character simulation can change a lookup from another thread between the key and full read. Never keep a
+        // value under a key that describes a different holder: return today's full answer, but retry the next call.
+        var account = p.SteamId != 0 ? p.SteamId : p.AccountId;  // the no-id local host already took the full path above
+        var characterAccount = key.CharacterId == Guid.Empty ? account : p.AccountId != 0 ? p.AccountId : key.CharacterAccount;
+        if (known && h.SteamId == account && h.Character == new CharacterKey(characterAccount, key.CharacterId))
+            InGameHolders[p.Entity.Value] = (key, h);
         else InGameHolders.Remove(p.Entity.Value);
         return h;
     }
 
     /// <summary>The player left: their kept holder goes (bounded by the players in game).</summary>
     internal static void ForgetInGameHolder(uint entity) => InGameHolders.Remove(entity);
+
+    internal static void ForgetInGameHolders() => InGameHolders.Clear();
+
+    internal static void ForgetAbsentInGameHolders(IReadOnlySet<uint> present)
+    {
+        // Dictionary.Remove does not invalidate its enumerator on .NET: no scratch allocation in the per-step pass.
+        foreach (var (entity, _) in InGameHolders)
+            if (!present.Contains(entity)) InGameHolders.Remove(entity);
+    }
 
     /// <summary>The holder of a character, online or not. <paramref name="legacySteamId"/>: the Steam or account id its data
     /// may still be filed under from before characters (it moves to the first character that asks).</summary>
@@ -766,7 +797,7 @@ public static partial class Skills
             SteamOf.Remove(key.Entity);
         }
         BudgetPending.RemoveWhere(k => k.Tree == e.Tree.Id && !present.Contains(k.Entity));
-        foreach (var gone in InGameHolders.Keys.Where(k => !present.Contains(k)).ToArray()) InGameHolders.Remove(gone);
+        ForgetAbsentInGameHolders(present);
         foreach (var p in Players.All)
         {
             if (!p.InGame || p.Entity.IsNone) continue;

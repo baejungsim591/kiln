@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Kiln.TestKit.Tests;
 
-public sealed unsafe class PlayersSnapshotTests
+public sealed class PlayersSnapshotTests
 {
     private const ulong AdaSteam = 76561198000000001, BobSteam = 76561198000000002;
 
@@ -36,6 +36,7 @@ public sealed unsafe class PlayersSnapshotTests
         });
         Assert.True(reads <= 1, $"the native list was read {reads} times for 22 reads of one snapshot");
         Assert.NotSame(first, second);
+        Assert.Equal(first, second);  // every snapshot field, not just the projected fields below
         Assert.Equal(Rows(first), Rows(second));
         Assert.Equal([("Ada", 1u, AdaSteam, (WorldPosition?)new WorldPosition(1, 2, 3))], Rows(first));
         var adaJoined = first[0].JoinedStep;
@@ -82,6 +83,26 @@ public sealed unsafe class PlayersSnapshotTests
     }
 
     [Fact]
+    public void All_returns_fresh_players_and_names_on_every_call_as_the_uncached_list_did()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Boot();
+        kiln.Players.Join("Ada", AdaSteam);
+        kiln.Step();
+        kiln.Run(() =>
+        {
+            var first = Assert.Single(Players.All);
+            var second = Assert.Single(Players.All);
+            Assert.Equal(first, second);
+            Assert.NotSame(first, second);
+            Assert.NotSame(first.Name, second.Name);
+            var changed = first with { Name = "changed" };
+            Assert.Equal("changed", changed.Name);
+            Assert.Equal("Ada", Assert.Single(Players.All).Name);
+        });
+    }
+
+    [Fact]
     public void The_next_harness_never_sees_the_last_ones_players()
     {
         using (var kiln = new KilnHarness())
@@ -102,13 +123,138 @@ public sealed unsafe class PlayersSnapshotTests
         }
     }
 
+    [Fact]
+    public void Server_shadow_cleanup_forgets_holders_even_when_the_loaded_table_was_already_removed()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Boot();
+        kiln.Players.Join("Ada", AdaSteam);
+        kiln.Step();
+        kiln.Run(() =>
+        {
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+            var holders = (System.Collections.IDictionary)typeof(Skills).GetField("InGameHolders", hidden)!.GetValue(null)!;
+            try
+            {
+                _ = Skills.HolderOfInGame(Assert.Single(Players.All));
+                Assert.True(holders.Contains(1u));
+                // This is also the cleanup for a host leaving its server world. Reload can already have removed Loaded[e].
+                typeof(GameShadow).GetMethod("ForgetServerSide", hidden)!.Invoke(null, null);
+                Assert.Empty(holders);
+            }
+            finally
+            {
+                holders.Clear();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task All_is_independent_for_worker_readers_while_the_tick_thread_publishes_snapshots()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Boot();
+        var ada = kiln.Players.Join("Ada", AdaSteam, position: new WorldPosition(0, 0, 0));
+        kiln.Step();
+        var readers = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            var seen = new List<Player>();
+            for (var i = 0; i < 100; i++)
+            {
+                var p = Assert.Single(Players.All);
+                Assert.Equal(("Ada", AdaSteam, 1u), (p.Name, p.SteamId, p.Entity.Value));
+                Assert.True(p.Position is { } pos && pos.X == pos.Y && pos.Y == pos.Z);
+                seen.Add(p);
+            }
+            return seen;
+        })).ToArray();
+        for (var i = 1; i <= 20; i++)
+        {
+            ada.Position = new WorldPosition(i, i, i);
+            kiln.Step();
+        }
+        var all = (await Task.WhenAll(readers)).SelectMany(p => p).ToArray();
+        Assert.Equal(800, all.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.Equal(new WorldPosition(20, 20, 20), Assert.Single(Players.All).Position);
+    }
+
+    [Fact]
+    public void A_leave_forgets_the_holder_even_with_no_registered_tree_or_active_shadow_table()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Boot();
+        var ada = kiln.Players.Join("Ada", AdaSteam);
+        kiln.Step();
+        kiln.Run(() =>
+        {
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+            // Production starts the service when the first tree is registered. Its callbacks outlive tree unloading.
+            typeof(Skills).GetMethod("Start", hidden, Type.EmptyTypes)!.Invoke(null, null);
+            _ = Skills.HolderOfInGame(Assert.Single(Players.All));
+            GameShadow.Reload(ada.Entity);
+        });
+        ada.Leave();
+        kiln.Step();
+        kiln.Run(() =>
+        {
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+            var holders = (System.Collections.IDictionary)typeof(Skills).GetField("InGameHolders", hidden)!.GetValue(null)!;
+            Assert.False(holders.Contains(ada.Entity.Value));
+        });
+    }
+
+    private static uint _serverSession;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int ReadClientState(uint* state)
+    {
+        state[1] = 1;  // game client
+        state[2] = 2;  // hosting
+        state[7] = _serverSession;
+        return 0;
+    }
+
+    [Fact]
+    public unsafe void A_new_server_world_drops_cached_holders_even_without_a_menu_tick()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Boot();
+        kiln.Players.Join("Ada", AdaSteam);
+        kiln.Step();
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+        var field = typeof(Client).GetField("_table", hidden)!;
+        var saved = field.GetValue(null);
+        var table = (nint*)NativeMemory.AllocZeroed((nuint)(8 * sizeof(nint)));
+        table[1] = (nint)(delegate* unmanaged[Cdecl]<uint*, int>)&ReadClientState;
+        try
+        {
+            field.SetValue(null, Pointer.Box(table, field.FieldType));
+            _serverSession = 17;
+            kiln.Run(() =>
+            {
+                var p = Assert.Single(Players.All);
+                _ = Skills.HolderOfInGame(p);
+                var before = Skills.HolderReads;
+                _serverSession++;
+                Assert.Equal(Skills.HolderOf(p.Entity), Skills.HolderOfInGame(p));
+                Assert.Equal(before + 1, Skills.HolderReads);
+            });
+        }
+        finally
+        {
+            field.SetValue(null, saved);
+            NativeMemory.Free(table);
+        }
+    }
+
     // ---- Kiln.Skills: the holder of a player in game ----
 
     private static Guid _characterId;
     private static ulong _characterAccount;
+    private static int _characterReads, _characterFailOnRead;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int CharactersStatus(void* status)
+    private static unsafe int CharactersStatus(void* status)
     {
         var s = (uint*)status;
         s[1] = 1;  // resolved
@@ -117,8 +263,9 @@ public sealed unsafe class PlayersSnapshotTests
 
     // kiln.characters' by_handle: Info { Size, Slot, Handle, Flags; Account; Id[16] }
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int CharacterByHandle(uint handle, void* info)
+    private static unsafe int CharacterByHandle(uint handle, void* info)
     {
+        if (_characterFailOnRead != 0 && ++_characterReads >= _characterFailOnRead) return 2;
         if (_characterId == Guid.Empty) return 2;
         var b = (byte*)info;
         *(ulong*)(b + 16) = _characterAccount;
@@ -127,7 +274,7 @@ public sealed unsafe class PlayersSnapshotTests
     }
 
     [Fact]
-    public void The_holder_of_a_player_in_game_is_HolderOf_and_read_again_only_when_the_player_or_character_changed()
+    public unsafe void The_holder_of_a_player_in_game_is_HolderOf_and_read_again_only_when_the_player_or_character_changed()
     {
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
         var tableField = typeof(PlayerCharacters).GetField("_table", hidden)!;
@@ -161,7 +308,8 @@ public sealed unsafe class PlayersSnapshotTests
             Assert.True(reads <= 1, $"the holder was read in full {reads} times for 21 reads");
 
             // the character id arrives a moment after the join, then another character (as a new login would bring)
-            foreach (var (id, account) in new[] { (Guid.NewGuid(), 0UL), (Guid.NewGuid(), 0UL), (Guid.NewGuid(), 4242UL) })
+            var sameCharacter = Guid.NewGuid();
+            foreach (var (id, account) in new[] { (Guid.NewGuid(), 0UL), (sameCharacter, 0UL), (sameCharacter, 4242UL), (Guid.Empty, 0UL) })
             {
                 _characterId = id;
                 _characterAccount = account;
@@ -173,6 +321,27 @@ public sealed unsafe class PlayersSnapshotTests
                 Assert.Equal(expected, now);
                 Assert.Equal(id, now.Character.Id);
             }
+
+            // A lookup disappears after the key was read, then returns to the same character. Native simulation can
+            // do this from another thread (simulate clears the record handle; a later scan can restore that handle).
+            _characterId = Guid.NewGuid();
+            _characterAccount = 0;
+            _characterReads = 0;
+            _characterFailOnRead = 3;  // key's id/account succeed; HolderOf's id lookup fails
+            try
+            {
+                var during = kiln.Run(() => Skills.HolderOfInGame(Assert.Single(Players.All)));
+                Assert.True(during.Character.IsAccountOnly);
+            }
+            finally
+            {
+                _characterFailOnRead = 0;
+            }
+            kiln.Run(() =>
+            {
+                var p = Assert.Single(Players.All);
+                Assert.Equal(Skills.HolderOf(p.Entity), Skills.HolderOfInGame(p));
+            });
 
             // Ada leaves; Bob logs into her slot (same entity): Bob's holder
             Assert.True(ada.Leave());
