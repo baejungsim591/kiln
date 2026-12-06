@@ -170,7 +170,9 @@ typedef struct KilnApi {
 
     /* ---- ownership ---- */
     KilnOwner(KILN_CALL* owner_create)(KilnStr id);
-    void(KILN_CALL* owner_revoke)(KilnOwner owner); /* call on the tick thread, or before the first tick */
+    /* call on the tick thread, on a client with no server world on the client world's thread, inside a run_idle fn, or
+     * before the first tick */
+    void(KILN_CALL* owner_revoke)(KilnOwner owner);
 
     /* ---- tick ---- */
     KilnResult(KILN_CALL* subscribe_tick)(KilnOwner owner, int32_t phase, KilnTickFn fn, void* user,
@@ -228,6 +230,15 @@ typedef struct KilnApi {
     KilnResult(KILN_CALL* post_world)(KilnOwner owner, uint32_t kind, KilnTaskFn fn, void* user);
     KilnResult(KILN_CALL* subscribe_world)(KilnOwner owner, KilnWorldEventFn fn, void* user, KilnHandle* out);
     KilnResult(KILN_CALL* session)(KilnSessionInfo* out);
+
+    /* ---- no world (appended: check `size` before use) ----
+     * run_idle (since 0.2.0-dev.32.24): runs fn(user) now, on the calling thread, while no world of any kind is live in
+     *   this process (a client in its main menu, or before its first world): no world starts until fn returns (its first
+     *   step waits). KILN_OK: fn ran. KILN_ERR_UNAVAILABLE: fn did not run (a world is live, a dedicated server, hooks off or no world tick; without
+     *   "world.lifecycle" a world never counts as gone): use post / post_world instead. KILN_ERR_REVOKED: owner is
+     *   revoked. KILN_ERR_INVALID_ARGUMENT: fn is NULL. KILN_ERR_INTERNAL: fn faulted (kiln.log names the owner). Keep fn short, and never wait in it for a game
+     *   thread or a world: a world that starts meanwhile waits for fn. A run_idle inside fn runs its fn at once. */
+    KilnResult(KILN_CALL* run_idle)(KilnOwner owner, KilnTaskFn fn, void* user);
 } KilnApi;
 
 /* Common header of every service table. */

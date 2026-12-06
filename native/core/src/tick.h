@@ -33,6 +33,9 @@ inline constexpr KilnHandle kHandleTag = 1ull << 62;
 KilnResult subscribe_world_tick(KilnOwner owner, uint32_t kind, int32_t phase, KilnTickFn fn, void* user,
                                 KilnHandle* out);
 KilnResult post_world(KilnOwner owner, uint32_t kind, KilnTaskFn fn, void* user);
+// KilnApi.run_idle (since 0.2.0-dev.32.24, tick_idle.h): fn now, on this thread, while no world is live; a world's first
+// step waits for it. Any thread.
+KilnResult run_idle(KilnOwner owner, KilnTaskFn fn, void* user);
 KilnResult subscribe_world(KilnOwner owner, KilnWorldEventFn fn, void* user, KilnHandle* out);
 KilnResult remove(KilnHandle handle);
 KilnResult session(KilnSessionInfo* out);

@@ -1908,7 +1908,7 @@
       "evidence": [
         "native/core/src/tickstats_internal.h:18-24",
         "native/core/src/tickstats_internal.h:46",
-        "native/core/src/tick.cpp:320-325",
+        "native/core/src/tick.cpp:322-327",
         "native/core/src/api.cpp:374"
       ],
       "confidence": "checked",
@@ -2511,7 +2511,7 @@
       "evidence": [
         "native/core/src/worldinfo.cpp:20-32",
         "native/core/src/worldinfo.cpp:54-60",
-        "native/core/abi/kiln_api.h:202-206"
+        "native/core/abi/kiln_api.h:204-208"
       ],
       "confidence": "checked",
       "note": "the core's singleton map lookup: guarded reads only. The pointer goes to the raw tier (KilnApi.singleton) and binders that may write into a singleton; those writes are their rows. kiln.content hooks RegisterSingleton by symbol without asking this row (its own row)"
@@ -2620,14 +2620,14 @@
       "class": 3,
       "inputs": {
         "literals": [
-          "native/core/src/tick.cpp:801 storage.kind byte compared with 0 server, 1 prediction, 2 client (KILN_WORLD_*, kiln_api.h:77-80)"
+          "native/core/src/tick.cpp:803 storage.kind byte compared with 0 server, 1 prediction, 2 client (KILN_WORLD_*, kiln_api.h:77-80)"
         ]
       },
       "hooks": [
         {
           "symbol": "SimStep",
           "mode": "steer",
-          "at": "native/core/src/tick.cpp:886"
+          "at": "native/core/src/tick.cpp:888"
         }
       ],
       "writes": [
@@ -2641,15 +2641,15 @@
             "storage.kind",
             "storage.clock"
           ],
-          "at": "native/core/src/tick.cpp:600"
+          "at": "native/core/src/tick.cpp:602"
         }
       ],
       "evidence": [
-        "native/core/src/tick.cpp:865-890",
-        "native/core/src/tick.cpp:799-805",
-        "native/core/src/tick.cpp:728-762",
-        "native/core/src/tick.cpp:600",
-        "native/core/src/tick.cpp:608"
+        "native/core/src/tick.cpp:867-892",
+        "native/core/src/tick.cpp:801-807",
+        "native/core/src/tick.cpp:730-764",
+        "native/core/src/tick.cpp:602",
+        "native/core/src/tick.cpp:610"
       ],
       "confidence": "checked",
       "note": "the detour passes SimStep its own arguments and returns its result, but it inserts every Pre/Post subscriber and the Gate's writes into the step: steer (the subscribers' own writes are their rows). storage.clock is read unguarded; storage.clock_period optional"
@@ -4472,7 +4472,7 @@
       "evidence": [
         "native/core/src/services/caps.cpp:438-447",
         "native/services/world/wraps.cpp:894-900",
-        "native/core/src/tick.cpp:914-916",
+        "native/core/src/tick.cpp:916-918",
         "native/core/src/tick_drain.h:32-41"
       ],
       "confidence": "checked",
@@ -4496,7 +4496,7 @@
       "evidence": [
         "native/core/src/services/caps.cpp:438-447",
         "native/services/world/wraps.cpp:894-900",
-        "native/core/src/tick.cpp:914-916",
+        "native/core/src/tick.cpp:916-918",
         "native/core/src/tick_drain.h:32-41"
       ],
       "confidence": "checked",
@@ -4520,7 +4520,7 @@
       "evidence": [
         "native/core/src/services/caps.cpp:438-447",
         "native/services/world/wraps.cpp:894-900",
-        "native/core/src/tick.cpp:914-916",
+        "native/core/src/tick.cpp:916-918",
         "native/core/src/tick_drain.h:32-41"
       ],
       "confidence": "checked",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // gate: binder tick (the world clock and step every binder reads; the Gate turn runs here after each world's Pre)
 #include "tick.h"
+#include "tick_idle.h"
 #include "tick_stats.h"
 #include "tick_watch.h"
 
@@ -159,6 +160,7 @@ std::atomic<uint64_t> g_steps[KILN_WORLD_KINDS]{};
 std::atomic<DWORD> g_kind_thread[KILN_WORLD_KINDS]{};
 std::atomic<int64_t> g_last_step_ms[KILN_WORLD_KINDS]{};
 std::atomic<uint32_t> g_generation{0};
+IdleGate g_idle;  // KilnApi.run_idle (tick_idle.h): a new world's publication waits for an idle fn running
 
 // ---- subscribers of client-side kinds and of world events (the registry keeps the server world's) ----
 struct Sub {
@@ -486,7 +488,7 @@ void dispatch_event(uint32_t event, uint32_t kind, uintptr_t world, uint32_t ses
 void begin_world(uint32_t kind, uintptr_t world) {
     const uintptr_t old = worldinfo::world(kind);
     const uint32_t session = g_sessions[kind].fetch_add(1) + 1;
-    worldinfo::set_world(kind, world);
+    g_idle.publish([&] { worldinfo::set_world(kind, world); });  // after a running run_idle fn, before anything else
     if (session > 1) {  // tick-stats windows per session: a window must not span the main menu between two worlds
         if (kind == KILN_WORLD_SERVER) {
             reset(g_win);
@@ -972,6 +974,24 @@ KilnResult post_world(KilnOwner owner, uint32_t kind, KilnTaskFn fn, void* user)
     g_tasks[kind].push_back(Task{owner, fn, user});
     g_task_count[kind].store(g_tasks[kind].size(), std::memory_order_release);
     return KILN_OK;
+}
+
+KilnResult run_idle(KilnOwner owner, KilnTaskFn fn, void* user) {
+    const KilnResult refused = idle_refusal(image().side, installed(), fn != nullptr, reg::owner_alive(owner));
+    if (refused != KILN_OK) return refused;
+    unsigned long code = 0;
+    bool faulted = false;
+    const bool ran = g_idle.run(
+        [] {
+            for (uint32_t kind = 0; kind < KILN_WORLD_KINDS; ++kind)
+                if (worldinfo::world(kind)) return false;
+            return !g_faulted.load();  // disable() marks the fault before it clears the worlds
+        },
+        [&] { faulted = !guard::task(fn, user, &code); });
+    if (!ran) return KILN_ERR_UNAVAILABLE;
+    if (!faulted) return KILN_OK;
+    KLOG_E("run_idle task of '%s' faulted (0x%08lx)", reg::owner_name(owner).c_str(), code);
+    return KILN_ERR_INTERNAL;
 }
 
 KilnResult subscribe_world(KilnOwner owner, KilnWorldEventFn fn, void* user, KilnHandle* out) {

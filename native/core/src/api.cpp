@@ -422,6 +422,11 @@ KilnResult KILN_CALL api_post_world(KilnOwner owner, uint32_t kind, KilnTaskFn f
     return tick::post_world(owner, kind, fn, user);
 }
 
+KilnResult KILN_CALL api_run_idle(KilnOwner owner, KilnTaskFn fn, void* user) {
+    if (!g_hooks) return KILN_ERR_UNAVAILABLE;
+    return tick::run_idle(owner, fn, user);
+}
+
 KilnResult KILN_CALL api_subscribe_world(KilnOwner owner, KilnWorldEventFn fn, void* user, KilnHandle* out) {
     if (!g_hooks) return KILN_ERR_UNAVAILABLE;
     return tick::subscribe_world(owner, fn, user, out);
@@ -465,6 +470,7 @@ const KilnApi g_api = {
     &api_post_world,
     &api_subscribe_world,
     &api_session,
+    &api_run_idle,  // since 0.2.0-dev.32.24
 };
 
 const KilnApi g_service_api = services_api_from(g_api);
