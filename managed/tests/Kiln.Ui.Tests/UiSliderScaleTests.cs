@@ -188,4 +188,22 @@ public sealed unsafe partial class WidgetsTests
         Assert.False(_ui.LastWidget.Committed);
         UiDraw.ResetSlidersForTests();
     }
+
+    [Fact]
+    public void ATipLeavesTheLastWidgetToTheWidgetItIsTheTipOf()
+    {
+        UiDraw.ResetSlidersForTests();
+        var v = 1f;
+        _ui.Frame.Number = 500;
+        _state = new WidgetsNative.State { Size = (uint)sizeof(WidgetsNative.State), Id = 42, Result = WidgetsNative.GestureEnd };
+        _answer = WidgetsNative.GestureEnd;
+        _ui.ValueSlider("##s", ref v, 0, 10, 1);
+        var before = _ui.LastWidget;
+        _answer = WidgetsNative.Hovered;
+        Assert.Equal(UiWidgetResult.Hovered, _ui.InfoTip("How far the lanterns reach"));
+        Assert.Equal("tip How far the lanterns reach|0|", Last);  // kiln.ui's pop-up only: no widget, no state of its own
+        Assert.Equal(before, _ui.LastWidget);
+        Assert.True(_ui.LastWidget.Committed);
+        UiDraw.ResetSlidersForTests();
+    }
 }

@@ -398,8 +398,10 @@ public sealed unsafe partial class UiDraw
 
     /// <summary>
     /// The design's tooltip (the pop-up surface with a gold-brown edge and a tail) with <paramref name="text"/>, over the
-    /// widget drawn last while it is hovered or focused. Answers what it did (shown: hovered or focused). For a line in the
-    /// layout instead use <see cref="InfoLine"/>. Experimental (KILNX033).
+    /// widget drawn last while it is hovered or focused. Answers what it did (shown: hovered or focused). It is no widget
+    /// of its own: <see cref="LastWidget"/> (and Dear ImGui's last item) still answer for the widget it is the tip of, so
+    /// read <c>LastWidget</c> before or after it alike. For a line in the layout instead use <see cref="InfoLine"/>.
+    /// Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public UiWidgetResult InfoTip(string text, UiWidgetOptions options = default)
@@ -412,7 +414,8 @@ public sealed unsafe partial class UiDraw
 
     /// <summary>
     /// The design's tooltip surface with <paramref name="text"/> drawn in the layout at the cursor (an inspector line beside a
-    /// form), not as a pop-up. Experimental (KILNX033).
+    /// form), not as a pop-up. It is a widget in the layout: after it <see cref="LastWidget"/> is the line's (read the
+    /// widget before's state first), and an <see cref="InfoTip"/> after it is the line's tip. Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public UiWidgetResult InfoLine(string text, UiWidgetOptions options = default)

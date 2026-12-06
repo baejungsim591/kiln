@@ -386,6 +386,16 @@ _ = ui.InfoTip("Lights every lantern near you again with your chosen light.");
 _ = ui.InfoLine("Changes apply as you make them.");
 ```
 
+`InfoTip` is no widget of its own: `ui.LastWidget` (and Dear ImGui's last item) still answer for the widget it is the tip
+of, before and after the tip alike, so a tip between a slider and its `LastWidget.GestureEnd` check changes nothing.
+`InfoLine` is a widget in the layout: after it `LastWidget` is the line's, so read the widget before's state first.
+
+```csharp
+ui.ValueSlider("Radius", ref _radius, 4, 64, 1, "%.0f m");
+_ = ui.InfoTip("How far the lanterns reach.");
+if (ui.LastWidget.Committed) Save();        // still the slider's
+```
+
 ### KeyHint and HintBar
 
 `KeyHint` draws one hint: the key cap or controller glyph of an action (`UiHintAction`) for the device the player used
