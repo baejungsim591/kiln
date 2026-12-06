@@ -5687,6 +5687,11 @@
           "kind": "improved"
         },
         {
+          "title": ".kiln mods in server admin tools",
+          "text": "Kilnwarden and other admin tools can stage, roll back and remove mods installed as .kiln packages on a server.",
+          "area": "servers"
+        },
+        {
           "title": "Drop tables of a mod's own",
           "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
           "area": "api"
