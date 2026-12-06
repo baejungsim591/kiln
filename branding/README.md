@@ -10,6 +10,7 @@
 | `logo/lockup-dark.svg`, `logo/lockup-light.svg` | mark + wordmark, on dark / light |
 | `logo/app-icon.svg`, `logo/png/`, `logo/kiln.ico` | app icon |
 | `logo/favicon.svg` | favicon |
+| `filetypes/kiln-mod.svg`, `filetypes/kiln-pack.svg` (+ `-small` for 16 to 32 px) | file icons for `.kiln` mods and `.kilnpack` modpacks; `python3 branding/filetypes/gen.py` writes them and the shipped PNGs, SVGs and `.ico` files in `launcher/src-tauri/icons/filetypes/` |
 | `community/discord-banner.png` (1600×500), `-1200x630.png`, `-960x540.png` | Discord invite banner: README, Nexus and social posts. The `.svg` files are the sources (fonts embedded); render with `rsvg-convert`. The Discord symbol is Discord's own ([discord.com/branding](https://discord.com/branding)), unaltered |
 
 Clear space: ¼ of the mark's height. Minimum: mark 16 px, lockup 96 px wide. No recolouring, stretching or effects.
