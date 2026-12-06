@@ -41,6 +41,10 @@
       "hint": "Tab: completa · Esc: chiudi",
       "hint_pad": "{next}: completa · {back}: chiudi"
     },
+    "choice": {
+      "keys": "Su/Giù: scegli · Invio: esegui · Esc: chiudi",
+      "keys_pad": "Croce: scegli · {pick}: esegui · {back}: chiudi"
+    },
     "search": {
       "title": "Cerca nella cronologia della chat",
       "hint": "Ctrl+R: più vecchio · Ctrl+Shift+R: più recente · Invio/Tab: usa · Esc: annulla",
@@ -66,6 +70,29 @@
   },
   "language": {
     "name": "Italiano"
+  },
+  "server_windows": {
+    "switch_all": "Finestre del server",
+    "switch_here": "Su questo server",
+    "off_all": "Le finestre del server sono spente. Attivale qui sopra per vedere cosa offrono i server in cui entri.",
+    "none_server": "Qui non ci sono finestre del server: non sei su un server, oppure il server non ha Kiln 0.2.0-dev.31.33 o successivo.",
+    "off_here": "Le finestre del server sono spente per questo server. Attivale qui sopra per vedere cosa offre.",
+    "no_masked": "Il Kiln di questo gioco non può disegnare le finestre del server (la sua kiln-ui.dll non ha campi mascherati). Aggiorna Kiln.",
+    "none_offered": "Questo server non ti offre finestre.",
+    "pick": "Scegli una finestra qui sopra per aprirla.",
+    "opening": "Apertura...",
+    "open_again": "Apri di nuovo",
+    "never_password": "Non scrivere mai qui la password di Steam, Discord o del gioco.",
+    "sending": "Invio...",
+    "confirm_yes": "Sì",
+    "confirm_no": "No",
+    "not_sent": "Non inviato: {why}",
+    "show": "Mostra",
+    "hide": "Nascondi",
+    "open_browser": "Apri nel browser",
+    "copy": "Copia",
+    "copied": "Copiato.",
+    "copy_failed": "Impossibile copiare il link."
   },
   "serverpage": {
     "title": "Server",
@@ -158,6 +185,16 @@
       "kicker_plain": "Finestra del server"
     }
   },
+  "link": {
+    "prompt": {
+      "window": "Apri un link",
+      "title": "Aprire questo link nel browser?",
+      "check": "Apri solo i link che ti aspetti. Controlla il nome del sito qui sopra.",
+      "open": "Apri",
+      "copy": "Copia",
+      "cancel": "Annulla"
+    }
+  },
   "menu": {
     "title": "Gestione mod",
     "game_title": "MOD",
@@ -170,6 +207,7 @@
       "keys": "Tasti",
       "overlay": "Overlay",
       "graphics": "Grafica",
+      "server": "Server",
       "commands": "Comandi"
     },
     "shroudlink": {
@@ -493,6 +531,7 @@
     "note": {
       "aside_emf": "EMF: lascia il posto al vero EMF.",
       "aside_emf_why": "EMF: lascia il posto al vero EMF ({reason}).",
+      "shroudtopia_aside": "Visto anche da Shroudtopia, che si è fatto da parte.",
       "aside": "Si è fatto da parte: un altro loader {engine} esegue queste mod.",
       "aside_why": "Si è fatto da parte: un altro loader {engine} esegue queste mod ({reason}).",
       "emf_idle": "EMF è inattivo su questa build del gioco: {reason}",
@@ -544,6 +583,8 @@
       "eml_press_play": "Premi Gioca nel launcher di Kiln (o attiva di nuovo il profilo): Kiln la attiva nelle impostazioni di ShroudForge. Poi riavvia il gioco.",
       "eml_other_side": "ShroudForge la esegue solo su {sides}.",
       "and": " e ",
+      "side_client": "client",
+      "side_server": "server",
       "eml_unconfirmed": "Il suo interruttore ShroudForge è attivo, ma il registro di ShroudForge della fase di avvio di questa partita non la elenca in questa versione, quindi Kiln non può confermare che sia stata applicata.",
       "startup_failed": "La fase di avvio dei dati di gioco di ShroudForge è fallita a questo avvio del gioco.",
       "startup_failed_why": "La fase di avvio dei dati di gioco di ShroudForge è fallita a questo avvio del gioco: {error}",
@@ -551,6 +592,8 @@
       "startup_applied": "ShroudForge ha applicato le sue modifiche ai dati di gioco all'inizio di questo avvio (il registro della fase di avvio elenca questa mod). Una modifica alle sue impostazioni vale dal prossimo avvio.",
       "startup_current": "ShroudForge ha trovato ancora valide, per le mod di questo avvio, le modifiche ai dati di gioco di un avvio precedente (il registro della fase di avvio elenca questa mod). Una modifica alle sue impostazioni vale dal prossimo avvio.",
       "settings_unreadable": "Impossibile leggere le impostazioni del pacchetto; l'attivazione per mod di ShroudForge non è confermata.",
+      "own_window": "A questo avvio la esegue il runtime di ShroudForge. Dove Kiln non può mostrarne le impostazioni, cambiale nella finestra Modloader di ShroudForge (shroudforge.exe, aperta con il tasto del menu di ShroudForge).",
+      "settings_unused": "Il suo extended.mod.json contiene impostazioni di ShroudForge, che legge solo ShroudForge: non fanno nulla mentre gira come mod EML. Quando la esegue ShroudForge (una mod ShroudForge nel profilo, o l'installazione di ShroudForge), Kiln la elenca sotto ShroudForge con il suo interruttore e le sue impostazioni.",
       "hand_off_help_live": "Attivala qui sotto, oppure rimuovi la cartella e aggiungi la mod con Aggiungi mod nel launcher di Kiln. ShroudForge la avvia mentre giochi.",
       "hand_off_help_next": "Attivala qui sotto, oppure rimuovi la cartella e aggiungi la mod con Aggiungi mod nel launcher di Kiln. Vale dal prossimo avvio del gioco.",
       "no_switch_help_live": "Attivala qui sotto: Kiln scrive lo stesso extended.mod.json che scrive il Modloader di ShroudForge. ShroudForge la avvia mentre giochi.",
@@ -568,6 +611,8 @@
       "inactive": "Al momento ShroudForge non la esegue; un cambio dell'interruttore richiede un secondo o due, oppure parte al prossimo avvio del gioco.",
       "effect": "Il Lua di ShroudForge è attivo; effetto segnalato: {effect}. {detail}",
       "effect_failed_help": "La mod segnala che la sua modifica non è stata applicata. Il log di ShroudForge ha i dettagli.",
+      "effect_last_failed": "ShroudForge esegue il suo Lua; la mod segnala che la sua ultima modifica non è stata applicata: {detail}",
+      "effect_last_failed_help": "La mod è ancora caricata e in esecuzione. kiln.log dice perché la modifica non è stata applicata: una riga \"ShroudForge voxel write\" per una modifica dei blocchi del mondo, le righe [sf] per tutto il resto.",
       "active": "ShroudForge esegue il suo Lua; la mod non segnala alcun risultato."
     },
     "enshwick": {
@@ -821,6 +866,7 @@
     },
     "reading": "Lettura delle impostazioni...",
     "cannot_show": "Impossibile mostrare le impostazioni: {error}",
+    "library_copy": "Questa cartella è la copia della mod nella Libreria di Kiln, che ShroudForge non esegue, quindi Kiln qui non ne cambia le impostazioni. Premi Gioca nel launcher di Kiln: Kiln mette allora la copia che ShroudForge esegue, e qui compaiono il suo interruttore e le sue impostazioni.",
     "files_unreadable": "i suoi file non si possono leggere: {error}",
     "value_unreadable": "impossibile leggere il valore dell'impostazione {setting} ({error})",
     "too_many": "troppe scelte, gruppi o azioni per questa pagina (al massimo 1000 in tutto). Cambia le impostazioni nell'extended.mod.json della mod; il file non è stato modificato.",
@@ -1033,6 +1079,11 @@
       "caption": "Canali ({count})",
       "line": "{name} v{version}: in {in}, out {out}",
       "required": "{name} v{version} (richiesto): in {in}, out {out}"
+    },
+    "repl": {
+      "caption": "Replica",
+      "count": "Conta cosa invia questo gioco a ogni peer",
+      "off": "Spento. Il conteggio costa un po' ai processi di rete del gioco. In un mondo ospitato il tuo client è il peer locale; un client entrato in un server qui non invia nulla (il server mostra i propri dati con i comandi repl)."
     }
   },
   "overlay": {
@@ -1048,6 +1099,65 @@
     "test_toast_text": "L'overlay di Kiln funziona"
   },
   "conflictspage": {
+    "title": "Conflitti",
+    "overlaps": {
+      "one": "{count} sovrapposizione",
+      "other": "{count} sovrapposizioni"
+    },
+    "gate": "Il Gate",
+    "intro": "Esamina le modifiche che due mod fanno alla stessa impostazione. L'ordine di caricamento decide quale valore viene usato.",
+    "reading": "Lettura del rapporto del Gate…",
+    "unavailable": "Il rapporto del Gate non c'è",
+    "none": "Nessuna coppia di mod modifica la stessa impostazione",
+    "effective": "Modifiche in vigore",
+    "records": "Record con modifiche sovrapposte",
+    "resolution": "Risoluzione",
+    "by_order": "Per ordine di caricamento",
+    "history": "Cronologia delle modifiche",
+    "none_title": "Nessun conflitto",
+    "none_text": "Quando due mod modificano lo stesso record del gioco, qui compaiono entrambe le modifiche e quella in vigore.",
+    "changes": {
+      "one": "{area} · {count} modifica di mod",
+      "other": "{area} · {count} modifiche di mod"
+    },
+    "holders": {
+      "one": "{area} · bloccato da {count} mod",
+      "other": "{area} · bloccato da {count} mod"
+    },
+    "order": "Ordine applicato",
+    "holding": "Bloccato da",
+    "earlier": "Modifica precedente",
+    "last": "Ultima modifica",
+    "holds": "Blocchi",
+    "effective_badge": "In vigore",
+    "more": {
+      "one": "Ancora {count} modifica",
+      "other": "Altre {count} modifiche"
+    },
+    "why": {
+      "order": "{mod} si applica per ultima nell'ordine di caricamento, quindi viene usato il suo valore.",
+      "base": "Viene usato il valore del gioco.",
+      "live": "Valori in tempo reale: i blocchi delle mod si applicano insieme, in ordine di caricamento."
+    },
+    "live_area": "{area} (in tempo reale)",
+    "game": "Il gioco",
+    "package": "{name} ({loader})",
+    "kiln_service": "Kiln ({name})",
+    "on": "Attivo",
+    "off": "Spento",
+    "none_value": "Nessuno",
+    "empty_list": "Vuoto",
+    "list_from": "{first} … ({count} valori)",
+    "list": {
+      "one": "{count} valore",
+      "other": "{count} valori"
+    },
+    "record": {
+      "one": "{count} campo",
+      "other": "{count} campi"
+    },
+    "show_raw": "# Mostra l'ID grezzo",
+    "hide_raw": "Nascondi l'ID grezzo",
     "before_kiln": "Valore di prima di Kiln",
     "unnamed_key": "Voce senza nome di {map}",
     "unattributed": {
@@ -1216,6 +1326,7 @@
       "other": "Kiln: {count} mod non si sono avviate."
     },
     "names_more": {
+      "one": "{names} e {count} altra",
       "other": "{names} e altre {count}"
     },
     "where": "Vedi Mod nel menu di Kiln o la pagina Gioca del launcher."
@@ -1636,6 +1747,18 @@
       "too_many": "troppi comandi in attesa: rallenta",
       "command_failed": "{command} non è riuscito",
       "server_value": "{config}: {path} è del server: puoi cambiarlo dopo essere uscito"
+    },
+    "ui": {
+      "too_much_text": "Questa finestra ha più testo di quanto possa mostrarne (al massimo 1 MiB).",
+      "no_picture": "(nessuna immagine: {reason})",
+      "unavailable": "— ({reason})",
+      "too_many_rows": "{count} righe: più di quante questa tabella ne mostri ({max})"
+    },
+    "ui_command": {
+      "unavailable": "Questo server non può eseguire comandi dell'interfaccia (niente Kiln, o un Kiln più vecchio): non è stato eseguito nulla.",
+      "busy": "Il server ha rifiutato: troppi comandi, riprova.",
+      "expired": "Il comando non è stato eseguito: ha aspettato troppo.",
+      "no_answer": "Nessuna risposta dal server: il comando potrebbe essere stato eseguito oppure no."
     }
   },
   "abilities": {
@@ -1815,6 +1938,12 @@
       }
     },
     "saved": "Salvato in kiln/kiln.json (le trovi anche nella pagina Impostazioni del launcher)."
+  },
+  "letterboard": {
+    "capitals": "Maiusc",
+    "space": "Spazio",
+    "delete": "Elimina",
+    "clear": "Cancella"
   },
   "native": {
     "menu": {
