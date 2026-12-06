@@ -229,7 +229,9 @@ void persist(Store& st, bool switch_write = false) {
     io_post("writing EMF mod settings", [copy = st] {
         const bool explicit_switch = copy.switch_write && copy.switch_write->load();
         if (write_section(copy, copy.ini, kHeader, !explicit_switch) && explicit_switch) copy.switch_write->store(false);
-        write_section(copy, copy.mirror, nullptr, !explicit_switch);
+        // The game-wide mirror is an output for mods reading Windows' profile API, not the menu's switch source.
+        // Keep mirroring this start's store (including a profile's initial on/off choice), as before.
+        write_section(copy, copy.mirror, nullptr, false);
     });
 }
 

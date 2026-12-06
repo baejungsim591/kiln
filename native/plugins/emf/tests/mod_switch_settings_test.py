@@ -54,7 +54,9 @@ std::map<std::filesystem::path, int> mtimes;  // fake last write times
 bool file_newer(const std::filesystem::path& a, const std::filesystem::path& b) { return files.count(a) && files.count(b) && mtimes[a] > mtimes[b]; }
 constexpr int KILN_LOG_WARN = 1, KILN_LOG_INFO = 2;
 void logf(int, const char*, ...) {}
-void io_post(const char*, std::function<void()> job) { job(); }
+bool defer_io = false;
+std::vector<std::function<void()>> jobs;
+void io_post(const char*, std::function<void()> job) { if (defer_io) jobs.push_back(std::move(job)); else job(); }
 ''' + part("using Section =", "// ---------------------------------------------------------------------------------------------- values") + part("bool parse_bool(", "// Checks / normalizes") + part("Store* store_of(", "const SettingDef* def_of(") + part("Store& make_store(", "// Adds or replaces") + r'''
 const SettingDef* def_of(const Store*, std::string_view) { return nullptr; }
 bool normalize(const SettingDef&, std::string_view, bool, std::string*, std::string*) { return false; }
@@ -78,6 +80,31 @@ int main(int argc, char** argv) {
         verify(files.at(ini).find("enabled=0\nvalue=8\n") != std::string::npos, "unrelated save after explicit switch preserves a later menu toggle");
         assert(set_locked("sample", "enabled", "1", &why));
         verify(files.at(ini).find("enabled=1\n") != std::string::npos, "repeated explicit assignment still writes after a menu toggle");
+    }
+    // Queued snapshots share only their explicit operation's completion, not a session-wide override.
+    reset(); files[ini] = "[sample]\nenabled=0\nvalue=7\n";
+    {
+        Store& st = make_store("sample"); std::string why;
+        defer_io = true; st.values["value"] = "8"; persist(st);
+        assert(set_locked("sample", "enabled", "1", &why));
+        st.values["value"] = "9"; persist(st); defer_io = false;
+        assert(jobs.size() == 3); jobs[0]();
+        verify(files.at(ini).find("enabled=0\n") != std::string::npos, "an older queued save cannot inherit a later explicit switch operation");
+        jobs[1](); files[ini] = "[sample]\nenabled=0\nvalue=8\n"; jobs[2](); jobs.clear();
+        verify(files.at(ini).find("enabled=0\nvalue=9\n") != std::string::npos, "a queued ordinary save preserves a menu edit after explicit switch completion");
+    }
+    // A native lock timeout changes nothing in the authoritative ini; the explicit operation retries on the next save.
+    reset(); files[ini] = "[sample]\nenabled=0\nvalue=7\n";
+    {
+        Store& st = make_store("sample"); std::string why;
+        std::filesystem::create_directories(ini.parent_path());
+        int fd = open((ini.string() + ".lock").c_str(), O_CREAT | O_RDWR, 0600); assert(fd >= 0 && flock(fd, LOCK_EX) == 0);
+        assert(set_locked("sample", "enabled", "1", &why));
+        verify(files.at(ini).find("enabled=0\n") != std::string::npos, "native busy-lock failure leaves the authoritative ini unchanged");
+        assert(flock(fd, LOCK_UN) == 0); close(fd); persist(st);
+        verify(files.at(ini).find("enabled=1\n") != std::string::npos, "failed explicit switch retries on the next save");
+        files[ini] = "[sample]\nenabled=0\nvalue=7\n"; persist(st);
+        verify(files.at(ini).find("enabled=0\n") != std::string::npos, "successful retry no longer overrides later menu edits");
     }
     // Import overrides the old ini once, durably, without taking other values from EMF.
     reset(); files[ini] = "[sample]\nenabled=0\nvalue=7\n"; mtimes[ini] = 1;
