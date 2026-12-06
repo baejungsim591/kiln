@@ -72,17 +72,22 @@ void Subscribers::remove_owner(KilnOwner owner) {
     std::vector<std::shared_ptr<Sub>> gone;
     {
         std::lock_guard g(mu_);
-        for (auto* list : {&subs_, &closing_})
-            for (auto it = list->begin(); it != list->end();) {
-                if ((*it)->owner == owner) {
-                    gone.push_back(*it);
-                    it = list->erase(it);
-                } else {
-                    ++it;
-                }
+        // Keep every entry discoverable until drained: another release or the observer may arrive while we wait.
+        for (auto it = subs_.begin(); it != subs_.end();) {
+            if ((*it)->owner == owner) {
+                (*it)->retired.store(true);
+                closing_.push_back(*it);
+                it = subs_.erase(it);
+            } else {
+                ++it;
             }
+        }
+        for (auto& s : closing_)
+            if (s->owner == owner) gone.push_back(s);
     }
     for (auto& s : gone) retire(s);
+    std::lock_guard g(mu_);
+    std::erase_if(closing_, [=](const std::shared_ptr<Sub>& s) { return s->owner == owner && s->active.load() == 0; });
 }
 
 void Subscribers::close_owner(KilnOwner owner) {
