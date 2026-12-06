@@ -230,14 +230,14 @@ bool reparse_on_the_way(const fs::path& mod, const fs::path& p) {
 // Folder mods follow user/mod-manager links, even outside the mod. Package content retains final-path containment
 // and reparse checks. Size, count and depth limits are the same for both kinds of content.
 // `refused`: each file or folder left out, "<prefix>/<file>: <why>" (a boot generation's required mod is refused for the first).
-void add_limited(const fs::path& mod, const std::wstring& root, const fs::path& folder, const char* prefix,
+// `package`: package content (`root` is the final path of its folder); a folder mod passes false and an empty `root`.
+void add_limited(const fs::path& mod, bool package, const std::wstring& root, const fs::path& folder, const char* prefix,
                  const kvx_generated::Limits& lim, kvb::ModInput* m, std::vector<std::string>* refused = nullptr) {
     const auto left_out = [&](const std::string& what, const std::string& why) {
         if (refused) refused->push_back(what + ": not read: " + why);
     };
     std::error_code ec;
     if (!fs::is_directory(folder, ec)) return;
-    const bool package = kiln::mod_files::package_content(g_api, mod);
     {
         OwnedHandle dh(open_for_read(folder, true));
         if (!dh.ok()) {
@@ -392,21 +392,22 @@ bool read_mod(const std::string& dir, const fs::path& pending_root, kvb::ModInpu
         return false;
     }
     // the mod's own folder: its data files, then what Kiln.Sdk baked from its code (before what Kiln kept from code at an
-    // earlier start, so a block of the same name in both is the mod's: the cook keeps the first), each with limits
-    std::wstring root;
-    {
+    // earlier start, so a block of the same name in both is the mod's: the cook keeps the first), each with limits. Only
+    // package content needs the folder's final path (generated.h, containment_root).
+    const bool package = kiln::mod_files::package_content(g_api, d);
+    const std::optional<std::wstring> root = kvx_generated::containment_root(package, [&] {
         OwnedHandle rh(open_for_read(d, true));
-        if (rh.ok()) root = final_path(rh.h);
-    }
+        return rh.ok() ? final_path(rh.h) : std::wstring();
+    });
     // a required participant prepares strictly (kiln_boot_collector.hpp, entry_error): a file of its own left out refuses it
     std::vector<std::string> refused;
-    if (root.empty()) {
+    if (!root) {
         KV_W("vfx: %s: the mod's folder cannot be opened to check where its files are: its blocks are not read", m->id.c_str());
         if (failures) failures->push_back({m->id, "vfx", "blocks", "kiln.vfx: the mod's folder cannot be opened: its blocks are not read"});
         kiln::boot::entry_error(boot, m->id, "vfx", "blocks", "kiln.vfx: the mod's folder cannot be opened: its blocks are not read");
     } else {
-        add_limited(d, root, d / L"blocks", "blocks", kvx_generated::kBlocks, m, &refused);
-        add_limited(d, root, d / L"blocks" / L"generated", "blocks/generated", kvx_generated::kGenerated, m, &refused);
+        add_limited(d, package, *root, d / L"blocks", "blocks", kvx_generated::kBlocks, m, &refused);
+        add_limited(d, package, *root, d / L"blocks" / L"generated", "blocks/generated", kvx_generated::kGenerated, m, &refused);
     }
     if (failures)
         for (const auto& what : refused)

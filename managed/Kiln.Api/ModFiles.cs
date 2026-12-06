@@ -110,8 +110,8 @@ public sealed class ModFiles
         var parent = Path.GetDirectoryName(full);
         if (parent is null || !Path.GetFileName(parent).Equals(".kiln-content", OperatingSystem.IsWindows() ?
             StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) || Path.GetDirectoryName(parent) is not { } owner) return null;
-        using var dir = ModFileDirectory.Open(owner, "", followLinks: true);
-        return dir is null ? null : "\0" + dir.Identity() + "/" + Path.GetFileName(full);
+        // Identity only: no pin (a folder that allows traversal but not listing still answers; renames are not blocked).
+        return ModFileDirectory.IdentityOf(owner, followLinks: true) is { } id ? "\0" + id + "/" + Path.GetFileName(full) : null;
     }
 
     internal void Register(bool physicalOnly = false)

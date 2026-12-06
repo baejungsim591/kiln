@@ -28,7 +28,7 @@
     {
       "id": "files-changed",
       "title": "Some of Kiln's files were changed or removed",
-      "fix": "Another installer, a manual copy or an antivirus changed Kiln's files in the game folder. If it was an antivirus, restore the files from its quarantine and add an exception for the game folder first. Then reinstall Kiln on the Runtime page, or use Uninstall and then Install: your kiln folder with your mods, profiles and settings is kept.",
+      "fix": "Another installer or a manual copy changed Kiln's files in the game folder. Press Repair (or Install) on the Runtime page of the Kiln Launcher to put them back. Your kiln folder with your mods, profiles and settings is kept.",
       "action": { "label": "Open Runtime", "to": "runtime" },
       "match": { "findings": ["files-changed"] },
       "added": "2026-11-18"
