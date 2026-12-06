@@ -43,6 +43,10 @@
       "hint": "Tab: uzupełnij · Esc: zamknij",
       "hint_pad": "{next}: uzupełnij · {back}: zamknij"
     },
+    "choice": {
+      "keys": "Góra/dół: wybierz · Enter: wykonaj · Esc: zamknij",
+      "keys_pad": "Krzyżak: wybierz · {pick}: wykonaj · {back}: zamknij"
+    },
     "search": {
       "title": "Wyszukiwanie w historii czatu",
       "hint": "Ctrl+R: starsze · Ctrl+Shift+R: nowsze · Enter/Tab: użyj · Esc: anuluj",
@@ -107,6 +111,134 @@
   "language": {
     "name": "Polski"
   },
+  "server_windows": {
+    "switch_all": "Okna serwerów",
+    "switch_here": "Na tym serwerze",
+    "off_all": "Okna serwerów są wyłączone. Włącz je powyżej, aby zobaczyć, co oferują serwery, do których dołączasz.",
+    "none_server": "Brak tu okien serwera: nie jesteś na serwerze albo serwer nie ma Kiln 0.2.0-dev.31.33 lub nowszego.",
+    "off_here": "Okna serwera są wyłączone dla tego serwera. Włącz je powyżej, aby zobaczyć, co oferuje.",
+    "no_masked": "Kiln w tej grze nie potrafi wyświetlać okien serwera (jego kiln-ui.dll nie ma pól maskowanych). Zaktualizuj Kiln.",
+    "none_offered": "Ten serwer nie oferuje ci żadnych okien.",
+    "pick": "Wybierz okno powyżej, aby je otworzyć.",
+    "opening": "Otwieranie...",
+    "open_again": "Otwórz ponownie",
+    "never_password": "Nigdy nie wpisuj tu hasła do Steam, Discorda ani gry.",
+    "sending": "Wysyłanie...",
+    "confirm_yes": "Tak",
+    "confirm_no": "Nie",
+    "not_sent": "Nie wysłano: {why}",
+    "show": "Pokaż",
+    "hide": "Ukryj",
+    "open_browser": "Otwórz w przeglądarce",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano.",
+    "copy_failed": "Nie udało się skopiować linku."
+  },
+  "serverpage": {
+    "title": "Serwer",
+    "connected": "Połączony świat",
+    "players": "Gracze",
+    "online": {
+      "one": "Online: {count}",
+      "few": "Online: {count}",
+      "many": "Online: {count}",
+      "other": "Online: {count}"
+    },
+    "warnings": "Ostrzeżenia",
+    "mods": "Mody serwera",
+    "sync_caption": "Synchronizacja modów",
+    "menus": {
+      "caption": "Menu serwera",
+      "text": "Ten serwer oferuje własne menu (swój dodatek shroudlink).",
+      "open": "Otwórz menu serwera"
+    },
+    "sync": {
+      "hosting": "Hostowanie",
+      "vanilla": "Bez Kiln",
+      "errors": "Z błędami",
+      "up_to_date": "Aktualne",
+      "waiting": "Czeka",
+      "failed": "Niezsynchronizowane",
+      "content": "Zawartość",
+      "content_applied": {
+        "one": "{count} zmiana z serwera",
+        "few": "{count} zmiany z serwera",
+        "many": "{count} zmian z serwera",
+        "other": "{count} zmiany z serwera"
+      },
+      "content_errors": "Błędy",
+      "content_none": "Nic do synchronizacji",
+      "why": "Dlaczego",
+      "configs": "Konfiguracje",
+      "configs_line": "Z serwera: {count}, w użyciu: {used}",
+      "configs_none": "Brak z serwera"
+    },
+    "local": "Lokalny",
+    "ms": "{ms} ms",
+    "someone": "Gracz",
+    "unnamed": "Serwer bez nazwy",
+    "your_world": "Twój świat",
+    "none_title": "Brak serwera",
+    "kind": {
+      "hosting": "Hostowanie",
+      "joined": "Serwer dedykowany",
+      "none": "Brak połączenia"
+    },
+    "caption": {
+      "hosting": "Twój świat",
+      "joined": "Serwer dedykowany",
+      "none": "Serwer"
+    },
+    "sub": {
+      "kiln": "Kiln {version}",
+      "none": "Dołącz do serwera lub hostuj świat, aby go tu zobaczyć.",
+      "network_off": "Sieć Kiln nie działa w tej sesji."
+    },
+    "state": {
+      "hosting": "Hostowanie",
+      "online": "Online",
+      "vanilla": "Bez Kiln",
+      "refused": "Odmowa",
+      "joining": "Dołączanie",
+      "offline": "Offline"
+    },
+    "stat": {
+      "players": "Gracze",
+      "kiln": "Kiln",
+      "round_trip": "Opóźnienie",
+      "sync": "Synchronizacja modów"
+    },
+    "role": {
+      "host": "Host",
+      "member": "Uczestnik",
+      "joining": "Dołącza",
+      "vanilla": "Bez Kiln"
+    },
+    "windows": {
+      "caption": "Okna serwera",
+      "title": "Okna serwera",
+      "offers": "{server} oferuje to okno. Otwórz je, aby zobaczyć, o co prosi.",
+      "permissions": "Uprawnienia",
+      "all_worlds": "Wszystkie światy",
+      "offered": "Oferowane",
+      "open": "Otwórz okno",
+      "open_named": "Otwórz {window}"
+    },
+    "dialog": {
+      "kicker": "{server} · Okno serwera",
+      "kicker_plain": "Okno serwera"
+    }
+  },
+  "link": {
+    "prompt": {
+      "window": "Otwórz link",
+      "title": "Otworzyć ten link w przeglądarce?",
+      "check": "Otwieraj tylko linki, których się spodziewasz. Sprawdź nazwę strony powyżej.",
+      "open": "Otwórz",
+      "copy": "Kopiuj",
+      "cancel": "Anuluj"
+    }
+  },
   "menu": {
     "title": "Menedżer modów",
     "game_title": "MODY",
@@ -119,6 +251,7 @@
       "keys": "Klawisze",
       "overlay": "Nakładka",
       "graphics": "Grafika",
+      "server": "Serwer",
       "commands": "Polecenia"
     },
     "shroudlink": {
@@ -136,8 +269,63 @@
     }
   },
   "shell": {
+    "brand": "Kiln",
+    "footer": "Framework modów Kiln",
     "sections": {
+      "mods": "Mody",
+      "settings": "Ustawienia",
+      "keys": "Klawisze",
+      "server": "Serwer",
+      "conflicts": "Konflikty",
+      "tools": "Narzędzia",
       "commands": "Polecenia"
+    },
+    "rail": {
+      "game_menu": "Menu gry",
+      "mods": "Mody",
+      "developer": "Deweloper",
+      "profile": "Aktywny profil"
+    },
+    "hints": {
+      "sections": "Sekcje",
+      "move": "Ruch",
+      "choose": "Wybierz",
+      "back": "Wstecz",
+      "search": "Szukaj",
+      "scroll": "Przewiń"
+    },
+    "meta": {
+      "connected": "Połączono",
+      "vanilla": "Serwer bez Kiln",
+      "refused": "Odmowa",
+      "joining": "Dołączanie",
+      "hosting": "Hostowanie"
+    },
+    "legacy": {
+      "conflicts": "Gdy dwa mody zmieniają ten sam rekord gry, wybór Gate i oba mody zostaną tu pokazane."
+    },
+    "confirm": {
+      "kicker": "Potwierdź zmiany",
+      "question": "Potwierdź",
+      "question_from": "{mod} pyta",
+      "reset": {
+        "title": "Przywrócić domyślne ustawienia {owner}?",
+        "body": "Przywrócić domyślne wartości edytowalnych ustawień {owner}? Możesz cofnąć tę zmianę.",
+        "safe": "Zostaw ustawienia",
+        "act": "Przywróć domyślne"
+      },
+      "disable": {
+        "title": "Wyłączyć {mod}?",
+        "body": "{mod} zostaje wyłączony we własnych ustawieniach ShroudForge. ShroudForge zatrzyma go w ciągu kilku sekund albo przy następnym starcie gry, jeśli mod zmienia dane gry. Jeśli twój profil Kiln go zawiera, zmień to też tam: launcher ustawia ten przełącznik z profilu, gdy uruchamia grę.",
+        "safe": "Zostaw włączony",
+        "act": "Wyłącz mod"
+      },
+      "remove": {
+        "title": "Usunąć {mod}?",
+        "body": "{mod} zostanie usunięty z tego profilu. Możesz go ponownie dodać w launcherze Kiln.",
+        "safe": "Zostaw mod",
+        "act": "Usuń mod"
+      }
     }
   },
   "mods": {
@@ -197,6 +385,83 @@
       "unavailable": "\"{entry}\" nie jest tu teraz dostępne.",
       "plugin": "wtyczka Kiln",
       "hidden": "{mod}   ·   teraz nie ma w menu gry"
+    }
+  },
+  "modspage": {
+    "title": "Zainstalowane mody",
+    "count": {
+      "one": "{count} mod",
+      "few": "{count} mody",
+      "many": "{count} modów",
+      "other": "{count} moda"
+    },
+    "search": "Szukaj modów lub autorów",
+    "engines": {
+      "all": "Wszystkie silniki",
+      "other": "Inne"
+    },
+    "engine": {
+      "native": "Natywny DLL",
+      "plugin": "Wtyczka Kiln",
+      "chain": "DLL w łańcuchu"
+    },
+    "state": {
+      "all": "Wszystkie",
+      "on": "Wł.",
+      "off": "Wył.",
+      "error": "Błąd",
+      "restart": "Wymaga restartu",
+      "not_loaded": "Niewczytany",
+      "do_not_save": "Nie zapisuj",
+      "off_this_start": "Wył. w tym starcie"
+    },
+    "list": {
+      "range": "{first}–{last} z {count}",
+      "range_none": "0 z {count}",
+      "device": "Zainstalowane na tym urządzeniu",
+      "scroll": "Przewiń listę",
+      "wheel": "Kółko",
+      "entries": "Pozycje menu ({count})"
+    },
+    "empty": {
+      "no_match": "Brak pasujących modów",
+      "no_match_hint": "Spróbuj innej nazwy, autora lub filtra.",
+      "clear": "Wyczyść filtry"
+    },
+    "detail": {
+      "caption": "Szczegóły moda",
+      "pick": "Wybierz pasujący mod",
+      "kind": "Mod {engine}",
+      "by_version": "Autor: {author}   ·   Wersja {version}",
+      "by": "Autor: {author}",
+      "version": "Wersja {version}",
+      "installation": "Instalacja",
+      "runs_on": "Działa na",
+      "load_order": "Kolejność wczytywania",
+      "position": "Pozycja {number}",
+      "not_loaded": "Niewczytany",
+      "missing_requirement": "Brak wymaganego elementu",
+      "failed": "Ten mod się nie wczytał.",
+      "enable": "Włącz mod",
+      "disable": "Wyłącz mod",
+      "view_installation": "Pokaż instalację",
+      "view_error": "Pokaż błąd",
+      "hide_installation": "Ukryj instalację",
+      "show_details": "Pokaż folder i identyfikatory",
+      "hide_details": "Ukryj folder i identyfikatory",
+      "settings": "Ustawienia",
+      "raw_id": "ID moda",
+      "raw_engine": "Silnik",
+      "raw_folder": "Folder",
+      "needs": "Wymaga",
+      "status": "Stan",
+      "entries": "W menu gry"
+    },
+    "safety": {
+      "do_not_save": "Nie zapisuj",
+      "off_this_start": "Wył. w tym starcie",
+      "hide": "Ukryj baner",
+      "hidden": "Baner jest ukryty. Pojawi się znowu po wejściu do świata, przy nowym ostrzeżeniu i przy każdym zapisie."
     }
   },
   "catalog": {
@@ -313,6 +578,7 @@
     "note": {
       "aside_emf": "EMF: ustąpił prawdziwemu EMF.",
       "aside_emf_why": "EMF: ustąpił prawdziwemu EMF ({reason}).",
+      "shroudtopia_aside": "Widziany też przez Shroudtopię, która ustąpiła.",
       "aside": "Ustąpił: te mody uruchamia inny loader {engine}.",
       "aside_why": "Ustąpił: te mody uruchamia inny loader {engine} ({reason}).",
       "emf_idle": "EMF jest bezczynny w tej wersji gry: {reason}",
@@ -368,6 +634,8 @@
       "eml_press_play": "Naciśnij Graj w launcherze Kiln (albo włącz profil ponownie): Kiln włączy go w ustawieniach ShroudForge. Potem uruchom grę ponownie.",
       "eml_other_side": "ShroudForge uruchamia go tylko na: {sides}.",
       "and": " i ",
+      "side_client": "klient",
+      "side_server": "serwer",
       "eml_unconfirmed": "Jego przełącznik ShroudForge jest włączony, ale zapis ShroudForge z przebiegu startowego tego uruchomienia nie wymienia go w tej wersji, więc Kiln nie może potwierdzić, że został zastosowany.",
       "startup_failed": "Startowy przebieg danych gry ShroudForge nie powiódł się w tym uruchomieniu gry.",
       "startup_failed_why": "Startowy przebieg danych gry ShroudForge nie powiódł się w tym uruchomieniu gry: {error}",
@@ -375,6 +643,8 @@
       "startup_applied": "ShroudForge zastosował swoje zmiany danych gry na początku tego uruchomienia (jego zapis przebiegu startowego wymienia ten mod). Zmiana jego ustawień zadziała przy następnym uruchomieniu.",
       "startup_current": "ShroudForge uznał, że jego zmiany danych gry z wcześniejszego uruchomienia są nadal aktualne dla modów tego uruchomienia (jego zapis przebiegu startowego wymienia ten mod). Zmiana jego ustawień zadziała przy następnym uruchomieniu.",
       "settings_unreadable": "Nie można odczytać ustawień jego paczki; aktywacja tego moda w ShroudForge nie jest potwierdzona.",
+      "own_window": "W tym uruchomieniu działa on we własnym środowisku ShroudForge. Tam, gdzie Kiln nie może pokazać jego ustawień, zmień je we własnym oknie Modloader ShroudForge (shroudforge.exe, otwieranym klawiszem menu ShroudForge).",
+      "settings_unused": "Jego extended.mod.json zawiera ustawienia ShroudForge, które czyta tylko ShroudForge: nic nie robią, gdy działa jako mod EML. Gdy uruchamia go ShroudForge (mod ShroudForge w profilu albo własna instalacja ShroudForge), Kiln pokazuje go w ShroudForge z jego przełącznikiem i ustawieniami.",
       "hand_off_help_live": "Włącz go poniżej albo usuń folder i dodaj mod przez Dodaj mody w launcherze Kiln. ShroudForge uruchomi go w trakcie gry.",
       "hand_off_help_next": "Włącz go poniżej albo usuń folder i dodaj mod przez Dodaj mody w launcherze Kiln. Zadziała przy następnym uruchomieniu gry.",
       "no_switch_help_live": "Włącz go poniżej: Kiln zapisze extended.mod.json taki, jaki zapisuje własny Modloader ShroudForge. ShroudForge uruchomi go w trakcie gry.",
@@ -392,6 +662,8 @@
       "inactive": "ShroudForge teraz go nie uruchamia; zmiana przełącznika trwa sekundę lub dwie albo zadziała przy następnym uruchomieniu gry.",
       "effect": "Lua ShroudForge jest aktywne; zgłoszony efekt: {effect}. {detail}",
       "effect_failed_help": "Mod zgłasza, że jego zmiana nie zadziałała. Szczegóły są w logu ShroudForge.",
+      "effect_last_failed": "ShroudForge uruchamia jego Lua; mod zgłasza, że jego ostatnia zmiana nie została zastosowana: {detail}",
+      "effect_last_failed_help": "Mod jest nadal wczytany i działa. kiln.log mówi, dlaczego zmiana nie została zastosowana: linia „ShroudForge voxel write” dla zmiany bloków świata, linie [sf] dla wszystkiego innego.",
       "active": "ShroudForge uruchamia jego Lua; mod nie zgłasza wyniku efektu."
     },
     "enshwick": {
@@ -506,6 +778,127 @@
       "saved": "Menu i komunikaty samego Kiln; teksty modów idą za językiem gry. Zapisane w kiln/kiln.json (\"ui\"), jak pokazują Ustawienia launchera."
     }
   },
+  "settingspage": {
+    "title": "Ustawienia",
+    "title_short": "Ustawienia",
+    "search": "Szukaj w Kiln lub modzie",
+    "group": {
+      "kiln": "Preferencje Kiln",
+      "mods": "Ustawienia modów"
+    },
+    "count": {
+      "one": "{count} ustawienie",
+      "few": "{count} ustawienia",
+      "many": "{count} ustawień",
+      "other": "{count} ustawienia"
+    },
+    "count_page": "Własna strona ustawień",
+    "count_actions": "Akcje",
+    "marker": {
+      "restart": "Wymaga restartu",
+      "modified": "Zmienione"
+    },
+    "empty": {
+      "title": "Brak pasujących ustawień",
+      "hint": "Spróbuj innej nazwy moda.",
+      "clear": "Wyczyść wyszukiwanie"
+    },
+    "on": "Wł.",
+    "off": "Wył.",
+    "general": "Ogólne",
+    "now": "Teraz",
+    "applies_next": "Zadziała przy następnym uruchomieniu",
+    "actions": "Akcje: {mod}",
+    "actions_failed": "Coś tu poszło nie tak. Log moda mówi, co.",
+    "form_failed": "Nie udało się pokazać tych ustawień: coś poszło nie tak w Kiln podczas ich rysowania (kiln.log mówi, co). Wróć i otwórz je ponownie, aby spróbować jeszcze raz; ustawienia wszystkich innych modów działają jak wcześniej.",
+    "undo": "Cofnij",
+    "reset": {
+      "button": "Przywróć domyślne",
+      "ask": {
+        "one": "Przywrócić domyślną wartość ustawienia?",
+        "few": "Przywrócić domyślne wartości {count} ustawień?",
+        "many": "Przywrócić domyślne wartości {count} ustawień?",
+        "other": "Przywrócić domyślne wartości {count} ustawienia?"
+      },
+      "keep": "Zostaw ustawienia",
+      "confirm": "Przywróć"
+    },
+    "locked": {
+      "server": "Zablokowane przez serwer",
+      "server_config": "Ustawienie serwera, dopóki jesteś połączony"
+    },
+    "who": {
+      "player": "Gracz",
+      "host": "Host świata",
+      "server": "Host serwera",
+      "game": "Gra"
+    },
+    "when": {
+      "now": "Od razu",
+      "world": "Gdy działa świat",
+      "next_launch": "Następne uruchomienie"
+    },
+    "inspector": {
+      "caption": "Szczegóły ustawienia",
+      "none": "Ten mod nie ma tu własnych ustawień: poniżej jego strona i akcje.",
+      "value": "Wartość",
+      "scope": "Zakres",
+      "current": "Bieżąca",
+      "default": "Domyślna",
+      "range": "Przedział",
+      "increment": "Krok",
+      "choices": "Opcje",
+      "format": "Format",
+      "changed_by": "Zmienia",
+      "takes_effect": "Działa od",
+      "active": "Aktywne w tej sesji · {value}",
+      "soft_min": "(można wpisać niższe wartości)",
+      "soft_max": "(można wpisać wyższe wartości)",
+      "soft_both": "(można wpisać inne wartości)",
+      "exact": "Dokładna wartość",
+      "exact_refused": "To ustawienie nie przyjmuje takiej wartości.",
+      "raw": "# Pokaż surowe ID"
+    },
+    "kiln": {
+      "name": "Kiln",
+      "appearance": "Wygląd",
+      "look": "Styl",
+      "look_about": "Wygląd okien modów w interfejsie Kiln: styl samej gry, styl gry półprzezroczysty, klasyczny żarzący się styl Kiln albo styl oferowany przez mod.",
+      "background": "Krycie tła",
+      "background_about": "Jak pełne jest tło półprzezroczystego okna.",
+      "opacity": "Krycie",
+      "opacity_about": "Jak bardzo nieprzezroczyste są okna Kiln, razem z tekstem.",
+      "size": "Rozmiar",
+      "size_about": "Rozmiar interfejsu Kiln, dodatkowo do skali interfejsu samej gry. Zadziała, gdy puścisz suwak.",
+      "text_scale": "Rozmiar tekstu",
+      "text_scale_about": "Rozmiar tekstu w menu Kiln i w oknach rysowanych w stylu gry. Zadziała, gdy puścisz suwak.",
+      "blur": "Rozmycie za menu",
+      "blur_about": "Co jest rysowane za menu Kiln i jego oknami. Wł.: świat jest rozmyty i przyciemniony, jak za menu samej gry. Tylko przyciemnienie: zwykłe przyciemnienie Kiln za jego menu i stronami pełnoekranowymi, nic za zwykłymi oknami. Wył.: nic za jego menu, stronami i oknami (tylko strony w starszym stylu zachowują przyciemnienie, żeby ich tekst był czytelny).",
+      "blur_on": "Wł.",
+      "blur_dim": "Tylko przyciemnienie",
+      "blur_off": "Wył.",
+      "feedback": "Dźwięk, ruch i kontroler",
+      "sounds": "Dźwięki interfejsu",
+      "sounds_about": "Dźwięki menu samej gry, gdy przechodzisz między kontrolkami Kiln i je zmieniasz.",
+      "reduced_motion": "Ograniczony ruch",
+      "reduced_motion_about": "Menu Kiln, jego panele i kontrolki oraz komunikaty rysowane w stylu gry pojawiają się i zmieniają od razu, bez przesuwania i zanikania.",
+      "glyphs": "Symbole przycisków kontrolera",
+      "glyphs_about": "Symbole przycisków, które podpowiedzi pokazują dla kontrolera. Automatycznie na razie pokazuje styl Xbox: Kiln jeszcze nie rozróżnia kontrolerów. Na kontrolerze PlayStation lub Nintendo Switch wybierz tu jego styl.",
+      "glyph": {
+        "auto": "Automatycznie (na razie styl Xbox)",
+        "xbox": "Xbox",
+        "playstation": "PlayStation",
+        "switch": "Nintendo Switch"
+      },
+      "language_caption": "Język",
+      "language": "Język"
+    },
+    "graphics": {
+      "name": "Grafika",
+      "preset_default": "Domyślne",
+      "render_scale": "Skala renderowania"
+    }
+  },
   "set": {
     "about": "Ustawienia modów SET, zgodność, encje, hooki, przypisania, konsola i lokalny raport dla wsparcia.",
     "unavailable": "Narzędzia SET są niedostępne (kiln-set nie działa).",
@@ -546,6 +939,7 @@
     },
     "reading": "Odczytywanie ustawień...",
     "cannot_show": "Nie można pokazać jego ustawień: {error}",
+    "library_copy": "Ten folder to kopia moda w Bibliotece Kiln, której ShroudForge nie uruchamia, więc Kiln nie zmienia tu jego ustawień. Naciśnij Graj w launcherze Kiln: Kiln umieści wtedy kopię, którą uruchamia ShroudForge, i tu pojawią się jej przełącznik i ustawienia.",
     "files_unreadable": "nie udało się odczytać jego plików: {error}",
     "value_unreadable": "nie można odczytać wartości ustawienia {setting} ({error})",
     "too_many": "za dużo wyborów, grup lub akcji na tę stronę (łącznie najwyżej 1000). Zmień ustawienia w extended.mod.json moda; plik pozostaje bez zmian.",
@@ -647,6 +1041,69 @@
       "chat_log_mouse": "Klawisz dziennika czatu nie może być na myszy ({key}): otwiera się klawiszem lub przyciskiem kontrolera"
     }
   },
+  "keyspage": {
+    "title": "Funkcje przycisków",
+    "caption": "Przypisania akcji",
+    "kiln": "Kiln",
+    "menu": "Otwórz menu Kiln",
+    "col": {
+      "action": "Akcja",
+      "keyboard": "Klawiatura",
+      "controller": "Kontroler"
+    },
+    "shared": "Wspólne przypisanie",
+    "unbound": "Nie przypisano",
+    "listening": "Czekam na klawisz…",
+    "pause_menu": "Menu pauzy",
+    "foot": {
+      "idle": "Wybierz przypisanie, aby je zmienić."
+    },
+    "hint": {
+      "cancel": "Anuluj",
+      "rebind": "Zmień"
+    },
+    "info": {
+      "caption": "Szczegóły przypisania",
+      "rebind": "Zmień przypisanie akcji",
+      "press_key": "Naciśnij klawisz na klawiaturze, aby przypisać go do „{action}”.",
+      "press_pad": "Naciśnij przycisk kontrolera, aby przypisać go do „{action}”.",
+      "replaces": "Akcja ma jeden klawisz: nowy zastąpi {key}.",
+      "line": "{owner} · Domyślnie: {default}",
+      "menu_line": "{owner} · Domyślnie: {default}. Na kontrolerze menu Kiln otwiera się z menu pauzy.",
+      "shared": "Wspólne przypisania",
+      "shared_text": "Akcje z tym samym klawiszem uruchamiają się razem. Wybierz jedną, aby ją zmienić.",
+      "conflict": "Konflikt"
+    },
+    "no_clash": "Brak konfliktów",
+    "refused": {
+      "want_keyboard": "To był przycisk kontrolera: ta kolumna przyjmuje klawisz klawiatury lub przycisk myszy.",
+      "want_pad": "To był klawisz: ta kolumna przyjmuje przycisk kontrolera.",
+      "chat_log_mouse": "To była mysz: dziennik czatu otwiera się klawiszem klawiatury (lub przyciskiem kontrolera w kolumnie Kontroler)."
+    },
+    "cancel": "Anuluj zmianę",
+    "unbind": "Usuń przypisanie",
+    "reset": "Przywróć domyślne",
+    "reset_owner": "Przywróć klawisze: {owner}",
+    "reset_group_ask": "Przywrócić domyślne przypisania wszystkich klawiszy dla {owner}?",
+    "keep": "Zostaw klawisze",
+    "reset_group": "Przywróć klawisze",
+    "show_raw": "# Pokaż surowe ID",
+    "hide_raw": "Ukryj surowe ID",
+    "toast": {
+      "bound": "{action}: {key}",
+      "reset": "{owner}: przywrócono domyślne klawisze"
+    },
+    "pad": {
+      "up": "Krzyżak w górę",
+      "down": "Krzyżak w dół",
+      "left": "Krzyżak w lewo",
+      "right": "Krzyżak w prawo",
+      "ls": "Wciśnięcie lewego drążka",
+      "rs": "Wciśnięcie prawego drążka",
+      "start": "Menu",
+      "back": "Widok"
+    }
+  },
   "network": {
     "on": "Sieć Kiln jest włączona: mody mogą się komunikować między tą grą a serwerem Kiln.",
     "off": "Sieć Kiln nie działa w tej sesji.",
@@ -699,6 +1156,11 @@
       "caption": "Kanały ({count})",
       "line": "{name} v{version}: we {in}, wy {out}",
       "required": "{name} v{version} (wymagany): we {in}, wy {out}"
+    },
+    "repl": {
+      "caption": "Replikacja",
+      "count": "Licz, co ta gra wysyła każdemu uczestnikowi",
+      "off": "Wyłączone. Liczenie trochę kosztuje w zadaniach sieciowych gry. W hostowanym świecie twój własny klient jest lokalnym uczestnikiem; klient, który dołączył do serwera, nic tu nie wysyła (serwer pokazuje swoje dane poleceniami repl)."
     }
   },
   "overlay": {
@@ -787,6 +1249,9 @@
       "other": "Kiln: {count} moda się nie uruchomiło."
     },
     "names_more": {
+      "one": "{names} i jeszcze {count}",
+      "few": "{names} i jeszcze {count}",
+      "many": "{names} i jeszcze {count}",
       "other": "{names} i jeszcze {count}"
     },
     "where": "Zobacz Mody w menu Kiln lub stronę Graj w launcherze."
@@ -833,7 +1298,7 @@
       "world": "Świat"
     },
     "group": {
-      "building": "Budowanie i kopanie",
+      "building": "Budowanie i wydobywanie",
       "crafting": "Wytwarzanie i przedmioty",
       "player": "Gracz",
       "movement": "Latanie i szybowanie"
@@ -858,7 +1323,7 @@
       },
       "build_outside": {
         "label": "Budowanie poza bazami",
-        "help": "Stawiaj bloki z dala od Flame Altar. To, co zbudujesz poza bazami, zostaje w zapisie."
+        "help": "Stawiaj bloki z dala od Ołtarza Płomienia. To, co zbudujesz poza bazami, zostaje w zapisie."
       },
       "no_build_zones": {
         "label": "Budowanie w strefach zakazu",
@@ -869,8 +1334,8 @@
         "help": "Stawiaj bloki nawet wtedy, gdy wrogowie są blisko."
       },
       "build_in_shroud": {
-        "label": "Budowanie w Shroud",
-        "help": "Stawiaj bloki wewnątrz Shroud."
+        "label": "Budowanie we Mgle",
+        "help": "Stawiaj bloki wewnątrz Mgły."
       },
       "base_permissions": {
         "label": "Budowanie w bazach innych graczy",
@@ -885,11 +1350,11 @@
         "help": "Wytwarzanie nie wymaga składników."
       },
       "no_consume": {
-        "label": "Zachowanie zużywalnych",
+        "label": "Bez zużywania przedmiotów",
         "help": "Strzały, przedmioty do rzucania, amunicja do lasek, jedzenie, mikstury i bandaże nie są zużywane."
       },
       "mining": {
-        "label": "Obrażenia przy kopaniu",
+        "label": "Obrażenia przy wydobywaniu",
         "help": "Twoje narzędzia niszczą teren i bloki znacznie szybciej."
       },
       "invulnerability": {
@@ -909,8 +1374,8 @@
         "help": "Twoja mana się nie kończy."
       },
       "shroud_timer": {
-        "label": "Zamrożenie zegara Shroud",
-        "help": "Zegar przestaje odliczać, więc Shroud nie może cię zabić."
+        "label": "Zamrożenie licznika Mgły",
+        "help": "Licznik przestaje odliczać, więc Mgła nie może cię zabić."
       },
       "unlimited_gliding": {
         "label": "Nieograniczone szybowanie",
@@ -992,19 +1457,19 @@
       "all": "Wszystko",
       "materials": "Materiały",
       "building": "Budowanie",
-      "consumables": "Zużywalne",
+      "consumables": "Jednorazowe",
       "ammunition": "Amunicja",
       "weapons": "Broń",
-      "equipment": "Ekwipunek",
+      "equipment": "Wyposażenie",
       "tools": "Narzędzia",
       "instruments": "Instrumenty",
-      "fishing": "Wędkowanie",
+      "fishing": "Łowienie ryb",
       "customization": "Wygląd postaci",
       "gems": "Klejnoty",
       "palettes": "Palety kolorów",
       "animal_food": "Karma dla zwierząt",
       "collectibles": "Kolekcjonerskie",
-      "blueprints": "Projekty",
+      "blueprints": "Schematy",
       "currency": "Waluta"
     },
     "backpack": {
@@ -1030,8 +1495,8 @@
       "technical": "Nazwa wewnętrzna: {name} ({id})"
     },
     "rarity": {
-      "common": "Pospolity",
-      "uncommon": "Niepospolity",
+      "common": "Powszechny",
+      "uncommon": "Niespotykany",
       "rare": "Rzadki",
       "epic": "Epicki",
       "legendary": "Legendarny"
@@ -1059,7 +1524,7 @@
       "help": "Jak bardzo przyspieszenie cię rozpędza: x1 to zwykłe przyspieszenie, x50 jest bardzo szybkie. Zapisane dla tego świata i tej postaci.",
       "server_cap": "Ten serwer pozwala najwyżej na x{cap}.",
       "held": "Wybrano x{want}, ale ten serwer pozwala najwyżej na x{cap}, więc przyspieszenie używa x{cap}.",
-      "fixed": "Ten serwer utrzymuje przyspieszenie lotni na zwykłej sile."
+      "fixed": "Ten serwer pozostawia zwykłą siłę przyspieszenia lotni."
     },
     "flight": {
       "caption": "Lot postaci",
@@ -1116,9 +1581,9 @@
     "area": "{area}  (zaliczone {done}/{count})",
     "cheats_note": "Testy oznaczone cheats zmieniają postać na stałe: użyj postaci na jeden raz i usuń ją potem.",
     "verdict": {
-      "pass": "ZALICZ.",
-      "fail": "BŁĄD",
-      "skip": "POMIŃ"
+      "pass": "ZALICZONY",
+      "fail": "NIEZALICZONY",
+      "skip": "POMINIĘTY"
     },
     "run": "Uruchom",
     "item": {
@@ -1164,7 +1629,16 @@
   },
   "widgets": {
     "on": "Wł.",
-    "off": "Wył."
+    "off": "Wył.",
+    "stepper": {
+      "hint": "Przytrzymany Shift lub spust: 10 kroków · Ctrl lub oba spusty: 100"
+    },
+    "items": {
+      "search": "Szukaj przedmiotów",
+      "loading": "Odczytywanie przedmiotów gry…",
+      "none": "Brak pasujących przedmiotów",
+      "other": "Inne"
+    }
   },
   "talents": {
     "key": {
@@ -1207,6 +1681,18 @@
       "too_many": "za dużo komend czeka: zwolnij",
       "command_failed": "{command}: nie powiodło się",
       "server_value": "{config}: {path} należy do serwera: można to zmienić po wyjściu"
+    },
+    "ui": {
+      "too_much_text": "To okno ma więcej tekstu, niż może pokazać (najwyżej 1 MiB).",
+      "no_picture": "(brak obrazu: {reason})",
+      "unavailable": "— ({reason})",
+      "too_many_rows": "Wiersze: {count}, więcej niż pokazuje ta tabela ({max})"
+    },
+    "ui_command": {
+      "unavailable": "Ten serwer nie może wykonywać poleceń UI (brak Kiln albo starszy Kiln): nic nie zostało wykonane.",
+      "busy": "Serwer odmówił: za dużo poleceń, spróbuj ponownie.",
+      "expired": "Polecenie nie zostało wykonane: czekało zbyt długo.",
+      "no_answer": "Brak odpowiedzi serwera: polecenie mogło zostać wykonane albo nie."
     }
   },
   "abilities": {
@@ -1215,7 +1701,7 @@
     "cooldown": "{ability} [{key}]: {seconds:F1} s"
   },
   "gemforge": {
-    "outcome": "Kuźnia Klejnotów: {message}"
+    "outcome": "Kuźnia klejnotów: {message}"
   },
   "dev": {
     "window_key": "Okno {window}",
@@ -1387,6 +1873,12 @@
     },
     "saved": "Zapisane w kiln/kiln.json (są też na stronie Ustawień launchera)."
   },
+  "letterboard": {
+    "capitals": "Shift",
+    "space": "Spacja",
+    "delete": "Usuń",
+    "clear": "Wyczyść"
+  },
   "native": {
     "menu": {
       "mods": "Mody",
@@ -1427,6 +1919,77 @@
     }
   },
   "conflictspage": {
+    "title": "Konflikty",
+    "overlaps": {
+      "one": "{count} konflikt",
+      "few": "{count} konflikty",
+      "many": "{count} konfliktów",
+      "other": "{count} konfliktu"
+    },
+    "gate": "Gate",
+    "intro": "Sprawdź zmiany, które dwa mody wprowadzają w tym samym ustawieniu. Kolejność wczytywania decyduje, która wartość jest używana.",
+    "reading": "Wczytywanie raportu Gate…",
+    "unavailable": "Brak raportu Gate",
+    "none": "Żadne dwa mody nie zmieniają tego samego ustawienia",
+    "effective": "Obowiązujące zmiany",
+    "records": "Rekordy z nakładającymi się zmianami",
+    "resolution": "Rozstrzygnięcie",
+    "by_order": "Według kolejności wczytywania",
+    "history": "Historia zmian",
+    "none_title": "Brak konfliktów",
+    "none_text": "Gdy dwa mody zmieniają ten sam rekord gry, obie zmiany i ta obowiązująca są pokazane tutaj.",
+    "changes": {
+      "one": "{area} · {count} zmiana moda",
+      "few": "{area} · {count} zmiany modów",
+      "many": "{area} · {count} zmian modów",
+      "other": "{area} · {count} zmiany modów"
+    },
+    "holders": {
+      "one": "{area} · utrzymywane przez {count} mod",
+      "few": "{area} · utrzymywane przez {count} mody",
+      "many": "{area} · utrzymywane przez {count} modów",
+      "other": "{area} · utrzymywane przez {count} moda"
+    },
+    "order": "Kolejność zastosowania",
+    "holding": "Utrzymywane przez",
+    "earlier": "Wcześniejsza zmiana",
+    "last": "Ostatnia zmiana",
+    "holds": "Utrzymuje",
+    "effective_badge": "Obowiązuje",
+    "more": {
+      "one": "jeszcze {count} zmiana",
+      "few": "jeszcze {count} zmiany",
+      "many": "jeszcze {count} zmian",
+      "other": "jeszcze {count} zmiany"
+    },
+    "why": {
+      "order": "{mod} jest ostatni w kolejności wczytywania, więc używana jest jego wartość.",
+      "base": "Używana jest wartość samej gry.",
+      "live": "Wartości na żywo: utrzymywane przez mody wartości działają razem, w kolejności wczytywania."
+    },
+    "live_area": "{area} (na żywo)",
+    "game": "Gra",
+    "package": "{name} ({loader})",
+    "kiln_service": "Kiln ({name})",
+    "on": "Wł.",
+    "off": "Wył.",
+    "none_value": "Brak",
+    "empty_list": "Pusta",
+    "list_from": "{first} … (wartości: {count})",
+    "list": {
+      "one": "{count} wartość",
+      "few": "{count} wartości",
+      "many": "{count} wartości",
+      "other": "{count} wartości"
+    },
+    "record": {
+      "one": "{count} pole",
+      "few": "{count} pola",
+      "many": "{count} pól",
+      "other": "{count} pola"
+    },
+    "show_raw": "# Pokaż surowe ID",
+    "hide_raw": "Ukryj surowe ID",
     "before_kiln": "Wartość sprzed Kiln",
     "unnamed_key": "Nienazwany wpis w {map}",
     "unattributed": {
@@ -1434,5 +1997,95 @@
       "eml": "Przebieg przy uruchomieniu moda EML (Kiln nie mógł ustalić którego)",
       "loader": "Przebieg przy uruchomieniu moda {loader} (Kiln nie mógł ustalić którego)"
     }
+  },
+  "toolspage": {
+    "title": "Narzędzia deweloperskie",
+    "tab": {
+      "log": "Log",
+      "hooks": "Hooki",
+      "status": "Stan"
+    },
+    "kiln": "Kiln",
+    "session_log": "Log sesji",
+    "log_empty": "kiln.log nie ma jeszcze żadnych linii.",
+    "log_none_level": "Brak linii tego poziomu.",
+    "level": {
+      "all": "Wszystkie poziomy",
+      "info": "Informacja",
+      "warning": "Ostrzeżenie",
+      "error": "Błąd"
+    },
+    "source": {
+      "plugin": "Wtyczka {name}",
+      "native": "{name} (natywny)",
+      "service": "Usługa {name}"
+    },
+    "unknown_owner": "Nieznany",
+    "ready": "Gotowe",
+    "off": "Wył.",
+    "overlay_hooks": "Hooki nakładki",
+    "hook": {
+      "present": "Rysowanie nakładki",
+      "device": "Urządzenie graficzne",
+      "swapchain": "Łańcuch wymiany",
+      "window": "Okno gry",
+      "game_menus": "Menu gry",
+      "menu_entry": "Pozycja menu",
+      "controller": "Wejście kontrolera",
+      "mouse_keys": "Przypisania myszy"
+    },
+    "game_hooks": "Funkcje gry",
+    "hooks_none": "Raportu hooków (kiln/state/hooks.json) jeszcze tu nie ma.",
+    "hooks": {
+      "targets": "Hookowane funkcje",
+      "links": "Hooki",
+      "patches": "Łatki kodu",
+      "foreign": "Hooki innych narzędzi",
+      "overlaps": "Nakładające się łatki",
+      "by_owner": "Hooki według właściciela"
+    },
+    "status": {
+      "overlay": "Nakładka",
+      "surface": "Powierzchnia",
+      "size": "{w} × {h}",
+      "output": "Wyjście",
+      "hdr10": "HDR10",
+      "scrgb": "scRGB (HDR)",
+      "sdr": "SDR",
+      "frame": "Klatka nakładki",
+      "ms": "{ms} ms",
+      "frames": "Klatki narysowane / wyświetlone",
+      "scale": "Skala (okno · interfejs)",
+      "windows": "Okna Kiln",
+      "mod_windows": "Otwarte okna modów",
+      "screens": "Otwarte ekrany modów",
+      "handlers": "Obsługa klatek",
+      "game_screen": "Ekran gry",
+      "network": "Sieć",
+      "dev_windows": "Okna deweloperskie",
+      "dev_text": "Inspektory Kiln otwierają się we własnych oknach.",
+      "dev_none": "Narzędzia deweloperskie Kiln nie są wczytane."
+    },
+    "net": {
+      "state": "Sieć Kiln",
+      "role": "Rola",
+      "messages": "Wiadomości przych. / wych.",
+      "dropped": "Odrzucone",
+      "channels": "Kanały",
+      "largest": "Największa wiadomość",
+      "bytes": "{n} B",
+      "synced": "Zsynchronizowane"
+    },
+    "info": {
+      "caption": "Stan nakładki",
+      "title": "Środowisko",
+      "text": "Bieżący stan nakładki i usług w tej sesji.",
+      "services": "Usługi",
+      "overlay": "Nakładka",
+      "network": "Sieć",
+      "hooks": "Aktywne hooki",
+      "failed": "Mody z błędem"
+    },
+    "test_notice": "Wyślij testowe powiadomienie"
   }
 }
