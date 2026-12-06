@@ -209,6 +209,39 @@ public sealed class SettledSidecarTests : IDisposable
     }
 
     [Fact]
+    public void An_indexed_step_continues_at_B_after_A_changes_Bs_interest_and_invalidates_providers()
+    {
+        var ext = Register();
+        Differential(r =>
+        {
+            r.Remote(A, [(1u, 0u)]);
+            r.Remote(B, [(1u, 0u)]);
+            r.Settle();
+            Assert.Equal(r.Settled ? 1L : 0L, r.Core.LastSettledSkippedPairs);
+            var laterValue = 5u;
+            r.Provider = (_, entity) => new Water { Charges = entity == 2 ? laterValue : r.Value + entity };
+            r.Changed = (_, change) =>
+            {
+                if (change.Peer?.Id != A) return;
+                laterValue = 99;
+                r.Entities.Add(2);
+                r.Host.WithFuel.Add(2);
+                r.Core.OnEvents([Ev(B, ReplNetNative.TrackCreated, 2, 12)]);
+                r.Core.ProvidersChanged(); // the current step must retain its samples, not replay A's provider
+            };
+            r.Value++;
+            var start = r.Trace.Count;
+            r.Tick();
+            Assert.Equal(0L, r.Core.LastSettledSkippedPairs);
+            Assert.Equal(2, r.Trace.Skip(start).Count(line => line.StartsWith("provide:", StringComparison.Ordinal)));
+            Assert.True(ext.TryGet(new EntityId(2), out var value));
+            Assert.Equal(99u, value.Charges); // first sampled on B, after A's callback
+            Assert.Equal(99u, MemoryMarshal.Read<Water>(r.Core.PeerStates[B].Sent[(2, ext.Id)]).Charges);
+            r.Tick(); // the next step must also recover without stale proofs
+        });
+    }
+
+    [Fact]
     public void Refused_data_spends_tokens_and_advances_sent_but_refused_defs_does_not()
     {
         Register();
@@ -542,6 +575,15 @@ public sealed class SettledSidecarTests : IDisposable
         Assert.Equal(SidecarServerCore.SettledDefault, new SidecarServerCore(host).Settled is not null);
         Assert.Null(new SidecarServerCore(host, settled: false).Settled);
         Assert.NotNull(new SidecarServerCore(host, settled: true).Settled);
+    }
+
+    [Fact]
+    public void Kill_switch_parsing_accepts_operator_spellings_without_disabling_other_values()
+    {
+        var off = typeof(SidecarServerCore).GetMethod("Off", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string?, bool>>();
+        foreach (var value in new string?[] { null, "", "1", "true", "on", "no", "00" }) Assert.False(off(value));
+        foreach (var value in new[] { "0", " 0 ", "false", "FaLsE", " off ", "OFF" }) Assert.True(off(value));
     }
 
     private static ReplNetNative.TrackEvent Ev(uint peer, byte kind, uint entity, uint tick) =>

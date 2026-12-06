@@ -380,6 +380,27 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
+    public void The_hosted_worlds_own_client_gets_no_frame_but_its_values_and_Changed()
+    {
+        var ext = Register(e => new Water { Charges = 42, Max = 43 });
+        var changed = new List<ReplExtensionChanged<Water>>();
+        ext.Changed += changed.Add;
+        var h = new Host();
+        h.WithFuel.Add(8);
+        const uint local = 0x0001_0000;
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(local, ReplNetNative.TrackCreated, 8, 50, 0, ReplNative.PeerLocal)]);
+        core.Step(1, 1);
+        Assert.Empty(h.Sent);
+        Assert.Equal(1, h.Posted);
+        var c = Assert.Single(changed);
+        Assert.Equal((8u, 50u, 42u), (c.Entity.Value, c.CreateTick, c.Value!.Value.Charges));
+        Assert.Null(c.Peer);
+        Assert.True(ext.TryGet(new EntityId(8), out var v) && v.Max == 43);  // the providers' view, from any thread
+        Assert.False(ext.TryGet(new EntityId(9), out _));
+    }
+
+    [Fact]
     public void The_hosted_worlds_own_client_gets_its_view_before_the_controlled_Changed_post()
     {
         var ext = Register(e => new Water { Charges = 42, Max = 43 });
@@ -415,6 +436,25 @@ public sealed class SidecarTests : IDisposable
         Assert.Equal((true, 42u), Assert.Single(callbackViews));
         Assert.Empty(h.ClientPosts);
         Assert.Empty(h.Sent);
+    }
+
+    [Fact]
+    public void A_throwing_provider_changes_nothing()
+    {
+        var throwNow = false;
+        var ext = Register(_ => throwNow ? throw new InvalidOperationException("boom") : new Water { Charges = 5, Max = 5 });
+        var h = new Host();
+        h.WithFuel.Add(4);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 4, 1)]);
+        core.Step(1, 1);
+        h.Sent.Clear();
+        throwNow = true;
+        core.Step(2, 2);
+        Assert.Empty(h.Sent);  // no CLEAR: the peer keeps the value it has
+        Assert.Single(core.PeerStates[p].Sent);
     }
 
     [Fact]

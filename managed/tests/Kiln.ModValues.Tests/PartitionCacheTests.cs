@@ -171,6 +171,15 @@ public sealed class PartitionCacheTests
     }
 
     [Fact]
+    public void KillSwitchParsingAcceptsOperatorSpellingsWithoutDisablingOtherValues()
+    {
+        var off = typeof(ServerSession).GetMethod("Off", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string?, bool>>();
+        foreach (var value in new string?[] { null, "", "1", "true", "on", "no", "00" }) Assert.False(off(value));
+        foreach (var value in new[] { "0", " 0 ", "false", "FaLsE", " off ", "OFF" }) Assert.True(off(value));
+    }
+
+    [Fact]
     public void WithTheSwitchOffALedgerPumpIsTheReferenceBuildAndRetainsNothing()
     {
         using var p = new Pair(Partitions, cache: false);

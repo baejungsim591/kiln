@@ -259,6 +259,24 @@ public sealed class LedgerTests
         Assert.Equal(9, r.Ledger.Read("fish", a, K("fish:coins")).Value!.Value);
     }
 
+    [Fact]
+    public void PartitionMoveOnlyWithPolicyAndNeverInBoth()
+    {
+        var r = new Rig();
+        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P"));
+        var a = r.Join(1);
+        r.Ledger.Change("fish", a, K("fish:p"), ChangeOp.Add, 40, null, 0);
+        r.Defs.Retire("fish");
+        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P", Persistence: ModValuePersistence.Carried, TrustClientImports: true, Version: 2));
+        Assert.Equal(ModValueReasons.MigrationRequired, r.Ledger.Read("fish", a, K("fish:p")).Reason);
+        r.Defs.Retire("fish");
+        r.Define("fish", "p", new ModValueOptions(ModValueKind.Counter, "P", Persistence: ModValuePersistence.Carried, TrustClientImports: true, Version: 2, AllowPartitionMove: true));
+        var v = r.Ledger.Read("fish", a, K("fish:p"));
+        Assert.Equal((true, 40L, ModValuePersistence.Carried), (v.Ok, v.Value!.Value, v.Value.Persistence));
+        Assert.DoesNotContain("\"p\"", r.Store.Read(Partition.World, a, "fish")!);
+        Assert.Contains("\"p\"", r.Store.Read(Partition.Projection, a, "fish")!);
+    }
+
     [Theory]
     [InlineData(ModValuePersistence.World)]
     [InlineData(ModValuePersistence.Carried)]
