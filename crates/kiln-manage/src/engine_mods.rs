@@ -360,6 +360,12 @@ pub fn import_engine_mod(ctx: &mut ImportCtx) -> Result<()> {
         if crate::hash::dirhash(&work)? != crate::hash::dirhash(src)? {
             return Err(Error::new(ErrorCode::HashMismatch, format!("{}: changed while it was imported", src.display())));
         }
+        // a log the mod wrote where it ran (Item Skill Descriptions' item-skill-text.log) is no part of the mod: left out,
+        // so a rewrite is the mod's new output (library::own_output), not a change of an imported file. A pack's or
+        // modpack's copy keeps its logs: the kdh1 it names counted them.
+        if !crate::library::importing_exact() && ctx.from.kind != "modpack" {
+            size -= leave_out_logs(&work)?;
+        }
         // what each plugin needs to find the mod in the folder, checked on the copy that is committed
         let found = match kind {
             ModKind::Enshwick => {
@@ -454,6 +460,24 @@ pub fn import_engine_mod(ctx: &mut ImportCtx) -> Result<()> {
         loader_part,
     };
     crate::library::commit_folder(ctx.dirs, &work, rec, ctx.report)
+}
+
+/// Deletes the logs (`*.log`, never code or a manifest) from an import's copy at `dir`, and empty folders they leave.
+/// -> their bytes.
+fn leave_out_logs(dir: &Path) -> Result<u64> {
+    let mut size = 0;
+    for f in crate::hash::dir_records(dir)? {
+        if !crate::settings_files::is_log(&f.path) || !is_runtime_output(&f.path) { continue; }
+        let file = dir.join(&f.path);
+        std::fs::remove_file(&file).map_err(io_at(&file, "leaving out"))?;
+        size += f.size;
+        let mut up = file.parent();
+        while let Some(folder) = up.filter(|p| *p != dir) {
+            if std::fs::remove_dir(folder).is_err() { break; }
+            up = folder.parent();
+        }
+    }
+    Ok(size)
 }
 
 /// A modified EML loader beside an EML mod folder in its package (`<package>/dbghelp.dll` next to `<package>/<mod>/`, or

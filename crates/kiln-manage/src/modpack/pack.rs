@@ -1817,7 +1817,7 @@ fn import_parts(dirs: &DataDirs, zip_file: &Path, sha256: Option<&str>, use_mod:
             want.push(LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() });
         }
         progress.report(Some(0.6), "importing into the library");
-        let report = crate::library::import(dirs, &paths, &mut Scaled { inner: progress, from: 0.6, to: 0.8 })?;
+        let report = crate::library::import_exact(dirs, &paths, &mut Scaled { inner: progress, from: 0.6, to: 0.8 })?;
         let refs: Vec<&LibraryRef> = report.imported.iter().chain(&report.existing).collect();
         for w in &want {
             if !refs.iter().any(|r| r.kind == w.kind && r.id == w.id && r.hash == w.hash) {

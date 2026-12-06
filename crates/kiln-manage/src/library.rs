@@ -2150,10 +2150,21 @@ pub(crate) fn matches_import(folder: &Path, rec: &ImportRecord, output: &[String
 pub fn changed_error(r: &LibraryRef, folder: &Path) -> Error {
     let name = crate::util::read_json::<ImportRecord>(&record_path(folder)).ok().flatten().and_then(|rec| rec.name)
         .filter(|n| !n.trim().is_empty()).unwrap_or_else(|| r.id.clone());
+    let only_logs = r.kind != ModKind::Plugin && only_logs_newer(folder);
     Error::new(ErrorCode::HashMismatch, format!(
         "{name} was changed in its folder ({}): its files are not the ones Kiln imported, so Kiln does not load it as it is. \
          Use the changed files (Kiln takes them over as the mod's new files), or put the old files back.", folder.display()))
-        .with_detail(serde_json::json!({ "libraryChanged": r, "name": name, "folder": folder.display().to_string() }))
+        .with_detail(serde_json::json!({ "libraryChanged": r, "name": name, "folder": folder.display().to_string(), "onlyLogs": only_logs }))
+}
+
+/// The files of the entry at `folder` written after its record are all logs (`*.log`), and there is one: the mod
+/// rewrote its own log (`onlyLogs` of [`changed_error`], for the launcher's words). Only a hint: the record names no
+/// files, so this cannot prove the others unchanged; the refusal and its way out stay the same.
+fn only_logs_newer(folder: &Path) -> bool {
+    let Ok(recorded) = std::fs::metadata(record_path(folder)).and_then(|m| m.modified()) else { return false };
+    let Ok(files) = crate::hash::dir_records(folder) else { return false };
+    let mut newer = files.iter().filter(|f| std::fs::metadata(folder.join(&f.path)).and_then(|m| m.modified()).is_ok_and(|t| t > recorded)).peekable();
+    newer.peek().is_some() && newer.all(|f| crate::settings_files::is_log(&f.path))
 }
 
 /// Takes over a Library entry whose files were changed in its folder (a player edited its `mod.json`): the folder must
@@ -2493,6 +2504,27 @@ fn import_detected(dirs: &DataDirs, d: &Detected, base_label: &Path, base_real: 
         report.skipped.push(Skipped { path: d.path.clone(), reason: e.message });
     }
     Ok(())
+}
+
+thread_local! {
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [`import`] of mods a pack or modpack names by kdh1 (an install, a server's mods): each folder goes in exactly as it
+/// came. An engine mod's logs, which a plain import leaves out (`engine_mods::import_engine_mod`), stay: a pack made from
+/// an entry that holds its log (imported by an older Kiln, or taken over) names the kdh1 that counted it.
+pub(crate) fn import_exact(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress) -> Result<ImportReport> {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) { EXACT.with(|e| e.set(self.0)); }
+    }
+    let _reset = Reset(EXACT.with(|e| e.replace(true)));
+    import(dirs, paths, progress)
+}
+
+/// Inside [`import_exact`].
+pub(crate) fn importing_exact() -> bool {
+    EXACT.with(std::cell::Cell::get)
 }
 
 pub fn import(dirs: &DataDirs, paths: &[PathBuf], progress: &mut dyn Progress) -> Result<ImportReport> {
