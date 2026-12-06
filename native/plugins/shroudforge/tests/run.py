@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     env.pop('DISPLAY', None)
     MISSING = object()  # menu_key: no toggleKey in ShroudForge's config (None writes a JSON null)
     only = os.environ.get('KILN_SF_ONLY', '')  # run only the cases whose name starts with this
-    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None, game_proxies=False):
+    def case(name, installed='good', bundled='good', early=False, fault=False, linked_layout=False, linked_game=False, busy=False, reservation=None, extra_env=None, verify=None, lock_dir=False, helper=False, menu_off=False, self_hosted=False, menu_key=MISSING, runtime='runtime', versions=None, use_installed=None, game_proxies=False):
         if only and not name.startswith(only):
             return
         game = root / name
@@ -80,10 +80,14 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
         if reservation:
             call_env['KILN_SF_' + reservation] = '1'
         call_env.update(extra_env or {})
+        if lock_dir:  # the install lock's path is a folder: not "busy", and kiln.log says so (review, 2026-12-06)
+            (game / '.kiln-eml.lock').mkdir()
         cmd = ['wine', str(host), str(game), str(adapter)] + (['early'] if early else [])
         result = subprocess.run(cmd, env=call_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
-        if busy:
+        if busy or lock_dir:
             assert result.returncode == 32, (name, result.returncode, result.stdout)
+            words = b".kiln-eml.lock) is a folder or a link, not a file, so Kiln does not use it; this start stops before the game runs"
+            assert (result.stdout.count(words) == 1) == lock_dir, (name, result.stdout)
             assert not log.exists(), 'a busy install must never reach prepare or the game entry point'
             assert json.loads((game / 'kiln/state/shroudforge.json').read_text())['mode'] == 'failed'
             print('PASS', name)
@@ -140,6 +144,7 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     case('linked-layout', installed='corrupt', linked_layout=True)
     case('linked-game-folder', installed='corrupt', linked_game=True)
     case('standalone-busy-install', busy=True)
+    case('standalone-unsafe-lock-path', lock_dir=True)
     case('closed-reservation', installed='corrupt', early=True, reservation='DENY_RESERVATION')
     case('short-eml-table', installed='corrupt', early=True, reservation='SHORT_EML_TABLE')
     # The runtime's own imports (version.dll, winmm.dll) come from its folder or System32, never from the game folder:
@@ -545,8 +550,19 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
     keys_case('keys-real-stop-during-attach', installed='corrupt', runtime='runtime_feed', menu_off=True,
               extra_env=dict(stopped, KILN_SF_STOP_IN_SUBSCRIBE='1', KILN_SF_FAULT_AFTER_SUBSCRIBE='1'), verify=stop_during)
 
-    # ---- dev.22: drop-ins for ShroudForge with an active profile that lists no ShroudForge mods ----
-    def profile_case(name, dropins, package, state=None, requirements=None, override=None):
+    # ---- 0.2.0-dev.32.25: "Play once: Without mods" (kiln.profile no-mods) is restore-only ----
+    # The core loads only kiln-eml and this adapter in that mode, at its early step (core early_plugins.h). After kiln-eml's
+    # own restore (its early on_ready comes first, and it keeps the install lock), the adapter calls the runtime's
+    # restore-only entry (the fork's shroudforge_restore_clean) instead of its startup preparation: ShroudForge puts its
+    # clean copy back only over output it proves its own, and runs nothing else; no runtime is created, no mod runs. Only
+    # a proven, completed restore is "restored"; everything else goes on with one kiln.log warning and shroudforge.json
+    # "playOnce". Calls: eml-phase (kiln-eml asked whether its run is over), restore-clean (the fake runtime, fake.cpp).
+    now = int(__import__('time').time())
+    earlier = {'assets': {'status': 'applied', 'phase': 'startup', 'target': 'enshrouded', 'completedAt': now - 86400,
+                          'mods': [{'id': 'pkg', 'version': '1.0.0'}]}}
+    def wpath(p):
+        return 'Z:' + str(p).replace('/', '\\')
+    def play_once_case(name, state=earlier, eml_phase='4', eml=True, runtime='runtime', extra_env=None):
         game = root / name
         (game / 'kiln').mkdir(parents=True)
         for kind in ('shroudforge', 'kiln/plugins/shroudforge'):
@@ -555,47 +571,178 @@ with tempfile.TemporaryDirectory(prefix='kiln-sf-fixtures-', dir=build.parent) a
             (dest / 'version.json').write_text(json.dumps({'version': '1.7.9'}))
             (dest / 'profiles').mkdir()
             shutil.copyfile(build / 'good_kfc.dll', dest / 'kfc-runtime.dll')
-            shutil.copyfile(build / 'runtime.dll', dest / 'shroudforge-runtime.dll')
-        if package:
-            (game / 'mods/pkg').mkdir(parents=True)
-            (game / 'mods/pkg/extended.mod.json').write_text(json.dumps({'enabled': True}))
-        if state:  # ShroudForge's own state file: <game>/shroudforge/state.json (its default paths.state folder)
+            shutil.copyfile(build / (runtime + '.dll'), dest / 'shroudforge-runtime.dll')
+        (game / 'kiln/kiln.json').write_text(json.dumps({'shroudforge': {'useInstalled': False}}))
+        if eml:
+            shutil.copyfile(build / 'eml.dll', game / 'kiln/plugins/kiln-eml.dll')
+        # a ShroudForge package that its own switch and the profile have on: it must not run, and its files stay as they are
+        (game / 'mods/pkg').mkdir(parents=True)
+        switch = json.dumps({'schemaVersion': 1, 'enabled': True})
+        (game / 'mods/pkg/extended.mod.json').write_text(switch)
+        if state is not None:
             (game / 'shroudforge/state.json').write_text(json.dumps(state))
-        profile = {'format': 1, 'id': 'p', 'generation': 1, 'mods': {}}
-        if requirements is not None:
-            profile['emlRuntime'] = requirements
-        if dropins is not None:
-            profile['dropins'] = dropins
+        profile = {'format': 1, 'id': 'p', 'generation': 1, 'mods': {'shroudforge': [{'id': 'pkg', 'enabled': True}]}}
         (game / 'kiln/profile.json').write_text(json.dumps(profile))
         log = game / 'calls.txt'
-        call_env = dict(env, KILN_SF_TEST_LOG='Z:' + str(log).replace('/', '\\'),
-                        KILN_SF_PROFILE='Z:' + str(game / 'kiln/profile.json').replace('/', '\\'))
-        call_env.pop('KILN_SHROUDFORGE', None)
-        if override is not None:
-            call_env['KILN_SHROUDFORGE'] = override
-        result = subprocess.run(['wine', str(build / 'sfhost.exe'), str(game), str(adapter)], env=call_env,
+        # KILN_SHROUDFORGE=1 (this file's default) must not make a no-mods start host ShroudForge's mods either
+        call_env = dict(env, KILN_SF_TEST_LOG=wpath(log), KILN_SF_PROFILE=wpath(game / 'kiln/profile.json'),
+                        KILN_SF_PROFILE_MODE='3', KILN_SF_EML_PHASE=eml_phase)
+        call_env.update(extra_env or {})
+        result = subprocess.run(['wine', str(build / 'sfhost.exe'), str(game), str(adapter), 'early'], env=call_env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
-        if result.returncode:
-            raise RuntimeError(f'{name}: host exit {result.returncode}\n{result.stdout.decode(errors="replace")}')
-        return json.loads((game / 'kiln/state/shroudforge.json').read_text()), log, result.stdout.decode(errors='replace')
-    for name, dropins in [('profile-dropins-true', True), ('profile-dropins-list', ['emf', 'shroudforge'])]:
-        status, log, out = profile_case(name, dropins, package=True)
-        assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (name, status, out)
-        print('PASS', name)
-    # no package left, but ShroudForge's last startup patch is applied: it must run to keep (or undo) that patch
-    status, log, out = profile_case('profile-dropins-applied-state', True, package=False, state={'assets': {'status': 'applied'}})
-    assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (status, out)
-    print('PASS profile-dropins-applied-state')
-    for name, dropins, package in [('profile-no-dropins', None, True), ('profile-dropins-other', ['emf'], True),
-                                   ('profile-dropins-empty-folder', True, False)]:
-        status, log, out = profile_case(name, dropins, package)
-        assert status['mode'] == 'off' and not log.exists(), (name, status, out)
-        print('PASS', name)
+        out = result.stdout.decode(errors='replace')
+        # the start goes on in every case
+        assert result.returncode == 0, (name, result.returncode, out)
+        status = json.loads((game / 'kiln/state/shroudforge.json').read_text())
+        calls = log.read_text().splitlines() if log.exists() else []
+        assert (game / 'mods/pkg/extended.mod.json').read_text() == switch, (name, 'the package switch changed')
+        # no startup preparation (its mods, migrations, controller), no runtime, no worker, no live game access; kiln-eml
+        # is never asked to stand aside
+        assert not set(calls) & {'prepare', 'create', 'update', 'init', 'tick', 'reserve'}, (name, calls)
+        assert status['mode'] in ('off', 'failed') and status.get('runtime') != 'starting', (name, status)
+        assert 'startupPrepared' not in status and 'startupPass' not in status, (name, status)
+        return status, calls, out
+    def warned(out, why):
+        line = ('Play once without mods: ShroudForge could not put the clean game data back (' + why + '); the game starts '
+                'anyway, and its data may still be modified by the ShroudForge mods of an earlier start. Steam\'s "Verify '
+                'integrity of game files" puts the original files back')
+        assert out.count(line) == 1, (line, out)
+    def play_once(name, **kw):
+        if only and not name.startswith(only):
+            return None
+        return play_once_case(name, **kw)
+    def answer(code, reason=''):
+        return {'KILN_SF_RESTORE_CLEAN': str(code), 'KILN_SF_RESTORE_REASON': reason}
+    if r := play_once('play-once-restores'):
+        status, calls, out = r
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        assert status['playOnce'] == {'restore': 'restored', 'mayBeModified': False}, status
+        assert status['mode'] == 'off' and status['reason'] == 'play-once without mods', status
+        assert out.count("Play once without mods: ShroudForge put its clean copy of the game data back over the output of "
+                         "its last startup pass; no ShroudForge mod runs this start") == 1, out
+        print('PASS play-once-restores')
+    if r := play_once('play-once-nothing-on-record', state=None):
+        status, calls, out = r
+        assert calls == [], calls  # no runtime is loaded: nothing of ShroudForge's to put back
+        assert status['playOnce'] == {'restore': 'clean', 'mayBeModified': False} and status['mode'] == 'off', status
+        assert out.count('Play once without mods: no startup pass of ShroudForge is on record, so ShroudForge has nothing '
+                         'to put back; no ShroudForge mod runs this start') == 1, out
+        print('PASS play-once-nothing-on-record')
+    clean_copy = "the game data is already ShroudForge's clean copy (enshrouded.kfc.bak, enshrouded.kfc_resources.bak)"
+    if r := play_once('play-once-already-clean', extra_env=answer(0, clean_copy)):
+        status, calls, out = r
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        assert status['playOnce'] == {'restore': 'clean', 'mayBeModified': False}, status
+        assert out.count('Play once without mods: ' + clean_copy + ', so ShroudForge has nothing to put back; no '
+                         'ShroudForge mod runs this start') == 1, out
+        print('PASS play-once-already-clean')
+    # ShroudForge cannot prove the game data is its last pass's output (another writer's, a pass that did not finish or
+    # failed, an interrupted change, a clean copy it cannot use): it wrote nothing, and the start goes on with the warning
+    foreign = ("the game's enshrouded.kfc is not the one ShroudForge's last startup pass left: another program changed the "
+               "game data since")
+    if r := play_once('play-once-not-proven', extra_env=answer(-1, foreign)):
+        status, calls, out = r
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': foreign}, status
+        assert status['mode'] == 'off', status
+        warned(out, foreign)
+        print('PASS play-once-not-proven')
+    if r := play_once('play-once-restore-failed', extra_env=answer(-2, 'the clean copy could not be put back')):
+        status, calls, out = r
+        why = "ShroudForge's restore did not complete: the clean copy could not be put back"
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': why}, status
+        warned(out, why)
+        print('PASS play-once-restore-failed')
+    if r := play_once('play-once-restore-fault', extra_env={'KILN_SF_RESTORE_FAULT': '1'}):
+        status, calls, out = r
+        assert calls == ['eml-phase', 'restore-clean'], calls
+        why = "ShroudForge's restore did not complete: ShroudForge's restore-only entry stopped on a fault"
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': why}, status
+        warned(out, why)
+        print('PASS play-once-restore-fault')
+    # a runtime without the entry (an installed ShroudForge, an older bundled one) would have to run its startup
+    # preparation: none is loaded for the start
+    if r := play_once('play-once-old-runtime', runtime='runtime_feed'):
+        status, calls, out = r
+        assert 'restore-clean' not in calls, calls
+        assert status['playOnce']['restore'] == 'not-restored' and status['playOnce']['mayBeModified'] is True, status
+        assert 'has no restore-only entry (shroudforge_restore_clean' in status['playOnce']['reason'], status
+        warned(out, status['playOnce']['reason'])
+        print('PASS play-once-old-runtime')
+    # kiln-eml is here but its run is not over (it did not put its own output back first, and holds no install lock)
+    if r := play_once('play-once-kiln-eml-not-done', eml_phase='0'):
+        status, calls, out = r
+        assert calls == ['eml-phase'], calls
+        assert status['playOnce']['restore'] == 'not-restored' and 'kiln-eml' in status['playOnce']['reason'], status
+        warned(out, status['playOnce']['reason'])
+        print('PASS play-once-kiln-eml-not-done')
+    # no kiln-eml: the adapter takes the install lock itself, as every start of it without kiln-eml does
+    if r := play_once('play-once-without-kiln-eml', eml=False):
+        status, calls, out = r
+        assert calls == ['restore-clean'], calls
+        assert status['playOnce'] == {'restore': 'restored', 'mayBeModified': False}, status
+        assert (root / 'play-once-without-kiln-eml/.kiln-eml.lock').exists()
+        print('PASS play-once-without-kiln-eml')
+    if r := play_once('play-once-switched-off', extra_env={'KILN_SHROUDFORGE': '0'}):
+        status, calls, out = r
+        assert calls == [], calls
+        assert status['playOnce'] == {'restore': 'not-restored', 'mayBeModified': True, 'reason': 'KILN_SHROUDFORGE=0'}, status
+        warned(out, 'KILN_SHROUDFORGE=0')
+        print('PASS play-once-switched-off')
 
-    status, log, out = profile_case('profile-runtime-eml', False, False, requirements=['ammo-slots'])
-    assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (status, out)
-    assert status['hostingReason'] == "the EML package ammo-slots needs ShroudForge's runtime", status
-    print('PASS profile-runtime-eml')
-    status, log, out = profile_case('profile-runtime-eml-off', False, False, requirements=['ammo-slots'], override='0')
-    assert status['mode'] == 'off' and status['reason'] == 'KILN_SHROUDFORGE=0' and not log.exists(), (status, out)
-    print('PASS profile-runtime-eml-off')
+    # (KILN_SF_ONLY: these run only with no filter or one for "profile-")
+    if not only or only.startswith('profile-') or 'profile-'.startswith(only):
+        # ---- dev.22: drop-ins for ShroudForge with an active profile that lists no ShroudForge mods ----
+        def profile_case(name, dropins, package, state=None, requirements=None, override=None):
+            game = root / name
+            (game / 'kiln').mkdir(parents=True)
+            for kind in ('shroudforge', 'kiln/plugins/shroudforge'):
+                dest = game / kind
+                dest.mkdir(parents=True)
+                (dest / 'version.json').write_text(json.dumps({'version': '1.7.9'}))
+                (dest / 'profiles').mkdir()
+                shutil.copyfile(build / 'good_kfc.dll', dest / 'kfc-runtime.dll')
+                shutil.copyfile(build / 'runtime.dll', dest / 'shroudforge-runtime.dll')
+            if package:
+                (game / 'mods/pkg').mkdir(parents=True)
+                (game / 'mods/pkg/extended.mod.json').write_text(json.dumps({'enabled': True}))
+            if state:  # ShroudForge's own state file: <game>/shroudforge/state.json (its default paths.state folder)
+                (game / 'shroudforge/state.json').write_text(json.dumps(state))
+            profile = {'format': 1, 'id': 'p', 'generation': 1, 'mods': {}}
+            if requirements is not None:
+                profile['emlRuntime'] = requirements
+            if dropins is not None:
+                profile['dropins'] = dropins
+            (game / 'kiln/profile.json').write_text(json.dumps(profile))
+            log = game / 'calls.txt'
+            call_env = dict(env, KILN_SF_TEST_LOG='Z:' + str(log).replace('/', '\\'),
+                            KILN_SF_PROFILE='Z:' + str(game / 'kiln/profile.json').replace('/', '\\'))
+            call_env.pop('KILN_SHROUDFORGE', None)
+            if override is not None:
+                call_env['KILN_SHROUDFORGE'] = override
+            result = subprocess.run(['wine', str(build / 'sfhost.exe'), str(game), str(adapter)], env=call_env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
+            if result.returncode:
+                raise RuntimeError(f'{name}: host exit {result.returncode}\n{result.stdout.decode(errors="replace")}')
+            return json.loads((game / 'kiln/state/shroudforge.json').read_text()), log, result.stdout.decode(errors='replace')
+        for name, dropins in [('profile-dropins-true', True), ('profile-dropins-list', ['emf', 'shroudforge'])]:
+            status, log, out = profile_case(name, dropins, package=True)
+            assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (name, status, out)
+            print('PASS', name)
+        # no package left, but ShroudForge's last startup patch is applied: it must run to keep (or undo) that patch
+        status, log, out = profile_case('profile-dropins-applied-state', True, package=False, state={'assets': {'status': 'applied'}})
+        assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (status, out)
+        print('PASS profile-dropins-applied-state')
+        for name, dropins, package in [('profile-no-dropins', None, True), ('profile-dropins-other', ['emf'], True),
+                                       ('profile-dropins-empty-folder', True, False)]:
+            status, log, out = profile_case(name, dropins, package)
+            assert status['mode'] == 'off' and not log.exists(), (name, status, out)
+            print('PASS', name)
+
+        status, log, out = profile_case('profile-runtime-eml', False, False, requirements=['ammo-slots'])
+        assert status['mode'] != 'off' and log.exists() and 'prepare' in log.read_text().splitlines(), (status, out)
+        assert status['hostingReason'] == "the EML package ammo-slots needs ShroudForge's runtime", status
+        print('PASS profile-runtime-eml')
+        status, log, out = profile_case('profile-runtime-eml-off', False, False, requirements=['ammo-slots'], override='0')
+        assert status['mode'] == 'off' and status['reason'] == 'KILN_SHROUDFORGE=0' and not log.exists(), (status, out)
+        print('PASS profile-runtime-eml-off')

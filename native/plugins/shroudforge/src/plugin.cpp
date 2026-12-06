@@ -21,8 +21,12 @@
 //        the runtime below; kiln (Kiln's interpreter) or a refusal: step aside; no table, one that cannot be read, or
 //        the idle class: the rules from before the table (kiln.json, prefer_installed), byte for byte;
 //     1. step aside when ShroudForge's bootstrap already runs in this process (its dbghelp.dll loaded it);
-//     2. decide: the profile (no-mods/invalid: off; an active profile: on when it lists ShroudForge mods; no profile:
-//        on), KILN_SHROUDFORGE=0/1 overrides;
+//     2. decide: the profile (invalid: off; an active profile: on when it lists ShroudForge mods; no profile: on),
+//        KILN_SHROUDFORGE=0/1 overrides. "Play once: Without mods" (no-mods) is restore-only (play_once.h): the core
+//        loads this plugin at its early step only, after kiln-eml, and, when an earlier start's pass is on record, it
+//        calls the runtime's restore-only entry (shroudforge_restore_clean) instead of the startup preparation:
+//        ShroudForge puts its clean copy of the game data back over the output it can prove its last pass left, and
+//        runs nothing else; no runtime is created and no ShroudForge mod runs;
 //     3. pick the runtime (above): first the game build check (profile_gate.h): ShroudForge has a profile for exactly
 //        this exe in the catalogs that runtime reads, or it does not load at all and ShroudForge is "off" for this start
 //        with the reason (kiln.log, shroudforge.json, the kiln.caps row "shroudforge"; the profile's ShroudForge mods
@@ -59,6 +63,7 @@
 #include "services/kiln_profile.h"
 #include "log_level.h"
 #include "own_skip.h"
+#include "play_once.h"
 #include "profile_gate.h"
 #include "sf_internal.h"
 #include "startup_pass.h"
@@ -86,6 +91,9 @@ using KfcAbi = uint32_t(__cdecl*)();
 using KfcBool = bool(__cdecl*)();
 using KfcVoid = void(__cdecl*)();
 using KfcStatusFn = void(__cdecl*)(char*, size_t);
+// the fork's restore-only entry (kiln/abi/restore_clean.h)
+using RestoreClean = int32_t(__cdecl*)(const wchar_t* game, char* reason, size_t reason_size);
+static_assert(play_once::kWarn == KILN_LOG_WARN && play_once::kInfo == KILN_LOG_INFO);
 
 HMODULE g_runtime = nullptr, g_kfc = nullptr;
 CreateRuntime g_create = nullptr;
@@ -99,6 +107,7 @@ HANDLE g_worker = nullptr;
 bool g_initialized = false;
 bool g_early = false;
 bool g_prepared = false;
+bool g_play_once = false, g_play_once_ran = false;  // "Play once: Without mods" (play_once.h), and its one restore ran
 HANDLE g_install_lock = INVALID_HANDLE_VALUE; // lifetime lock when kiln-eml is not installed
 
 // DLL exports are foreign code. SEH guards use POD-only frames; C++ exceptions are caught at the worker boundary.
@@ -913,8 +922,24 @@ bool reserve_writer() {
         // SF is also supported without the optional EML DLL. Use the same OS lock as Rust's File::try_lock,
         // and retain it until process exit. A busy install must not proceed into the game as a reader either.
         const auto path = g_game / L".kiln-eml.lock";
-        HANDLE lock = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                  nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        // not "busy" (review, 2026-12-06): a lock path that is a folder or a link, or a lock file this user cannot open,
+        // stops the start the same way, but kiln.log says which, with what to do
+        const DWORD present = GetFileAttributesW(path.c_str());
+        const bool unsafe_path = present != INVALID_FILE_ATTRIBUTES &&
+                                 (present & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+        HANDLE lock = unsafe_path ? INVALID_HANDLE_VALUE
+                                  : CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                                nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const DWORD open_error = lock == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+        if (unsafe_path)
+            logf(KILN_LOG_ERROR, "this install's lock file (%s) is a folder or a link, not a file, so Kiln does not use it; "
+                 "this start stops before the game runs. Move it out of the game folder, then start again",
+                 to_utf8(path.wstring()).c_str());
+        else if (open_error == ERROR_ACCESS_DENIED)
+            logf(KILN_LOG_ERROR, "this install's lock file (%s) cannot be opened: permission denied; this start stops "
+                 "before the game runs. Check that your Windows user can write to the game folder (a read-only folder, one "
+                 "of another user, or one that antivirus folder protection guards), then start again",
+                 to_utf8(path.wstring()).c_str());
         BY_HANDLE_FILE_INFORMATION info{};
         OVERLAPPED overlapped{};
         bool available = lock != INVALID_HANDLE_VALUE && GetFileInformationByHandle(lock, &info) &&
@@ -959,7 +984,90 @@ bool reserve_writer() {
     return invoke(table->stand_aside, &result, KilnStr{reason, sizeof reason - 1}) && result == KILN_OK;
 }
 
+// ---- "Play once: Without mods" (play_once.h) ----
+// ShroudForge's record of its startup pass: <paths.state>/state.json (by default <game>/shroudforge/state.json)
+std::filesystem::path sf_state_json() { return sf_directory(g_game, "state", "shroudforge") / L"state.json"; }
+
+std::optional<std::string_view> view(const std::optional<std::string>& s) {
+    return s ? std::optional<std::string_view>(*s) : std::nullopt;
+}
+
+// kiln.log's one line and shroudforge.json "playOnce" (the support report carries kiln/state/*.json)
+void play_once_say(const play_once::Outcome& o) {
+    set_status("playOnce", play_once::json(o));
+    logf(o.level, "%s", o.line.c_str());
+}
+
+// This start does not run ShroudForge's pass (`why`)
+void play_once_not_run(const std::string& why) { play_once_say(play_once::not_run(view(read_text_if_there(sf_state_json())), why)); }
+
+// The install lock for the pass. kiln-eml's own restore ran first in this process (its early on_ready comes before this
+// plugin's: core early_plugins.h) and keeps the lock for the process: its phase is then done, idle or failed. kiln-eml
+// is never asked to stand aside here: its run is over. Without kiln-eml: the lock this plugin takes itself, as in every
+// start (reserve_writer; a busy install ends the start there).
+bool play_once_writer(std::string* why) {
+    HMODULE eml = GetModuleHandleW(L"kiln-eml.dll");
+    if (!eml) return reserve_writer();
+    auto get = reinterpret_cast<KilnEmlServiceFn>(GetProcAddress(eml, KILN_EML_SERVICE_EXPORT));
+    const KilnEmlApi* table = nullptr;
+    uint32_t phase = KILN_EML_COLLECTING;
+    if (!get || !invoke(get, &table, KILN_EML_VERSION) || !table ||
+        table->header.size < offsetof(KilnEmlApi, phase) + sizeof table->phase || !table->phase || !invoke(table->phase, &phase)) {
+        *why = "kiln-eml's service cannot be read, so the install lock is not known to be held";
+        return false;
+    }
+    if (phase == KILN_EML_DONE || phase == KILN_EML_IDLE || phase == KILN_EML_FAILED) return true;
+    *why = "kiln-eml did not finish its own restore first (its phase is " + std::to_string(phase) +
+           "), so the install lock is not known to be held";
+    return false;
+}
+
+// The chosen runtime's restore-only entry, once, instead of the startup preparation. Nothing after it: no runtime is
+// created, no live game access (kfc-runtime.dll stays loaded, not initialized), no helper, no key feed, no worker.
+void play_once_restore() {
+    std::string why;
+    if (!play_once_writer(&why)) {
+        play_once_not_run(why);
+        return finish("off", "play-once without mods");
+    }
+    // the runtime pick below took only a runtime with it
+    const auto restore = reinterpret_cast<RestoreClean>(GetProcAddress(g_runtime, "shroudforge_restore_clean"));
+    g_tail.start();
+    char reason[2048] = "";
+    int32_t code = play_once::kFailed;
+    if (!restore || !invoke(restore, &code, g_game.wstring().c_str(), reason, sizeof reason)) {
+        code = play_once::kFailed;
+        std::snprintf(reason, sizeof reason, "%s", "ShroudForge's restore-only entry stopped on a fault");
+    }
+    reason[sizeof reason - 1] = '\0';
+    g_tail.poll();
+    play_once_say(play_once::after_restore(code, reason));
+    finish("off", "play-once without mods");
+}
+
+// Is this start "Play once: Without mods" (kiln.profile no-mods)?
+bool play_once_start() {
+    const auto* profile = static_cast<const KilnProfileApi*>(
+        g_api->service(KilnStr{KILN_PROFILE_SERVICE, sizeof(KILN_PROFILE_SERVICE) - 1}, 1));
+    return profile && profile->header.version >= 1 &&
+           profile->header.size >= offsetof(KilnProfileApi, mode) + sizeof profile->mode && profile->mode &&
+           profile->mode() == KILN_PROFILE_NO_MODS;
+}
+
+// on_ready threw in a play-once start: the start goes on, and says so
+void play_once_threw() {
+    try {
+        play_once_say(play_once::not_restored("kiln-shroudforge stopped on an unexpected error"));
+        finish("failed", "kiln-shroudforge stopped on an unexpected error (play-once without mods)");
+    } catch (...) {
+    }
+}
+
 void KILN_CALL on_ready(void*) {
+    if (g_play_once) {
+        if (g_play_once_ran) return;  // one restore per process
+        g_play_once_ran = true;
+    }
     if (g_runtime) {
         // Kiln's plugin step, after the early pass prepared the runtime (and its on_ready started the worker): kiln.ui is
         // published now, so a key feed that began early attaches to it.
@@ -1034,7 +1142,8 @@ void KILN_CALL on_ready(void*) {
         set_status("source", "installed");
         // its own loader runs the profile's mods that are off in folders Kiln never writes into: said, once per process
         static std::atomic<bool> told_off{false};
-        if (!told_off.exchange(true)) skip_profile_off(nullptr);
+        if (g_play_once) play_once_not_run("ShroudForge's own loader (" + other + ") runs in this process, outside Kiln");
+        else if (!told_off.exchange(true)) skip_profile_off(nullptr);
         return finish("self-hosted", "ShroudForge's own loader (" + other + ") runs it. Kiln's adapter steps aside. Managed package switches still apply.");
     }
     if (!preference.aside.empty()) {
@@ -1048,15 +1157,32 @@ void KILN_CALL on_ready(void*) {
         static std::atomic<bool> reported{false};
         if (!reported.exchange(true))
             logf(env_off ? KILN_LOG_INFO : preference.level, "ShroudForge mods are off for this start: %s", why.c_str());
+        if (g_play_once) play_once_not_run(why);
         return finish("off", why);
     }
     if (!bundled.present && !installed.present) {
         logf(KILN_LOG_INFO, "no ShroudForge runtime: neither Kiln's bundled one (kiln/plugins/shroudforge/) nor an "
                             "installed ShroudForge (shroudforge/): nothing to host");
+        if (g_play_once) play_once_not_run("no ShroudForge runtime is installed");
         return finish("not-installed", "no ShroudForge runtime (bundled component missing, ShroudForge not installed)");
     }
     std::string reason;
-    if (!wanted(&reason)) {
+    if (g_play_once) {
+        // no mod, so no profile's word counts; KILN_SHROUDFORGE=0 still keeps every ShroudForge backend out
+        wchar_t env[8] = L"";
+        if (GetEnvironmentVariableW(L"KILN_SHROUDFORGE", env, 8) == 1 && env[0] == L'0') {
+            logf(KILN_LOG_INFO, "ShroudForge mods are off for this start: KILN_SHROUDFORGE=0");
+            play_once_not_run("KILN_SHROUDFORGE=0");
+            return finish("off", "KILN_SHROUDFORGE=0");
+        }
+        // nothing of ShroudForge's to put back: no runtime is loaded at all
+        if (!play_once::earlier_pass(view(read_text_if_there(sf_state_json())))) {
+            play_once_say(play_once::clean("no startup pass of ShroudForge is on record"));
+            return finish("off", "play-once without mods");
+        }
+        reason = "play-once without mods: ShroudForge puts its clean copy of the game data back over the output of its "
+                 "last startup pass, and runs nothing else";
+    } else if (!wanted(&reason)) {
         logf(KILN_LOG_INFO, "ShroudForge mods are off for this start: %s", reason.c_str());
         return finish("off", reason);
     }
@@ -1157,6 +1283,16 @@ void KILN_CALL on_ready(void*) {
             FreeLibrary(kfc);
             continue;
         }
+        // play once without mods: only the restore-only entry runs; a runtime without it (installed, or older) would
+        // have to run its startup preparation, which runs its mods, migrations and controller
+        if (g_play_once && !GetProcAddress(h, "shroudforge_restore_clean")) {
+            last_error = "the " + c->name + " ShroudForge runtime has no restore-only entry (shroudforge_restore_clean: older "
+                         "than Kiln 0.2.0-dev.32.25's)";
+            logf(KILN_LOG_WARN, "%s", last_error.c_str());
+            FreeLibrary(h);
+            FreeLibrary(kfc);
+            continue;
+        }
         g_kfc = kfc;
         g_runtime = h;
         prepare = p;
@@ -1166,7 +1302,15 @@ void KILN_CALL on_ready(void*) {
         chosen = c;
         break;
     }
-    if (!chosen && gated == order.size() && gated) return profile_off(image, gate_catalogs, gate_read);
+    if (!chosen && gated == order.size() && gated) {
+        if (!g_play_once) return profile_off(image, gate_catalogs, gate_read);
+        play_once_not_run("ShroudForge has no profile for this game build, so its runtime does not load");
+        return finish("off", "ShroudForge has no profile for this game build");
+    }
+    if (!chosen && g_play_once) {
+        play_once_not_run("no usable ShroudForge runtime: " + last_error);
+        return finish("failed", last_error);
+    }
     if (!chosen) {
         logf(KILN_LOG_ERROR, "no usable ShroudForge runtime (%s): ShroudForge mods do not run, Kiln runs on", last_error.c_str());
         return finish("failed", last_error);
@@ -1180,6 +1324,7 @@ void KILN_CALL on_ready(void*) {
          chosen->version.empty() ? "?" : chosen->version.c_str(), chosen->build.empty() ? "" : " ",
          chosen->build.c_str(), to_utf8(chosen->dir.wstring()).c_str());
     if (chosen == &bundled) seed_profiles(bundled.dir / L"profiles");
+    if (g_play_once) return play_once_restore();
     skip_profile_off(g_runtime);
     if (!reserve_writer()) {
         logf(KILN_LOG_ERROR, "ShroudForge cannot reserve the startup data writer (requires kiln-eml v2 in its early phase)");
@@ -1326,6 +1471,19 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
 extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_early(const KilnApi* api, KilnOwner owner, KilnPluginInfo* info) {
     const auto result = kiln_plugin_main(api, owner, info);
     if (result != KILN_OK) return result;
+    if (ksf::play_once_start()) {
+        // "Play once: Without mods" (play_once.h): restore-only, in this plugin's early on_ready. The core runs kiln-eml's
+        // on_ready first (early_plugins.h provider_before): kiln-eml puts its own output back and keeps the install lock,
+        // then this plugin calls ShroudForge's restore-only entry. The core loads no plugin at its plugin step in this
+        // mode, so there is no worker to start.
+        ksf::g_play_once = true;
+        info->on_ready = [](void*) {
+            try { ksf::on_ready(nullptr); }
+            catch (...) { ksf::play_once_threw(); }
+        };
+        info->on_unload = nullptr;
+        return KILN_OK;
+    }
     // The core runs this right after the early phase, before any service DLL: the worker starts here (in safe idle too,
     // where Kiln's plugin step never comes); kiln.ui is published only at that step (on_ready, g_runtime branch).
     info->on_ready = [](void*) { ksf::start_worker(true); };

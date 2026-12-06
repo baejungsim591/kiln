@@ -104,6 +104,13 @@ pub struct Outcome {
     /// it was not compared with it and nothing was claimed or restored.
     #[serde(rename = "staleBackup", skip_serializing_if = "std::ops::Not::not")]
     pub stale_backup: bool,
+    /// An idle start found game data that differs from the vanilla backup and is not output kiln-eml can prove it
+    /// wrote, and left it as it is (`reason` says why).
+    #[serde(skip)]
+    pub unproven: bool,
+    /// "Play once: Without mods" (play-once no-mods): what kiln-eml's restore did (plugin.rs `play_once_restore`).
+    #[serde(rename = "playOnce", skip_serializing_if = "Option::is_none")]
+    pub play_once: Option<PlayOnce>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<serde_json::Value>,
     /// kiln-eml: EML loaders (`dbghelp.dll`, `dinput8.dll` and renamed builds) found in this process when it stood aside
@@ -119,6 +126,25 @@ pub struct Outcome {
     // kiln-eml: only in the state file of a run that is going on (`phase: running`): what it is doing (progress.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<Live>,
+}
+
+/// The state file's `playOnce`: a "Play once: Without mods" start, in which no EML mod runs and kiln-eml puts back the
+/// EML output an earlier start left in the game data (its no-EML-mods restore, with its ownership checks).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlayOnce {
+    /// `restored`: EML's vanilla backup went back over kiln-eml's own output. `clean`: nothing of kiln-eml's to put back
+    /// (the game data is its backup's, or kiln-eml never patched it). `shroudforge`: a startup pass of ShroudForge is on
+    /// record, and the game data differs from the backup and is not kiln-eml's own output, or the backup (the .kfc.bak
+    /// pair ShroudForge shares as its working baseline) is of an earlier game build: ShroudForge's, which kiln-shroudforge
+    /// puts back right after (its shroudforge.json `playOnce` says whether it did). `left`: the same
+    /// with no ShroudForge pass on record (another loader's output), so it stays. `not-restored`: kiln-eml has no
+    /// trustworthy clean copy (its backup is of another game build) or its restore failed: the game starts anyway.
+    pub restore: &'static str,
+    /// The game data may still carry the mods of an earlier start (`left`, `not-restored`).
+    #[serde(rename = "mayBeModified")]
+    pub may_be_modified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl Outcome {
@@ -144,6 +170,8 @@ impl Outcome {
             loaders: Vec::new(),
             emf_loader: None,
             stale_backup: false,
+            unproven: false,
+            play_once: None,
             recovery: None,
             mods,
             progress: None,
@@ -328,6 +356,26 @@ fn other_game_running(game: &Utf8Path) -> bool {
     false
 }
 
+const UNSAFE_LOCK: &str = "unsafe game lock path";
+
+/// What a start says when the install lock cannot be taken. A lock that is busy (another game process of the install,
+/// another Kiln run) keeps its words; one the user cannot open, or a lock path that is a folder or a link, is not "in
+/// use", and says so with what to do (review, 2026-12-06: such a start stopped as if the game data were in use). The
+/// start stops before the game's entry point either way.
+fn lock_failure(game: &Utf8Path, e: &std::io::Error) -> String {
+    let lock = game.join(".kiln-eml.lock");
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        format!("this install's lock file ({lock}) cannot be opened: permission denied ({e}). Check that your user can \
+            write to the game folder (a read-only folder, one of another user, or one that antivirus folder protection \
+            guards), then start again")
+    } else if e.to_string() == UNSAFE_LOCK {
+        format!("this install's lock file ({lock}) is a folder or a link, not a file, so Kiln does not use it. Move it out \
+            of the game folder, then start again")
+    } else {
+        format!("game data is in use or cannot be locked: {e}")
+    }
+}
+
 pub(crate) fn lock_game(game: &Utf8Path) -> std::io::Result<()> {
     let game = game.canonicalize_utf8()?;
     // (the install by name or identity; public: exact canonical path)
@@ -343,7 +391,7 @@ pub(crate) fn lock_game(game: &Utf8Path) -> std::io::Result<()> {
     if held.iter().any(|(p, i, _)| crate::same_path::same(p.as_std_path(), *i, game.as_std_path(), id)) { return Ok(()); }
     let path = game.join(".kiln-eml.lock");
     if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file() || m.file_type().is_symlink()) {
-        return Err(std::io::Error::other("unsafe game lock path"));
+        return Err(std::io::Error::other(UNSAFE_LOCK));
     }
     let f = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(path)?;
     f.try_lock().map_err(std::io::Error::other)?;
@@ -551,7 +599,7 @@ pub fn run(cfg: &RunConfig, mut mods: Vec<Utf8PathBuf>, entries: Vec<Entry>) -> 
     if let Err(e) = lock_game(&cfg.game_dir) {
         out.start_blocked = true;
         out.phase = Phase::Failed;
-        out.error = Some(format!("game data is in use or cannot be locked: {e}"));
+        out.error = Some(lock_failure(&cfg.game_dir, &e));
         return finish(out);
     }
 
@@ -858,6 +906,7 @@ fn idle(cfg: &RunConfig, file: &str, progress: &Progress, out: &mut Outcome) {
     if !differ { return; }
     if let Err(why) = owned(cfg, file) {
         out.reason = Some(unproven_sentence(&why));
+        out.unproven = true;
         return;
     }
     out.restored = lua::restore(&cfg.game_dir, file);
@@ -1341,6 +1390,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    /// A lock that cannot be taken for another reason than "busy" says so (review, 2026-12-06): a lock path that is a
+    /// folder, and on Unix a lock file the user cannot open. The start still stops before the game's entry point.
+    #[test]
+    fn an_install_lock_that_cannot_be_taken_says_why() {
+        let d = Utf8PathBuf::from_path_buf(std::env::temp_dir()).unwrap().join(format!("kiln-eml-lock-words-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(".kiln-eml.lock")).unwrap();
+        let cfg = RunConfig { game_dir: d.clone(), file_name: Some("enshrouded".into()), cache_dir: d.join("cache"), patch: true,
+            ..Default::default() };
+        let out = run(&cfg, Vec::new(), Vec::new());
+        assert!(out.start_blocked && out.phase == Phase::Failed, "{out:?}");
+        assert!(out.error.as_deref().is_some_and(|e| e.contains(".kiln-eml.lock) is a folder or a link, not a file")), "{out:?}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::remove_dir(d.join(".kiln-eml.lock")).unwrap();
+            std::fs::write(d.join(".kiln-eml.lock"), b"").unwrap();
+            std::fs::set_permissions(d.join(".kiln-eml.lock"), std::fs::Permissions::from_mode(0)).unwrap();
+            let out = run(&cfg, Vec::new(), Vec::new());
+            assert!(out.start_blocked, "{out:?}");
+            assert!(out.error.as_deref().is_some_and(|e| e.contains("cannot be opened: permission denied")), "{out:?}");
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
     #[test]
     fn an_exited_process_leaves_no_stale_install_lock() {
         const CHILD: &str = "KILN_EML_EXIT_LOCK_TEST";
@@ -1460,7 +1534,7 @@ mod tests {
 
 #[cfg(test)]
 #[path = "runner_ownership_tests.rs"]
-mod ownership_tests;
+pub(crate) mod ownership_tests;
 
 #[cfg(test)]
 mod skip_reason_tests {

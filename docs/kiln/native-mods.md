@@ -11,7 +11,7 @@ Ultimate ASI Loader when Kiln is not installed: [modding/native-asi.md](modding/
 - The drop-in folder `<game>/kiln/native/<folder>/` (a folder with `native.json`): with no profile, or when the
   profile's `dropins` includes `native`. A drop-in whose id the profile lists too is skipped. A `.disabled` file in a
   drop-in folder switches it off. Servers use `kiln/native/<id>/` (the launcher syncs it there).
-- Not under play-once `no-mods`, not with an invalid profile.
+- Not under play-once `no-mods` (only Kiln's own data writers load there, restore-only), not with an invalid profile.
 
 ## native.json
 ```jsonc

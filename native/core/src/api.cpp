@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "crash.h"
+#include "early_plugins.h"
 #include "gates.h"
 #include "guard.h"
 #include "image.h"
@@ -702,6 +703,7 @@ std::vector<std::string> published_services() {
 // Services (kiln/services/*.dll, Kiln's own), then with kiln.json "plugins" on and not play-once no-mods: Kiln's own
 // plugins (kiln/plugins/kiln-*.dll), the profile's plugin entries, then the plugin drop-ins (the other DLLs in
 // kiln/plugins: LEGACY, or a profile with dropins incl. "plugin"). Every on_ready after all kiln_plugin_main calls.
+// Play-once no-mods: no plugin here; Kiln's game-data writers ran restore-only in the early step (early_plugins.h).
 // progress.json: step "services" runs while the service DLLs run kiln_plugin_main (count: service DLLs), step "plugins"
 // while the plugins do and then while every module runs on_ready ("Getting Kiln's services and plugins ready", count:
 // modules with an on_ready; kiln-vfx builds the mods' materials and VFX there and says so itself).
@@ -715,10 +717,13 @@ void load_plugins() {
     if (!config().plugins) {
         KLOG_I("plugins: off (kiln.json \"plugins\": false)");
     } else if (prof.mode == KILN_PROFILE_NO_MODS) {
-        KLOG_I("plugins: none this start (play-once no-mods)");
+        KLOG_I("plugins: none this start (play-once no-mods; Kiln's game-data writers ran in the early step only, to "
+               "put the clean game data back)");
     } else {
         done = 0;
-        for (const auto& file : list_dlls(paths().plugins, 1)) load_reported(file, "plugin", "plugins", &done, 0);
+        for (const auto& file : list_dlls(paths().plugins, 1))
+            if (early_plugins::own_plugin_loads(true, prof.mode, u8(file.filename()), false))
+                load_reported(file, "plugin", "plugins", &done, 0);
         for (const auto& e : prof.mods[KILN_PROFILE_KIND_PLUGIN]) {
             const std::filesystem::path file = to_wide(e.path);
             if (!e.enabled) {

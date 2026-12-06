@@ -111,11 +111,21 @@ The early step:
 3. Calls each `on_ready`.
 
 kiln-eml publishes `kiln.eml` in its `kiln_plugin_early` and runs the mods in `on_ready`, so other early plugins can
-hand it mods first (section 6). It does not run with kiln.json `"plugins": false`, play-once no-mods, or an invalid
-profile. **Limit:** in those starts, and in a play-once vanilla start (no Kiln code at all), nothing puts the game data
-back, so the archives keep the last EML patch: such a start runs vanilla code on EML-patched data. To get truly vanilla
-data, switch the EML mods off in the active profile and start once normally through Kiln (that start restores what
-kiln-eml wrote), or use Steam's "Verify integrity of game files" ([client.md](client.md#boot-and-side)). Later in the same boot the plugin step loads the DLL again: `kiln_plugin_main` returns OK and does nothing.
+hand it mods first (section 6). It does not run with kiln.json `"plugins": false` or an invalid profile.
+**Play once without mods** (since 0.2.0-dev.32.25): the core loads kiln-eml at its early step in a restore-only mode.
+It collects and runs no EML mod (profile entries, drop-ins and other plugins' mods alike) and runs its no-EML-mods
+restore, with all its ownership checks: its own output goes back to the vanilla backup, output it cannot prove it wrote
+stays. When a ShroudForge startup pass is on record (the two share the `.kfc.bak` pair), data that is not kiln-eml's
+own, or a backup of an earlier game build, is left to kiln-shroudforge, which calls ShroudForge's restore-only entry
+right after it (it restores only output ShroudForge can prove its last pass left).
+`kiln/state/eml.json` `playOnce` says which: `restored`, `clean`, `shroudforge`, `left` or `not-restored`, with
+`mayBeModified` and, when there is one, `reason`. With no trustworthy clean copy (the backup is of an earlier game
+build, and no ShroudForge pass is on record) the start goes on anyway, with one kiln.log warning. A busy install
+lock still stops the start, as in every start. On a game build Kiln has not verified, a no-mods start is safe idle and
+restores nothing. **Limit:** a `"plugins": false` start, an invalid profile and a play-once vanilla start (no Kiln
+code at all) put nothing back, so the archives keep the last EML patch: such a start runs vanilla code on EML-patched
+data. To get truly vanilla data there, start once "without mods" through Kiln, or use Steam's "Verify integrity of
+game files" ([client.md](client.md#boot-and-side)). Later in the same boot the plugin step loads the DLL again: `kiln_plugin_main` returns OK and does nothing.
 With an older kiln-core that has no early step, the run happens there instead, still before the game's entry point.
 
 ### Which mods

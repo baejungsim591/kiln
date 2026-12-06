@@ -6,7 +6,9 @@
 // policy any; hooks::serve_early in boot.cpp), for plugins that hook game code while they initialise (kiln-shroudforge).
 //
 // Which DLLs: kiln-*.dll whose PE export directory defines "kiln_plugin_early" (checked through a read-only mapping,
-// so other plugins are not loaded early). Not with kiln.json "plugins": false, play-once no-mods or an invalid profile.
+// so other plugins are not loaded early). Not with kiln.json "plugins": false or an invalid profile. Play-once no-mods
+// loads only Kiln's two game-data writers, kiln-eml and kiln-shroudforge, which put the clean game data back there
+// (restore-only, no mod runs: early_plugins.h own_plugin_loads).
 // Order: every early DLL is loaded first (file-name order), then every kiln_plugin_early, then every on_ready, so one
 // early plugin can find another's exports in its kiln_plugin_early (GetModuleHandle + GetProcAddress) whatever the
 // names. The same DLL is loaded again later as a normal plugin (kiln_plugin_main at the plugin step, when hooks are on).
@@ -73,7 +75,7 @@ void KILN_CALL run_ready(void* p) {
 
 void run() {
     const auto& prof = profile::state();
-    if (!config().plugins || prof.mode == KILN_PROFILE_NO_MODS || prof.mode == KILN_PROFILE_INVALID) return;
+    if (!config().plugins || prof.mode == KILN_PROFILE_INVALID) return;
     std::error_code ec;
     if (!std::filesystem::is_directory(paths().plugins, ec)) return;
     std::vector<std::filesystem::path> files;
@@ -84,8 +86,12 @@ void run() {
         std::wstring n = e.path().filename().wstring();
         CharLowerBuffW(n.data(), static_cast<DWORD>(n.size()));
         if (n.size() < 10 || n.rfind(L"kiln-", 0) != 0 || n.compare(n.size() - 4, 4, L".dll") != 0) continue;
+        if (!own_plugin_loads(config().plugins, prof.mode, to_utf8(e.path().filename().wstring()), true)) continue;
         if (has_early_export(e.path())) files.push_back(e.path());
     }
+    if (prof.mode == KILN_PROFILE_NO_MODS)
+        KLOG_I("early plugins: play-once no-mods: no mods; of Kiln's own plugins only its game-data writers load "
+               "(kiln-eml.dll, kiln-shroudforge.dll: %zu here), to put the clean game data back", files.size());
     if (files.empty()) return;
     std::sort(files.begin(), files.end());
     static std::vector<Early> early;  // lives for the process (on_ready and the plugins keep pointers into it)

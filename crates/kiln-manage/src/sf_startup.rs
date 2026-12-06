@@ -17,9 +17,12 @@
 //! that start or later ([`BOOT_SLACK`]), and something ran ShroudForge then. Kiln's adapter (kiln-shroudforge) says in
 //! `kiln/state/shroudforge.json` whether it hosted ShroudForge or found ShroudForge's own loader in the process
 //! (`self-hosted`); that word counts only when the adapter wrote it in Kiln's last start (its `pid` and `updated` against
-//! boot.json's `pid` and `started`). A start that skips Kiln's plugins ("Play once: without mods") leaves the adapter's
-//! word and ShroudForge's record as an earlier start left them: nothing is said about it unless ShroudForge's own loader
-//! wrote a newer record. ShroudForge does not take a failed pass as done (`calculate_preparation_fingerprint.rs`
+//! boot.json's `pid` and `started`). A "Play once: without mods" start (since 0.2.0-dev.32.25) calls ShroudForge's
+//! restore-only entry (no pass, so no record of one) when an earlier pass is on record, to put the clean game data back,
+//! and the adapter writes its word for that start: `off` with `playOnce` (`failed` when no runtime could be used), so
+//! [`failure`] finds no failed pass of that start. A start that skips Kiln's plugins (kiln.json `"plugins":
+//! false`, safe idle) leaves the adapter's word and ShroudForge's record as an earlier start left them: nothing is said
+//! about it unless ShroudForge's own loader wrote a newer record. ShroudForge does not take a failed pass as done (`calculate_preparation_fingerprint.rs`
 //! `matches` wants `applied`), so every start in which it runs writes `preparing` and then the new outcome over it.
 //!
 //! Kiln's ShroudForge (since 0.2.0-dev.29.18) runs a pass that failed in one mod's own code once more without that mod
