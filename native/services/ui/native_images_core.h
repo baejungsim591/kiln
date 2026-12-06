@@ -43,7 +43,8 @@ enum : uint32_t {
 // key took for this many render frames is given back to the game.
 inline constexpr uint64_t kFreeFrames = 600;
 // A UI frame may be built while the render thread still records the one before it (RE.md 11.1): resolve stamps the
-// clock's next frame plus this many, so an image a UI frame drew is never reused before the GPU finished that frame.
+// clock's next frame plus this many (read before the bind and again after it, as the render thread may move on
+// meanwhile), so an image a UI frame drew is never reused before the GPU finished that frame.
 inline constexpr uint64_t kUiLead = 1;
 // Kiln's housekeeping, not a limit on mods: after the game made no image and none of Kiln's could go, supplies answer
 // Deferred/OutOfMemory until an image can go, one is given back, or this many render frames passed (the game may have

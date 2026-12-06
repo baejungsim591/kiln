@@ -488,7 +488,7 @@ capability row:
   Missing and its layer supplies it again.
 - **Draw** (the game's main thread, inside the map's draw): the image is registered in the game's UI image registry once,
   bound again on every use, and its last use stamped with the GPU frame clock's next frame plus one (a UI frame may be
-  built ahead of the render thread).
+  built ahead of the render thread), read again after the bind (the render thread may move on meanwhile).
 - **Give back**: an image is reused, its UI id freed (on the UI thread) or the image released (on the render thread)
   only once the GPU frame clock's completed frame reached its last use. A free image no tile took for 600 frames goes
   back to the game. When the game makes no image, Kiln gives back its kept images, then the least recently drawn tile's

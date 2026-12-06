@@ -401,6 +401,10 @@ KilnResult Core::resolve(KilnHandle pool, uint64_t key, const void* widget, Kiln
     std::lock_guard lk(mu_);
     auto iit = images_.find(image);
     if (iit != images_.end()) {
+        // the render thread may have moved the clock on between the stamp and the bind (the game calls ran outside the
+        // lock): the draw lands after the newer next, so the stamp follows it before the pin goes
+        uint64_t next = 0, completed = 0;
+        if (e_.clock(&next, &completed)) iit->second.last_use = std::max(iit->second.last_use, next + kUiLead);
         --iit->second.pins;
         if (fresh && reg == Call::ok && id) iit->second.ids.emplace_back(registry, id);
     }

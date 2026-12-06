@@ -37,6 +37,7 @@ struct Fake final : knimg::Engine {
     size_t id_capacity = 1000;
     bool map_null = false;    // Upload's staging allocation fails (no mapped pointer)
     bool fault_upload = false, fault_bind = false;
+    uint64_t advance_at_bind = 0;  // the render thread moves the clock on just before a bind (between resolve's locks)
     uint64_t next_index = 0;
     struct Img {
         uint32_t w = 0, h = 0;
@@ -144,6 +145,7 @@ struct Fake final : knimg::Engine {
         ++calls;
         if (check_threads && std::this_thread::get_id() != ui_thread) bad("bind off the UI thread");
         if (fault_bind) return Call::faulted;
+        next += advance_at_bind, completed += advance_at_bind;
         auto it = ids.find({reg, id});
         if (it == ids.end() || it->second != ref.hi || !live.count(ref.hi)) bad("bind of an id that is not registered to a live image");
         else live[ref.hi].last_draw = std::max(live[ref.hi].last_draw, next + 1);
@@ -803,6 +805,34 @@ void test_threads() {
     CHECK(r.f.violations == 0 && r.f.unregisters > 0 && r.f.releases > 0);
 }
 
+// 20. the render thread moves the clock on between resolve's stamp and its bind (the game calls run outside the lock):
+// the draw lands after the newer next, so the image's last use follows the clock read after the bind; a same-size tile
+// reuses it only once that frame is done
+void test_clock_moves_during_bind() {
+    Rig r;
+    const KilnHandle p = r.pool();
+    r.supply(p, 1, 4, 4);
+    r.step(2);
+    r.f.next = 30, r.f.completed = 28;
+    r.f.advance_at_bind = 1;
+    CHECK(r.use(p, 1).state == KILN_NIMG_READY);  // stamped at next 30, bound at next 31: the draw may land in 32
+    r.f.advance_at_bind = 0;
+    r.c.release(p, 1);
+    r.f.next = 33, r.f.completed = 31;  // frame 31 done, 32 may still draw it
+    r.pump();
+    CHECK(r.c.free_images() == 0);
+    r.supply(p, 2, 4, 4);
+    r.pump();
+    CHECK(r.f.allocs == 2);  // a new image, not the one frame 32 may draw
+    r.f.next = 34, r.f.completed = 32;
+    r.pump();
+    CHECK(r.c.free_images() == 1);
+    r.supply(p, 3, 4, 4);
+    r.pump();
+    CHECK(r.f.allocs == 2 && r.f.uploads == 3);  // now reused in place
+    CHECK(r.f.violations == 0);
+}
+
 // 19. backpressure: the copies waiting may hold up to pending_budget (the largest upload heap limit seen) of Kiln's
 // memory; over it supply answers Deferred/OutOfMemory before any copy; one copy is always taken when nothing waits
 void test_backpressure() {
@@ -909,6 +939,7 @@ int main() {
     test_threads();
     test_storm();
     test_backpressure();
+    test_clock_moves_during_bind();
     std::printf("native images: %d checks, %d failures\n", checks.load(), failures.load());
     return failures ? 1 : 0;
 }
