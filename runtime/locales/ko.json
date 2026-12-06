@@ -61,6 +61,31 @@
         "callback": "사용",
         "commands": "명령어 목록"
       }
+    },
+    "log": {
+      "key": "채팅 기록 (채팅 입력란에서)",
+      "title": "채팅 기록",
+      "lines": {
+        "other": "{count}줄"
+      },
+      "matches": {
+        "other": "{count}개 일치"
+      },
+      "copied": "복사함",
+      "search": "검색",
+      "search_hint": "입력해서 검색",
+      "none": "아직 채팅 줄이 없습니다",
+      "no_match": "일치하는 줄이 없습니다",
+      "separator": "다른 서버 또는 월드",
+      "filter": {
+        "all": "전체",
+        "players": "플레이어",
+        "server": "서버와 모드",
+        "mine": "내 글"
+      },
+      "clear": "비우기",
+      "keys": "PageUp/PageDown: 페이지 · 위/아래: 선택 · Enter: 채팅에 넣기 · Ctrl+C: 복사 · Tab: 필터 · Esc: 뒤로",
+      "keys_pad": "방향 패드: 선택 · {page}: 페이지 · {pick}: 채팅에 넣기 · {filter}: 필터 · {back}: 뒤로"
     }
   },
   "language": {
@@ -572,7 +597,8 @@
     "unbind": "지정 해제",
     "toast": {
       "wheel_menu": "Kiln 메뉴 키는 휠({key})에 둘 수 없습니다. 스크롤하면 메뉴가 닫히기 때문입니다",
-      "pad_menu": "Kiln 메뉴 키는 컨트롤러 버튼일 수 없습니다({key}): 메뉴는 키보드나 마우스 버튼으로 엽니다"
+      "pad_menu": "Kiln 메뉴 키는 컨트롤러 버튼일 수 없습니다({key}): 메뉴는 키보드나 마우스 버튼으로 엽니다",
+      "chat_log_mouse": "채팅 기록 키는 마우스에 둘 수 없습니다 ({key}): 키나 컨트롤러 버튼으로 엽니다"
     }
   },
   "network": {

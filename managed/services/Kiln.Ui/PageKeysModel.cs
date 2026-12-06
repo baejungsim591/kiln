@@ -278,6 +278,8 @@ internal sealed class KeyCapture
             if (_device == KeyDevice.Keyboard)
             {
                 if (pad) return Refuse("keyspage.refused.want_keyboard");
+                if (_id == ChatLogKey.Id && (MouseKeys.IsWheel(vk) || MouseKeys.IsButton(vk)))
+                    return Refuse("keyspage.refused.chat_log_mouse");  // the chat field gets no mouse buttons
                 // a key, or the middle or a side button, or a notch of the wheel; a punctuation key by its place
                 chord = new KeyChord(KeyNames.PressCode(vk, scan), mods & (KeyMods.Ctrl | KeyMods.Shift | KeyMods.Alt));
                 return End(CaptureStep.Bind);

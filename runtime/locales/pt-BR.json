@@ -62,6 +62,33 @@
         "callback": "Usar",
         "commands": "Lista de comandos"
       }
+    },
+    "log": {
+      "key": "Registro do chat (no campo de chat)",
+      "title": "Registro do chat",
+      "lines": {
+        "one": "{count} linha",
+        "other": "{count} linhas"
+      },
+      "matches": {
+        "one": "{count} resultado",
+        "other": "{count} resultados"
+      },
+      "copied": "Copiado",
+      "search": "Buscar",
+      "search_hint": "Digite para buscar",
+      "none": "Ainda não há linhas de chat",
+      "no_match": "Nenhuma linha corresponde",
+      "separator": "Outro servidor ou mundo",
+      "filter": {
+        "all": "Tudo",
+        "players": "Jogadores",
+        "server": "Servidor e mods",
+        "mine": "Minhas"
+      },
+      "clear": "Limpar",
+      "keys": "PageUp/PageDown: página · Cima/Baixo: escolher · Enter: pôr no chat · Ctrl+C: copiar · Tab: filtro · Esc: voltar",
+      "keys_pad": "Direcional: escolher · {page}: página · {pick}: pôr no chat · {filter}: filtro · {back}: voltar"
     }
   },
   "language": {
@@ -578,7 +605,8 @@
     "unbind": "Desatribuir",
     "toast": {
       "wheel_menu": "A tecla do menu do Kiln não pode ficar na roda ({key}): ela fecharia o menu enquanto você rola",
-      "pad_menu": "A tecla do menu do Kiln não pode ser um botão do controle ({key}): o menu é aberto pelo teclado ou por um botão do mouse"
+      "pad_menu": "A tecla do menu do Kiln não pode ser um botão do controle ({key}): o menu é aberto pelo teclado ou por um botão do mouse",
+      "chat_log_mouse": "A tecla do registro do chat não pode ficar no mouse ({key}): ele abre com uma tecla ou um botão do controle"
     }
   },
   "network": {

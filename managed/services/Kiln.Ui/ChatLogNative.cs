@@ -69,6 +69,19 @@ internal static unsafe class ChatLogNative
         return page with { Records = records, First = first.First };
     }
 
+    /// <summary>kiln.ui keeps a chat log (ui.chatLog on, a build with chat.ui.log): a page header only, no lines read.</summary>
+    internal static bool Available()
+    {
+        var f = UiNativeChatLines.Slot;
+        if (f == null) return false;
+        var header = stackalloc byte[PageHeader];
+        var io = new UiNativeChatLines.ChatLines
+        {
+            Size = (uint)sizeof(UiNativeChatLines.ChatLines), Operation = OpRead, Link = uint.MaxValue, DataLen = PageHeader, Data = header,
+        };
+        return f(&io) == UiNative.Ok;
+    }
+
     /// <summary>Empties the log (the panel's Clear); false without one.</summary>
     internal static bool Clear()
     {

@@ -212,7 +212,31 @@ The client side of `Click` and `Log` in Caps (lane chat-click-native; code `nati
   lines) in the game's memory only: nothing is written to a file or `kiln.log`, and it ends with the game. A separator
   marks a change of server or world; a player's line keeps its speaker's name and whether it was the player's own, a join
   or leave notice the text the game drew, a Kiln line its rich pieces. EMF's protocol lines (which kiln-emf takes out)
-  never get there. The scrollback panel reads it (PageUp in the chat, slice S4.2).
+  never get there. The chat log panel reads it (below).
+- **The chat log panel** (slice S4.2, 0.2.0-dev.32.25; `managed/services/Kiln.Ui/ChatLogPanel.cs`, the player's side in
+  [chat-history.md](../chat-history.md#chat-log-panel)). It opens while the game's chat field has typing focus (HUD chat
+  or the Social tab) on the Kiln key binding `kiln.chat.log` (category Kiln, default `PageUp`, `Consume` false so the
+  key stays the game's in play; the Keys page rebinds it to any key, a place-based key such as `Backquote`, a `Key223`
+  code, a chord, or a controller `Pad:` chord; the mouse and wheel are refused because the chat field gets no mouse
+  keys). kiln.ui's chat key router (`native/services/ui/chat_keys.h`) owns the panel's open state and queues its own
+  `Log*` actions, separate from completion's and history's, so a key right after the binding already goes to the panel.
+  The binding is matched by virtual key or by scan code (the sink now passes the scan code). The chat completion slot
+  gained ops 6 (set the binding: code and mods, 0 turns it off), 7 (take one panel action, with the field's snapshot,
+  without taking completion's actions), 8 (close) and 9 (put a whole line in the field, any text, with the same
+  revision and draft checks as op 3). While open the router takes Up/Down, PageUp/PageDown, Enter, Esc, Backspace,
+  Tab/Shift+Tab, Ctrl+C and printable characters (AltGr too); other keys are swallowed except Alt chords; the binding
+  closes it unless it is one of those keys. A pad binding is a `Pad:` chord; with the panel open the D-pad chooses,
+  LB/RB page, A puts the line in the field, X cycles filters, B steps back. Ctrl+R search, the match list and an open
+  action list come first; losing focus and an IME composition close the panel.
+  The panel reads the log through `ChatLogNative` (ops 6 and 7 of the `chat_lines` slot), every 250 ms while open, and
+  draws a rich line's pieces from its RichLine (`ChatLinesCodec`) with their colours, bold, italic (drawn upright),
+  underline, strike, hover text and click action; a click runs through `ChatLineActions.Activate` only while the line is
+  from the current server link and its kept action still matches the logged one. Search is case-insensitive over the
+  line as shown (name included); filters: Players (spoken lines), Server and mods (everything else), Mine (own lines).
+  Enter puts the message (without the speaker's name), cut to 256 UTF-8 bytes on one line; Ctrl+C copies the line as
+  shown. Clear empties the log (`chat_lines` op 7) and does not touch the game's chat. It needs the chat log (`chatLog`)
+  and Tab completion (`chatCompletion`, the router's slot) on. Client only, no protocol change: vanilla, EMF and Kiln
+  servers and offline worlds all work. No chat text is logged.
 - **Switches** (kiln.json `"ui"`, read at start; the environment wins): `"chatClicks": false` or `KILN_CHAT_CLICKS=0`
   (clickable lines off), `"chatLog": false` or `KILN_CHAT_LOG=0` (no chat log), `"chatLogLines": N` (200-10000 lines,
   default 2000). Sigdb features `chat.ui.click`, `chat.ui.log` and `chat.ui.lognames` (the names and drawn notices; without

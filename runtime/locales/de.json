@@ -62,6 +62,33 @@
         "callback": "Verwenden",
         "commands": "Befehlsliste"
       }
+    },
+    "log": {
+      "key": "Chatprotokoll (im Chatfeld)",
+      "title": "Chatprotokoll",
+      "lines": {
+        "one": "{count} Zeile",
+        "other": "{count} Zeilen"
+      },
+      "matches": {
+        "one": "{count} Treffer",
+        "other": "{count} Treffer"
+      },
+      "copied": "Kopiert",
+      "search": "Suche",
+      "search_hint": "Tippen zum Suchen",
+      "none": "Noch keine Chatzeilen",
+      "no_match": "Keine passenden Zeilen",
+      "separator": "Anderer Server oder andere Welt",
+      "filter": {
+        "all": "Alle",
+        "players": "Spieler",
+        "server": "Server und Mods",
+        "mine": "Meine"
+      },
+      "clear": "Leeren",
+      "keys": "PageUp/PageDown: blättern · Hoch/Runter: wählen · Enter: in den Chat · Ctrl+C: kopieren · Tab: Filter · Esc: zurück",
+      "keys_pad": "Steuerkreuz: wählen · {page}: blättern · {pick}: in den Chat · {filter}: Filter · {back}: zurück"
     }
   },
   "language": {
@@ -580,7 +607,8 @@
     "unbind": "Lösen",
     "toast": {
       "wheel_menu": "Die Taste des Kiln-Menüs kann nicht auf dem Mausrad liegen ({key}): Sie würde das Menü schließen, während du darin scrollst",
-      "pad_menu": "Die Taste des Kiln-Menüs kann keine Controller-Taste sein ({key}): Das Menü öffnet sich über die Tastatur oder eine Maustaste"
+      "pad_menu": "Die Taste des Kiln-Menüs kann keine Controller-Taste sein ({key}): Das Menü öffnet sich über die Tastatur oder eine Maustaste",
+      "chat_log_mouse": "Die Taste des Chatprotokolls kann nicht auf der Maus liegen ({key}): Es öffnet sich über eine Taste oder eine Controller-Taste"
     }
   },
   "network": {

@@ -61,6 +61,31 @@
         "callback": "使う",
         "commands": "コマンド一覧"
       }
+    },
+    "log": {
+      "key": "チャットログ（チャット欄で）",
+      "title": "チャットログ",
+      "lines": {
+        "other": "{count} 行"
+      },
+      "matches": {
+        "other": "{count} 件一致"
+      },
+      "copied": "コピーしました",
+      "search": "検索",
+      "search_hint": "入力して検索",
+      "none": "チャットの行はまだありません",
+      "no_match": "一致する行はありません",
+      "separator": "別のサーバーまたはワールド",
+      "filter": {
+        "all": "すべて",
+        "players": "プレイヤー",
+        "server": "サーバーと Mod",
+        "mine": "自分"
+      },
+      "clear": "消去",
+      "keys": "PageUp/PageDown: ページ · 上/下: 選ぶ · Enter: チャットに入力 · Ctrl+C: コピー · Tab: フィルター · Esc: 戻る",
+      "keys_pad": "十字キー: 選ぶ · {page}: ページ · {pick}: チャットに入力 · {filter}: フィルター · {back}: 戻る"
     }
   },
   "language": {
@@ -572,7 +597,8 @@
     "unbind": "解除",
     "toast": {
       "wheel_menu": "Kiln メニューのキーはホイール（{key}）にできません: スクロールするとメニューが閉じてしまいます",
-      "pad_menu": "Kiln メニューのキーはコントローラーのボタンにできません（{key}）：メニューはキーボードかマウスのボタンで開きます"
+      "pad_menu": "Kiln メニューのキーはコントローラーのボタンにできません（{key}）：メニューはキーボードかマウスのボタンで開きます",
+      "chat_log_mouse": "チャットログのキーはマウスにできません（{key}）：キーかコントローラーのボタンで開きます"
     }
   },
   "network": {

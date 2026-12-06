@@ -62,6 +62,33 @@
         "callback": "Usa",
         "commands": "Elenco comandi"
       }
+    },
+    "log": {
+      "key": "Registro della chat (nel campo della chat)",
+      "title": "Registro della chat",
+      "lines": {
+        "one": "{count} riga",
+        "other": "{count} righe"
+      },
+      "matches": {
+        "one": "{count} risultato",
+        "other": "{count} risultati"
+      },
+      "copied": "Copiato",
+      "search": "Cerca",
+      "search_hint": "Scrivi per cercare",
+      "none": "Ancora nessuna riga di chat",
+      "no_match": "Nessuna riga corrispondente",
+      "separator": "Un altro server o mondo",
+      "filter": {
+        "all": "Tutto",
+        "players": "Giocatori",
+        "server": "Server e mod",
+        "mine": "Mie"
+      },
+      "clear": "Svuota",
+      "keys": "PageUp/PageDown: pagina · Su/Giù: scegli · Invio: metti in chat · Ctrl+C: copia · Tab: filtro · Esc: indietro",
+      "keys_pad": "Croce direzionale: scegli · {page}: pagina · {pick}: metti in chat · {filter}: filtro · {back}: indietro"
     }
   },
   "language": {
@@ -578,7 +605,8 @@
     "unbind": "Rimuovi",
     "toast": {
       "wheel_menu": "Il tasto del menu di Kiln non può stare sulla rotellina ({key}): chiuderebbe il menu mentre lo scorri",
-      "pad_menu": "Il tasto del menu Kiln non può essere un pulsante del controller ({key}): il menu si apre dalla tastiera o con un pulsante del mouse"
+      "pad_menu": "Il tasto del menu Kiln non può essere un pulsante del controller ({key}): il menu si apre dalla tastiera o con un pulsante del mouse",
+      "chat_log_mouse": "Il tasto del registro della chat non può essere sul mouse ({key}): si apre con un tasto o un pulsante del controller"
     }
   },
   "network": {

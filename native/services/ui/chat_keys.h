@@ -9,6 +9,7 @@
 #include <deque>
 #include <mutex>
 
+#include "key_names.h"
 #include "pad_keys.h"
 
 namespace kui::chat_keys {
@@ -20,8 +21,20 @@ enum class Action : uint8_t {
     SearchStart = 8, SearchOlder = 9, SearchNewer = 10,
     SearchAccept = 11, SearchCancel = 12, SearchBackspace = 13,
     SearchCharacter = 14,
-    Choose = 15  // Enter (or the pad's A) in a chat line's open choices list (Kiln.Ui ChatActionPopup)
+    Choose = 15,  // Enter (or the pad's A) in a chat line's open choices list (Kiln.Ui ChatActionPopup)
+    // The chat log panel (Kiln.Ui ChatLogPanel, #44 S4.2), on a queue of its own (take_log): the panel's binding opened or
+    // closed it, or a key or a typed character while it is open.
+    LogOpen = 16, LogClose = 17, LogOlder = 18, LogNewer = 19, LogPageOlder = 20, LogPageNewer = 21,
+    LogAccept = 22, LogBack = 23, LogCopy = 24, LogFilterNext = 25, LogFilterPrevious = 26,
+    LogBackspace = 27, LogCharacter = 28
 };
+
+// A binding's key that types a character in a text field (no Ctrl or Alt held): Space, digits, letters, the keypad's
+// digits and operators, punctuation. Its WM_CHAR is kept from the field when the press opened or closed the panel.
+constexpr bool types_character(uint32_t vk, uint32_t mods) {
+    return (mods & 5u) == 0 && (vk == 0x20 || (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z') ||
+                                (vk >= 0x60 && vk <= 0x6F && vk != 0x6C) || keys::oem(vk));
+}
 
 // What ends a history browse: actual typed characters, not the transient
 // before/after difference of the game's own chat widget.
@@ -52,6 +65,10 @@ public:
             choice_escape_held_.store(false, std::memory_order_release);
             keyboard_.store(false, std::memory_order_release);  // a pad keyboard request belongs to this focus
             for (auto& held : search_keys_down_) held.store(false, std::memory_order_release);
+            log_open_.store(false, std::memory_order_release);  // the chat closed: so did its log panel
+            log_chord_down_.store(false, std::memory_order_release);
+            log_char_guard_.store(false, std::memory_order_release);
+            log_pending_.clear();
         } else {
             active_.store(true, std::memory_order_release);
         }
@@ -93,6 +110,11 @@ public:
     }
     // IME owns the keyboard once a composition starts; native search fails closed.
     void ime_started() {
+        if (log_open_.exchange(false, std::memory_order_acq_rel)) {  // the IME types into the field: the panel closes
+            std::lock_guard lock(mu_);
+            log_pending_.clear();
+            log_pending_.push_back({Action::LogClose, 0});
+        }
         if (!searching_.exchange(false, std::memory_order_acq_rel)) return;
         std::lock_guard lock(mu_);
         pending_.clear();
@@ -134,7 +156,8 @@ public:
 
     // Raw/legacy keydown is deduplicated by input.cpp. This method MUST never
     // swallow key releases; native game input needs those to avoid stuck keys.
-    bool key(uint32_t vk, uint32_t mods, bool down) {
+    // `scan`: the press's scan code (0: none), for a log panel binding on a punctuation key's place (key_names.h).
+    bool key(uint32_t vk, uint32_t mods, bool down, uint32_t scan = 0) {
         constexpr uint32_t kUp = 0x26, kDown = 0x28, kTab = 0x09, kEscape = 0x1b;
         constexpr uint32_t kReturn = 0x0d, kBack = 0x08, kCtrl = 1, kShift = 2, kAlt = 4;
         if (!down) {
@@ -150,9 +173,12 @@ public:
                 // one-character guard until it arrives or another press starts.
             }
             if (vk == kEscape) choice_escape_held_.store(false, std::memory_order_release);
+            if (log_matches(vk, scan)) log_chord_down_.store(false, std::memory_order_release);
             return false; // NEVER intercept releases, including search's
         }
         if (!focused()) return false;
+        // The character guard of the log panel's binding lasts until the next press of another key.
+        if (!log_matches(vk, scan)) log_char_guard_.store(false, std::memory_order_release);
         // The rest of a held Enter or Esc whose press a chat line's choices list took (the key's auto-repeat, with its
         // WM_CHAR) is the list's until the release, also once the pick or the close shut the list: it never sends the
         // line (with the text a "suggest" choice just put in the field) or closes the chat.
@@ -170,7 +196,7 @@ public:
             escape_char_pending_.store(false, std::memory_order_release);
         const bool history_enabled = history_.load(std::memory_order_acquire);
         const bool can_search = history_enabled && search_enabled_.load(std::memory_order_acquire);
-        if (can_search && vk == 'R' && (mods == kCtrl || mods == (kCtrl | kShift))) {
+        if (can_search && !log_open() && vk == 'R' && (mods == kCtrl || mods == (kCtrl | kShift))) {
             if (!searching() && mods != kCtrl) return false;
             std::lock_guard lock(mu_);
             if (pending_.size() >= 32) {
@@ -270,6 +296,9 @@ public:
             }
         }
 
+        if (log_enabled() && (log_open() || (log_matches(vk, scan) && mods == log_mods_.load(std::memory_order_acquire))))
+            return log_press(vk, mods, scan);
+
         constexpr uint8_t kEnabled = 1, kSuggestions = 2, kList = 4;
         const uint8_t comp = completion_.load(std::memory_order_acquire);
         const bool completion_enabled = (comp & kEnabled) != 0;
@@ -311,8 +340,9 @@ public:
         constexpr uint32_t kPadUp = pad::kVkFirst + 0, kPadDown = pad::kVkFirst + 1, kPadLB = pad::kVkFirst + 8,
                            kPadRB = pad::kVkFirst + 9, kPadA = pad::kVkFirst + 12, kPadB = pad::kVkFirst + 13,
                            kPadY = pad::kVkFirst + 15;
-        if (!down || mods != 0 || !focused() || searching()) return false;
-        if (choices_open()) {
+        constexpr uint32_t kPadX = pad::kVkFirst + 14;
+        if (!down || !focused() || searching()) return false;
+        if (mods == 0 && choices_open()) {
             // a chat line's open choices list: D-pad Up/Down and RB/LB move, A picks, B closes
             Action pick{};
             if (vk == kPadUp) pick = Action::SelectOlder;
@@ -327,6 +357,28 @@ public:
                 return true;
             }
         }
+        if (log_enabled()) {
+            // the chat log panel: its binding ("Pad:" and a button) opens it; open, the D-pad moves, LB/RB page, A puts the
+            // line in the field, B steps back, X the next filter, the binding again closes it; Y still asks for the keyboard
+            const bool chord = pad::is_pad(vk) && vk == log_vk_.load(std::memory_order_acquire) &&
+                               mods == log_mods_.load(std::memory_order_acquire);
+            Action action{};
+            if (log_open() && mods == 0) {
+                if (vk == kPadUp) action = Action::LogOlder;
+                else if (vk == kPadDown) action = Action::LogNewer;
+                else if (vk == kPadLB) action = Action::LogPageOlder;
+                else if (vk == kPadRB) action = Action::LogPageNewer;
+                else if (vk == kPadA) action = Action::LogAccept;
+                else if (vk == kPadB) action = Action::LogBack;
+                else if (vk == kPadX) action = Action::LogFilterNext;
+            }
+            if (action == Action{} && chord) action = log_open() ? Action::LogClose : Action::LogOpen;
+            if (action != Action{}) {
+                log_push(action, 0);
+                return true;
+            }
+        }
+        if (mods != 0) return false;
         if (vk == kPadY) {
             if (!pad_keyboard_.load(std::memory_order_acquire)) return false;
             keyboard_.store(true, std::memory_order_release);
@@ -368,6 +420,49 @@ public:
         return keyboard_.exchange(false, std::memory_order_acq_rel);
     }
 
+    // ---- the chat log panel (Kiln.Ui ChatLogPanel, #44 S4.2) ----
+    // Its Kiln key binding (kiln.chat.log, default PageUp), handed over by Kiln.Ui (chat_completion op 6): a key's binding
+    // code (key_names.h: a punctuation key's place, else the virtual key) or a pad code (pad_keys.h), with its modifiers
+    // (1 Ctrl, 2 Shift, 4 Alt; pad: kMod*). 0: no binding (None, or no chat log): the panel never opens.
+    void log_key(uint32_t code, uint32_t mods) {
+        log_mods_.store(mods, std::memory_order_release);
+        log_vk_.store(code, std::memory_order_release);
+        log_enabled_.store(code != 0, std::memory_order_release);
+        if (code == 0) log_close();
+    }
+    bool log_enabled() const { return log_enabled_.load(std::memory_order_acquire); }
+    bool log_open() const { return log_open_.load(std::memory_order_acquire); }
+    // Kiln.Ui closed the panel (Enter took a line, Esc with an empty search, the Close button): the field's keys are the
+    // game's again. A held Enter's or Esc's auto-repeat stays the panel's until its release (choice_*_held_).
+    void log_close() {
+        log_open_.store(false, std::memory_order_release);
+        std::lock_guard lock(mu_);
+        log_pending_.clear();
+    }
+    // Window-thread WM_CHAR: the character of the press of the panel's binding that opened or closed it.
+    bool log_guarded_character(uint32_t ch) {
+        if (!focused()) return false;
+        return ch >= 0x20 && log_char_guard_.exchange(false, std::memory_order_acq_rel);
+    }
+    // Window-thread WM_CHAR while the panel is open: typed text goes to its search, never to the field behind it. Control
+    // characters (Ctrl+C's, Backspace's) are dropped; Enter, Esc and Tab come as keys.
+    bool log_character(uint32_t ch) {
+        if (!focused() || !log_open()) return false;
+        if (ch < 0x20 || ch == 0x7f) return true;
+        std::lock_guard lock(mu_);
+        if (log_pending_.size() < kLogQueue) log_pending_.push_back({Action::LogCharacter, ch});
+        return true;
+    }
+    // Kiln.Ui (chat_completion op 7, any thread): the panel's next action, with its character for LogCharacter.
+    bool take_log(Action& out, uint32_t* character = nullptr) {
+        std::lock_guard lock(mu_);
+        if (log_pending_.empty()) return false;
+        out = log_pending_.front().action;
+        if (character) *character = log_pending_.front().character;
+        log_pending_.pop_front();
+        return true;
+    }
+
     // The game accepts a literal '\t' in WM_CHAR. Only swallow one that is
     // paired with an accepted Tab keydown in this focused chat input.
     bool take_tab_character() {
@@ -386,6 +481,68 @@ public:
     }
 
 private:
+    static constexpr size_t kLogQueue = 32;
+
+    bool log_matches(uint32_t vk, uint32_t scan) const {
+        const uint32_t bound = log_vk_.load(std::memory_order_acquire);
+        return bound != 0 && !pad::is_pad(bound) && vk < 0x100 && keys::matches(bound, vk, scan);
+    }
+
+    // Queues a panel action (opening and closing switch the panel at once, so the very next key is routed right).
+    void log_push(Action action, uint32_t character) {
+        std::lock_guard lock(mu_);
+        if (!active_.load(std::memory_order_acquire)) return;
+        if (action == Action::LogOpen) log_open_.store(true, std::memory_order_release);
+        if (action == Action::LogClose) {
+            log_open_.store(false, std::memory_order_release);
+            log_pending_.clear();
+        }
+        if (log_pending_.size() < kLogQueue) log_pending_.push_back({action, character});
+    }
+
+    // A key press while the panel is open, or the press of its binding: always taken (but Alt's system shortcuts), each
+    // once per press (raw and legacy keydowns, auto-repeat), Enter's and Esc's WM_CHAR with it.
+    bool log_press(uint32_t vk, uint32_t mods, uint32_t scan) {
+        constexpr uint32_t kUp = 0x26, kDown = 0x28, kTab = 0x09, kEscape = 0x1b, kReturn = 0x0d, kBack = 0x08,
+                           kPageUp = 0x21, kPageDown = 0x22, kCtrl = 1, kShift = 2, kAlt = 4;
+        const bool open = log_open();
+        const bool chord = log_matches(vk, scan) && mods == log_mods_.load(std::memory_order_acquire);
+        Action action{};
+        if (open && mods == 0) {
+            if (vk == kUp) action = Action::LogOlder;
+            else if (vk == kDown) action = Action::LogNewer;
+            else if (vk == kPageUp) action = Action::LogPageOlder;
+            else if (vk == kPageDown) action = Action::LogPageNewer;
+            else if (vk == kReturn) action = Action::LogAccept;
+            else if (vk == kEscape) action = Action::LogBack;
+            else if (vk == kBack) action = Action::LogBackspace;
+            else if (vk == kTab) action = Action::LogFilterNext;
+        } else if (open && mods == kShift && vk == kTab) action = Action::LogFilterPrevious;
+        else if (open && mods == kCtrl && vk == 'C') action = Action::LogCopy;
+        if (action == Action{} && chord) {
+            // the binding: opens, or closes an open panel; its held auto-repeat does nothing more, and a key that types
+            // keeps its character out of the field and the search
+            const bool first = !log_chord_down_.exchange(true, std::memory_order_acq_rel);
+            if (vk < search_keys_down_.size()) search_keys_down_[vk].store(true, std::memory_order_release);
+            if (types_character(vk, mods)) log_char_guard_.store(true, std::memory_order_release);
+            if (first) log_push(open ? Action::LogClose : Action::LogOpen, 0);
+            return true;
+        }
+        if (action == Action{}) return !((mods & kAlt) && !(mods & kCtrl));  // the rest stays out of the hidden field
+        if (vk == kReturn) {
+            enter_char_pending_.store(true, std::memory_order_release);
+            choice_enter_held_.store(true, std::memory_order_release);  // its auto-repeat after a close: not the game's
+        } else if (vk == kEscape) {
+            escape_char_pending_.store(true, std::memory_order_release);
+            choice_escape_held_.store(true, std::memory_order_release);
+        } else if (vk == kTab) {
+            tab_character_.store(true, std::memory_order_release);
+        }
+        if (vk >= search_keys_down_.size() || !search_keys_down_[vk].exchange(true, std::memory_order_acq_rel))
+            log_push(action, 0);
+        return true;
+    }
+
     std::atomic<bool> active_{false};
     std::atomic<bool> history_{true};
     std::atomic<uint8_t> completion_{0};
@@ -405,6 +562,13 @@ private:
     std::mutex mu_;
     struct Event { Action action; uint32_t character; };
     std::deque<Event> pending_;
+    // the chat log panel
+    std::atomic<bool> log_enabled_{false};
+    std::atomic<uint32_t> log_vk_{0}, log_mods_{0};
+    std::atomic<bool> log_open_{false};
+    std::atomic<bool> log_chord_down_{false};  // the binding is held (its auto-repeat does not toggle again)
+    std::atomic<bool> log_char_guard_{false};  // the next WM_CHAR is the binding's own character
+    std::deque<Event> log_pending_;
 };
 
 } // namespace kui::chat_keys
