@@ -14,6 +14,7 @@
 //  - rich(): a RichLine body for the current link: kept with the line whose tag2 is its id (either order).
 //  - sensitive_names(): the commands the server marks sensitive (chat_sensitive.h): a line that runs one, or one of the
 //    built-in list, is never kept (#44 leftovers, 0.2.0-dev.32.25); names that arrive later take the lines kept before.
+//    Nor is its rich body, before or after the line (the link's refused ids are remembered, at most kRejectedIds).
 //  - drawn(): a line the game drew (LineRender): the speaker's name for players' lines (types 0-3), the text the game
 //    drew for a line whose text is a loca tag (tag1 != 0; join/leave, emotes), and whether it is the player's own line.
 //    A name (and own) goes to every waiting line of that account; the drawn text to the waiting line that is this one
@@ -44,6 +45,7 @@ inline constexpr size_t kMaxDrawn = 1024;
 inline constexpr size_t kMaxRichBody = 16 * 1024;   // kiln:chatlines' message cap
 inline constexpr size_t kRichBudget = 4u << 20;     // RichLine bytes kept in the whole log (older lines lose theirs)
 inline constexpr size_t kRichWaiting = 512;         // bodies of the current link waiting for their line
+inline constexpr size_t kRejectedIds = 512;         // ids of the current link's sensitive lines whose bodies are dropped
 inline constexpr size_t kPendingLines = 64;         // the newest lines that may still learn a name or drawn text
 inline constexpr uint64_t kPendingMs = 60 * 1000;
 inline constexpr size_t kNames = 256;               // speakers' names kept per account
@@ -155,7 +157,7 @@ public:
     void add(uint8_t type, std::string_view text, uint32_t tag1, uint32_t tag2, uint64_t account, uint64_t time_ms,
              uint64_t now_ms, bool local) {
         if (tag1 == 0 && sensitive_.line(text)) {  // a sensitive command's line: kept nowhere, nor its rich body
-            if (tag2 & kIdBit) forget_waiting(tag2);
+            if (tag2 & kIdBit) reject(tag2);
             return;
         }
         Record r;
@@ -195,6 +197,7 @@ public:
             if (it->kind != kLine || it->tag1 != 0 || !sensitive_.line(it->text)) { ++it; continue; }
             if (it->pending) --pending_;
             rich_bytes_ -= it->rich.size();
+            if ((it->tag2 & kIdBit) && it->link == link_) reject(it->tag2);  // its body may still come
             it = lines_.erase(it);
         }
         if (lines_.size() != before) ++generation_;
@@ -207,6 +210,7 @@ public:
         link_ = link;
         waiting_.clear();
         waiting_bytes_ = 0;
+        rejected_.clear();
         if (lines_.empty() || lines_.back().kind == kSeparator) return;
         Record r;
         r.kind = kSeparator;
@@ -219,6 +223,7 @@ public:
     void rich(uint32_t link, uint32_t id, std::string_view body) {
         if (!(id & kIdBit) || body.size() > kMaxRichBody) return;
         if (link != link_) session(link);
+        if (std::find(rejected_.begin(), rejected_.end(), id) != rejected_.end()) return;  // a sensitive line's body
         for (auto it = lines_.rbegin(); it != lines_.rend() && it - lines_.rbegin() < static_cast<ptrdiff_t>(kRichWaiting); ++it) {
             if (it->kind == kSeparator) break;
             if (it->tag2 == id && it->tag1 == 0 && !(it->flags & kRich)) {
@@ -356,6 +361,14 @@ private:
             waiting_.erase(it);
         }
     }
+    // A sensitive line's rich id: its body, waiting or still to come on this link, is dropped (the oldest id forgotten
+    // past kRejectedIds).
+    void reject(uint32_t id) {
+        forget_waiting(id);
+        if (std::find(rejected_.begin(), rejected_.end(), id) != rejected_.end()) return;
+        if (rejected_.size() >= kRejectedIds) rejected_.pop_front();
+        rejected_.push_back(id);
+    }
     void learn(uint64_t account, std::string_view name) {
         if (const auto it = names_.find(account); it != names_.end()) {
             if (it->second != name) it->second = std::string(name);
@@ -422,6 +435,7 @@ private:
     std::unordered_map<uint32_t, std::string> waiting_;  // RichLine bodies of the current link without their line yet
     std::unordered_map<uint64_t, std::string> names_;    // account -> the speaker's name as the game's line has it
     chat_sensitive::Names sensitive_;                    // the commands whose lines are not kept
+    std::deque<uint32_t> rejected_;                      // their rich ids on the current link (reject), oldest first
     uint32_t next_ = 1, generation_ = 0, link_ = 0;
     size_t rich_bytes_ = 0, waiting_bytes_ = 0, pending_ = 0;
     bool have_self_ = false;

@@ -377,6 +377,44 @@ static void test_sensitive() {
     CHECK(q.size() == 0 && q.rich_bytes() == 0);
 }
 
+// Review 12-06 (chat-extras-fix): a rich body that arrives after its line was refused, or taken out, is dropped too: the
+// store remembers the refused ids of the link (at most kRejectedIds, the oldest forgotten first) until the link changes.
+// The line itself is matched by the same rule as the history (chat_history_test's sensitive_matching): quotes, escapes.
+static void test_sensitive_rich_late() {
+    const auto body_of = [](uint32_t id) {
+        std::string body(4, '\0');
+        std::memcpy(body.data(), &id, 4);
+        return body + "rich";
+    };
+    const uint32_t a = kIdBit | 21, b = kIdBit | 22, c = kIdBit | 23;
+    Store s;
+    s.sensitive_names(names_of("/", {"setpin"}));
+    s.add(0, "/\"setpin\" 1234", 0, a, kAlice, 1, 0, false);   // quoted: Kiln.Commands runs /setpin, so not kept
+    s.add(0, "/set\\pin 1234", 0, b, kAlice, 2, 0, false);      // escaped: the same
+    CHECK(s.size() == 0);
+    s.rich(0, a, body_of(a));                                   // the bodies come after their refused lines: dropped
+    s.rich(0, b, body_of(b));
+    CHECK(s.rich_bytes() == 0);
+    s.add(0, "/vault open", 0, c, kBob, 3, 0, false);           // kept: no names for it yet, its body not here yet
+    CHECK(s.size() == 1);
+    s.sensitive_names(names_of("/", {"setpin", "vault"}));       // taken out before its body came
+    CHECK(s.size() == 0);
+    s.rich(0, c, body_of(c));
+    CHECK(s.rich_bytes() == 0);
+    // another link: its ids are other lines, nothing remembered
+    s.session(2);
+    s.rich(2, a, body_of(a));
+    CHECK(s.rich_bytes() == body_of(a).size());
+    // bounded: past kRejectedIds refused ids, the oldest is forgotten (its body waits again, as any unknown id)
+    Store t;
+    t.sensitive_names(names_of("/", {"setpin"}));
+    for (uint32_t i = 0; i <= kRejectedIds; ++i) t.add(0, "/setpin 1", 0, kIdBit | (100 + i), kAlice, i, 0, false);
+    t.rich(0, kIdBit | (100 + kRejectedIds), body_of(kIdBit | (100 + kRejectedIds)));
+    CHECK(t.rich_bytes() == 0);
+    t.rich(0, kIdBit | 100, body_of(kIdBit | 100));
+    CHECK(t.rich_bytes() == 8);
+}
+
 int main() {
     test_ring();
     test_page_bounds();
@@ -388,6 +426,7 @@ int main() {
     test_markup();
     test_local_lines();
     test_sensitive();
+    test_sensitive_rich_late();
     std::printf("chat_log_test: %d checks passed\n", g_checks);
     return 0;
 }
