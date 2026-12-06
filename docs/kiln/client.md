@@ -255,6 +255,7 @@ Details: [services/abilities.md](services/abilities.md#makers-and-orphaned-insta
 - It **stops** when the game destroys it (hook on `WorldDestroy`), logged `tick: server world 0x… stopping`. This
   happens when you leave to the menu, and at exit.
 - In the **main menu** no world steps, so nothing of Kiln runs: no Pre/Post, no posted tasks, no managed mods' ticks.
+  A native caller that must act there (Greeneye's hot reload revoking an old generation's owner) uses `run_idle` below.
 - Hosting again gives a new session. The world pointer may even be the same address, since the allocator reuses it.
   Seen at runtime: session 2 had the same server, client and prediction addresses as session 1.
 - `KilnTickInfo.clock_delta` and `wall_delta_ms` are 0 at a world's first step, and `clock_delta` is never negative
@@ -270,7 +271,7 @@ Details: [services/abilities.md](services/abilities.md#makers-and-orphaned-insta
 `side()`, `world(kind)`, `on_world_thread(kind)`, `subscribe_world_tick(owner, kind, phase, fn, user, out)`,
 `post_world(owner, kind, fn, user)`, `subscribe_world(owner, KilnWorldEventFn, user, out)` (KilnWorldEvent:
 `KILN_WORLD_STARTED` before the world's first Pre on its thread; `KILN_WORLD_STOPPING` on the destroying thread, world
-still intact) and `session(KilnSessionInfo*)`.
+still intact) and `session(KilnSessionInfo*)`. Since 0.2.0-dev.32.24 also `run_idle(owner, fn, user)` (check `size`).
 - `session` gives the state, the per-kind worlds/sessions/steps and whether stops are seen. States:
   - `NONE`: booting, menu or loading.
   - `DEDICATED`: a dedicated server with its world running.
@@ -281,6 +282,13 @@ still intact) and `session(KilnSessionInfo*)`.
   a zero-initialized `side` is not evidence of a server. Unlike `session`, `side()` still returns the process's side
   from its executable identity, even after a fault or with hooks off. This is not the filled-on-unavailable contract
   of `kiln.client.state` below.
+- `run_idle` runs `fn` at once on the calling thread, but only while no world of any kind is live: a client in its main
+  menu, or before its first world. No world starts until `fn` returns: a world's first step waits for it (the core
+  publishes a new world under the same lock, before its `KILN_WORLD_STARTED`). Otherwise it answers
+  `KILN_ERR_UNAVAILABLE` and `fn` does not run: a world is live, a dedicated server, hooks off, no world tick, or a build
+  without `world.lifecycle` after its first world (a world never counts as gone there). Use `post`/`post_world` then.
+  Inside `fn` `owner_revoke` may be called (`kiln_api.h` lists where it may run). Keep `fn` short and never wait in it
+  for a game thread or a world. A fault in `fn` is caught and answers `KILN_ERR_INTERNAL`.
 - `KilnBuildInfo.side` is now real (0 server, 1 client).
 - `unsubscribe` removes these handles as well.
 

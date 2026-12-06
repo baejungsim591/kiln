@@ -238,14 +238,17 @@ start, the old one keeps running and keeps its owner; only the failed one's owne
   Never inside a mod's own `host->poll`, which may run inside a Kiln callback of the generation being retired. A UI
   or world safe point nested inside a mod lease, start or swap also defers retirement until a lock-free safe point.
   Safe-point calls arriving after the host's `Stop` do not start retirement. At that safe point the bridge refuses the
-  generation's token and its `kiln.hooks` hooks and patches go. The owner itself is revoked where Kiln runs mods,
-  because `owner_revoke` runs on the tick thread (`kiln_api.h`): at the next server-world tick while a server world
-  runs in the process (a dedicated server, a client hosting a world); on a client without one (joined to a server, or
-  in the main menu), at the next client-world step on the game's main thread, as Kiln does for its own mods there (or
-  at the first tick of a world the client starts to host, whichever comes first). A failed first start is revoked at
-  once (it happens before the game's entry point, before the first tick). Until the revoke runs, the generation's other
-  registrations (UI callbacks, render demand, ...) are still in place: in the main menu that is until the next world
-  loads.
+  generation's token and its `kiln.hooks` hooks and patches go. The owner itself is revoked where `kiln_api.h` lets
+  `owner_revoke` run: at the next server-world tick while a server world runs in the process (a dedicated server, a
+  client hosting a world); on a client joined to a server, at the next client-world step on the game's main thread, as
+  Kiln does for its own mods there (or at the first tick of a world the client starts to host, whichever comes first);
+  in the main menu, where no world runs, at once at that UI frame, through `KilnApi.run_idle` (since 0.2.0-dev.32.24): no
+  world starts until the revoke has returned. A reload made in a world, joined or hosted, that the player leaves before
+  that world steps again (a paused game, say) is revoked at the first UI frame of the main menu. A failed first start is
+  revoked at once (it happens before the game's entry point, before the first tick). Until the revoke runs, the
+  generation's other registrations (UI callbacks, render demand, ...) are still in place. Two cases still wait for the
+  next world: a Kiln core older than 0.2.0-dev.32.24 (no `run_idle`), and a game build without the `world.lifecycle`
+  feature (Kiln does not see a world stop there, so after the first world it never counts the main menu as having none).
 - Pointers kept across a reload: `api` and the service tables it finds (`kiln.render`, `kiln.ui`, ...) are Kiln's for
   the life of the process, so a generation that cached them, or a thread it left running, still gets answers to
   calls that take no owner (`kiln.render`'s `gpu_frames`, service lookups). Calls with the revoked owner are refused
