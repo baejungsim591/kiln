@@ -845,6 +845,12 @@ pub fn set(on: bool) -> Result<DesktopInfo> {
 mod tests {
     use super::*;
 
+    /// The package-types XML 0.2.0-dev.32.23 wrote, byte for byte (`git show v0.2.0-dev.32.23:launcher/src-tauri/linux/
+    /// io.frostdev.kiln.packages.xml`): no comment, no fallback icon. A copy of its own, not derived from today's XML.
+    const SHIPPED_DEV32_23: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <sub-class-of type=\"application/zip\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
+    /// 0.2.0-dev.32.24's, byte for byte: package-x-generic, which GTK drew from Adwaita instead of Kiln's icon.
+    const SHIPPED_DEV32_24: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <comment>Kiln mod</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <comment>Crucible modpack</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
+
     /// A temporary home with its ~/.local/share (never the real one).
     fn places(name: &str) -> (PathBuf, Places) {
         let root = std::env::temp_dir().join(format!("kiln-desktop-{name}-{}", std::process::id()));
@@ -950,16 +956,12 @@ mod tests {
     fn an_older_launchers_package_types_are_brought_up_to_date_and_icons_follow_new_bytes() {
         let (root, p) = places("types-update");
         let a = Path::new("/home/player/Kiln.AppImage");
-        // 0.2.0-dev.32.23's XML: no comment, no fallback icon
-        let old = std::str::from_utf8(PACKAGE_TYPES).unwrap().lines()
-            .filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
         let xml = p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml");
-        write(&xml, &old);
+        write(&xml, SHIPPED_DEV32_23);
         assert_eq!(install(&p, a, false).unwrap(), Done::Written);
         assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
         assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
-        // 0.2.0-dev.32.24's XML (its bytes): package-x-generic, which GTK drew from Adwaita instead of Kiln's icon
-        let dev32_24 = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <comment>Kiln mod</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <comment>Crucible modpack</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
+        let dev32_24 = SHIPPED_DEV32_24;
         std::fs::write(&xml, dev32_24).unwrap();
         assert_eq!(install(&p, a, false).unwrap(), Done::Updated);
         assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
