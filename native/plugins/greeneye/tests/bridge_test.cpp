@@ -3,6 +3,7 @@
 // writes nothing past the caller's struct, and the token table under concurrent reloads. Since bugs-1206: each generation's
 // own Kiln owner, retired (refused, then revoked) when the generation stops, the retire queue, what a revoke releases, and
 // that a bridge call racing a retirement never leaves a live owner behind. No Windows code runs.
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -55,11 +56,13 @@ struct FakeCore {
     KilnResult post_answer = KILN_OK;
     bool ticked = false;               // a tick has run (no more "before the first tick")
     std::thread::id tick_thread;
-    int off_tick = 0, on_client = 0;
+    int off_tick = 0, on_client = 0, on_idle = 0;
     uint32_t side = KILN_SIDE_SERVER;
     bool server_world = false;         // a server world runs in this process (world(KILN_WORLD_SERVER) != 0)
-    // inside tick() / client_step() on this thread (flags, not thread ids: a joined thread's id may come back)
-    inline static thread_local bool in_tick = false, in_client_step = false;
+    bool client_world = false;         // a client world is live (a joined or hosting client in game; not the main menu)
+    bool idle_always = false;          // the race below: run_idle runs its fn whatever the worlds say
+    // inside tick() / client_step() / run_idle's fn on this thread (flags, not thread ids: a joined thread's id may come back)
+    inline static thread_local bool in_tick = false, in_client_step = false, in_idle = false;
     void tick() {
         std::vector<std::pair<KilnTaskFn, void*>> run;
         {
@@ -93,6 +96,7 @@ KilnOwner KILN_CALL core_owner_create(KilnStr id) {
 void KILN_CALL core_owner_revoke(KilnOwner o) {
     std::lock_guard l(core.mu);
     if (FakeCore::in_client_step && core.side == KILN_SIDE_CLIENT && !core.server_world) ++core.on_client;
+    else if (FakeCore::in_idle) ++core.on_idle;  // KilnApi.run_idle: no world is live, none starts until fn returns
     else if (core.ticked && !FakeCore::in_tick) ++core.off_tick;
     core.live.erase(o);
     core.calls.push_back("revoke " + std::to_string(o));
@@ -119,6 +123,18 @@ uintptr_t KILN_CALL core_world(uint32_t kind) {
     return kind == KILN_WORLD_SERVER && core.server_world ? 0x5e5e : 0;
 }
 bool KILN_CALL core_on_tick_thread() { return FakeCore::in_tick; }
+// KilnApi.run_idle (tick.cpp): fn now on this thread while no world is live on a client
+KilnResult KILN_CALL core_run_idle(KilnOwner, KilnTaskFn fn, void* user) {
+    {
+        std::lock_guard l(core.mu);
+        if (!core.idle_always && (core.side != KILN_SIDE_CLIENT || core.server_world || core.client_world))
+            return KILN_ERR_UNAVAILABLE;
+    }
+    FakeCore::in_idle = true;
+    fn(user);
+    FakeCore::in_idle = false;
+    return KILN_OK;
+}
 // kiln.render's GPU frame clock (v8 gpu_frames): no owner in it. The game's renderer moves on with frame().
 std::atomic<uint64_t> gpu_next{0};
 KilnResult KILN_CALL fake_gpu_frames(KilnRenderGpuFrames* out) {
@@ -490,6 +506,107 @@ int main() {
         check(bridge(&steady, &s2) == KILN_OK && s2.owner == s1.owner,
               "a Greeneye mod that never reloads keeps its one owner through another mod's reload");
         std::thread([] { core.tick(); }).join();
+    }
+
+    // greeneye-run-idle (owner pick 12-06): with KilnApi.run_idle (since 0.2.0-dev.32.24) and plugin.cpp's IdleRevokes, a
+    // client with no world live (the main menu) revokes at once on the safe point's thread, inside run_idle; one in a world
+    // keeps a third reference that the next UI frames hand to run_idle again, and whichever runs first revokes, once
+    {
+        kgreeneye::bridge::IdleRevokes idle;
+        capi.run_idle = &core_run_idle;
+        core.posted.clear();
+        core.client_posted.clear();
+        const auto revokes = [](KilnOwner o) {
+            std::lock_guard l(core.mu);
+            return std::count(core.calls.begin(), core.calls.end(), "revoke " + std::to_string(o));
+        };
+        const KilnOwner m1 = make_owner("find");
+        core.calls.clear();
+        core.off_tick = core.on_client = core.on_idle = 0;
+        check(kgreeneye::bridge::release(&capi, &hooks, by, m1, false, &idle) == Revoked::now && !alive(m1) &&
+                  core.on_idle == 1 && core.off_tick == 0 && core.posted.empty() && core.client_posted.empty() &&
+                  idle.size() == 0 &&
+                  core.calls == std::vector<std::string>{"hooks " + std::to_string(m1), "revoke " + std::to_string(m1),
+                                                         "hooks " + std::to_string(m1)},
+              "the main menu: revoked now inside run_idle, then kiln.hooks again; nothing posted, nothing kept");
+
+        core.client_world = true;  // a joined client in game
+        const KilnOwner m2 = make_owner("find");
+        core.on_idle = core.on_client = 0;
+        check(kgreeneye::bridge::release(&capi, &hooks, by, m2, false, &idle) == Revoked::at_tick && alive(m2) &&
+                  core.posted.size() == 1 && core.client_posted.size() == 1 && idle.size() == 1,
+              "a joined client in a world: run_idle refuses; both world posts, and a reference kept for the main menu");
+        check(idle.retry(by) == 0 && alive(m2) && idle.size() == 1, "...a UI frame while the world is live keeps it");
+        std::thread([] { core.client_step(); }).join();
+        check(!alive(m2) && core.on_client == 1 && core.on_idle == 0, "...the client world's step revokes it");
+        check(idle.retry(by) == 1 && idle.size() == 0 && revokes(m2) == 1,
+              "...and the next UI frame lets go of it without a second revoke");
+        std::thread([] { core.tick(); }).join();
+        check(revokes(m2) == 1 && core.posted.empty(), "...nor does a later server tick");
+
+        const KilnOwner m3 = make_owner("find");  // a reload in a world, and the player leaves before it steps again
+        core.on_idle = core.off_tick = 0;
+        check(kgreeneye::bridge::release(&capi, &hooks, by, m3, false, &idle) == Revoked::at_tick && idle.size() == 1,
+              "a reload in a world: kept for the main menu too");
+        core.client_world = false;
+        check(idle.retry(by) == 1 && !alive(m3) && core.on_idle == 1 && core.off_tick == 0 && idle.size() == 0,
+              "...back in the main menu, the first UI frame revokes it inside run_idle");
+        core.server_world = core.client_world = true;  // the player hosts right after
+        std::thread([] { core.client_step(); }).join();
+        std::thread([] { core.tick(); }).join();
+        check(revokes(m3) == 1 && core.posted.empty() && core.client_posted.empty(),
+              "...and hosting right after runs the world posts without a second revoke");
+
+        const KilnOwner m4 = make_owner("find");  // hosting: Kiln runs mods on the server tick
+        check(kgreeneye::bridge::release(&capi, &hooks, by, m4, false, &idle) == Revoked::at_tick && core.posted.size() == 1 &&
+                  core.client_posted.empty() && idle.size() == 1,
+              "a hosting client: the server tick, and a reference kept for the main menu");
+        std::thread([] { core.tick(); }).join();
+        check(!alive(m4) && revokes(m4) == 1 && idle.retry(by) == 1 && idle.size() == 0,
+              "...the tick revokes it, and the next UI frame lets go of it");
+        const KilnOwner m6 = make_owner("find");  // hosting, the game paused (no step advances), then back to the menu
+        core.on_idle = core.off_tick = 0;
+        check(kgreeneye::bridge::release(&capi, &hooks, by, m6, false, &idle) == Revoked::at_tick && idle.size() == 1,
+              "a reload while hosting");
+        core.server_world = core.client_world = false;
+        check(idle.retry(by) == 1 && !alive(m6) && core.on_idle == 1 && core.off_tick == 0 && revokes(m6) == 1,
+              "...left to the main menu before the hosted world ticked again: its first UI frame revokes it");
+        core.server_world = core.client_world = true;  // hosting again: the old post runs and revokes nothing more
+        std::thread([] { core.tick(); }).join();
+        check(revokes(m6) == 1 && core.posted.empty(), "...and the next hosted world's tick does not revoke it again");
+        core.server_world = core.client_world = false;
+
+        KilnApi older = capi;  // a core before 0.2.0-dev.32.24: no run_idle in its KilnApi
+        older.size = static_cast<uint32_t>(offsetof(KilnApi, run_idle));
+        const KilnOwner m5 = make_owner("find");
+        core.on_idle = 0;
+        check(kgreeneye::bridge::release(&older, &hooks, by, m5, false, &idle) == Revoked::at_tick && alive(m5) &&
+                  idle.size() == 0 && core.on_idle == 0,
+              "a core without run_idle: the world posts only, as before");
+        std::thread([] { core.client_step(); }).join();
+        std::thread([] { core.tick(); }).join();
+        check(!alive(m5) && revokes(m5) == 1, "...the next world step revokes it");
+
+        // the exactly-once flag under a race (ThreadSanitizer run too): a UI frame's retry and a server tick running the
+        // same revoke at once revoke it once, and the last reference frees it (AddressSanitizer: no leak, no use after free)
+        core.client_world = true;
+        std::vector<KilnOwner> racing;
+        for (int i = 0; i != 100; ++i) {
+            racing.push_back(make_owner("race"));
+            kgreeneye::bridge::release(&capi, nullptr, by, racing.back(), false, &idle);
+        }
+        core.client_world = false;
+        core.idle_always = true;  // the race only: run_idle runs while the tick does
+        std::thread ticker([] { core.tick(); });
+        idle.retry(by);
+        ticker.join();
+        std::thread([] { core.client_step(); }).join();
+        core.idle_always = false;
+        size_t once = 0;
+        for (const KilnOwner o : racing) once += !alive(o) && revokes(o) == 1;
+        check(once == racing.size() && idle.size() == 0 && core.posted.empty() && core.client_posted.empty(),
+              "a revoke run by a UI frame and a server tick at once: revoked once each");
+        capi.run_idle = nullptr;
     }
     core.side = KILN_SIDE_SERVER;
 

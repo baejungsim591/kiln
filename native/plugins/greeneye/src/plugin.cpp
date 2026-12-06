@@ -80,6 +80,8 @@ KilnOwner generation_owner(const std::string& id) { return kcompat::gate::plain_
 // owner named greeneye:<id> is how kiln.gate tells a reload from an unload (gate_core.cpp live_owner_of), so the values
 // the mod wrote once stay with the generation that took over, even one that never calls the bridge (as for a Kiln mod's
 // reload). A failed start names none: its values go back unless the mod's running generation has an owner.
+bridge::IdleRevokes g_idle_revokes;  // greeneye-run-idle: revokes a live world held back, tried again in the main menu
+void retry_idle() { g_idle_revokes.retry(H.owner); }  // hot.cpp RetireDue: every safe point, after the retirements
 const char* revoke_generation(KilnOwner owner, const void* successor, bool direct) {
     static const KilnHooksApi* const hooks = [] {
         if (!H.api || !H.api->service) return static_cast<const KilnHooksApi*>(nullptr);
@@ -90,11 +92,12 @@ const char* revoke_generation(KilnOwner owner, const void* successor, bool direc
         KilnOwner next = 0;
         hot::OwnerOfToken(successor, &next, &generation_owner);
     }
-    switch (bridge::release(H.api, hooks, H.owner, owner, direct)) {
+    switch (bridge::release(H.api, hooks, H.owner, owner, direct, &g_idle_revokes)) {
         case bridge::Revoked::now: return "its Kiln owner was revoked (what it registered with Kiln is released)";
         case bridge::Revoked::at_tick:
             return "its kiln.hooks hooks were removed; its Kiln owner is revoked at Kiln's next tick (the server world's; on a "
-                   "client without one, the client world's next step), and what else it registered with Kiln is released then";
+                   "client without one, the client world's next step, or the next UI frame in the main menu), and what else it "
+                   "registered with Kiln is released then";
         case bridge::Revoked::kept:
             return "its kiln.hooks hooks were removed; its Kiln owner could not be handed to Kiln's tick and stays";
         case bridge::Revoked::none: break;
@@ -410,6 +413,7 @@ void KILN_CALL on_ready(void*) {
               KILN_HOOKS_CODE_RANGE_MAX);
     hot::SetNote(&note_jump);  // G5b
     hot::SetRevoke(&revoke_generation);  // bugs-1206
+    hot::SetRetry(&retry_idle);  // greeneye-run-idle
     size_t started = 0;
     for (auto& e : g_entries) {
         if (e.status != "candidate") {
