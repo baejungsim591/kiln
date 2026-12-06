@@ -13,6 +13,7 @@
 
 #include "content.h"
 #include "drop_walk.h"
+#include "pre_parts.h"
 #if KC_GAMEDATA
 #include "gamedata.h"
 #endif
@@ -199,6 +200,7 @@ void StoreMutex::lock() {
     tl_hold_phase = tl_phase;
     tl_depth = 1;
     const int64_t waited = tl_since - t0;
+    pre_parts::t_store_wait_us += waited;  // a timed Pre part says how much of it was this wait (pre_parts.h)
     if (waited > 1000) {
         std::lock_guard l(g_hold_mu);
         g_wait_max = std::max(g_wait_max, waited);

@@ -47,7 +47,8 @@ bool waits_jobs();  // WaitWorldJobs resolved (tick.wait_jobs)
 // server world's tick-stats.jsonl line. api.cpp serves it to the services' KilnApi only.
 const KilnTickStatsInternalApi* tickstats_internal_table();
 // kiln.internal.tickstats.host (tickstats_internal.h, since 0.2.0-dev.32.17): Kiln.Host names its slowest handler of
-// a step for that world's worst step (worst.hostSlow). api.cpp serves it to the managed host's KilnApi only.
+// a step for that world's worst step (worst.hostSlow), and kiln.content a slow part of its Pre (since 0.2.0-dev.32.25).
+// api.cpp serves it to the managed host's KilnApi and the services', never the plugins'.
 const KilnTickStatsHostApi* tickstats_host_table();
 
 }  // namespace kiln::tick

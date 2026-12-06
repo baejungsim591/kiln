@@ -28,13 +28,16 @@
 #include "localtexts.h"
 #include "loot_roll.h"
 #include "menulayout.h"  // kiln.stationmenus (registered next to kiln.content)
+#include "pre_parts.h"
 #include "registry/altar_ui_guard.h"
+#include "registry/report_writer.h"
 #include "registry/stage.h"
 #include "registry_live.h"
 #include "refs.h"
 #if KC_GAMEDATA
 #include "gamedata.h"
 #endif
+#include "../../core/src/tickstats_internal.h"  // kiln.internal.tickstats.host: a slow Pre part for tick-stats
 #include "kiln_boot_collector.hpp"
 #include "kiln_hook.hpp"
 
@@ -230,9 +233,12 @@ void log_timing(const char* what, const std::string& text) {
     }
 }
 
+std::atomic<uint64_t> g_apply_epoch{0};  // one more at each apply_packs (the 2-s scan's results of an older one are dropped)
+
 void apply_packs(bool reload) {
     PhaseTimer pt(PH_APPLY_PACKS);
     const auto t0 = std::chrono::steady_clock::now();
+    g_apply_epoch.fetch_add(1);
     std::vector<PackFile> files = discover_packs(&g_pack_sig);
     std::vector<std::string> skipped;
     {
@@ -466,15 +472,83 @@ bool pack_scan_due() {
     return now >= due && next.compare_exchange_strong(due, now + 2000, std::memory_order_relaxed);
 }
 
+// The scan runs on a thread of its own (0.2.0-dev.32.25, HTR's hosted world: kiln-content's server Pre stalled for
+// seconds, and this scan was its one file-system work there; on a slow or busy drive one file call can take that long).
+// The Pre only compares the signature the thread published with the one the last application read (g_pack_sig) and
+// re-applies when they differ. A scan posted before an application is dropped (its epoch is older): it may have read
+// older files than that application did. The scan only reads: the mods' Gate generations, which an application reads
+// file by file, are recorded by the application's own discover_packs on the world's thread, never by this thread in the
+// middle of one (review-content-hitch); a change of one is in the signature, so the Pre re-applies. The thread is never
+// destroyed, like the registry's report writer (registry/report_writer.h): a DLL detach at process exit never waits for
+// a thread.
+struct PackScan {
+    std::mutex mu;
+    std::string sig;     // the last finished scan's signature
+    uint64_t epoch = 0;  // the application epoch it was posted in
+    bool fresh = false;  // finished, not compared yet
+};
+PackScan& g_scan = *new PackScan;  // never destroyed either: the thread may still hold its lock at exit
+registry::ReportWriter& pack_scanner() {
+    static registry::ReportWriter& w = *new registry::ReportWriter([](const char* what) { LOGW("data pack scan: %s", what); });
+    return w;
+}
+void post_pack_scan() {
+    const uint64_t epoch = g_apply_epoch.load();
+    pack_scanner().post([epoch] {  // a scan still waiting to run is replaced by this one (ReportWriter::post)
+        std::string sig;
+        discover_packs(&sig, false);  // records no Gate generation (above)
+        std::lock_guard lock(g_scan.mu);
+        g_scan.sig = std::move(sig), g_scan.epoch = epoch, g_scan.fresh = true;
+    });
+}
+// The Pre: a finished scan, posted since the last application, saw other files than that application read.
+bool pack_scan_changed() {
+    std::lock_guard lock(g_scan.mu);
+    if (!g_scan.fresh) return false;
+    g_scan.fresh = false;
+    return g_scan.epoch == g_apply_epoch.load() && g_scan.sig != g_pack_sig;
+}
+[[maybe_unused]] void pack_scan_wait() { pack_scanner().wait_idle(); }  // host tests
+
+// ---- the Pre, timed part by part (pre_parts.h) ----
+int64_t pre_now_us() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+// The core's kiln.internal.tickstats.host (the services' view resolves it since 0.2.0-dev.32.25), found at the first
+// slow part. The core keeps the step's slowest note, Kiln.Host's or this one.
+void pre_note(const char* name, size_t len, float ms) {
+    static const KilnTickStatsHostApi* const table = [] {
+        const auto* t = static_cast<const KilnTickStatsHostApi*>(g_api->service(
+            KilnStr{KILN_TICKSTATS_HOST_SERVICE, std::strlen(KILN_TICKSTATS_HOST_SERVICE)}, KILN_TICKSTATS_HOST_VERSION));
+        return t && t->header.size >= sizeof(KilnTickStatsHostApi) && t->note_slow ? t : nullptr;
+    }();
+    if (table) table->note_slow(name, len, ms);
+}
+void pre_warn(const char* name, double ms, double wait_ms) {
+    LOGW("%s took %.0f ms in the world's Pre (%.0f ms of it waiting for kiln.content's store lock)", name, ms, wait_ms);
+}
+const kc::pre_parts::Hooks kPreHooks{&pre_now_us, &pre_note, &pre_warn};
+kc::pre_parts::Part g_part_world{"kiln.content: world change"}, g_part_ready{"kiln.content: registries ready check"},
+    g_part_callbacks{"kiln.content: content-ready callbacks"}, g_part_probe{"kiln.content: owner probe"},
+    g_part_reload{"kiln.content: mod reload check"}, g_part_packs{"kiln.content: data packs"},
+    g_part_publish{"kiln.content: registry publish"}, g_part_hooks{"kiln.content: limits hooks"};
+#if KC_GAMEDATA
+kc::pre_parts::Part g_part_gamedata{"kiln.content: kiln.gamedata step"};
+#endif
+
 void pre(const KilnTickInfo* tick, uint32_t kind, uintptr_t world) {
+    kc::pre_parts::Laps laps;
     g_step.store(tick->step);
     if (g_ready.load() && (g_kind.load() != kind || g_world.load() != world)) {
         LOGW("a new %s world without a stop of the last one (no world.lifecycle?): starting over", kind_name(kind));
         world_reset(false, "was replaced");
     }
+    laps.lap(g_part_world);
     if (!g_ready.load()) {
         if ((tick->step & 3) == 0) try_ready(tick->step, kind, world);
+        laps.lap(g_part_ready);
         if (g_ready.load()) deliver_ready();
+        laps.lap(g_part_callbacks);
         return;
     }
     if (tick->step % 25 == 0) probe_owners();
@@ -485,6 +559,7 @@ void pre(const KilnTickInfo* tick, uint32_t kind, uintptr_t world) {
             LOGD("store lock, the last 250 steps: %s", lock_report(true).c_str());
         }
     }
+    laps.lap(g_part_probe);
     std::vector<Reloaded> reloaded;
     {
         std::lock_guard lock(g_filter_mu);
@@ -511,23 +586,26 @@ void pre(const KilnTickInfo* tick, uint32_t kind, uintptr_t world) {
             reapply = true;
         }
     }
+    laps.lap(g_part_reload);
     if (reapply) {
         if (set_changed) LOGI("the set of loaded mods changed: re-applying data packs");
         apply_packs(true);
-    } else if (pack_scan_due()) {
-        std::string sig;
-        discover_packs(&sig);
-        if (sig != g_pack_sig) {
-            LOGI("data pack files changed: re-applying");
-            apply_packs(true);
-        }
+    } else if (pack_scan_changed()) {
+        LOGI("data pack files changed: re-applying");
+        apply_packs(true);
     }
+    if (pack_scan_due()) post_pack_scan();  // the next one, on its thread
+    laps.lap(g_part_packs);
 #if KC_GAMEDATA
     gd_tick(tick->step);
+    laps.lap(g_part_gamedata);
 #endif
     registry_live_publish();  // drop tables acquired since the last application, outside the acquire hook
+    laps.lap(g_part_publish);
     registry::stage::hooks_tick();  // another mod's own hook of a function a limits value answers through (dev.32)
+    laps.lap(g_part_hooks);
     deliver_ready();
+    laps.lap(g_part_callbacks);
 }
 
 void KILN_CALL on_pre(const KilnTickInfo* tick, void*) { pre(tick, KILN_WORLD_SERVER, g_api->server_world()); }
@@ -1513,6 +1591,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
              E.reflection ? "on" : "off");
         return api->register_service(owner, KilnStr{KILN_CONTENT_SERVICE, std::strlen(KILN_CONTENT_SERVICE)}, &kTable);
     }
+    kc::pre_parts::install(&kPreHooks);  // the Pres (this file's and newcontent.cpp's) time their parts from here on
     KilnHandle h = 0;
     if (KilnResult rc = api->subscribe_tick(owner, KILN_TICK_PRE, &on_pre, nullptr, &h); rc != KILN_OK) return rc;
     // World stops (a client's sessions; a dedicated server only with world.lifecycle) and, on a client, its own world.

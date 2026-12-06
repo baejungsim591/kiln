@@ -273,6 +273,10 @@ const void* lookup_service(KilnStr name, uint32_t min_version, bool services) {
     // name. Sections on the server world's tick-stats.jsonl line (since 0.2.0-dev.32.9).
     if (sv(name) == KILN_TICKSTATS_INTERNAL_SERVICE)
         return min_version <= KILN_TICKSTATS_INTERNAL_VERSION ? tick::tickstats_internal_table() : nullptr;
+    // kiln.internal.tickstats.host too (since 0.2.0-dev.32.25; the managed host's view resolves it as well): kiln.content
+    // names its slowest Pre part there as Kiln.Host names its handlers (services/content/pre_parts.h).
+    if (sv(name) == KILN_TICKSTATS_HOST_SERVICE)
+        return min_version <= KILN_TICKSTATS_HOST_VERSION ? tick::tickstats_host_table() : nullptr;
 
     // kiln.profile works in safe idle too: early native mods and the managed host read it to find their mods/configs.
     if (sv(name) == KILN_PROFILE_SERVICE) return min_version <= KILN_PROFILE_VERSION ? profile::table() : nullptr;
@@ -371,7 +375,7 @@ const void* KILN_CALL api_service_managed_host(KilnStr name, uint32_t min_versio
     if (sv(name) == KILN_MOD_VALUES_BACKEND_SERVICE)
         return min_version <= KILN_MOD_VALUES_BACKEND_VERSION ? mod_values::backend_table() : nullptr;
     // kiln.internal.tickstats.host (tickstats_internal.h, since 0.2.0-dev.32.17): Kiln.Host names its slowest handler
-    // of a step for tick-stats.jsonl's worst step; the core's own table, for this view only
+    // of a step for tick-stats.jsonl's worst step; the core's own table (the services' view has it too since dev.32.25)
     if (sv(name) == KILN_TICKSTATS_HOST_SERVICE)
         return min_version <= KILN_TICKSTATS_HOST_VERSION ? tick::tickstats_host_table() : nullptr;
     if (sv(name) == KILN_OWNERS_INTERNAL_SERVICE)  // the managed host grants a mod's owner what its manifest opts into

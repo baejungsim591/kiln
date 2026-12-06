@@ -15,11 +15,12 @@
  *  - remove_section(handle): no call after it returns (it waits for a running one). An owner that goes is skipped.
  * Any thread for add/remove; never call them from inside fn.
  *
- * kiln.internal.tickstats.host v1 (since 0.2.0-dev.32.17): the managed host's one table here, resolved only through the
- * managed host's KilnApi (api_service_managed_host; nobody publishes the name, no other view resolves it).
+ * kiln.internal.tickstats.host v1 (since 0.2.0-dev.32.17): the managed host's one table here, resolved through the
+ * managed host's KilnApi (api_service_managed_host) and, since 0.2.0-dev.32.25, the services' one (kiln.content's Pre
+ * parts, services/content/pre_parts.h); nobody publishes the name, the plugins' view never resolves it.
  *  - note_slow(name, len, ms): Kiln.Host's slowest handler of this step (a Kiln service tick handler, a queued event, a
- *    part of its own step or a mod's Pre; PreTiming.cs), called on the world's thread during its Pre when that handler
- *    took at least 50 ms. The world's step keeps the slowest it was told (name cut to 63 bytes, copied: `name` need not
+ *    part of its own step or a mod's Pre; PreTiming.cs) or a part of kiln.content's Pre, called on the world's thread
+ *    during its Pre when that handler or part took at least 50 ms. The world's step keeps the slowest it was told (name cut to 63 bytes, copied: `name` need not
  *    outlive the call) and, when the step is the window's worst, tick-stats.jsonl says it as worst.hostSlow
  *    (tick_stats.h). A call off a world's step changes nothing that is written.
  */

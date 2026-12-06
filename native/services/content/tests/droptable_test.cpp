@@ -155,7 +155,7 @@ std::string apply_result_json(const ApplyResult&) { return {}; }
 KilnContentValue current_value(const Entry&, const Field&) { return {}; }
 KilnContentValue original_value(const Entry&, const Field&) { return {}; }
 std::string data_dir() { return {}; }
-std::vector<PackFile> discover_packs(std::string*) { return {}; }
+std::vector<PackFile> discover_packs(std::string*, bool) { return {}; }
 void drops_drop_owner(KilnOwner) {}
 bool dump_all(const std::string&, std::string*) { return false; }
 std::string export_changes_json(uint32_t, uint32_t*) { return {}; }
