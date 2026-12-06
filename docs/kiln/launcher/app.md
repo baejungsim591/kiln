@@ -1337,7 +1337,7 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
 - **`.kiln` and `.kilnpack` files** (`branding/filetypes`, shipped in `icons/filetypes/`): the deb ships the
   shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, fallback
   `package-x-generic`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` / `application-vnd.kiln.pack+zip`
-  (16 to 256 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
+  (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
   into `$XDG_DATA_HOME` at each start with its menu entry (an older launcher's XML is replaced, changed icons rewritten)
   and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
   no default (never through a linked mimeapps.list). Windows: nsis/hooks.nsh installs `filetypes\kiln-mod.ico` and

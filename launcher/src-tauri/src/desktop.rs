@@ -75,6 +75,7 @@ macro_rules! file_icons {
             (64, include_bytes!(concat!("../icons/filetypes/", $name, "-64.png"))),
             (128, include_bytes!(concat!("../icons/filetypes/", $name, "-128.png"))),
             (256, include_bytes!(concat!("../icons/filetypes/", $name, "-256.png"))),
+            (512, include_bytes!(concat!("../icons/filetypes/", $name, "-512.png"))),
         ]
     };
 }
@@ -846,7 +847,7 @@ mod tests {
         assert!(std::fs::read(p.data_home.join("icons/hicolor/scalable/apps/kiln-launcher.svg")).unwrap().starts_with(b"<svg"));
         // the package types' own file icons, under the names file managers look up
         for name in ["application-vnd.kiln.mod+zip", "application-vnd.kiln.pack+zip"] {
-            for s in [16, 24, 32, 48, 64, 128, 256] {
+            for s in [16, 24, 32, 48, 64, 128, 256, 512] {
                 let f = p.data_home.join(format!("icons/hicolor/{s}x{s}/mimetypes/{name}.png"));
                 assert_eq!(png_size(&std::fs::read(&f).unwrap()), Some((s, s)), "{}", f.display());
             }
@@ -1305,7 +1306,7 @@ mod tests {
                 assert_eq!(png_size(&bytes[off..off + len]), Some((s, s)), "{ico} entry {i}");
                 sizes.push(s);
             }
-            assert_eq!(sizes, vec![16, 24, 32, 48, 64, 256], "{ico}");
+            assert_eq!(sizes, vec![16, 24, 32, 48, 64, 128, 256], "{ico}");
             assert!(bytes.len() < 64 * 1024, "{ico}: {} bytes", bytes.len());
         }
         for m in [&post, &un] {
