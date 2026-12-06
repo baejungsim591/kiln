@@ -66,6 +66,33 @@
         "callback": "Use",
         "commands": "Command list"
       }
+    },
+    "log": {
+      "key": "Chat log (in the chat field)",
+      "title": "Chat log",
+      "lines": {
+        "one": "{count} line",
+        "other": "{count} lines"
+      },
+      "matches": {
+        "one": "{count} match",
+        "other": "{count} matches"
+      },
+      "copied": "Copied",
+      "search": "Search",
+      "search_hint": "Type to search",
+      "none": "No chat lines yet",
+      "no_match": "No matching lines",
+      "separator": "Another server or world",
+      "filter": {
+        "all": "All",
+        "players": "Players",
+        "server": "Server and mods",
+        "mine": "Mine"
+      },
+      "clear": "Clear",
+      "keys": "PageUp/PageDown: page · Up/Down: choose · Enter: put in chat · Ctrl+C: copy · Tab: filter · Esc: back",
+      "keys_pad": "D-pad: choose · {page}: page · {pick}: put in chat · {filter}: filter · {back}: back"
     }
   },
   "language": {
@@ -962,7 +989,8 @@
     "unbind": "Unbind",
     "toast": {
       "wheel_menu": "The Kiln menu's key can't be on the wheel ({key}): it would close the menu as you scroll it",
-      "pad_menu": "The Kiln menu's key can't be a controller button ({key}): the menu is opened from the keyboard or a mouse button"
+      "pad_menu": "The Kiln menu's key can't be a controller button ({key}): the menu is opened from the keyboard or a mouse button",
+      "chat_log_mouse": "The chat log's key can't be on the mouse ({key}): it opens from a key or a controller button"
     }
   },
   "keyspage": {
@@ -1001,7 +1029,8 @@
     "no_clash": "No clashes",
     "refused": {
       "want_keyboard": "That was a controller button: this column takes a keyboard key or a mouse button.",
-      "want_pad": "That was a key: this column takes a controller button."
+      "want_pad": "That was a key: this column takes a controller button.",
+      "chat_log_mouse": "That was the mouse: the chat log opens from a keyboard key (or a controller button in the Controller column)."
     },
     "cancel": "Cancel rebind",
     "unbind": "Unbind action",

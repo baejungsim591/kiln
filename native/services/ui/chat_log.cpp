@@ -151,8 +151,13 @@ void chat_log_drawn(uint8_t type, uint32_t tag1, uint32_t tag2, uint64_t account
 void chat_log_session(uint32_t link) {
     if (!g_on.load(std::memory_order_relaxed)) return;
     try {
-        std::lock_guard lk(g_mu);
-        g_store.session(link);
+        bool changed;
+        {
+            std::lock_guard lk(g_mu);
+            changed = g_store.link() != link;
+            g_store.session(link);
+        }
+        if (changed) chat_input_log_reset();
     } catch (...) {
     }
 }

@@ -134,6 +134,7 @@ extern std::atomic<uint32_t> g_hover_panels; // Kiln panels that take the mouse 
 // ---- chat_input_probe.cpp (GitHub issue 44: Up/Down history in the game's chat field) ----
 bool chat_input_probe_install();  // game_install: hooks the chat field when chat history (or a diagnostic) is on
 void chat_input_frame_end(uintptr_t sys10);  // game's UI thread, focus and native rectangle conversion
+void chat_input_log_reset();      // a server/world change retires the panel, its keys and pending field edits
 void chat_input_exit();           // on_unload: writes the history file still pending, stops its writer thread
 KilnResult chat_completion_io(KilnUiChatCompletion* io);  // internal managed snapshot/selection/replacement, NOT game call
 KilnResult chat_search_io(KilnUiChatSearch* io); // internal Ctrl+R search snapshot/mouse selection, NOT a game call
@@ -188,7 +189,8 @@ struct ChatLogLocalLine {
 // Kiln's own key handling). Set by chat_input_probe_install while chat history or its diagnostic runs; null otherwise,
 // and in the input.cpp host harnesses, which do not link chat_input_probe.cpp.
 struct ChatInputSink {
-    bool (*key)(uint32_t vk, uint32_t mods, bool down, bool captured);  // a key transition; true keeps a press from the game
+    // a key transition (scan: its scan code, 0 none); true keeps a press from the game
+    bool (*key)(uint32_t vk, uint32_t mods, bool down, bool captured, uint32_t scan);
     bool (*text)(uint32_t ch);                                           // WM_CHAR / WM_UNICHAR; true drops a consumed Tab's character
     void (*ime)(bool composing);                                         // an IME composition started (true) or ended
     void (*blur)();                                                      // the window lost focus / the game was deactivated

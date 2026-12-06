@@ -64,6 +64,8 @@ struct CompletionSnapshot {
 struct PendingEdit {
     uint32_t field = 0, revision = 0;
     std::string expected, replacement;
+    bool any = false;  // op 9 (the chat log panel's Enter): any one-line text, not only a command
+    uint32_t cursor = 0;  // op 9 must also still have the cursor from its queued snapshot
 };
 std::mutex g_completion_mu;
 CompletionSnapshot g_completion_snapshot;
@@ -332,7 +334,7 @@ void completion_before(void* widget, bool hud) {
                 chat_completion_text::can_apply_editor_snapshot(
                     snap.field, snap.revision, snap.text, snap.cursor,
                     pending.field, pending.revision, pending.expected,
-                    snap.focused, true, false, false);
+                    snap.focused, true, false, false, pending.any);
         }
     }
     if (queued) {
@@ -341,11 +343,12 @@ void completion_before(void* widget, bool hud) {
             !g_ime_composing.load(std::memory_order_acquire) &&
             !g_window_blurred.load(std::memory_order_acquire);
         uint32_t cursor = 0;
+        // The log panel's line replaces the whole draft wherever its cursor is (the panel had the keys meanwhile).
         const bool cursor_matches = game_read(
             reinterpret_cast<const uint8_t*>(state) + L.edit + L.cursor, &cursor) &&
-            cursor == codepoints(pending.expected);
+            cursor == (pending.any ? pending.cursor : codepoints(pending.expected));
         const bool valid_replacement = safe_line(pending.replacement) &&
-            !pending.replacement.empty() && pending.replacement.front() == '/';
+            !pending.replacement.empty() && (pending.any || pending.replacement.front() == '/');
         const bool allowed = same_field && matching_snapshot && no_user_edit &&
             cursor_matches && valid_replacement;
         const bool applied = allowed && game_set_text(
@@ -824,6 +827,9 @@ bool on_text(uint32_t ch) {
     }
     // The Enter / Esc character of a press the router took (a search's accept or cancel, a choices list's pick or close).
     if (g_keys.guarded_character(ch)) return true;
+    // The chat log panel (Kiln.Ui ChatLogPanel): its binding's own character, then while it is open every typed character
+    // (its search), never the field's.
+    if (g_keys.log_guarded_character(ch) || g_keys.log_character(ch)) return true;
     if (g_search_on.load(std::memory_order_acquire) && g_keys.search_character(ch)) return true;
     if (chat_keys::inserts_text(ch) && g_history_on.load(std::memory_order_acquire) &&
         g_keys.focused() && !g_keys.searching())
@@ -831,19 +837,21 @@ bool on_text(uint32_t ch) {
     return false;
 }
 
-bool on_key(uint32_t vk, uint32_t mods, bool down, bool captured) {
+bool on_key(uint32_t vk, uint32_t mods, bool down, bool captured, uint32_t scan) {
     if (!g_history_on.load(std::memory_order_acquire) &&
         !g_completion_on.load(std::memory_order_acquire) &&
         !g_diagnose_on.load(std::memory_order_acquire)) return false;
     // While an IME composes, Up/Down pick its candidates and Backspace edits the composition: none of it is ours.
     const bool composing = g_ime_composing.load(std::memory_order_acquire);
-    // Keys that change the text without a character (chat_keys::edits_text) end a browse as typing does.
-    if (down && !captured && !composing && !g_keys.searching() && chat_keys::edits_text(vk, mods) &&
+    // Releases only clear router latches and always pass through, including while an IME or another panel has the keys.
+    const bool kept = (!down || (!captured && !composing)) &&
+        (g_history_on.load(std::memory_order_acquire) || g_completion_on.load(std::memory_order_acquire)) &&
+        g_keys.key(vk, mods, down, scan);
+    // Only edits that reach the field end a browse or invalidate a queued replacement. The log panel's Backspace,
+    // Delete and paste keys belong to its search, not to the unchanged draft behind it.
+    if (down && !kept && !captured && !composing && !g_keys.searching() && chat_keys::edits_text(vk, mods) &&
         g_history_on.load(std::memory_order_relaxed) && g_keys.focused())
         g_manual_text_edit.store(true, std::memory_order_release);
-    const bool kept = !captured && !composing &&
-        (g_history_on.load(std::memory_order_acquire) || g_completion_on.load(std::memory_order_acquire)) &&
-        g_keys.key(vk, mods, down);
     if (down && vk == VK_TAB && g_completion_on.load(std::memory_order_relaxed)) {
         static std::atomic<unsigned> reported{0};
         if (reported.fetch_add(1, std::memory_order_relaxed) < 6)
@@ -889,6 +897,12 @@ bool on_pad(uint32_t vk, uint32_t mods, bool down) {
 
 const ChatInputSink kSink{&on_key, &on_text, &on_ime, &on_blur};
 } // namespace
+
+// Any thread, from the chat log's server/world generation reset. No game pointers are read here.
+void chat_input_log_reset() {
+    g_keys.focus(false);
+    invalidate_completion_snapshot();
+}
 
 // UI thread, after the game finishes each GameUiFrame.
 void chat_input_frame_end(uintptr_t sys10) {
@@ -952,7 +966,7 @@ void chat_input_frame_end(uintptr_t sys10) {
         const auto& snap = g_completion_snapshot;
         const bool visible = active && snap.focused && snap.has_rect &&
             ((g_completion_on.load(std::memory_order_relaxed) && !snap.text.empty() && snap.text[0] == '/') ||
-             (g_search_on.load(std::memory_order_relaxed) && g_keys.searching()));
+             (g_search_on.load(std::memory_order_relaxed) && g_keys.searching()) || g_keys.log_enabled());
         if (visible) g_chat_completion_cleanup_frames = 3;
         else if (g_chat_completion_cleanup_frames > 0) --g_chat_completion_cleanup_frames;
         g_chat_completion_demand.store(
@@ -1022,6 +1036,52 @@ KilnResult chat_completion_io(KilnUiChatCompletion* io) {
     case 5: // private hint capability: the native pad switch, not just the last input device
         io->suggestions = g_pad_on.load(std::memory_order_acquire) ? 1u : 0u;
         return KILN_OK;
+    // The chat log panel (Kiln.Ui ChatLogPanel, GitHub #44 S4.2), ops 6-9. Kiln.Ui only, like the rest of this slot.
+    case 6: // its key binding (kiln.chat.log): in `action` the binding's code (0: none, the panel never opens), in `cursor`
+            // its modifiers (chat_keys.h Router::log_key)
+        g_keys.log_key(io->action, io->cursor);
+        return KILN_OK;
+    case 7: { // the panel's state and its next key: the field's snapshot as op 1 (focused 0: no field has typing focus),
+              // `list_open` 1 while the panel is open, `action` its next action (chat_keys.h Log*, 0: none) and
+              // `suggestions` the character of a LogCharacter. Takes nothing from completion's own queue (op 1's).
+        chat_keys::Action action{};
+        uint32_t character = 0;
+        io->action = g_keys.take_log(action, &character) ? static_cast<uint32_t>(action) : 0u;
+        io->suggestions = io->action ? character : 0u;
+        io->list_open = g_keys.log_open() ? 1u : 0u;
+        io->focused = 0;
+        std::lock_guard lock(g_completion_mu);
+        const auto& s = g_completion_snapshot;
+        if (!s.focused || !s.has_rect || s.text.size() > 256) {
+            // No drawable, safe field snapshot: never leave an invisible panel holding the player's input.
+            g_keys.log_close();
+            io->action = io->suggestions = io->list_open = 0;
+            return KILN_OK;
+        }
+        io->focused = 1; io->field = s.field; io->revision = s.revision;
+        io->cursor = s.cursor; io->text_len = static_cast<uint32_t>(s.text.size());
+        std::memset(io->text, 0, sizeof io->text);
+        std::memcpy(io->text, s.text.data(), s.text.size());
+        io->x = s.pixels[0]; io->y = s.pixels[1];
+        io->width = s.pixels[2]; io->height = s.pixels[3];
+        return KILN_OK;
+    }
+    case 8: // the panel closed (Kiln.Ui): the field's keys are the game's again
+        g_keys.log_close();
+        return KILN_OK;
+    case 9: { // the panel's Enter: replace the field's text with one line, as op 3 does but any text (not only a command)
+        if (io->text_len > 256 || io->replacement_len > 256) return KILN_ERR_INVALID_ARGUMENT;
+        const std::string expected(io->text, io->text_len), replacement(io->replacement, io->replacement_len);
+        if (!safe_line(expected) || !safe_line(replacement) || replacement.empty()) return KILN_ERR_INVALID_ARGUMENT;
+        std::lock_guard lock(g_completion_mu);
+        const auto& snap = g_completion_snapshot;
+        if (!snap.focused || io->field != snap.field || io->revision != snap.revision ||
+            expected != snap.text) return KILN_ERR_UNAVAILABLE;
+        g_pending_edit = PendingEdit{snap.field, snap.revision, expected, replacement, true, snap.cursor};
+        g_pending_valid = true;
+        completion_edit_log("put-queued", snap.field, snap.revision);
+        return KILN_OK;
+    }
     default:
         return KILN_ERR_INVALID_ARGUMENT;
     }

@@ -471,6 +471,7 @@ public static class KeyBindings
     private static bool Set(string id, KeyChord key, bool saveNow)
     {
         if (id == MenuId && (MouseKeys.IsWheel(key.VirtualKey) || key.IsPad)) return false;  // kiln.ui's menu key: keys and buttons
+        if (id == ChatLogKey.Id && ChatLogKey.Refused(key)) return false;  // the chat log's key: a key or a controller button
         Load();
         var b = Find(id);
         lock (Lock) _saved[id] = key.ToString();

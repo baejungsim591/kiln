@@ -790,6 +790,56 @@ internal static unsafe class UiNative
         return slot(&request) == Ok;
     }
 
+    // The chat log panel's ops on this slot (kiln.ui chat_input_probe.cpp, GitHub #44 S4.2): 6 its key binding, 7 its state,
+    // next key and the field's snapshot, 8 closed, 9 a line into the field.
+
+    /// <summary>Op 6: the panel's binding (ChatLogKey.Code: code and modifiers; 0 = none: the panel never opens). False:
+    /// refused (no Tab completion in this game: the panel needs its field snapshot).</summary>
+    internal static bool ChatLogKey(uint code, uint mods)
+    {
+        var slot = ChatCompletionSlot;
+        if (slot == null) return false;
+        var request = new ChatCompletion { Size = (uint)sizeof(ChatCompletion), Operation = 6, Action = code, Cursor = mods };
+        return slot(&request) == Ok;
+    }
+
+    /// <summary>Op 7: the field's snapshot (Focused 0: no field has typing focus) with ListOpen 1 while the panel is open,
+    /// Action its next key action (16-28, 0: none) and Suggestions that action's character. Takes nothing from completion's
+    /// own actions (op 1's). Null: no such slot, or refused.</summary>
+    internal static ChatCompletion? ChatLogRead()
+    {
+        var slot = ChatCompletionSlot;
+        if (slot == null) return null;
+        var result = new ChatCompletion { Size = (uint)sizeof(ChatCompletion), Operation = 7 };
+        return slot(&result) == Ok ? result : null;
+    }
+
+    /// <summary>Op 8: the panel closed: the field's keys are the game's again.</summary>
+    internal static bool ChatLogClose()
+    {
+        var slot = ChatCompletionSlot;
+        if (slot == null) return false;
+        var request = new ChatCompletion { Size = (uint)sizeof(ChatCompletion), Operation = 8 };
+        return slot(&request) == Ok;
+    }
+
+    /// <summary>Op 9: the field's text (<paramref name="expected"/>, the snapshot's) replaced with one line of any text (op 3
+    /// takes only a command), at the game's next UI frame, under the same revision checks.</summary>
+    internal static bool ChatPut(in ChatCompletion snapshot, string expected, string replacement)
+    {
+        var slot = ChatCompletionSlot;
+        if (slot == null || replacement.Length == 0 || System.Text.Encoding.UTF8.GetByteCount(expected) > 256 ||
+            System.Text.Encoding.UTF8.GetByteCount(replacement) > 256) return false;
+        var request = new ChatCompletion { Size = (uint)sizeof(ChatCompletion), Operation = 9, Field = snapshot.Field, Revision = snapshot.Revision };
+        var left = System.Text.Encoding.UTF8.GetBytes(expected);
+        var right = System.Text.Encoding.UTF8.GetBytes(replacement);
+        request.TextLen = (uint)left.Length;
+        request.ReplacementLen = (uint)right.Length;
+        for (var i = 0; i < left.Length; ++i) request.Text[i] = left[i];
+        for (var i = 0; i < right.Length; ++i) request.Replacement[i] = right[i];
+        return slot(&request) == Ok;
+    }
+
     internal static string ChatText(in ChatCompletion snapshot)
     {
         if (snapshot.TextLen > 256) return "";

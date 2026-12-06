@@ -58,6 +58,41 @@ for this session, and slash commands retained from earlier games are available t
 - This uses the existing `ui.chatHistory` setting. It needs no server, new persistence, or public mod API. Query
   contents and matches are never logged.
 
+## Chat log panel
+Since 0.2.0-dev.32.25 (issue #44). With the chat field ready for typing (HUD chat or the Social tab), press **PageUp**
+to open the chat log: the chat lines of this game session, newest at the bottom, in a panel above the chat field. It works on every
+server (vanilla, EMF and Kiln) and in offline worlds, and changes nothing for the server or other players.
+
+- **Up** / **Down** choose a line; **PageUp** / **PageDown** move a page; the mouse wheel scrolls.
+- **Type** to search (upper and lower case are the same). The newest match is chosen first. What you typed in the chat
+  stays as it was.
+- **Tab** / **Shift+Tab** (or a click on a chip) switch the filter: **All**, **Players** (what players said),
+  **Server and mods** (server notices, joins and leaves, Kiln's and mods' lines), **Mine** (your own lines).
+- **Enter** puts the chosen line's text in the chat field (without the speaker's name) and closes the panel. It is not
+  sent: press Enter again to send it, or edit it first.
+- **Ctrl+C** copies the chosen line as shown.
+- **Esc** clears the search; with no search it closes the panel; another Esc closes the chat as usual.
+- **Clear** (top right) empties the chat log. The game's own chat is not touched.
+- Lines from mods keep their colours and styles. Pointing at a word shows its hover text, and clicking a clickable word
+  does what it does in the chat ([Clicking lines](#clicking-lines-from-the-server-020-dev3211)), as long as you are
+  still on that server.
+- A line saying "Another server or world" marks where you changed server or world.
+- While the panel is open, Tab completion's matches are hidden (Tab switches the filter instead). While a Ctrl+R search
+  is open, PageUp stays the search's. An open line's choices list keeps its navigation and pick keys.
+- Closing the chat, switching server or world, losing window focus, or starting an IME composition closes the panel.
+
+**Another key.** The panel's key is **Chat log (in the chat field)** in the Kiln menu's **Keys** page (group Kiln).
+You can choose a keyboard key or key combination, or a controller button combination (for example LB + X). An open
+Ctrl+R search and a line's choices list keep their keys first. The mouse can't be used: the chat field doesn't get
+mouse buttons. Outside the chat, the key stays the game's.
+
+**With a controller.** Once you bind a controller button to it: the D-pad chooses, LB / RB (L1 / R1) move a page,
+A (Cross) puts the line in the chat, X (Square) switches the filter, B (Circle) goes back. Searching needs a keyboard.
+
+**What is kept.** The last 2000 lines this game received (200-10000: `"chatLogLines"` in `kiln/kiln.json`'s `"ui"`),
+in memory only: nothing is saved to a file or written to `kiln.log`, and it is gone when you quit. It needs **Chat log**
+and **Chat completion** on (both on by default; launcher **Settings**, Kiln's settings, **In the game**).
+
 ## Offline worlds
 Since 0.2.0-dev.32.11 the game's own chat works in a world you play **offline** (single player with the session mode
 Offline), with the same key and window as online. On its own the game has no chat there: it neither shows the chat nor

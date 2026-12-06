@@ -64,6 +64,37 @@
         "callback": "Użyj",
         "commands": "Lista poleceń"
       }
+    },
+    "log": {
+      "key": "Dziennik czatu (w polu czatu)",
+      "title": "Dziennik czatu",
+      "lines": {
+        "one": "{count} wiersz",
+        "few": "{count} wiersze",
+        "many": "{count} wierszy",
+        "other": "{count} wiersza"
+      },
+      "matches": {
+        "one": "{count} wynik",
+        "few": "{count} wyniki",
+        "many": "{count} wyników",
+        "other": "{count} wyniku"
+      },
+      "copied": "Skopiowano",
+      "search": "Szukaj",
+      "search_hint": "Pisz, aby szukać",
+      "none": "Jeszcze nie ma wierszy czatu",
+      "no_match": "Brak pasujących wierszy",
+      "separator": "Inny serwer lub świat",
+      "filter": {
+        "all": "Wszystko",
+        "players": "Gracze",
+        "server": "Serwer i mody",
+        "mine": "Moje"
+      },
+      "clear": "Wyczyść",
+      "keys": "PageUp/PageDown: strona · Góra/Dół: wybierz · Enter: wstaw do czatu · Ctrl+C: kopiuj · Tab: filtr · Esc: wstecz",
+      "keys_pad": "Krzyżak: wybierz · {page}: strona · {pick}: wstaw do czatu · {filter}: filtr · {back}: wstecz"
     }
   },
   "language": {
@@ -590,7 +621,8 @@
     "unbind": "Usuń przypisanie",
     "toast": {
       "wheel_menu": "Klawisz menu Kiln nie może być na kółku ({key}): zamykałby menu podczas przewijania",
-      "pad_menu": "Klawisz menu Kiln nie może być przyciskiem kontrolera ({key}): menu otwiera się klawiaturą lub przyciskiem myszy"
+      "pad_menu": "Klawisz menu Kiln nie może być przyciskiem kontrolera ({key}): menu otwiera się klawiaturą lub przyciskiem myszy",
+      "chat_log_mouse": "Klawisz dziennika czatu nie może być na myszy ({key}): otwiera się klawiszem lub przyciskiem kontrolera"
     }
   },
   "network": {

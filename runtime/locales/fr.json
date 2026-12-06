@@ -62,6 +62,33 @@
         "callback": "Utiliser",
         "commands": "Liste des commandes"
       }
+    },
+    "log": {
+      "key": "Journal du chat (dans le champ de chat)",
+      "title": "Journal du chat",
+      "lines": {
+        "one": "{count} ligne",
+        "other": "{count} lignes"
+      },
+      "matches": {
+        "one": "{count} résultat",
+        "other": "{count} résultats"
+      },
+      "copied": "Copié",
+      "search": "Rechercher",
+      "search_hint": "Tapez pour rechercher",
+      "none": "Aucune ligne de chat pour l'instant",
+      "no_match": "Aucune ligne correspondante",
+      "separator": "Autre serveur ou autre monde",
+      "filter": {
+        "all": "Tout",
+        "players": "Joueurs",
+        "server": "Serveur et mods",
+        "mine": "Les miennes"
+      },
+      "clear": "Vider",
+      "keys": "PageUp/PageDown : page · Haut/Bas : choisir · Entrée : mettre dans le chat · Ctrl+C : copier · Tab : filtre · Échap : retour",
+      "keys_pad": "Croix directionnelle : choisir · {page} : page · {pick} : mettre dans le chat · {filter} : filtre · {back} : retour"
     }
   },
   "language": {
@@ -578,7 +605,8 @@
     "unbind": "Retirer",
     "toast": {
       "wheel_menu": "La touche du menu Kiln ne peut pas être sur la molette ({key}) : elle fermerait le menu pendant que vous le faites défiler",
-      "pad_menu": "La touche du menu Kiln ne peut pas être un bouton de manette ({key}) : le menu s'ouvre au clavier ou avec un bouton de la souris"
+      "pad_menu": "La touche du menu Kiln ne peut pas être un bouton de manette ({key}) : le menu s'ouvre au clavier ou avec un bouton de la souris",
+      "chat_log_mouse": "La touche du journal du chat ne peut pas être sur la souris ({key}) : il s'ouvre avec une touche ou un bouton de manette"
     }
   },
   "network": {

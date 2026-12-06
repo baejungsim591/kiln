@@ -61,6 +61,31 @@
         "callback": "使用",
         "commands": "命令列表"
       }
+    },
+    "log": {
+      "key": "聊天记录（在聊天输入框中）",
+      "title": "聊天记录",
+      "lines": {
+        "other": "{count} 行"
+      },
+      "matches": {
+        "other": "{count} 条匹配"
+      },
+      "copied": "已复制",
+      "search": "搜索",
+      "search_hint": "输入以搜索",
+      "none": "还没有聊天内容",
+      "no_match": "没有匹配的行",
+      "separator": "另一个服务器或世界",
+      "filter": {
+        "all": "全部",
+        "players": "玩家",
+        "server": "服务器和模组",
+        "mine": "我的"
+      },
+      "clear": "清空",
+      "keys": "PageUp/PageDown：翻页 · 上/下：选择 · Enter：放入聊天 · Ctrl+C：复制 · Tab：筛选 · Esc：返回",
+      "keys_pad": "方向键：选择 · {page}：翻页 · {pick}：放入聊天 · {filter}：筛选 · {back}：返回"
     }
   },
   "language": {
@@ -572,7 +597,8 @@
     "unbind": "解绑",
     "toast": {
       "wheel_menu": "滚轮用于滚动菜单。将 {key} 绑定为菜单开关会意外关闭菜单，请换一个键。",
-      "pad_menu": "Kiln 菜单键不能是手柄按键（{key}）：菜单只能用键盘或鼠标按键打开"
+      "pad_menu": "Kiln 菜单键不能是手柄按键（{key}）：菜单只能用键盘或鼠标按键打开",
+      "chat_log_mouse": "聊天记录的按键不能设在鼠标上（{key}）：它通过按键或手柄按钮打开"
     }
   },
   "network": {

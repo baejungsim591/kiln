@@ -2,6 +2,8 @@
 // Pure host test: native chat history consumes arrows only with its own edit focused.
 #include "../chat_keys.h"
 #include <cassert>
+#include <barrier>
+#include <thread>
 
 int main() {
     kui::chat_keys::Router q;
@@ -359,4 +361,248 @@ int main() {
     assert(!altgr.key('Q', 5, false));
     altgr.search(false);
     assert(!altgr.key('Q', 5, true)); // AltGr is normal input outside search
+
+    // #44 S4.2: the chat log panel (Kiln.Ui ChatLogPanel) opens on a Kiln key binding (kiln.chat.log, default PageUp) handed
+    // over by Kiln.Ui (op 6); while it is open it has the field's keys and its typing, on a queue of its own.
+    {
+        using A = kui::chat_keys::Action;
+        kui::chat_keys::Router r;
+        A a{};
+        uint32_t ch = 0;
+        r.focus(true);
+        r.completion(true, false, false);
+        r.search_enabled(true);
+        assert(!r.log_enabled());
+        assert(!r.key(0x21, 0, true));                         // no binding handed over: PageUp is the game's
+        assert(!r.key(0x21, 0, false));
+        r.log_key(0x21, 0);
+        assert(r.log_enabled() && !r.log_open());
+        assert(!r.key(0x21, 1, true));                         // Ctrl+PageUp is not the binding
+        assert(!r.key(0x21, 1, false));
+        assert(r.key(0x21, 0, true));                          // the binding opens the panel
+        assert(r.log_open());
+        assert(r.take_log(a) && a == A::LogOpen);
+        assert(!r.take(a));                                    // never on history's / completion's queue
+        assert(r.key(0x21, 0, true));                          // the held key's auto-repeat: nothing more
+        assert(!r.take_log(a));
+        assert(!r.key(0x21, 0, false));                        // releases always reach the game
+        assert(r.key(0x21, 0, true) && r.take_log(a) && a == A::LogPageOlder);  // open: PageUp pages
+        assert(!r.key(0x21, 0, false));
+        assert(r.key(0x22, 0, true) && r.take_log(a) && a == A::LogPageNewer);
+        assert(!r.key(0x22, 0, false));
+        assert(r.key(0x26, 0, true) && r.take_log(a) && a == A::LogOlder);      // Up / Down: the panel's, not history's
+        assert(!r.key(0x26, 0, false));
+        assert(r.key(0x28, 0, true) && r.take_log(a) && a == A::LogNewer);
+        assert(!r.key(0x28, 0, false));
+        assert(!r.take(a));
+        assert(r.key(0x09, 0, true) && r.take_log(a) && a == A::LogFilterNext);  // Tab: the next filter
+        assert(r.take_tab_character());                        // its WM_CHAR never reaches the field
+        assert(!r.key(0x09, 0, false));
+        assert(r.key(0x09, 2, true) && r.take_log(a) && a == A::LogFilterPrevious);
+        assert(r.take_tab_character());
+        assert(!r.key(0x09, 2, false));
+        assert(r.key('C', 1, true) && r.take_log(a) && a == A::LogCopy);        // Ctrl+C copies the line
+        assert(!r.key('C', 1, false));
+        assert(r.key(0x08, 0, true) && r.take_log(a) && a == A::LogBackspace);
+        assert(!r.key(0x08, 0, false));
+        assert(r.key('R', 1, true));                           // Ctrl+R: no history search over the panel
+        assert(!r.searching() && !r.take(a) && !r.take_log(a));
+        assert(!r.key('R', 1, false));
+        assert(r.key('A', 0, true) && !r.take_log(a));         // other keys: kept from the hidden field
+        assert(!r.key('A', 0, false));
+        assert(!r.key(0x09, 4, true));                         // Alt+Tab is Windows'
+        assert(!r.guarded_character('a'));
+        assert(r.log_character('a'));                          // typing goes to the panel's search
+        assert(r.log_character(0x4f60));
+        assert(r.log_character(0x03));                         // Ctrl+C's character: dropped, no event
+        assert(r.take_log(a, &ch) && a == A::LogCharacter && ch == 'a');
+        assert(r.take_log(a, &ch) && a == A::LogCharacter && ch == 0x4f60);
+        assert(!r.take_log(a));
+        assert(r.key(0x0d, 0, true) && r.take_log(a) && a == A::LogAccept);    // Enter: the line into the field
+        assert(r.guarded_character(0x0d));                    // its WM_CHAR does not send the chat line
+        r.log_close();                                         // Kiln.Ui closed the panel after the Enter
+        assert(!r.log_open());
+        assert(r.key(0x0d, 0, true));                          // the held Enter's auto-repeat: still not the game's
+        assert(!r.take_log(a) && !r.take(a));
+        assert(!r.key(0x0d, 0, false));
+        assert(!r.key(0x0d, 0, true));                         // a new Enter sends the line as ever
+        assert(!r.key(0x0d, 0, false));
+        assert(!r.log_character('b'));                         // closed: typing is the field's again
+        assert(!r.key(0x26, 0, true) || r.take(a));            // and Up/Down history's (when on)
+        assert(!r.take_log(a));
+        assert(r.key(0x21, 0, true) && r.take_log(a) && a == A::LogOpen);
+        assert(!r.key(0x21, 0, false));
+        assert(r.key(0x1b, 0, true) && r.take_log(a) && a == A::LogBack);       // Esc steps back
+        assert(r.guarded_character(0x1b));                    // and does not close the chat
+        assert(r.log_open());                                  // Kiln.Ui decides: clear the search, or close
+        assert(!r.key(0x1b, 0, false));
+        r.log_close();
+        assert(!r.key(0x1b, 0, true));                         // closed: Esc closes the chat as ever
+        assert(!r.key(0x1b, 0, false));
+        assert(r.key(0x21, 0, true) && r.log_open());
+        r.focus(false);                                        // the chat closed: so did the panel
+        assert(!r.log_open() && !r.take_log(a));
+        r.focus(true);
+        assert(!r.key(0x21, 0, false));
+        // the binding off (None, or no chat log): the key is the game's
+        r.log_key(0, 0);
+        assert(!r.log_enabled() && !r.key(0x21, 0, true));
+        assert(!r.key(0x21, 0, false));
+    }
+
+    // A binding that is not a navigation key toggles; one that types keeps its character out of the field and the search;
+    // a punctuation binding is the key at its place (scan code), "Key223" is its virtual key.
+    {
+        using A = kui::chat_keys::Action;
+        kui::chat_keys::Router r;
+        A a{};
+        r.focus(true);
+        r.completion(true, false, false);
+        r.log_key(0xC0, 0);                                    // "Backquote": the key left of 1
+        assert(!r.key(0xC0, 0, true, 0x2B));                   // VK_OEM_3 at another place (scan 0x2B): not it
+        assert(!r.key(0xC0, 0, false, 0x2B));
+        assert(r.key(0xDC, 0, true, 0x29));                    // a German layout's key left of 1 (VK_OEM_5, scan 0x29)
+        assert(r.log_open() && r.take_log(a) && a == A::LogOpen);
+        assert(r.log_guarded_character('^'));                 // its character: neither the field's nor the search's
+        assert(!r.log_guarded_character('^'));
+        assert(!r.key(0xDC, 0, false, 0x29));
+        assert(r.key(0xDC, 0, true, 0x29));                    // pressed again: closes
+        assert(!r.log_open() && r.take_log(a) && a == A::LogClose);
+        assert(r.key(0xDC, 0, true, 0x29) && r.log_open() == false);  // its auto-repeat does not open it again
+        assert(!r.key(0xDC, 0, false, 0x29));
+        assert(r.log_guarded_character('^'));
+        assert(r.key(0xDC, 0, true, 0x29) && r.log_open());
+        assert(r.key('A', 0, true));                           // another key first: the guard ends
+        assert(!r.log_guarded_character('a'));
+        r.log_close();
+        kui::chat_keys::Router k;
+        k.focus(true);
+        k.log_key(223, 0);                                     // "Key223" (VK_OEM_8): its virtual key, any scan code
+        assert(k.key(0xDF, 0, true, 0x29) && k.log_open());
+        kui::chat_keys::Router c;
+        c.focus(true);
+        c.log_key('L', 1);                                     // Ctrl+L: no character to guard
+        assert(!c.key('L', 0, true) && !c.key('L', 0, false));
+        assert(c.key('L', 1, true) && c.log_open());
+        assert(!c.log_guarded_character('l'));
+    }
+
+    // The panel and the other chat modes: an open Ctrl+R search keeps the binding out; a choices list opened from the panel
+    // has its keys first; an IME composition closes the panel; a full queue still keeps Enter from the game.
+    {
+        using A = kui::chat_keys::Action;
+        A a{};
+        kui::chat_keys::Router s;
+        s.focus(true);
+        s.search_enabled(true);
+        s.log_key(0x21, 0);
+        assert(s.key('R', 1, true) && s.searching());
+        assert(s.key(0x21, 0, true));                          // the search swallows it ...
+        assert(!s.log_open() && !s.take_log(a));               // ... and the panel stays shut
+        kui::chat_keys::Router c;
+        c.focus(true);
+        c.log_key(0x21, 0);
+        assert(c.key(0x21, 0, true) && c.take_log(a) && a == A::LogOpen);
+        assert(!c.key(0x21, 0, false));
+        c.completion(true, true, false, true);                 // a word's choices list, opened from the panel
+        assert(c.key(0x26, 0, true) && c.take(a) && a == A::SelectOlder);
+        assert(!c.take_log(a));
+        assert(c.key(0x22, 0, true) && c.take_log(a) && a == A::LogPageNewer);  // not the list's: the panel's
+        c.completion(true, false, false);
+        c.ime_started();
+        assert(!c.log_open() && c.take_log(a) && a == A::LogClose);
+        kui::chat_keys::Router f;
+        f.focus(true);
+        f.log_key(0x21, 0);
+        assert(f.key(0x21, 0, true));
+        for (int i = 0; i < 40; ++i) assert(f.log_character('x'));
+        assert(f.key(0x0d, 0, true));                          // full: the Enter is dropped, never the game's
+        assert(f.guarded_character(0x0d));
+        int n = 0;
+        while (f.take_log(a)) ++n;
+        assert(n == 32);
+    }
+
+    // The pad: a "Pad:" binding opens it; open, the D-pad moves, LB/RB page, A takes the line, B steps back, X the filter.
+    {
+        using A = kui::chat_keys::Action;
+        using kui::pad::kVkFirst;
+        A a{};
+        kui::chat_keys::Router p;
+        p.focus(true);
+        p.completion(true, false, false);
+        p.log_key(kVkFirst + 14, kui::pad::kModLB);           // "Pad:LB+X"
+        assert(!p.pad(kVkFirst + 14, 0, true));                // X alone is not the binding
+        assert(p.pad(kVkFirst + 14, kui::pad::kModLB, true) && p.log_open());
+        assert(p.take_log(a) && a == A::LogOpen);
+        assert(p.pad(kVkFirst + 0, 0, true) && p.take_log(a) && a == A::LogOlder);
+        assert(p.pad(kVkFirst + 1, 0, true) && p.take_log(a) && a == A::LogNewer);
+        assert(p.pad(kVkFirst + 8, 0, true) && p.take_log(a) && a == A::LogPageOlder);
+        assert(p.pad(kVkFirst + 9, 0, true) && p.take_log(a) && a == A::LogPageNewer);
+        assert(p.pad(kVkFirst + 14, 0, true) && p.take_log(a) && a == A::LogFilterNext);
+        assert(p.pad(kVkFirst + 12, 0, true) && p.take_log(a) && a == A::LogAccept);
+        assert(p.pad(kVkFirst + 13, 0, true) && p.take_log(a) && a == A::LogBack);
+        assert(!p.pad(kVkFirst + 4, 0, true));                 // Start: the game's
+        assert(!p.pad(kVkFirst + 0, 0, false));                // releases: never taken
+        assert(p.pad(kVkFirst + 14, kui::pad::kModLB, true));  // the binding again: closes
+        assert(!p.log_open() && p.take_log(a) && a == A::LogClose);
+        assert(!p.take(a));
+    }
+
+    // Rebinding on the render thread must publish a whole chord. Neither Ctrl+L nor Shift+M permits Shift+L.
+    {
+        kui::chat_keys::Router r;
+        r.focus(true);
+        r.log_key('L', 1);
+        std::atomic<bool> done{false};
+        std::thread render([&] {
+            for (int i = 0; i < 100000; ++i) {
+                r.log_key('M', 2);
+                r.log_key('L', 1);
+            }
+            done.store(true);
+        });
+        while (!done.load()) {
+            assert(!r.key('L', 2, true));
+            r.key('L', 2, false);
+        }
+        render.join();
+    }
+
+    // A render-thread close racing the input-thread binding must leave one coherent state: an open panel still has
+    // its Open event. A close may not clear that event after the input thread has set log_open back to true.
+    {
+        using A = kui::chat_keys::Action;
+        kui::chat_keys::Router r;
+        r.focus(true);
+        r.log_key('L', 1);
+        constexpr int rounds = 20000;
+        std::barrier rendezvous(3);
+        std::thread input([&] {
+            for (int i = 0; i < rounds; ++i) {
+                rendezvous.arrive_and_wait();
+                r.key('L', 1, true);
+                rendezvous.arrive_and_wait();
+            }
+        });
+        std::thread render([&] {
+            for (int i = 0; i < rounds; ++i) {
+                rendezvous.arrive_and_wait();
+                r.log_close();
+                rendezvous.arrive_and_wait();
+            }
+        });
+        for (int i = 0; i < rounds; ++i) {
+            r.log_close();
+            r.key('L', 1, false);
+            rendezvous.arrive_and_wait();
+            rendezvous.arrive_and_wait();
+            A a{};
+            const bool queued = r.take_log(a);
+            assert(!r.log_open() || (queued && a == A::LogOpen));
+            assert(!queued || r.log_open());
+        }
+        input.join();
+        render.join();
+    }
 }

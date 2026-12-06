@@ -205,7 +205,8 @@ internal static unsafe class ChatCompletionPanel
         // A chat line's open choices list (ChatActionPopup, 0.2.0-dev.32.13) has the field's keys and reads their actions
         // from the field's snapshot itself: completion stands aside (reading the snapshot would take the list's key) and
         // leaves kiln.ui's key state to the list.
-        if (ChatActionPopup.IsOpen)
+        // The chat log panel (ChatLogPanel, #44 S4.2) has the field's keys while it is open: completion stands aside too.
+        if (ChatActionPopup.IsOpen || ChatLogPanel.IsOpen)
         {
             if (_line.Length != 0 || _suggestions.Length != 0) Clear(false);
             return;

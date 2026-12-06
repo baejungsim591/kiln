@@ -134,6 +134,7 @@ internal static unsafe class UiEngine
         try
         {
             KeyBindings.Register("kiln.commands", "None", CommandBrowser.OpenMenu, KilnText.T("menu.sections.commands"));
+            ChatLogKey.Register();  // #44 S4.2: the chat log panel's key in the chat field (default PageUp)
         }
         finally { ModContext.CurrentMod = bindingOwner; }
         ApplyMenuKey(KeyBindings.MenuKey);
@@ -592,6 +593,7 @@ internal static unsafe class UiEngine
         UiInventoryScreens.Draw(ui);  // panels beside the game's backpack and chest screens
         try
         {
+            ChatLogPanel.Draw(ui); // #44 S4.2: the chat log over the focused chat field (first: the others stand aside while open)
             ChatCompletionPanel.Draw(ui); // non-focusable suggestions over native HUD/Social chat
             ChatSearchPanel.Draw(ui); // Ctrl+R history query and matches; native chat retains edit focus
             ChatActionPopup.Draw(ui); // #44 phase 3: a chat line's choices (ChatLineActions), shown while it is hovered, open
@@ -1157,8 +1159,10 @@ internal static unsafe class UiEngine
     /// button) refused with the reason.</summary>
     private static void RemapTo(string id, KeyChord chord)
     {
-        if (KeyBindings.Rebind(id, chord) || id != KeyBindings.MenuId)
+        if (KeyBindings.Rebind(id, chord) || (id != KeyBindings.MenuId && id != ChatLogKey.Id))
             Hud.Toast($"{id}: {KeyLayout.Show(chord)}", ToastKind.Success, 2.5);
+        else if (id == ChatLogKey.Id)
+            Hud.Toast(KilnText.T("keys.toast.chat_log_mouse", ("key", chord)), ToastKind.Warning, 4);
         else if (chord.IsPad)
             Hud.Toast(KilnText.T("keys.toast.pad_menu", ("key", chord)), ToastKind.Warning, 4);
         else
