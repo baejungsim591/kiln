@@ -8,6 +8,10 @@ waiting for native speakers to check and improve them: [the review issue](https:
 
 Below: the choices the translation made, its glossary, and what a native speaker should look at first.
 
+**Game terms follow Enshrouded's own Polish texts.** On 2026-12-06 the game terms were checked against the game's
+pl-PL text table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
+"(game)" rows below are the game's wording; change them only if the game changes them.
+
 Files: `launcher/src/i18n/pl.json` (4010 texts) and `runtime/locales/pl.json` (805 texts). Both checks pass with 0 texts
 left out. Machine translation by an AI agent: please read it as a native speaker would.
 
@@ -66,30 +70,41 @@ left out. Machine translation by an AI agent: please read it as a native speaker
 | frame generation / frame cap / readout | generowanie klatek / limit klatek / odczyt |
 | sign in / out | zaloguj się / wyloguj się |
 | permissions, node, rule | uprawnienia, węzeł, reguła |
-| waypoint | punkt nawigacyjny |
+| waypoint | punkt trasy (game) |
 | spawn (admin action) | przywołać / przywoływanie |
 | creature / enemy / item | stwór / wróg / przedmiot |
 | loot / drop table | łup / tabela łupów |
-| crafting / crafting station | wytwarzanie / stanowisko rzemieślnicze |
+| crafting / crafting station | wytwarzanie / stanowisko rzemieślnicze (game) |
+| workshop (world setting) | warsztat (game): "Prędkość produkcji warsztatu" |
+| recipe | receptura (game) |
+| equipment (worn gear) / inventory | wyposażenie / ekwipunek (game: "Ekwipunek" is the inventory screen) |
+| consumables | jednorazowe (game: "przedmioty jednorazowe") |
+| blueprints | schematy (game) |
+| durability | trwałość (game) |
+| grappling hook | hak z liną (game) |
+| Flame Altar | Ołtarz Płomienia (game) |
 | creative mode | tryb kreatywny |
 | guided checks | testy z przewodnikiem |
 | talent tree, respec | drzewko talentów, reset (umiejętności) |
-| XP | PD (punkty doświadczenia) |
-| Gem Forge | Kuźnia Klejnotów |
+| XP | PD (punkty doświadczenia) (game) |
+| Gem Forge | Kuźnia klejnotów (game) |
 | the Flame / Flame level | Płomień / poziom Płomienia |
-| the Shroud | Całun |
-| Survivors (roster) | ocaleni ("lista ocalonych") |
+| the Shroud | Mgła, capitalised (game): "Czas we Mgle", "korzeń Mgły", "Strefy Mgły" |
+| Survivors (roster) | ocalali ("lista ocalałych") (game) |
 | tombstone / grave | nagrobek / grób |
-| glider | lotnia |
-| rarity: common ... legendary | pospolity, niepospolity, rzadki, epicki, legendarny |
+| glider | lotnia (game); the world setting is the game's "Turbulencje szybowca" |
+| rarity: common ... legendary | powszechny, niespotykany, rzadki, epicki, legendarny (game) |
+| attributes (save editor) | Siła, Zręczność, Inteligencja, Krzepa (Constitution), Kondycja (Endurance), Dusza (Spirit) (game) |
+| skill-tree classes | Ocalały, Władca bestii, Obieżyświat (Ranger), Skrytobójca, Manipulant (Trickster), Czarodziej, Uzdrowiciel, Mag bitewny, Twardziel (Tank: the game's English says Guardian), Wojownik, Barbarzyńca, Mięśniak (Athlete) (game) |
 | endorsements (Nexus) | polecenia ("Najczęściej polecane") |
 | confirm words | wyczyść, usuń, zapomnij, przywróć, przełącz, odinstaluj |
 
 ## Please check
-1. **Game terms from Enshrouded's Polish version**: the Shroud ("Całun"), the Flame ("Płomień"), Survivors ("ocaleni"),
-   crafting station ("stanowisko rzemieślnicze"), glider ("lotnia"), rarity names, and the game's own server settings
-   names in `admin.gameSettings` (translated freely: "Wytrzymałość", "Osłabienie z głodu", "Premia zagrożenia"...). Use
-   the game's wording if it differs.
+1. **Game terms** now follow Enshrouded's Polish texts (see the "(game)" rows): Mgła, ocalali, rarity names,
+   attributes, skill-tree classes, and the world settings in `admin.gameSettings` where the game has a label for them.
+   Settings with no game label kept Kiln's wording: "Pogoda", "Osłabienie z głodu" (the game's closest is "Tryb śmierci
+   głodowej"), "Zdobywane surowce", "Premia zagrożenia", "Siła klątwy", and the tombstone options. Is "Tier" (save editor
+   item filter) better as a Polish word?
 2. **DLSS modes** are translated as Polish games usually show them: Jakość, Zrównoważony, Wydajność, Ultrawydajność,
    Ultrajakość (`graphics.mode.*` in game, DLSS labels in launcher settings). If Enshrouded's Polish menu keeps the English
    names, change them back.
@@ -106,7 +121,7 @@ left out. Machine translation by an AI agent: please read it as a native speaker
 
 ## Labels longer than about 130% of English
 Most are common Polish phrases with no shorter natural form: "Uruchom ponownie" (Restart), "Kopie zapasowe" (Backups),
-"Konfiguracje" (Configs), "Przywoływanie" (Spawn), "Punkt nawigacyjny" (Waypoint), "Przygotuj ponownie" (Cook again),
+"Konfiguracje" (Configs), "Przywoływanie" (Spawn), "Punkt trasy" (Waypoint), "Przygotuj ponownie" (Cook again),
 "Najczęściej polecane" (Most endorsed), "Aktualizuj" (Update), "Testy z przewodnikiem" (Guided checks), "Tryb kreatywny"
 (Creative; the in-game HUD line uses "Kreatywny"), "Usuń przypisanie" (Unbind), "Statystyki ticków" (Tick stats),
 "O programie" (About). Worth a look on the Deck and in the in-game Mods page if any of these get cut.
