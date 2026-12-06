@@ -413,6 +413,14 @@ public sealed class StagingTests : IDisposable
         Pack(Path.Combine(Kiln, "disabled", "kiln", "foo.kiln"), "foo", "0.9.0");
         Refused("are both there", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
         File.Delete(Path.Combine(Kiln, "disabled", "kiln", "foo.kiln"));
+        // another package of the mod both on and off: the start would refuse the change (and drop it), so it is refused now
+        Pack(Path.Combine(Kiln, "mods", "old-foo.kiln"), "foo", "0.8.0");
+        Pack(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"), "foo", "0.8.0");
+        Refused("kiln/mods/old-foo.kiln and kiln/disabled/kiln/old-foo.kiln are both there", () => Staging.StageMod(Kiln, "foo.kiln", null, null, null, null, "t"));
+        Source("foo-folder", ModFiles("foo", "2.0.0"));
+        Refused("kiln/mods/old-foo.kiln and kiln/disabled/kiln/old-foo.kiln are both there", () => Staging.StageMod(Kiln, "foo-folder", null, null, null, null, "t"));
+        File.Delete(Path.Combine(Kiln, "mods", "old-foo.kiln"));
+        File.Delete(Path.Combine(Kiln, "disabled", "kiln", "old-foo.kiln"));
         // a copy it would replace: part of Kiln, or a unit with its own change waiting
         foreach (var (rel, text) in ModFiles("foo", "1.0.0")) Put(Path.Combine(Kiln, "mods", "foo-dev", rel), text);
         Put(Path.Combine(Staged, "rollback", "mod.foo-dev.json"), "{}");

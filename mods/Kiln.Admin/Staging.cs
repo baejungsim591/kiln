@@ -636,6 +636,9 @@ internal static class Staging
                 throw new StagingError($"{c.Path} cannot be replaced by a staged update (its name): remove it by hand while the server is stopped");
             if (IsLink(c.Package ? new FileInfo(c.Full) : new DirectoryInfo(c.Full)))
                 throw new StagingError($"{c.Path} is a link or a junction: remove it by hand while the server is stopped");
+            // the start refuses (and drops) a change whose package copy is on and off at once (staged.cpp locate)
+            if (c.Package && File.Exists(Path.Combine(p.Mods, name)) && File.Exists(Path.Combine(p.Disabled, name)))
+                throw new StagingError($"kiln/mods/{name} and kiln/disabled/kiln/{name} are both there (one mod switched on and off): remove one");
             if (!c.Package && KilnOwns(p, c.Path + "/")) throw new StagingError($"{c.Path} is part of Kiln (its install receipt lists it); it is updated with Kiln");
             if ("mod." + name != unit) RefuseBusy(p, "mod." + name, (c.Package ? "mod package " : "mod folder ") + name);
         }
