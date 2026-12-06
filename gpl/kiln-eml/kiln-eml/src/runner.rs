@@ -350,6 +350,26 @@ fn other_game_running(game: &Utf8Path) -> bool {
     false
 }
 
+const UNSAFE_LOCK: &str = "unsafe game lock path";
+
+/// What a start says when the install lock cannot be taken. A lock that is busy (another game process of the install,
+/// another Kiln run) keeps its words; one the user cannot open, or a lock path that is a folder or a link, is not "in
+/// use", and says so with what to do (review, 2026-12-06: such a start stopped as if the game data were in use). The
+/// start stops before the game's entry point either way.
+fn lock_failure(game: &Utf8Path, e: &std::io::Error) -> String {
+    let lock = game.join(".kiln-eml.lock");
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        format!("this install's lock file ({lock}) cannot be opened: permission denied ({e}). Check that your user can \
+            write to the game folder (a read-only folder, one of another user, or one that antivirus folder protection \
+            guards), then start again")
+    } else if e.to_string() == UNSAFE_LOCK {
+        format!("this install's lock file ({lock}) is a folder or a link, not a file, so Kiln does not use it. Move it out \
+            of the game folder, then start again")
+    } else {
+        format!("game data is in use or cannot be locked: {e}")
+    }
+}
+
 pub(crate) fn lock_game(game: &Utf8Path) -> std::io::Result<()> {
     let game = game.canonicalize_utf8()?;
     // (the install by name or identity; public: exact canonical path)
@@ -365,7 +385,7 @@ pub(crate) fn lock_game(game: &Utf8Path) -> std::io::Result<()> {
     if held.iter().any(|(p, i, _)| crate::same_path::same(p.as_std_path(), *i, game.as_std_path(), id)) { return Ok(()); }
     let path = game.join(".kiln-eml.lock");
     if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file() || m.file_type().is_symlink()) {
-        return Err(std::io::Error::other("unsafe game lock path"));
+        return Err(std::io::Error::other(UNSAFE_LOCK));
     }
     let f = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(path)?;
     f.try_lock().map_err(std::io::Error::other)?;
@@ -573,7 +593,7 @@ pub fn run(cfg: &RunConfig, mut mods: Vec<Utf8PathBuf>, entries: Vec<Entry>) -> 
     if let Err(e) = lock_game(&cfg.game_dir) {
         out.start_blocked = true;
         out.phase = Phase::Failed;
-        out.error = Some(format!("game data is in use or cannot be locked: {e}"));
+        out.error = Some(lock_failure(&cfg.game_dir, &e));
         return finish(out);
     }
 
@@ -1361,6 +1381,31 @@ mod tests {
         let status = child.wait().unwrap();
         release_game_lock(&d);
         assert!(status.success());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A lock that cannot be taken for another reason than "busy" says so (review, 2026-12-06): a lock path that is a
+    /// folder, and on Unix a lock file the user cannot open. The start still stops before the game's entry point.
+    #[test]
+    fn an_install_lock_that_cannot_be_taken_says_why() {
+        let d = Utf8PathBuf::from_path_buf(std::env::temp_dir()).unwrap().join(format!("kiln-eml-lock-words-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(".kiln-eml.lock")).unwrap();
+        let cfg = RunConfig { game_dir: d.clone(), file_name: Some("enshrouded".into()), cache_dir: d.join("cache"), patch: true,
+            ..Default::default() };
+        let out = run(&cfg, Vec::new(), Vec::new());
+        assert!(out.start_blocked && out.phase == Phase::Failed, "{out:?}");
+        assert!(out.error.as_deref().is_some_and(|e| e.contains(".kiln-eml.lock) is a folder or a link, not a file")), "{out:?}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::remove_dir(d.join(".kiln-eml.lock")).unwrap();
+            std::fs::write(d.join(".kiln-eml.lock"), b"").unwrap();
+            std::fs::set_permissions(d.join(".kiln-eml.lock"), std::fs::Permissions::from_mode(0)).unwrap();
+            let out = run(&cfg, Vec::new(), Vec::new());
+            assert!(out.start_blocked, "{out:?}");
+            assert!(out.error.as_deref().is_some_and(|e| e.contains("cannot be opened: permission denied")), "{out:?}");
+        }
         let _ = std::fs::remove_dir_all(d);
     }
 
