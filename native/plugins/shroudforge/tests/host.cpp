@@ -64,9 +64,13 @@ static KilnResult f_mid2(KilnOwner owner, uintptr_t target, const KilnHookOrder*
 }
 static KilnResult f_revoke(KilnHandle h) { std::printf("[fake kiln.hooks] revoke %llu\n", (unsigned long long)h); return KILN_OK; }
 static uintptr_t f_image_base() { return 0; }
-// A fake kiln.profile (KILN_SF_PROFILE=<file>): an active profile whose text is that file.
+// A fake kiln.profile (KILN_SF_PROFILE=<file>): an active profile whose text is that file. KILN_SF_PROFILE_MODE: the mode
+// (a number, kiln_profile.h; 3: "Play once: Without mods").
 static std::string profile_text;
-static uint32_t p_mode() { return KILN_PROFILE_ACTIVE; }
+static uint32_t p_mode() {
+    wchar_t v[16] = L"";
+    return GetEnvironmentVariableW(L"KILN_SF_PROFILE_MODE", v, 16) ? static_cast<uint32_t>(_wtoi(v)) : KILN_PROFILE_ACTIVE;
+}
 static KilnStr p_json() { return KilnStr{profile_text.data(), profile_text.size()}; }
 static KilnProfileApi fake_profile{};
 // A fake kiln.ui (KILN_SF_FAKE_UI=5: v5 with subscribe_window_input; 4: an older kiln.ui; short: says v5 but its table
