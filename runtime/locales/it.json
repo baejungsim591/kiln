@@ -478,7 +478,7 @@
       "write_access": "L'accesso in scrittura al mondo di gioco. ShroudForge lo concede quando è attivo un mondo ospitato da questo gioco: il tuo mondo in giocatore singolo, o un mondo co-op che ospiti tu. Nel mondo di qualcun altro o su un server dedicato potrebbe non arrivare mai; lì la mod deve girare sul gioco dell'host o sul server.",
       "world": "Un mondo: inizia a funzionare quando sei in un mondo ospitato da questo gioco, non nel menu principale.",
       "player": "Il tuo personaggio nel mondo.",
-      "glide": "Che tu plani. Cambia il deltaplano solo mentre stai planando, quindi tra un volo e l'altro (e ogni volta che questo menu è aperto) dice in attesa. È normale: si applica quando decolli.",
+      "glide": "Che tu plani. Cambia l'aliante solo mentre stai planando, quindi tra un volo e l'altro (e ogni volta che questo menu è aperto) dice in attesa. È normale: si applica quando decolli.",
       "other": "Manca ancora qualcosa che serve alla mod; le sue parole sono sotto STATO qui sopra."
     },
     "reading": "Lettura delle impostazioni...",
@@ -640,8 +640,8 @@
     "frames": "presentati {presents}, disegnati {drawn}, ultimo frame overlay {ms:F2} ms",
     "counts": "finestre {windows}, righe HUD {hud}, gestori di frame {handlers}",
     "screen": "schermata di gioco: {kind} ({state}/{hud}), lingua {language}, frame UI {frame}",
-    "screen_station": "schermata di gioco: {kind} ({state}/{hud}), lingua {language}, frame UI {frame}; banco da lavoro della stazione 0x{workshop:x8} ricetta 0x{recipe:x8}",
-    "screen_own": "schermata di gioco: {kind} ({state}/{hud}), lingua {language}, frame UI {frame}; banco da lavoro personale 0x{workshop:x8} ricetta 0x{recipe:x8}",
+    "screen_station": "schermata di gioco: {kind} ({state}/{hud}), lingua {language}, frame UI {frame}; postazione di creazione, officina 0x{workshop:x8} ricetta 0x{recipe:x8}",
+    "screen_own": "schermata di gioco: {kind} ({state}/{hud}), lingua {language}, frame UI {frame}; creazione personale, officina 0x{workshop:x8} ricetta 0x{recipe:x8}",
     "panels_on": "schermate aperte {screens}, pannelli di creazione {panels}, estensione menu attiva",
     "panels_off": "schermate aperte {screens}, pannelli di creazione {panels}, estensione menu disattivata",
     "test_toast": "Notifica di prova",
@@ -788,7 +788,7 @@
       },
       "build_outside": {
         "label": "Costruire fuori dalle basi",
-        "help": "Piazza blocchi lontano da un Flame Altar. Ciò che costruisci fuori dalle basi resta nel salvataggio."
+        "help": "Piazza blocchi lontano da un Altare della Fiamma. Ciò che costruisci fuori dalle basi resta nel salvataggio."
       },
       "no_build_zones": {
         "label": "Costruire nelle zone vietate",
@@ -799,8 +799,8 @@
         "help": "Piazza blocchi anche quando ci sono nemici vicini."
       },
       "build_in_shroud": {
-        "label": "Costruire nello Shroud",
-        "help": "Piazza blocchi dentro lo Shroud."
+        "label": "Costruire nel Manto",
+        "help": "Piazza blocchi dentro il Manto."
       },
       "base_permissions": {
         "label": "Costruire nelle basi altrui",
@@ -831,20 +831,20 @@
         "help": "Le cadute non fanno mai male, da qualsiasi altezza."
       },
       "stamina": {
-        "label": "Mantenere la stamina",
-        "help": "La tua stamina non si esaurisce."
+        "label": "Mantenere il vigore",
+        "help": "Il tuo vigore non si esaurisce."
       },
       "mana": {
         "label": "Mantenere il mana",
         "help": "Il tuo mana non si esaurisce."
       },
       "shroud_timer": {
-        "label": "Congelare il timer dello Shroud",
-        "help": "Il timer smette di scendere, quindi lo Shroud non può ucciderti."
+        "label": "Congelare il timer del Manto",
+        "help": "Il timer smette di scendere, quindi il Manto non può ucciderti."
       },
       "unlimited_gliding": {
         "label": "Planata illimitata",
-        "help": "Planare non costa stamina e non finisce quando la stamina si esaurirebbe."
+        "help": "Planare non costa vigore e non finisce quando il vigore si esaurirebbe."
       },
       "glider_sink": {
         "label": "Velocità di caduta dell'aliante",
@@ -926,8 +926,8 @@
       "ammunition": "Munizioni",
       "weapons": "Armi",
       "equipment": "Equipaggiamento",
-      "tools": "Strumenti",
-      "instruments": "Strumenti musicali",
+      "tools": "Attrezzi",
+      "instruments": "Strumenti",
       "fishing": "Pesca",
       "customization": "Aspetto",
       "gems": "Gemme",
@@ -1145,7 +1145,7 @@
     "cooldown": "{ability} [{key}]: {seconds:F1} s"
   },
   "gemforge": {
-    "outcome": "Gem Forge: {message}"
+    "outcome": "Forgia delle gemme: {message}"
   },
   "dev": {
     "window_key": "Finestra {window}",
@@ -1232,8 +1232,8 @@
       "performance": "Prestazioni",
       "balanced": "Bilanciato",
       "quality": "Qualità",
-      "ultra_performance": "Ultra prestazioni",
-      "ultra_quality": "Ultra qualità"
+      "ultra_performance": "Prestazioni ultra",
+      "ultra_quality": "Qualità ultra"
     },
     "preset": {
       "default": "predefinito"
