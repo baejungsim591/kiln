@@ -31,12 +31,11 @@ bool has_ray_by(const KilnQueriesApi* q) {
 bool has_water(const KilnQueriesApi* q) {
     return q->header.size >= offsetof(KilnQueriesApi, water) + sizeof(q->water) && q->water;
 }
-EmfWorld* server_world() {
+bool server_snapshot(KilnSessionInfo* s) {
     // ground_at accepts worker-thread calls. KilnApi.world is tick-only; session is the any-thread snapshot.
-    KilnSessionInfo s{};
-    s.size = sizeof s;
-    return g_api && g_api->session && g_api->session(&s) == KILN_OK
-               ? reinterpret_cast<EmfWorld*>(s.worlds[KILN_WORLD_SERVER]) : nullptr;
+    *s = {};
+    s->size = sizeof *s;
+    return g_api && g_api->session && g_api->session(s) == KILN_OK && s->worlds[KILN_WORLD_SERVER];
 }
 bool running(const Mod* m) {
     return !m || (m->status != EMF_MOD_DISABLED && m->status != EMF_MOD_REJECTED && m->status != EMF_MOD_FAILED);
@@ -127,6 +126,7 @@ ground::Deps deps_for(const KilnQueriesApi* q, const Mod* m) {
 struct Request {
     Mod* mod;
     EmfWorld* world;
+    uint32_t session;  // a new server world may reuse the same address, with no STOPPING event
     EmfGroundCallback cb;
     void* user;
     ground::Search search;
@@ -138,6 +138,7 @@ struct Done {
 std::mutex mutex;
 std::vector<Request> pending;
 bool stopping = false;
+bool unloaded = false;
 
 ground::Answer failed(const Request& r, const char* why) {
     ground::Answer a;
@@ -152,6 +153,17 @@ void deliver(std::vector<Done>& done, bool world_cb) {
     for (Done& d : done) {
         const Request& r = d.request;
         if (!r.cb || !running(r.mod)) continue;
+        bool in_world = world_cb;
+        {
+            std::lock_guard lock(mutex);
+            if (unloaded) return;  // shutdown also drops results already detached from pending
+            KilnSessionInfo s{};
+            if (in_world && (stopping || !server_snapshot(&s) || s.worlds[KILN_WORLD_SERVER] != reinterpret_cast<uintptr_t>(r.world) ||
+                             s.sessions[KILN_WORLD_SERVER] != r.session)) {
+                d.answer = failed(r, "the world changed");
+                in_world = false;
+            }
+        }
         EmfGround g{};
         g.size = sizeof g;
         g.status = d.answer.status;
@@ -164,7 +176,7 @@ void deliver(std::vector<Done>& done, bool world_cb) {
         g.deadly = d.answer.deadly;
         g.water = d.answer.water ? 1u : 0u;
         g.water_y = d.answer.water_y;
-        ContextScope scope(r.mod, world_cb ? r.world : nullptr, world_cb);
+        ContextScope scope(r.mod, in_world ? r.world : nullptr, in_world);
         struct Call {
             const Request* r;
             const EmfGround* g;
@@ -183,10 +195,6 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
         refuse(m, "ground_at", "no world or no callback", true);
         return false;
     }
-    if (w != server_world()) {
-        refuse(m, "ground_at", "not the server world (a joined game cannot read the ground: ask on the host or the dedicated server)", true);
-        return false;
-    }
     std::string why;
     if (!ground::spot_ok(x, z, &why)) {
         refuse(m, "ground_at", why.c_str(), true);
@@ -201,7 +209,13 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
         refuse(m, "ground_at", "the server world is closing", true);
         return false;
     }
-    pending.push_back(Request{m, w, cb, user, ground::Search(x, z, now_ms())});
+    // Validate and remember the same session while serialized with world stop/shutdown and the enqueue.
+    KilnSessionInfo s{};
+    if (!server_snapshot(&s) || s.worlds[KILN_WORLD_SERVER] != reinterpret_cast<uintptr_t>(w)) {
+        refuse(m, "ground_at", "not the server world (a joined game cannot read the ground: ask on the host or the dedicated server)", true);
+        return false;
+    }
+    pending.push_back(Request{m, w, s.sessions[KILN_WORLD_SERVER], cb, user, ground::Search(x, z, now_ms())});
     return true;
 }
 
@@ -210,19 +224,21 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
 void fill_ground(EmfApi* t) { t->ground_at = &api_ground_at; }
 
 void ground_after_step(EmfWorld* w, uint8_t kind) {
-    if (kind != EMF_WORLD_SERVER || !w || w != server_world()) return;
+    if (kind != EMF_WORLD_SERVER || !w) return;
     const auto* q = queries();
     std::vector<Done> done;
     {
         std::lock_guard lock(mutex);
         if (stopping || pending.empty()) return;
+        KilnSessionInfo s{};
+        if (!server_snapshot(&s) || s.worlds[KILN_WORLD_SERVER] != reinterpret_cast<uintptr_t>(w)) return;
         const uint64_t now = now_ms();
         std::vector<Request> keep;
         for (Request& r : pending) {
             if (!running(r.mod)) continue;  // a mod switched off or failed is never called
             ground::Answer a;
             bool answered = true;
-            if (r.world != w) a = failed(r, "the world changed");
+            if (r.world != w || r.session != s.sessions[KILN_WORLD_SERVER]) a = failed(r, "the world changed");
             else if (!q) a = failed(r, "the ground cannot be read on this game build (kiln.queries is not available)");
             else answered = r.search.step(deps_for(q, r.mod), now, &a);
             if (answered) done.push_back(Done{std::move(r), std::move(a)});
@@ -250,11 +266,13 @@ void ground_world_stopping() {
 void ground_world_started() {
     std::lock_guard lock(mutex);
     stopping = false;
+    unloaded = false;
 }
 
 void ground_shutdown() {
     std::lock_guard lock(mutex);
     stopping = true;
+    unloaded = true;
     pending.clear();  // no callbacks during plugin unload
 }
 

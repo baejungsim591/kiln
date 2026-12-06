@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -277,6 +278,13 @@ static void test_budget() {
     const auto [done, steps] = run(s2, none, &a);
     CHECK(done && a.status == EMF_GROUND_FAILED && a.why == "the ground could not be read in time (FrameBudget)");
     CHECK(steps >= 200 && steps <= 201);
+    // Wall-clock elapsed time, not a count of game steps: no underflow on a backwards sample, and one later step
+    // expires the request after a long pause.
+    const uint64_t start = clock_ms;
+    g::Search paused(5, 5, start);
+    CHECK(!paused.step(none.deps(), start - 100, &a));
+    CHECK(!paused.step(none.deps(), start + g::kGiveUpMs - 1, &a));
+    CHECK(paused.step(none.deps(), start + g::kGiveUpMs, &a) && a.status == EMF_GROUND_FAILED);
 }
 
 // A lasting refusal (outside the voxel grid, an unreadable hit) is answered at once with the reason; readings that never
@@ -316,6 +324,7 @@ static KilnQueriesApi queries;
 static KilnBuildApi build;
 static int ready_calls = 0;
 static KilnResult KILN_CALL ray_by(KilnOwner owner, const KilnQueryRayRequest* req, KilnQueryRayResult* out) {
+    CHECK(tick_thread);
     ++owned_rays;
     ray_owner = owner;
     CHECK(req->size == sizeof *req && out->size == sizeof *out && req->realm == 0 && req->from.x == req->to.x &&
@@ -332,6 +341,7 @@ static KilnResult KILN_CALL ray_by(KilnOwner owner, const KilnQueryRayRequest* r
 }
 static KilnResult KILN_CALL ray_plain(const KilnQueryRayRequest* req, KilnQueryRayResult* out) { return ray_by(0, req, out); }
 static KilnResult KILN_CALL water(KilnOwner, const KilnQueryWaterRequest* req, KilnQueryWaterResult* out) {
+    CHECK(tick_thread);
     CHECK(req->size == sizeof *req && out->size == sizeof *out && req->max_rise > 0);
     fw.water_at = req->at.y;
     out->ok = fw.water.known;
@@ -341,12 +351,14 @@ static KilnResult KILN_CALL water(KilnOwner, const KilnQueryWaterRequest* req, K
     return KILN_OK;
 }
 static KilnResult KILN_CALL grid(KilnBuildGrid* out) {
+    CHECK(tick_thread);
     CHECK(out->size == sizeof *out);
     out->cell_size = 0.5;
     out->origin = {-1000, -512, -1000};
     return KILN_OK;
 }
 static KilnResult KILN_CALL ready(const int32_t o[3], const uint32_t d[3]) {
+    CHECK(tick_thread);
     ++ready_calls;
     for (int i = 0; i < 3; ++i) CHECK(d[i] >= 1 && d[i] <= 4096);
     CHECK(o[1] <= std::floor((g::kMinHeight + 512) / 0.5) && o[1] + int64_t(d[1]) >= std::floor((g::kFromHeight + 512) / 0.5));
@@ -378,6 +390,78 @@ static std::vector<Got> got;
 static void on_ground(EmfWorld* w, const EmfGround* gr, void* user) {
     CHECK(user == &got && gr && gr->size == sizeof(EmfGround) && gr->why);
     got.push_back({w, *gr, gr->why ? gr->why : "", t_ctx.world_cb && t_ctx.mod == &mod});
+}
+
+struct Completion {
+    int calls = 0;
+    uint32_t status = EMF_GROUND_FAILED;
+    EmfWorld* world = nullptr;
+    bool world_cb = false;
+    double x = 0, z = 0;
+    std::string why;
+    std::function<void()> hook;
+};
+static void complete(EmfWorld* w, const EmfGround* gr, void* user) {
+    auto& c = *static_cast<Completion*>(user);
+    ++c.calls;
+    c.status = gr->status;
+    c.world = w;
+    c.world_cb = t_ctx.world_cb;
+    c.x = gr->x;
+    c.z = gr->z;
+    c.why = gr->why;
+    if (c.hook) c.hook();
+}
+
+static void test_lifecycle(const EmfApi& t) {
+    fw = World{};
+    fw.solid = {{-300, 100}};
+    // STARTED can replace a world without STOPPING (kiln_api.h: lifecycle is optional); its address may be reused.
+    Completion old, next;
+    CHECK(t.ground_at(W(), 20, 30, &complete, &old));
+    ground_after_step(W(), EMF_WORLD_SERVER);  // the first world's candidate
+    ++session_id;
+    ground_world_started();
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(old.calls == 1 && old.status == EMF_GROUND_FAILED && old.why == "the world changed" && !old.world_cb);
+    CHECK(t.ground_at(W(), 20, 30, &complete, &next));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(next.calls == 1 && next.status == EMF_GROUND_OK && next.world_cb && old.calls == 1);
+
+    // A different address also cancels the old request without granting access to the dead world in its context.
+    Completion moved;
+    const uintptr_t previous = server;
+    CHECK(t.ground_at(W(), 20, 30, &complete, &moved));
+    server += 0x1000;
+    ++session_id;
+    ground_world_started();
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(moved.calls == 1 && moved.status == EMF_GROUND_FAILED && moved.world == reinterpret_cast<EmfWorld*>(previous) &&
+          moved.why == "the world changed" && !moved.world_cb);
+
+    // Results already moved out of pending must still observe a stop/start during the first callback in a batch.
+    Completion first, second;
+    first.hook = [] { ground_world_stopping(); ++session_id; ground_world_started(); };
+    CHECK(t.ground_at(W(), 40, 50, &complete, &first));
+    CHECK(t.ground_at(W(), 40, 50, &complete, &second));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(first.calls == 1 && first.status == EMF_GROUND_OK && first.world_cb);
+    CHECK(second.calls == 1 && second.status == EMF_GROUND_FAILED && second.why == "the world changed" && !second.world_cb);
+
+    // Unload drops the rest of a detached completion batch, not only searches that are still in pending.
+    Completion unloading, dropped;
+    unloading.hook = [] { ground_shutdown(); };
+    CHECK(t.ground_at(W(), 40, 50, &complete, &unloading));
+    CHECK(t.ground_at(W(), 40, 50, &complete, &dropped));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(unloading.calls == 1 && dropped.calls == 0);
+    ground_world_started();
+    server = previous;
+    ++session_id;
+    ground_world_started();
 }
 
 static void test_adapter() {
@@ -441,11 +525,22 @@ static void test_adapter() {
     session_rc = KILN_ERR_UNAVAILABLE;
     CHECK(!t.ground_at(W(), 1, 1, &on_ground, &got));
     session_rc = KILN_OK;
-    // no Kiln-side waiting limit: 200 searches wait together (EMF refuses a 65th)
+    // No waiting limit: 200 searches share 64 rays per step, with distinct user identities and one answer each.
     got.clear();
-    for (int i = 0; i < 200; ++i) CHECK(t.ground_at(W(), 10 + i, 10, &on_ground, &got));
-    for (int i = 0; i < 4 && got.size() < 200; ++i) ground_after_step(W(), EMF_WORLD_SERVER);
-    CHECK(got.size() == 200);
+    std::vector<Completion> many(200);
+    for (int i = 0; i < 200; ++i) CHECK(t.ground_at(W(), 10 + i, 10, &complete, &many[i]));
+    int completed = 0, steps = 0;
+    for (; steps < 200 && completed < 200; ++steps) {
+        clock_ms += 50;
+        fw.budget = 64;
+        ground_after_step(W(), EMF_WORLD_SERVER);
+        completed = 0;
+        for (const auto& c : many) completed += c.calls;
+    }
+    CHECK(completed == 200 && steps > 2 && steps < 200);
+    for (int i = 0; i < 200; ++i)
+        CHECK(many[i].calls == 1 && many[i].status == EMF_GROUND_OK && many[i].world_cb && many[i].x == 10 + i && many[i].z == 10);
+    fw.budget = 1 << 30;
     // a column not loaded: kiln.build is asked for its tiles
     got.clear();
     fw.loaded = false;
@@ -475,6 +570,7 @@ static void test_adapter() {
     ground_shutdown();  // no callback during unload
     CHECK(got.size() == 1);
     ground_world_started();
+    test_lifecycle(t);
     // without kiln.queries: refused at once, said once as unsupported
     publish_queries = false;
     const int before = unsupported_calls;
