@@ -13,11 +13,12 @@ import { t } from "../i18n";
 import { useTasks } from "../ui/TaskProgress";
 
 /** Task kinds that activate a profile in a game folder: library_add (a resumed or first profile, the add itself),
- *  modpack_install, found_add, nexus_install (they put mods into the active profile and write it), runtime_install
+ *  modpack_install, found_add, nexus_install (they put mods into the active profile and write it), crucible_update,
+ *  pack_update and pack_apply_queued (a pack update writes the loaded profile into the game: owner 12-06), runtime_install
  *  and runtime_rollback (Kiln's files, then the profile again), and runtime_uninstall (Kiln's files and the mods it
  *  placed come out, the game's own files go back). Cooks are not here: cook_run holds the game's own lock, which the
  *  backend's start refuses. */
-export const PROFILE_TASKS: readonly string[] = ["library_add", "modpack_install", "found_add", "nexus_install"];
+export const PROFILE_TASKS: readonly string[] = ["library_add", "modpack_install", "found_add", "nexus_install", "crucible_update", "pack_update", "pack_apply_queued"];
 export const KILN_TASKS: readonly string[] = ["runtime_install", "runtime_rollback"];
 export const UNINSTALL_TASKS: readonly string[] = ["runtime_uninstall"];
 const HOLDS: readonly string[] = [...PROFILE_TASKS, ...KILN_TASKS, ...UNINSTALL_TASKS];

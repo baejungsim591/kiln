@@ -239,7 +239,9 @@ pub async fn crucible_update_plan(profile_id: String) -> Result<crucible::Crucib
     .await
 }
 
-/// Update and play (a task; result `pack::UpdateResult`; error `conflict` with the plan in detail).
+/// Update (a task; result `pack::UpdateOutcome`; error `conflict` with the plan in detail). Never starts the game:
+/// with the game closed the profile is updated and written into each game it is loaded on, so Play just starts; while a
+/// game runs with it, the new mods go into the Library and the update waits for the next Play (`waiting`).
 #[tauri::command]
 pub async fn crucible_update(app: AppHandle, game_id: Option<String>, request: crucible::UpdateRequest) -> Result<TaskId, Error> {
     if !request.consent {
@@ -251,7 +253,8 @@ pub async fn crucible_update(app: AppHandle, game_id: Option<String>, request: c
     Ok(spawn_task(&app, "crucible_update", title, move |p| {
         let (ep, t) = enabled()?;
         let c = Crucible::new(&ep, t.as_ref(), &version());
-        let r = crucible::update(&d, &c, &request, p)?;
+        let r = crucible::update_now(&d, &c, &request, &mut super::pack::game_runs, p)?;
+        super::pack::log_outcome(&request.profile, &r);
         UPDATES.lock().unwrap().clear();
         to_value(r)
     }))

@@ -75,18 +75,21 @@ interface CrucibleUi {
   preview: PreviewSource | null;
   /** The update screen of this instance. */
   update: ProfileId | null;
+  /** The update screen's .kilnpack file (an update from a file: a newer version of an installed pack); null: Crucible. */
+  updatePath: string | null;
   openPreview: (s: PreviewSource) => void;
-  openUpdate: (profileId: ProfileId) => void;
+  openUpdate: (profileId: ProfileId, path?: string | null) => void;
   closePreview: () => void;
   closeUpdate: () => void;
 }
 export const useCrucibleUi = create<CrucibleUi>((set) => ({
   preview: null,
   update: null,
-  openPreview: (preview) => set({ preview, update: null }),
-  openUpdate: (update) => set({ update, preview: null }),
+  updatePath: null,
+  openPreview: (preview) => set({ preview, update: null, updatePath: null }),
+  openUpdate: (update, path) => set({ update, updatePath: path ?? null, preview: null }),
   closePreview: () => set({ preview: null }),
-  closeUpdate: () => set({ update: null }),
+  closeUpdate: () => set({ update: null, updatePath: null }),
 }));
 
 // ---------------------------------------------------------------- sharing

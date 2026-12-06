@@ -877,6 +877,15 @@ pub fn fetch(dirs: &DataDirs, c: &Crucible, version_id: &str, progress: &mut dyn
     }
     let mut got = 0u64;
     let (archives, _) = download_parts(dirs, c, &ix, &raw, &lacking, total, &mut got, progress)?;
+    let blobs = override_blobs(dirs, c, &ix, &raw, &mut got)?;
+    progress.report(Some(0.85), "checking the pack");
+    let done = pack::assemble_for(dirs, &ix, &pack::client_skips, &archives, &blobs, &out)?;
+    progress.report(Some(0.9), "pack checked");
+    Ok((ix, done, got))
+}
+
+/// The overrides of a signed index (sha256 -> bytes), from the cache or downloaded (each checked by its sha256).
+fn override_blobs(dirs: &DataDirs, c: &Crucible, ix: &PackIndex, raw: &Value, got: &mut u64) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut blobs = BTreeMap::new();
     let raw_overrides: Vec<Value> = raw.get("overrides").and_then(Value::as_array).cloned().unwrap_or_default();
     for o in &ix.overrides {
@@ -887,25 +896,68 @@ pub fn fetch(dirs: &DataDirs, c: &Crucible, version_id: &str, progress: &mut dyn
             if o.size.is_none() {
                 return Err(err(ErrorCode::Schema, format!("override {}: the index gives no size", o.path)));
             }
-            c.download(url, "blob", &f, &dest, &mut |n| got += n)?;
+            c.download(url, "blob", &f, &dest, &mut |n| *got += n)?;
         }
         blobs.insert(o.sha256.clone(), std::fs::read(&dest).map_err(crate::util::io_at(&dest, "reading"))?);
     }
-    progress.report(Some(0.85), "checking the pack");
-    let done = pack::assemble_for(dirs, &ix, &pack::client_skips, &archives, &blobs, &out)?;
-    progress.report(Some(0.9), "pack checked");
-    Ok((ix, done, got))
+    Ok(blobs)
 }
+
+/// What an update needs of a version, as a thin pack ([`fetch_update`]).
+pub struct Thin {
+    pub index: PackIndex,
+    pub file: pack::Assembled,
+    /// Bytes downloaded now.
+    pub downloaded: u64,
+    /// Bytes of the client mods the Library lacks (what the update downloads; 0 once it did).
+    pub to_download: u64,
+}
+
+/// What an update needs of a version, put together as a thin pack (`<data>/crucible/packs/<vid>.update.kilnpack`, or
+/// `.plan.kilnpack` for the update screen): the signed index, the layer and the overrides, and the client mods the
+/// Library lacks (downloaded, [`PARALLEL_DOWNLOADS`] at once). A mod the Library has as imported is left out (no copy of
+/// it, no second hash of its files: the update takes it from the Library, [`pack::update_with`]). `mods: false` (the
+/// screen's plan): no mod at all, only the layer and overrides downloaded; `to_download` says what the update will.
+pub fn fetch_update(dirs: &DataDirs, c: &Crucible, version_id: &str, mods: bool, progress: &mut dyn Progress) -> Result<Thin> {
+    progress.stage("download");
+    progress.report(Some(0.0), "reading the pack");
+    let (ix, raw) = c.index(version_id)?;
+    let lacking = pack::lacking_cheap(dirs, &ix, &pack::client_skips)?;
+    let layer_id = ix.layer.as_ref().map(|l| l.id.clone());
+    let is_layer = |id: &str| layer_id.as_deref() == Some(id);
+    let to_download = lacking.iter().filter(|(id, _)| !is_layer(id)).map(|(_, f)| f.size).fold(0u64, u64::saturating_add);
+    let now: Vec<(String, StoredFile)> = lacking.iter().filter(|(id, _)| mods || is_layer(id)).cloned().collect();
+    let total: u64 = now.iter().map(|(_, f)| f.size).chain(ix.overrides.iter().map(|o| o.size.unwrap_or(0))).fold(0u64, u64::saturating_add);
+    if total > MAX_PACK {
+        return Err(err(ErrorCode::Refused, "This pack is larger than Crucible allows (2 GB)."));
+    }
+    let mut got = 0u64;
+    let (archives, downloaded) = download_parts(dirs, c, &ix, &raw, &now, total, &mut got, progress)?;
+    let blobs = override_blobs(dirs, c, &ix, &raw, &mut got)?;
+    progress.stage("check");
+    progress.report(Some(0.85), "checking the pack");
+    // in the thin pack: the mods just downloaded (by their stored file: two kinds of mod may share an id)
+    let carried = |m: &pack::PackMod| mods && m.file.as_ref().is_some_and(|f| now.iter().any(|(id, x)| id == &m.id && x.sha256 == f.sha256));
+    let out = root(dirs).join("packs").join(format!("{version_id}.{}.{}", if mods { "update" } else { "plan" }, pack::EXTENSION));
+    let file = pack::assemble_for(dirs, &ix, &|m| !carried(m), &archives, &blobs, &out)?;
+    progress.report(Some(0.9), "pack checked");
+    Ok(Thin { index: ix, file, downloaded, to_download: if mods { 0 } else { to_download } })
+}
+
+/// Downloads at once from the CDN at most (each its own connection): a pack's many small mods no longer wait on each
+/// other's round trips.
+const PARALLEL_DOWNLOADS: usize = 4;
 
 /// Downloads the stored archives of `parts` ((mod or layer id, its file) of the signed index `ix`; `raw`: the index as
 /// signed, which names each archive's address) into the cache, each checked against its sha256 and size (a cached one
-/// that still is is not downloaded again): (the sha256 -> the archive, the bytes downloaded). `got` counts the bytes of
-/// every part, cached or not (progress 0..0.8 of `total`).
+/// that still is is not downloaded again): (the sha256 -> the archive, the bytes downloaded). Up to
+/// [`PARALLEL_DOWNLOADS`] at once; the first failure stops the rest (what finished stays cached). `got` counts the bytes
+/// of every part, cached or not (progress 0..0.8 of `total`, reported as the bytes arrive).
 #[allow(clippy::too_many_arguments)]
 fn download_parts(dirs: &DataDirs, c: &Crucible, ix: &PackIndex, raw: &Value, parts: &[(String, StoredFile)], total: u64, got: &mut u64, progress: &mut dyn Progress)
     -> Result<(BTreeMap<String, PathBuf>, u64)> {
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     let mut archives = BTreeMap::new();
-    let mut fetched = 0u64;
     // the part with this id AND this stored file: two kinds of mod may share an id (each has its own file)
     let urls = |id: &str, sha: &str| -> Option<String> {
         let mods = raw.get("mods")?.as_array()?;
@@ -918,27 +970,83 @@ fn download_parts(dirs: &DataDirs, c: &Crucible, ix: &PackIndex, raw: &Value, pa
         }?;
         f.get("url")?.as_str().map(str::to_string)
     };
+    struct Job {
+        role: &'static str,
+        name: String,
+        url: Option<String>,
+        file: StoredFile,
+        dest: PathBuf,
+    }
+    let mut jobs = Vec::new();
     for (id, f) in parts {
-        if progress.canceled() {
-            return Err(err(ErrorCode::Canceled, "canceled"));
-        }
         let role = if ix.layer.as_ref().is_some_and(|l| &l.id == id) { "layer" } else { "mod" };
         let dest = root(dirs).join("cache").join(if role == "layer" { "l" } else { "f" }).join(format!("{}.zip", f.sha256));
-        let cached = dest.is_file() && crate::hash::sha256_file(&dest).is_ok_and(|(h, n)| h == f.sha256 && n == f.size);
-        if !cached {
-            let name = ix.mods.iter().find(|m| &m.id == id && m.file.as_ref().is_some_and(|x| x.sha256 == f.sha256)).and_then(|m| m.name.clone()).unwrap_or_else(|| id.clone());
-            progress.report(Some(*got as f32 / total.max(1) as f32 * 0.8), &format!("downloading {name}"));
-            let mut tick = |n: u64| {
-                *got += n;
-            };
-            c.download(urls(id, &f.sha256).as_deref(), role, f, &dest, &mut tick).map_err(|e| {
-                if e.code == ErrorCode::HashMismatch { err(ErrorCode::HashMismatch, format!("{name} didn't download correctly. Try again.")) } else { e }
-            })?;
-            fetched = fetched.saturating_add(f.size);
-        } else {
+        archives.insert(f.sha256.clone(), dest.clone());
+        // one download per stored file: two parts with the same archive would write the same .part at once
+        if jobs.iter().any(|j: &Job| j.dest == dest) || dest.is_file() && crate::hash::sha256_file(&dest).is_ok_and(|(h, n)| h == f.sha256 && n == f.size) {
             *got += f.size;
+            continue;
         }
-        archives.insert(f.sha256.clone(), dest);
+        let name = ix.mods.iter().find(|m| &m.id == id && m.file.as_ref().is_some_and(|x| x.sha256 == f.sha256)).and_then(|m| m.name.clone()).unwrap_or_else(|| id.clone());
+        jobs.push(Job { role, name, url: urls(id, &f.sha256), file: f.clone(), dest });
+    }
+    if jobs.is_empty() {
+        return Ok((archives, 0));
+    }
+    if progress.canceled() {
+        return Err(err(ErrorCode::Canceled, "canceled"));
+    }
+    let bytes = AtomicU64::new(*got);
+    let (next, finished, ended) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    let stop = AtomicBool::new(false);
+    let failed: std::sync::Mutex<Option<Error>> = std::sync::Mutex::new(None);
+    let workers = jobs.len().min(PARALLEL_DOWNLOADS);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(j) = jobs.get(i) else { break };
+                    let r = c.download(j.url.as_deref(), j.role, &j.file, &j.dest, &mut |n| {
+                        bytes.fetch_add(n, Ordering::Relaxed);
+                    });
+                    match r {
+                        Ok(()) => {
+                            finished.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Err(e) => {
+                            let e = if e.code == ErrorCode::HashMismatch { err(ErrorCode::HashMismatch, format!("{} didn't download correctly. Try again.", j.name)) } else { e };
+                            failed.lock().unwrap().get_or_insert(e);
+                            stop.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+                ended.fetch_add(1, Ordering::Relaxed);
+            });
+        }
+        // this thread reports what arrives, and passes a Cancel on (a download that runs finishes; no new one starts)
+        loop {
+            let done = finished.load(Ordering::Relaxed);
+            let now = bytes.load(Ordering::Relaxed);
+            progress.report(Some(now as f32 / total.max(1) as f32 * 0.8), &format!("downloading {} of {} files ({} of {} MB)", (done + 1).min(jobs.len()), jobs.len(),
+                now / 1_000_000, total.max(now) / 1_000_000));
+            if progress.canceled() {
+                stop.store(true, Ordering::Relaxed);
+                failed.lock().unwrap().get_or_insert(err(ErrorCode::Canceled, "canceled"));
+            }
+            if ended.load(Ordering::Relaxed) == workers {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
+    let fetched: u64 = jobs.iter().map(|j| j.file.size).sum();
+    *got = bytes.load(Ordering::Relaxed);
+    if let Some(e) = failed.into_inner().unwrap() {
+        return Err(e);
     }
     Ok((archives, fetched))
 }
@@ -986,6 +1094,9 @@ struct Scaled<'p> {
 impl Progress for Scaled<'_> {
     fn report(&mut self, fraction: Option<f32>, message: &str) {
         self.inner.report(fraction.map(|f| self.from + f.clamp(0.0, 1.0) * (self.to - self.from)), message);
+    }
+    fn stage(&mut self, id: &str) {
+        self.inner.stage(id);
     }
     fn canceled(&self) -> bool {
         self.inner.canceled()
@@ -1172,10 +1283,12 @@ pub fn update_plan(dirs: &DataDirs, c: &Crucible, pid: &str, progress: &mut dyn 
     let pack_id = inst.crucible.as_ref().and_then(|x| x.pack.clone()).ok_or_else(|| Error::not_found("this pack was not installed from Crucible"))?;
     let head = c.head(&pack_id)?;
     let v = head.version.ok_or_else(|| err(ErrorCode::NotFound, "This pack is no longer on Crucible."))?;
-    let (ix, done, download) = fetch(dirs, c, &v.id, progress)?;
-    same_crucible_pack(&inst, &ix)?;
-    let plan = pack::plan_update(dirs, pid, &done.file, Some(&done.sha256), &BTreeMap::new())?;
-    Ok(CrucibleUpdatePlan { version_id: v.id, download, plan })
+    // the screen opens on the index, the layer and the settings only: the mods download when the player says Update
+    let thin = fetch_update(dirs, c, &v.id, false, progress)?;
+    let planned = same_crucible_pack(&inst, &thin.index)
+        .and_then(|_| pack::plan_update_with(dirs, pid, &thin.file.file, Some(&thin.file.sha256), &BTreeMap::new(), &|_| true));
+    let _ = std::fs::remove_file(&thin.file.file);
+    Ok(CrucibleUpdatePlan { version_id: v.id, download: thin.to_download, plan: planned? })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1210,14 +1323,66 @@ pub fn update(dirs: &DataDirs, c: &Crucible, req: &UpdateRequest, progress: &mut
     if !req.consent {
         return Err(err(ErrorCode::ConsentRequired, "This pack contains mods, including code, from other people: confirm first."));
     }
+    Ok(update_now(dirs, c, req, &mut |_| Ok(false), progress)?.updated.expect("no game runs"))
+}
+
+/// "Update" of a Crucible pack (the launcher's button; the game is never started): the version's thin pack
+/// ([`fetch_update`]: only what the Library lacks downloads, several at once), then
+/// - with no game running that has the profile loaded: [`pack::update_with`] (read once, only new mods imported, the
+///   player's settings merged, undo kept) and the profile written into each game it is loaded on
+///   ([`pack::activate_loaded`]), so Play just starts;
+/// - while such a game runs (`running` asks; the game holds the profile's config folder and loaded files): only the safe
+///   part, the new mods checked and imported into the Library ([`pack::stage_update`]), and the update
+///   [`pack::queue`]d with the player's choices; the next Play applies it from the Library ([`pack::apply_queued`]).
+///
+/// A failure leaves the instance as it was ([`pack::update`]'s all-or-nothing and undo copy).
+pub fn update_now(dirs: &DataDirs, c: &Crucible, req: &UpdateRequest, running: &mut dyn FnMut(&GameInstall) -> Result<bool>, progress: &mut dyn Progress)
+    -> Result<pack::UpdateOutcome> {
+    if !req.consent {
+        return Err(err(ErrorCode::ConsentRequired, "This pack contains mods, including code, from other people: confirm first."));
+    }
+    let t0 = std::time::Instant::now();
     let inst = pack::instance(dirs, &req.profile)?.ok_or_else(|| Error::not_found(format!("profile {} is no Crucible pack", req.profile)))?;
-    let (ix, done, _) = fetch(dirs, c, &req.version_id, &mut Scaled { inner: progress, from: 0.0, to: 0.6 })?;
-    same_crucible_pack(&inst, &ix)?;
-    pack::update(
+    let thin = fetch_update(dirs, c, &req.version_id, true, &mut Scaled { inner: progress, from: 0.0, to: 0.6 })?;
+    let file = thin.file.file.clone();
+    if let Err(e) = same_crucible_pack(&inst, &thin.index) {
+        let _ = std::fs::remove_file(&file);
+        return Err(e);
+    }
+    // asked after the download (it may take minutes, and the game may be started from Steam meanwhile): what follows
+    // writes the profile only when no game runs with it now
+    let held = match pack::running_game(dirs, &req.profile, running) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = std::fs::remove_file(&file);
+            return Err(e);
+        }
+    };
+    let source = ModpackSource::Path { path: file.clone(), sha256: Some(thin.file.sha256.clone()) };
+    let mut rest = Scaled { inner: progress, from: 0.6, to: 1.0 };
+    if let Some(g) = held {
+        let staged = pack::stage_update(dirs, &req.profile, &file, Some(&thin.file.sha256), &|_| true, &mut rest);
+        let (ix, imported) = match staged {
+            Ok(x) => x,
+            Err(e) => {
+                let _ = std::fs::remove_file(&file);
+                return Err(e);
+            }
+        };
+        // the thin pack stays: the next Play applies the update from it and the Library, nothing downloaded
+        pack::queue(dirs, &req.profile, &pack::Queued {
+            version: ix.version.clone(), source, version_id: Some(req.version_id.clone()), optional: req.optional.clone(), resolve: req.resolve.clone(),
+            all: req.all, drop: req.drop.clone(), queued: crate::util::now_rfc3339(),
+        })?;
+        rest.report(Some(1.0), &format!("{} {} is downloaded: it finishes at your next Play", ix.name, ix.version));
+        return Ok(pack::UpdateOutcome { waiting: Some(pack::Waiting { game: g.id, version: ix.version, imported }), downloaded: thin.downloaded,
+            took_ms: t0.elapsed().as_millis() as u64, ..pack::empty_outcome() });
+    }
+    let r = pack::update_with(
         dirs,
         &pack::UpdateRequest {
             profile: req.profile.clone(),
-            source: ModpackSource::Path { path: done.file.clone(), sha256: Some(done.sha256.clone()) },
+            source,
             consent: true,
             allow_http: false,
             optional: req.optional.clone(),
@@ -1225,8 +1390,14 @@ pub fn update(dirs: &DataDirs, c: &Crucible, req: &UpdateRequest, progress: &mut
             all: req.all,
             drop: req.drop.clone(),
         },
-        &mut Scaled { inner: progress, from: 0.6, to: 1.0 },
-    )
+        &|_| true,
+        &mut rest,
+    );
+    let _ = std::fs::remove_file(&file);
+    let r = r?;
+    let (activated, not_activated) = pack::activate_loaded(dirs, &req.profile, &mut rest);
+    rest.report(Some(1.0), &format!("{} is up to date ({})", r.instance.name, r.instance.version));
+    Ok(pack::UpdateOutcome { updated: Some(r), activated, not_activated, downloaded: thin.downloaded, took_ms: t0.elapsed().as_millis() as u64, ..pack::empty_outcome() })
 }
 
 // ================================================================================================= sharing

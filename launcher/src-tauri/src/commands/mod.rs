@@ -324,6 +324,8 @@ pub const NAMES: &[&str] = &[
     "pack_lacking",
     "pack_update_plan",
     "pack_update",
+    "pack_queued",
+    "pack_apply_queued",
     "pack_undo",
     "pack_uninstall",
     "pack_build",
