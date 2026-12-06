@@ -375,7 +375,7 @@ Store& make_store(const std::string& id) {
         if (!text.empty()) {
             IniDoc d = parse_ini(text);
             if (Section* s = d.find(id))
-                for (const auto& [k, v] : *s) st.values[k] = v;
+                for (const auto& [k, v] : *s) st.values[iequals(k, "enabled") ? "enabled" : k] = v;
         }
     }
     return st;
