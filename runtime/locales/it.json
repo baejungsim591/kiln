@@ -88,7 +88,14 @@
       },
       "clear": "Svuota",
       "keys": "PageUp/PageDown: pagina · Su/Giù: scegli · Invio: metti in chat · Ctrl+C: copia · Tab: filtro · Esc: indietro",
-      "keys_pad": "Croce direzionale: scegli · {page}: pagina · {pick}: metti in chat · {filter}: filtro · {back}: indietro"
+      "keys_pad": "Croce direzionale: scegli · {page}: pagina · {pick}: metti in chat · {filter}: filtro · {back}: indietro",
+      "history": {
+        "clear": "Cancella cronologia Su/Giù",
+        "ask": "Dimenticare tutte le righe che Su e Giù richiamano?",
+        "forget": "Dimenticale",
+        "keep": "Tieni",
+        "cleared": "Cronologia della chat cancellata"
+      }
     }
   },
   "language": {

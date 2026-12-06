@@ -85,7 +85,14 @@
       },
       "clear": "清空",
       "keys": "PageUp/PageDown：翻页 · 上/下：选择 · Enter：放入聊天 · Ctrl+C：复制 · Tab：筛选 · Esc：返回",
-      "keys_pad": "方向键：选择 · {page}：翻页 · {pick}：放入聊天 · {filter}：筛选 · {back}：返回"
+      "keys_pad": "方向键：选择 · {page}：翻页 · {pick}：放入聊天 · {filter}：筛选 · {back}：返回",
+      "history": {
+        "clear": "清除上/下键历史",
+        "ask": "要忘记上/下键调出的所有行吗？",
+        "forget": "忘记",
+        "keep": "保留",
+        "cleared": "聊天历史已清除"
+      }
     }
   },
   "language": {

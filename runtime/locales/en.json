@@ -92,7 +92,14 @@
       },
       "clear": "Clear",
       "keys": "PageUp/PageDown: page · Up/Down: choose · Enter: put in chat · Ctrl+C: copy · Tab: filter · Esc: back",
-      "keys_pad": "D-pad: choose · {page}: page · {pick}: put in chat · {filter}: filter · {back}: back"
+      "keys_pad": "D-pad: choose · {page}: page · {pick}: put in chat · {filter}: filter · {back}: back",
+      "history": {
+        "clear": "Clear Up/Down history",
+        "ask": "Forget every line Up and Down bring back?",
+        "forget": "Forget them",
+        "keep": "Keep",
+        "cleared": "Chat history cleared"
+      }
     }
   },
   "language": {

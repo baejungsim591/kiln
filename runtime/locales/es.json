@@ -88,7 +88,14 @@
       },
       "clear": "Vaciar",
       "keys": "PageUp/PageDown: pasar página · Arriba/Abajo: elegir · Enter: poner en el chat · Ctrl+C: copiar · Tab: filtro · Esc: atrás",
-      "keys_pad": "Cruceta: elegir · {page}: pasar página · {pick}: poner en el chat · {filter}: filtro · {back}: atrás"
+      "keys_pad": "Cruceta: elegir · {page}: pasar página · {pick}: poner en el chat · {filter}: filtro · {back}: atrás",
+      "history": {
+        "clear": "Borrar historial de Arriba/Abajo",
+        "ask": "¿Olvidar todas las líneas que traen Arriba y Abajo?",
+        "forget": "Olvidarlas",
+        "keep": "Conservar",
+        "cleared": "Historial del chat borrado"
+      }
     }
   },
   "language": {
