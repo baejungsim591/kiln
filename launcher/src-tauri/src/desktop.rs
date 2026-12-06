@@ -53,6 +53,7 @@ pub const SCALABLE: &[u8] = include_bytes!("../icons/icon.svg");
 
 /// A package type's file icons (branding/filetypes; read by file name only, so new art under the same names needs no
 /// code change): hicolor `mimetypes` icons named after the shared-mime-info type (`application/vnd.kiln.mod+zip` -> `application-vnd.kiln.mod+zip`), the name file managers look up.
+/// The XML's `<generic-icon>` is that name too: GTK would draw a theme's generic package icon first ([`is_our_types`]).
 pub struct FileType {
     pub mime: &'static str,
     pub pngs: &'static [(u32, &'static [u8])],
@@ -261,15 +262,19 @@ fn refresh_database(tool: &str, dir: &Path) {
     let _ = database_command(tool, dir).arg(dir).output();
 }
 
-/// An XML that defines Kiln's package types: this launcher's or an older one's (up to 0.2.0-dev.32.23 it had no
-/// comments and no fallback icon), replaced by the current one.
+/// An XML that defines Kiln's package types: this launcher's or an older one's, replaced by the current one. Up to
+/// 0.2.0-dev.32.23 it had no comments and no fallback icon. 0.2.0-dev.32.24's fallback was `package-x-generic`: GTK
+/// tries every name of a type's icon in the player's theme before hicolor, so Adwaita's package icon won over Kiln's.
+/// Each type's fallback is now its own icon name (linux/test_icon_lookup.py).
 fn is_our_types(b: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(b) else { return false };
     let current = std::str::from_utf8(PACKAGE_TYPES).expect("embedded XML");
     let lines = |s: &str| s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-    let legacy = current.lines().filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
+    let dev32_23 = current.lines().filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
+    let dev32_24 = current.lines().map(|l| if l.contains("<generic-icon ") { r#"<generic-icon name="package-x-generic"/>"# } else { l })
+        .collect::<Vec<_>>().join("\n");
     // A matching MIME name is not ownership: a player may have customized the definition.
-    lines(text) == lines(current) || lines(text) == lines(&legacy)
+    [current, &dev32_23, &dev32_24].into_iter().any(|v| lines(text) == lines(v))
 }
 
 // The desktop file says which types we open; shared-mime-info maps their filename extensions to those types.
@@ -917,8 +922,11 @@ mod tests {
         if kiln_manage::util::which("update-mime-database").is_some() {
             let globs = std::fs::read_to_string(p.data_home.join("mime/globs2")).unwrap();
             assert!(globs.contains("application/vnd.kiln.mod+zip:*.kiln\n") && globs.contains("application/vnd.kiln.pack+zip:*.kilnpack\n"), "{globs}");
+            // each type's fallback icon is its own: no generic name a theme (Adwaita) has can win over Kiln's icon
             let icons = std::fs::read_to_string(p.data_home.join("mime/generic-icons")).unwrap();
-            assert!(icons.contains("application/vnd.kiln.mod+zip:package-x-generic"), "{icons}");
+            for t in FILE_TYPES {
+                assert!(icons.contains(&format!("{}:{}\n", t.mime, t.icon_name())), "{icons}");
+            }
         }
         assert_eq!(info_at(&p, a, true, None), DesktopInfo { on: true, installed: true, foreign: false, file: p.desktop_file().display().to_string(), integrator: None });
         // a second start: nothing to write
@@ -950,6 +958,15 @@ mod tests {
         assert_eq!(install(&p, a, false).unwrap(), Done::Written);
         assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
         assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
+        // 0.2.0-dev.32.24's XML (its bytes): package-x-generic, which GTK drew from Adwaita instead of Kiln's icon
+        let dev32_24 = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n  <mime-type type=\"application/vnd.kiln.mod+zip\">\n    <comment>Kiln mod</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kiln\"/>\n  </mime-type>\n  <mime-type type=\"application/vnd.kiln.pack+zip\">\n    <comment>Crucible modpack</comment>\n    <sub-class-of type=\"application/zip\"/>\n    <generic-icon name=\"package-x-generic\"/>\n    <glob pattern=\"*.kilnpack\"/>\n  </mime-type>\n</mime-info>\n";
+        std::fs::write(&xml, dev32_24).unwrap();
+        assert_eq!(install(&p, a, false).unwrap(), Done::Updated);
+        assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
+        std::fs::write(&xml, dev32_24).unwrap();
+        remove(&p).unwrap();
+        assert!(!xml.exists(), "switching the entry off removes an older launcher's XML too");
+        assert_eq!(install(&p, a, false).unwrap(), Done::Written);
         // an older icon (another version's drawing) is replaced: the start after an update shows the new one
         let icon = p.data_home.join("icons/hicolor/48x48/mimetypes/application-vnd.kiln.pack+zip.png");
         std::fs::write(&icon, b"older drawing").unwrap();
@@ -1368,7 +1385,9 @@ mod tests {
             let mime = a["mimeType"].as_str().unwrap();
             assert_eq!(a["description"], comment, "the Windows file type's name");
             let block = xml.split("<mime-type ").find(|b| b.starts_with(&format!("type=\"{mime}\""))).unwrap();
-            for want in [format!("<glob pattern=\"*.{ext}\"/>"), format!("<comment>{comment}</comment>"), "<sub-class-of type=\"application/zip\"/>".into(), "<generic-icon name=\"package-x-generic\"/>".into()] {
+            // the fallback icon is the type's own icon (linux/test_icon_lookup.py: GTK draws Adwaita's otherwise)
+            let own = format!("<generic-icon name=\"{}\"/>", mime.replace('/', "-"));
+            for want in [format!("<glob pattern=\"*.{ext}\"/>"), format!("<comment>{comment}</comment>"), "<sub-class-of type=\"application/zip\"/>".into(), own] {
                 assert!(block.contains(&want), "{want} in {block}");
             }
         }

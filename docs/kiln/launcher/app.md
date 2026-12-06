@@ -1335,9 +1335,13 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   with the other entry's file (`DesktopInfo.integrator`). `launcher.log` says so once, when Kiln's entry went. The
   deb, the rpm, the Steam Deck and a plain AppImage without an integrator work as before.
 - **`.kiln` and `.kilnpack` files** (`branding/filetypes`, shipped in `icons/filetypes/`): the deb ships the
-  shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, fallback
-  `package-x-generic`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` / `application-vnd.kiln.pack+zip`
-  (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches. The AppImage writes the same
+  shared-mime-info XML (`linux/io.frostdev.kiln.packages.xml`: glob, `sub-class-of application/zip`, comment, and the
+  type's own icon name as its `generic-icon`) and the hicolor `mimetypes` icons `application-vnd.kiln.mod+zip` /
+  `application-vnd.kiln.pack+zip` (16 to 512 px and scalable); dpkg's triggers rebuild the MIME, icon and desktop caches.
+  The fallback name matters on GNOME: GIO gives a type's icon as its own name, then its generic name (`<media>-x-generic`
+  without one), then their `-symbolic` forms, and GTK tries all of them in the player's theme before hicolor, so in
+  0.2.0-dev.32.24 Adwaita's `package-x-generic` won over Kiln's hicolor icon (Nautilus; KDE tries the own name in the
+  whole theme chain first and drew Kiln's). The AppImage writes the same
   into `$XDG_DATA_HOME` at each start with its menu entry (an older launcher's XML is replaced, changed icons rewritten)
   and makes `kiln-launcher.desktop` the default for both types in `$XDG_CONFIG_HOME/mimeapps.list` where the player set
   no default (including desktop-specific, legacy and system mimeapps.list choices; never through linked registration
@@ -1351,7 +1355,9 @@ Taskbars, docks and app menus show the launcher with Kiln's icon (`launcher/src-
   (commands/mod_files.rs): a second process waits until an inbox reader atomically claims the file, or reclaims it for
   its own window if the running launcher exits first. Inbox errors do not discard a file held for this start.
   Registry-model tests: `python -I launcher/src-tauri/nsis/test_associations.py` (no Windows
-  executable is run); a compile-only makensis harness also checks the expanded installer/uninstaller macros.
+  executable is run); a compile-only makensis harness also checks the expanded installer/uninstaller macros. Icon
+  lookup: `python -I launcher/src-tauri/linux/test_icon_lookup.py` lays out the deb's and the AppImage's files under a
+  temporary home and asks GTK 4 (Adwaita) and Qt (Breeze) which icon they draw for both types.
 - **Windows**: `icons/icon.ico` (16, 24, 32, 48, 64, 256 px) is the exe's icon resource (Tauri), the window's icon,
   the NSIS setup's and uninstaller's icon, and the Start menu and desktop shortcuts' (they point at the exe). The
   shortcuts carry the AppUserModelID `io.frostdev.kiln.launcher` (Tauri's NSIS template); main.rs gives the process
