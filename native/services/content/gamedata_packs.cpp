@@ -1597,6 +1597,26 @@ int gd_item_path(KilnOwner owner, uint64_t seq, const Entry& e, const std::strin
     return n ? static_cast<int>(n) : -1;
 }
 
+void gd::sync_template_fields(const GEntry& e, gjson& fields, const std::string& prefix) {
+    for (auto it = fields.begin(); it != fields.end();) {
+        const std::string path = prefix.empty() ? it.key() : prefix + (it.key().starts_with('[') ? "" : ".") + it.key();
+        std::vector<Resolved> rs;
+        std::string why;
+        const auto& R = greg(KILN_GD_TEMPLATES);
+        resolve(R.root, root_of(KILN_GD_TEMPLATES, e), path, &rs, &why);
+        if (std::any_of(rs.begin(), rs.end(), [](const Resolved& r) {
+                Field f;
+                return r.node.t && leaf_of(r.node.t, &f) && drop_table_ref(f);
+            })) {
+            it = fields.erase(it);
+        } else {
+            if (it->is_object() && !it->contains("reset") && !it->contains("mul") && !it->contains("set"))
+                sync_template_fields(e, *it, path);
+            ++it;
+        }
+    }
+}
+
 uint32_t gd_export(gjson& doc, uint32_t kinds) {
     if (!(kinds & KILN_CONTENT_EXPORT_GAMEDATA)) return 0;
     std::lock_guard lock(store_mutex());
@@ -1612,6 +1632,7 @@ uint32_t gd_export(gjson& doc, uint32_t kinds) {
         if (it == g_info.end()) return;
         const SlotInfo& si = it->second;
         const uint32_t sec = s.kind - GD_KIND_BASE;
+        if (sec == KILN_GD_TEMPLATES && drop_table_ref(si.f)) return;  // server-only, including a clone's effective overrides
         const GEntry* e = greg(sec).get(s.id);
         if (std::memcmp(s.current, s.original, s.n) == 0) return;
         // what follows another field (Impact.programId after Impact.program): applying the field brings it, and a pack cannot set it itself

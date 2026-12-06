@@ -123,7 +123,8 @@ which only sizes the search for candidates; see [creatures.md](creatures.md), "S
   `<mod>:<name>` of a table a mod adds with `Drops.AddLike`) or a table's GUID, checked against the tables the game's archive
   has and the ones Kiln serves (tables load when first used, so a table need not be loaded). A game template keeps its own
   table: setting one there is refused (`{"reset": true}` back to the game's value stays allowed); edit the table itself through
-  the drops registry instead. Other references stay read-only.
+  the drops registry instead. This reference is a server-only edit: joined clients receive neither the definition's table
+  reference nor its effective override, so their clone keeps the base template's game table. Other references stay read-only.
 - **Lists of rows**: `uiValues`, and a buff's `whileApplied` and `onCreate`, take a JSON list in place of the game's: `"whileApplied": [ { "slot": "Chest", "vfx": "<guid>",
   "offset.orientationOffset.w": 1 } ]`. A field a row does not name is zero, so a rotation has to say its `w`.
 

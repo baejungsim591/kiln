@@ -311,6 +311,8 @@ bool build_sections(uintptr_t world, std::string* why);
 void refresh_items();
 std::string entry_key(uint32_t section, const GEntry& e);  // export key: GUID ("guid#k"), else "0x%08x"
 Node root_of(uint32_t section, const GEntry& e);
+// Joined clients keep the base template's drop table: remove only those server-only leaves from a copied definition's fields.
+void sync_template_fields(const GEntry& e, gjson& fields, const std::string& prefix = {});
 // Arsenal entries by template ("template:<name>"), skill nodes by unlocked item ("item:<name>").
 const GEntry* lookup_alias(uint32_t section, const std::string& key);
 // A sequence clone's sub-sequences (n of them, `stride` bytes apart from `subs`) as clone entries "<name>", "<name>#k"

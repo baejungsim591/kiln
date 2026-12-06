@@ -377,6 +377,67 @@ public sealed unsafe class ContentJoinTests : FakeTableTest
         Assert.Null(_clientRegistry["recipes"]);
     }
 
+    private static JsonObject _clientStage = new();
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int FakeStageApply(ulong owner, NativeStr document, NativeStr source, byte* report, nuint cap, nuint* len)
+    {
+        var errors = new List<string>();
+        void ApplyFields(JsonObject fields, string prefix = "")
+        {
+            foreach (var (key, value) in fields)
+            {
+                if (key.StartsWith('@')) continue;
+                var path = prefix + key;
+                if (value is JsonObject nested) { ApplyFields(nested, path + "."); continue; }
+                // This client has only the base game's tables: neither the mod's id nor its added GUID can resolve here.
+                if (path is "DefaultInventory.defaultInventory" or "TransformToLoot.defaultInventory" &&
+                    value?.ToJsonString() != _clientStage[path]?.ToJsonString()) errors.Add("no drop table on this client: " + path);
+                else _clientStage[path] = value?.DeepClone();
+            }
+        }
+        var templates = JsonNode.Parse(document.ToString())?["templates"] as JsonObject;
+        if (templates?["add"] is JsonArray adds)
+            foreach (var clone in adds) ApplyFields(clone!["fields"]!.AsObject());
+        if (templates is not null)
+            foreach (var (id, fields) in templates) if (id != "add") ApplyFields(fields!.AsObject());
+        var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["applied"] = 1,
+            ["errors"] = new JsonArray(errors.Select(e => (JsonNode?)JsonValue.Create(e)).ToArray()) }.ToJsonString());
+        *len = (nuint)bytes.Length;
+        bytes.CopyTo(new Span<byte>(report, (int)cap)); report[bytes.Length] = 0;
+        return 0;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("definition")]
+    [InlineData("override")]
+    public void A_client_without_the_crop_mod_applies_the_synced_clone_and_keeps_its_game_tables(string? unfiltered)
+    {
+        // gdundo_test.cpp checks the real native definition + effective export against this same wire fixture.
+        const string gameTable = "9d99804b-6349-440c-a457-1a9f79ca31a3";
+        _clientStage = new JsonObject { ["DefaultInventory.defaultInventory"] = gameTable,
+            ["TransformToLoot.defaultInventory"] = gameTable };
+        Content.T->ApplyJson = &FakeStageApply;
+        _reserved = 0; _ready = 1;
+        var peer = Join();
+        var wire = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "drops_sync.json")))!.AsObject();
+        if (unfiltered == "definition") wire["templates"]!["add"]![0]!["fields"]!["DefaultInventory.defaultInventory"] = "nightcrops:lily_seedling";
+        if (unfiltered == "override") wire["templates"]!["22222222-0000-4000-8000-000000000198"]!["TransformToLoot.defaultInventory"] =
+            "3c1f0a77-5e2d-5b8a-8c44-0e9d1a2b3c4d";
+        _registryExport = wire.ToJsonString();
+        typeof(ContentSync).GetMethod("ServerTick", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [25UL]);
+        _loop.Pump();
+        typeof(ContentSync).GetMethod("ClientTick", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+        _loop.Pump();
+        Assert.Equal(unfiltered is null ? ContentSyncState.Applied : ContentSyncState.Failed, ContentSync.Status.State);
+        if (unfiltered is null) Assert.Equal(NetPeerState.Ready, peer.State);
+        Assert.Equal(gameTable, _clientStage["DefaultInventory.defaultInventory"]!.GetValue<string>());
+        Assert.Equal(gameTable, _clientStage["TransformToLoot.defaultInventory"]!.GetValue<string>());
+        Assert.True(_clientStage["DefaultInventory.keepOnRandomLoot"]!.GetValue<bool>());
+        Assert.True(_clientStage["TransformToLoot.keepDefaultInventory"]!.GetValue<bool>());
+    }
+
     [Fact]
     public void A_held_client_whose_world_does_not_run_yet_answers_the_content_check_and_is_let_in()
     {
