@@ -14,6 +14,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../src/services/ui_map_layers_core.cpp"
@@ -148,9 +149,17 @@ struct Fake : Engine {
     std::vector<std::string> logs, offs;
     std::function<void(const KilnMapLayerFrame*)> inside;  // runs inside every callback (after the record)
 
+    std::function<void()> after_owner_check;
     bool owner_alive(KilnOwner o) override {
-        std::lock_guard l(mu);
-        return o && !dead_owners.count(o);
+        bool alive;
+        std::function<void()> after;
+        {
+            std::lock_guard l(mu);
+            alive = o && !dead_owners.count(o);
+            after = std::exchange(after_owner_check, nullptr);
+        }
+        if (after) after();
+        return alive;
     }
     bool main_thread() override { return on_main.load(); }
     const KilnNativeImageApi* seam() override { return have_seam ? &seam_api : nullptr; }
@@ -1182,11 +1191,30 @@ void threads() {
     CHECK(created > 0, "create, supply, update, info, release, destroy and retire from 4 threads while drawing");
 }
 
+// The owner can finish retiring after the initial liveness read, before insertion.
+void review_owner_creation() {
+    reset();
+    Want w;
+    auto d = desc("Retiring");
+    KilnHandle h = 0;
+    eng.after_owner_check = [&] {
+        eng.dead_owners.insert(77);
+        g_layers->owner_retired(77);
+    };
+    CHECK(g_layers->create(77, &d, &draw_cb, nullptr, &w, &h) == KILN_ERR_REVOKED && g_layers->count() == 0,
+          "retirement between the liveness check and insertion: no orphan layer");
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char**) {
     Layers layers(eng);
     g_layers = &layers;
+    review_owner_creation();
+    if (argc > 1) {
+        std::printf("map layers review: %d passed, %d failed\n", g_pass, g_fail);
+        return g_fail ? 1 : 0;
+    }
     geometry();
     create_and_validate();
     states();

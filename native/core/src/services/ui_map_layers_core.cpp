@@ -223,6 +223,7 @@ KilnResult Layers::create(KilnOwner owner, const KilnMapLayerDesc* desc, KilnMap
     l->transparency = desc->transparency;
     l->name = std::move(name);
     std::lock_guard g(mu_);
+    if (!e_.owner_alive(owner)) return KILN_ERR_REVOKED;  // retirement may have finished before insertion
     l->handle = next_handle_++;
     l->seq = next_seq_++;
     layers_.emplace(l->handle, l);
