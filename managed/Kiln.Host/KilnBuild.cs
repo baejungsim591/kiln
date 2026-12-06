@@ -19,7 +19,7 @@ internal sealed record KilnBuild(string Version, string? Created)
     /// <summary>Kiln.Api's assembly metadata keys.</summary>
     public const string VersionKey = "Kiln.Build", CreatedKey = "Kiln.BuildCreated";
 
-    private static readonly Regex Time = new(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", RegexOptions.CultureInvariant);
+    private static readonly Regex Time = new(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", RegexOptions.CultureInvariant);
 
     public override string ToString() => Version;
 

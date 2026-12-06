@@ -1537,6 +1537,62 @@ mod tests {
         assert!(b("0.0.0-unknown+20261107.0f0a3f6", None).is_newer_than(&b("0.0.0-unknown+20261106.0f0a3f6", None)));
     }
 
+    /// Keep these cases in sync with NewerRuntimeTests.Build_stamp_version_shapes_and_metadata.
+    #[test]
+    fn build_stamp_version_shapes_and_metadata() {
+        for (version, numbered) in [
+            ("0.2.0", true),
+            ("0.2.0-dev.32", true),
+            ("0.2.0-dev.32.23", true),
+            ("0.2.0-dev.32.23.1", true),
+            ("0.2.0-1", true),
+            ("0.2.0-0", true),
+            ("0.2.0-beta.1", true),
+            ("0.2.0-dev.local.20261206.123456", true),
+            ("0.2.0-dev.999999999999999999999999999999", true),
+            (" V0.2-dev.32.23 \t", true),
+            ("0.2.0-dev", false),
+            ("0.0.0-unknown", false),
+            ("0.2.0-dev.local", false),
+            ("0.2.0-beta1", false),
+            ("0.2.0-dev.32.23-test", false),
+        ] {
+            // Metadata is not the release identity (including beta update IDs). The stamp parser only validates the core.
+            for suffix in ["", "+20261206.old", "+beta.1", "+arbitrary.metadata", "+", "+20261206.old+extra"] {
+                for created in [Some(" 2026-12-06T10:00:00Z\n"), None, Some("yesterday")] {
+                    let old = b(&format!("{version}{suffix}"), created);
+                    let newer = b(&format!("{version}+20261207.new"), Some("2026-12-07T10:00:00Z"));
+                    let can_order = old.created.is_some() || suffix.starts_with("+20261206.");
+                    assert_eq!(newer.is_newer_than(&old), !numbered && can_order, "{version}{suffix}: {created:?}");
+                    assert!(!old.is_newer_than(&newer), "{version}{suffix}: {created:?}");
+                }
+            }
+            assert_eq!(b(version, Some(" 2026-12-06T10:00:00Z\n")).created.as_deref(), Some("2026-12-06T10:00:00Z"));
+        }
+        for version in ["0.2.0-dev.01", "0.2.0-01", "0.2.0-dev.32.00", "0.2.0-dev.32.", "0.2.0-dev.١"] {
+            assert!(KilnBuild::from_parts(version, None).is_none(), "{version}");
+        }
+    }
+
+    #[test]
+    fn invalid_created_times_use_the_day_in_both_implementations() {
+        let old = b("0.2.0-dev+20261106.10a0d37", Some("2026-11-06T10:54:02Z"));
+        for created in [
+            None,
+            Some(""),
+            Some("yesterday"),
+            Some("2026-12-06T10:00:00+00:00"),
+            Some("2026-12-06T10:00:00.000Z"),
+            Some("٢026-12-06T10:00:00Z"),
+            Some("2026-12-06T10:00:0٠Z"),
+        ] {
+            let same_day = b("0.2.0-dev+20261106.new", created);
+            assert!(!same_day.is_newer_than(&old), "{created:?}");
+            assert_eq!(same_day.created, None, "{created:?}");
+            assert!(b("0.2.0-dev+20261107.new", created).is_newer_than(&old), "{created:?}");
+        }
+    }
+
     fn example(name: &str) -> String {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schema/examples").join(name)).unwrap()
     }
