@@ -4410,7 +4410,8 @@
       "changedAgain": "{name} mudou de novo",
       "failed": "Não foi possível usar os arquivos alterados de {name}",
       "title": "{name} foi alterado na pasta dele",
-      "detail": "Os arquivos dele não são os que o Kiln importou, então o Kiln não o carrega como está. Use os arquivos alterados ou coloque os arquivos antigos de volta."
+      "detail": "Os arquivos dele não são os que o Kiln importou, então o Kiln não o carrega como está. Use os arquivos alterados ou coloque os arquivos antigos de volta.",
+      "onlyLog": "Só o arquivo de log dele mudou: o mod o reescreve sozinho, e isso é seguro. \"Usar os arquivos alterados\" resolve isso."
     },
     "modFiles": {
       "filterName": "Mods",

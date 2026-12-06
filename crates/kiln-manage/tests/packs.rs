@@ -684,3 +684,154 @@ fn a_pack_installs_again_over_its_native_mod_changed_in_the_library() {
     let log = std::fs::read_to_string(dirs.library().join("kiln-changed/changes.log")).unwrap();
     assert!(log.contains(&kept[0].display().to_string()), "where the changed copy went is logged: {log}");
 }
+
+/// HTR, 2026-12-06 (Item Skill Descriptions, Nexus 350): a Shroudtopia mod writes `item-skill-text.log` beside its DLL at
+/// every game start. Imported from a folder where it had already run, the log was part of the entry's kdh1, so the next
+/// rewrite made Share refuse the mod as "changed in its folder". An engine mod's import leaves its logs out.
+fn skill_text_src(root: &Path) -> PathBuf {
+    let src = root.join("src/item-skill-text");
+    put(&src, "item-skill-text.dll", &kiln_manage::pe::build_test_dll(&["CreateModInstance"], b"skill text"));
+    put(&src, "mod.json", br#"{"id":"item-skill-text","name":"Item Skill Descriptions","version":"0.3.0"}"#);
+    put(&src, "wording.json", br#"{ "audit": true }"#);
+    put(&src, "item-skill-text.ini", b"[Text]\nshow=1\n");
+    src
+}
+
+/// The entry's files and record dated before the game ran (a rewrite after it is newer than both).
+fn age_entry(at: &Path) {
+    for e in std::fs::read_dir(at).unwrap().flatten().filter(|e| e.path().is_file()) {
+        std::fs::File::options().write(true).open(e.path()).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)).unwrap();
+    }
+    std::fs::File::options().write(true).open(format!("{}.json", at.display())).unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(120)).unwrap();
+}
+
+/// `src` imported, aged, and in a profile of its own.
+fn skill_text_entry(dirs: &DataDirs, src: &Path) -> (LibraryRef, PathBuf, BuildRequest) {
+    let r = find(&import(dirs, &[src.to_path_buf()]), "item-skill-text");
+    assert_eq!(r.kind, kiln_manage::manifest::ModKind::Shroudtopia);
+    let at = library::path_of(dirs, &r).unwrap();
+    age_entry(&at);
+    let mut p = profile::create(dirs, "Skill text", None).unwrap();
+    p.mods.shroudtopia.push(pm(&r, true));
+    let p = profile::save(dirs, &p).unwrap();
+    (r, at, BuildRequest { profile: p.id, version: "1.0.0".into(), ..Default::default() })
+}
+
+#[test]
+fn share_logs_an_engine_mod_import_leaves_its_log_out() {
+    let t = tmp("share-logs-import");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let src = skill_text_src(&t.0);
+    put(&src, "item-skill-text.log", b"Loaded item-skill-text 0.3.0\n");
+    put(&src, "logs/hooks.LOG", b"Hook counts: calls=3\n");
+    let (r, at, req) = skill_text_entry(&dirs, &src);
+    assert!(!at.join("item-skill-text.log").exists() && !at.join("logs/hooks.LOG").exists(), "no log in the Library entry");
+    assert!(at.join("logs").is_dir(), "keep the shipped folder so the mod can write its log again");
+    assert!(at.join("item-skill-text.ini").exists() && at.join("wording.json").exists(), "settings still count");
+    let files = archive_records(&{ let z = t.0.join("clean.zip"); pack::mod_archive(&dirs, &r, &z).unwrap(); z });
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["item-skill-text.dll", "item-skill-text.ini", "mod.json", "wording.json"]);
+    assert_eq!(library::record(&dirs, &r).unwrap().size, files.iter().map(|f| f.size).sum::<u64>(), "the record's size is the files kept");
+
+    // the game ran: the mod writes its log again, then once more with other text
+    for text in [&b"Loaded item-skill-text 0.3.0\nInactive: executable SHA-256 differs\n"[..], b"Loaded item-skill-text 0.3.0\n"] {
+        put(&at, "item-skill-text.log", text);
+        let built = pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap_or_else(|e| panic!("a rewritten log blocks the pack: {e:?}"));
+        assert_eq!(pack::verify(&built.file, None).unwrap().mods[0].hash, r.hash);
+        let shared = t.0.join("shared.zip");
+        pack::mod_archive(&dirs, &r, &shared).unwrap_or_else(|e| panic!("a rewritten log blocks the share: {e:?}"));
+        assert_eq!(archive_records(&shared).len(), 4, "the log is not shared");
+    }
+}
+
+#[test]
+fn share_logs_a_changed_setting_or_dll_still_refuses() {
+    for change in ["ini", "json", "dll"] {
+        let t = tmp(&format!("share-logs-refuse-{change}"));
+        let dirs = DataDirs::at(t.0.join("data"));
+        let src = skill_text_src(&t.0);
+        put(&src, "item-skill-text.log", b"Loaded\n");
+        let (r, at, req) = skill_text_entry(&dirs, &src);
+        put(&at, "item-skill-text.log", b"Loaded again\n");
+        match change {
+            "ini" => put(&at, "item-skill-text.ini", b"[Text]\nshow=0\n"),
+            "json" => put(&at, "wording.json", br#"{ "audit": false }"#),
+            _ => put(&at, "item-skill-text.dll", &kiln_manage::pe::build_test_dll(&["CreateModInstance"], b"other build")),
+        }
+        for e in [pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap_err(), pack::mod_archive(&dirs, &r, &t.0.join("s.zip")).unwrap_err()] {
+            assert_eq!(e.code, ErrorCode::HashMismatch, "{change}: {e:?}");
+            let d = e.detail.as_ref().unwrap();
+            assert_eq!(d["libraryChanged"], serde_json::to_value(&r).unwrap());
+            assert_eq!(d["onlyLogs"], false, "{change}: more than a log changed");
+        }
+    }
+}
+
+/// An entry whose log is part of its import (imported by an older Kiln, or taken over with "Use the changed files"):
+/// a pack of it names that kdh1, and installing the pack keeps the log so the Library takes exactly that entry.
+fn entry_with_its_log(t: &Path, dirs: &DataDirs) -> (LibraryRef, PathBuf, BuildRequest) {
+    let (r, at, req) = skill_text_entry(dirs, &skill_text_src(t));
+    put(&at, "item-skill-text.log", b"Loaded item-skill-text 0.3.0\n");
+    put(&at, "item-skill-text.ini", b"[Text]\nshow=2\n");
+    let r = library::take_over_with(dirs, &r, &mut |_, _| Ok(None)).unwrap().to;
+    let at = library::path_of(dirs, &r).unwrap();
+    assert!(at.join("item-skill-text.log").exists());
+    age_entry(&at);
+    (r, at, req)
+}
+
+#[test]
+fn share_logs_a_pack_with_an_imported_log_installs_as_shared() {
+    let t = tmp("share-logs-legacy-pack");
+    let creator = DataDirs::at(t.0.join("creator"));
+    let (r, _, req) = entry_with_its_log(&t.0, &creator);
+    let built = pack::build(&creator, &req, &t.0.join("out"), &mut NoProgress).unwrap();
+    assert_eq!(pack::verify(&built.file, None).unwrap().mods[0].hash, r.hash);
+    let dirs = DataDirs::at(t.0.join("player"));
+    let install = InstallRequest { source: ModpackSource::Path { path: built.file.clone(), sha256: Some(built.sha256.clone()) }, consent: true,
+        allow_http: false, name: None, optional: BTreeMap::new(), activate: None };
+    let loose = skill_text_src(&t.0.join("unrelated"));
+    put(&loose, "item-skill-text.log", b"unrelated runtime log\n");
+    let unrelated = DataDirs::at(t.0.join("unrelated-data"));
+    let mut nested = None;
+    let done = pack::install(&dirs, None, &install, &mut |_, message: &str| {
+        if nested.is_none() && message.starts_with("importing ") && message != "importing into the library" {
+            let entry = find(&import(&unrelated, std::slice::from_ref(&loose)), "item-skill-text");
+            assert!(!library::path_of(&unrelated, &entry).unwrap().join("item-skill-text.log").exists(),
+                "a plain import in a progress callback must not inherit the pack's exact mode");
+            let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = library::import(&unrelated, &[], &mut |_, _: &str| panic!("interrupt nested import"));
+            }));
+            assert!(interrupted.is_err());
+            assert!(library::import(&unrelated, &[loose.join("missing.dll")], &mut NoProgress).is_err());
+            let other_thread = DataDirs::at(t.0.join("thread-data"));
+            let refs = std::thread::scope(|s| s.spawn(|| import(&other_thread, std::slice::from_ref(&loose))).join().unwrap());
+            assert!(!library::path_of(&other_thread, &find(&refs, "item-skill-text")).unwrap().join("item-skill-text.log").exists());
+            let inner = DataDirs::at(t.0.join("nested-pack"));
+            pack::install(&inner, None, &install, &mut NoProgress).unwrap();
+            assert!(library::path_of(&inner, &r).unwrap().join("item-skill-text.log").exists());
+            nested = Some(entry);
+        }
+    }).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(nested.is_some(), "the exact import called its progress callback");
+    assert_eq!(done.profile.mods.shroudtopia, [pm(&r, true)]);
+    assert!(library::path_of(&dirs, &r).unwrap().join("item-skill-text.log").exists(), "the pack's copy keeps its log");
+    let after = DataDirs::at(t.0.join("after-pack"));
+    let entry = find(&import(&after, &[loose]), "item-skill-text");
+    assert!(!library::path_of(&after, &entry).unwrap().join("item-skill-text.log").exists(), "the exact scope ended");
+}
+
+#[test]
+fn share_logs_only_a_rewritten_log_says_so() {
+    let t = tmp("share-logs-only");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let (r, at, req) = entry_with_its_log(&t.0, &dirs);
+    put(&at, "item-skill-text.log", b"Loaded item-skill-text 0.3.0\nHook counts: calls=12\n");
+    for e in [pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap_err(), pack::mod_archive(&dirs, &r, &t.0.join("s.zip")).unwrap_err()] {
+        assert_eq!(e.code, ErrorCode::HashMismatch, "{e:?}");
+        assert_eq!(e.detail.as_ref().unwrap()["onlyLogs"], true, "only the imported log was rewritten");
+    }
+    put(&at, "item-skill-text.ini", b"[Text]\nshow=3\n");
+    let e = pack::mod_archive(&dirs, &r, &t.0.join("s.zip")).unwrap_err();
+    assert_eq!(e.detail.as_ref().unwrap()["onlyLogs"], false, "a setting changed too");
+}

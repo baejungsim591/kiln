@@ -4410,7 +4410,8 @@
       "changedAgain": "{name} cambió de nuevo",
       "failed": "No se pudieron usar los archivos modificados de {name}",
       "title": "{name} se modificó en su carpeta",
-      "detail": "Sus archivos no son los que Kiln importó, así que Kiln no lo carga tal como está. Usa los archivos modificados o vuelve a poner los antiguos."
+      "detail": "Sus archivos no son los que Kiln importó, así que Kiln no lo carga tal como está. Usa los archivos modificados o vuelve a poner los antiguos.",
+      "onlyLog": "Solo cambió su archivo de registro: el mod lo reescribe por sí mismo, y eso es seguro. «Usar los archivos modificados» lo soluciona."
     },
     "modFiles": {
       "filterName": "Mods",

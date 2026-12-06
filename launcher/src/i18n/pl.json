@@ -4582,7 +4582,8 @@
       "changedAgain": "{name} znowu się zmienił",
       "failed": "Nie udało się użyć zmienionych plików {name}",
       "title": "{name} został zmieniony w swoim folderze",
-      "detail": "Jego pliki nie są tymi, które Kiln zaimportował, więc Kiln nie wczytuje go w takim stanie. Użyj zmienionych plików albo przywróć stare pliki."
+      "detail": "Jego pliki nie są tymi, które Kiln zaimportował, więc Kiln nie wczytuje go w takim stanie. Użyj zmienionych plików albo przywróć stare pliki.",
+      "onlyLog": "Zmienił się tylko jego plik logu: mod sam go nadpisuje, to bezpieczne. „Użyj zmienionych plików” to naprawi."
     },
     "modFiles": {
       "filterName": "Mody",
