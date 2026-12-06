@@ -33,7 +33,11 @@ bool write_file_atomic(const std::filesystem::path& p, const std::string& s) { f
 constexpr int KILN_LOG_WARN = 1, KILN_LOG_INFO = 2;
 void logf(int, const char*, ...) {}
 void io_post(const char*, std::function<void()> job) { job(); }
-''' + part("using Section =", "// ---------------------------------------------------------------------------------------------- values") + part("bool parse_bool(", "// Checks / normalizes") + part("Store* store_of(", "const SettingDef* def_of(") + part("Store& make_store(", "// Adds or replaces") + part("bool settings_enabled(", "// docs/kiln/launcher") + r'''
+''' + part("using Section =", "// ---------------------------------------------------------------------------------------------- values") + part("bool parse_bool(", "// Checks / normalizes") + part("Store* store_of(", "const SettingDef* def_of(") + part("Store& make_store(", "// Adds or replaces") + r'''
+const SettingDef* def_of(const Store*, std::string_view) { return nullptr; }
+bool normalize(const SettingDef&, std::string_view, bool, std::string*, std::string*) { return false; }
+void queue_change(const std::string&, const std::string&) {}
+''' + part("bool set_locked(", "bool api_setting_set(") + part("bool settings_enabled(", "// docs/kiln/launcher") + r'''
 int main() {
     int cases = 0;
     for (int profile : {1, 0, -1}) for (bool manifest : {false, true}) for (bool mirror : {false, true})
@@ -48,6 +52,22 @@ int main() {
         }
         persist(st);
         for (const auto& file : {st.ini, st.mirror}) assert(files.at(file).find(std::string("\nenabled=") + (expected ? "1\n" : "0\n")) != std::string::npos);
+        ++cases;
+    }
+    // The Kiln menu's switch (Mods page) writes enabled in Kiln's ini while the game runs. A later save of the mod's other
+    // values keeps that newer switch; a switch kiln-emf itself sets (emf.set <mod> enabled) is written.
+    for (std::string menu : {"0", "1"}) {
+        files.clear(); g_stores.clear(); Mod mod{"sample", true, "legacy"}; auto* m = &mod;
+        files[P.config / "emf" / "sample.ini"] = "[sample]\nenabled=" + std::string(menu == "0" ? "1" : "0") + "\nvalue=7\n";
+        Store& st = make_store(m->id); persist(st);
+        files[P.config / "emf" / "sample.ini"] = "; mine\n[sample]\nEnabled = " + menu + "\nvalue=7\n";
+        st.values["value"] = "8"; persist(st);
+        if (files.at(st.ini).find("\nenabled=" + menu + "\nvalue=8\n") == std::string::npos) {
+            std::fprintf(stderr, "FAIL: a save of another value put back the switch the menu changed to %s:\n%s", menu.c_str(), files.at(st.ini).c_str()); return 1;
+        }
+        std::string why;
+        assert(set_locked("sample", "enabled", menu == "0" ? "1" : "0", &why));
+        assert(files.at(st.ini).find(std::string("\nenabled=") + (menu == "0" ? "1" : "0") + "\n") != std::string::npos);
         ++cases;
     }
     std::printf("EMF switch ini import/read/persistence: %d scenarios passed\n", cases);

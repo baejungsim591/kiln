@@ -40,6 +40,16 @@ each with its icon (or its framework's emblem), its name, its author and framewo
 - **Its buttons**: the gold button is the mod's own action (the entry it adds to the game's menu, for example "Open
   altar ledger"); **Settings** opens its settings (**S**, or **X** / Square on a controller). A ShroudForge mod has its
   switch here.
+- **EMF mods' switch** (since 0.2.0-dev.32.24): Kiln runs EMF mods itself, so EMF's own console and its Mods tab do not
+  open. An EMF mod's gold button is **Enable mod** / **Disable mod** instead, and it applies at the next game start. It
+  sets `enabled=1` / `enabled=0` in the mod's own file, `<configDir>/emf/<id>.ini`, which kiln-emf reads. Only that value
+  changes; a missing line, section or file is added. Links, junctions and UTF-16 files are left as they are, and the
+  pane says why.
+  - A mod switched off in the launcher's profile can't be turned on here (the profile's off wins). Its button shows
+    dimmed, with "Switched off in the profile: turn it on in the Kiln launcher (Profiles)".
+  - Mods that need it (EMF's Lua host `lua` and its scripts, or any mod others depend on): one line names the mods that
+    are on and stop with it when it is off, for example "Mods that need it stop when it is off: Kill Counter,
+    Shroudsurge".
 - **Menu entries** (under the list) lists the entries mods added to the game menu you can open from where you are (the
   main menu or the pause menu), also the ones hidden there, and runs them.
 - **Mods that did not start.** When any mod did not start, the first main menu of a start shows one notice: "Kiln: 3 mods

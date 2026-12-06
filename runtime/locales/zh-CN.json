@@ -484,6 +484,19 @@
     "open": "打开 SET 设置和工具",
     "open_failed": "SET 工具不可用，请检查引擎状态。"
   },
+  "emf": {
+    "switch": {
+      "next": "开启或关闭将在下次启动游戏时生效。",
+      "profile_off": "已在配置方案中关闭：请在 Kiln 启动器的「配置方案」中开启",
+      "dependants": "关闭后，需要它的模组也会停止：{mods}",
+      "saved_on": "已保存：{mod} 将在下次启动游戏时启用。",
+      "saved_off": "已保存：{mod} 将在下次启动游戏时停用。",
+      "refused": "未保存：Kiln 无法修改 {file}（{why}）",
+      "why_link": "该文件或其文件夹是链接或联接点",
+      "why_wide": "它以 UTF-16 保存，kiln-emf 不读取这种编码",
+      "why_large": "它不是小于 1 MB 的普通文件"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "等待条件",

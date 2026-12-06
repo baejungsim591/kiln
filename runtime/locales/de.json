@@ -493,6 +493,19 @@
     "open": "SET-Einstellungen und -Tools",
     "open_failed": "SET-Tools sind nicht verfügbar; prüfe den Engine-Status."
   },
+  "emf": {
+    "switch": {
+      "next": "Das Ein- oder Ausschalten wirkt ab dem nächsten Spielstart.",
+      "profile_off": "Im Profil ausgeschaltet: schalte sie im Kiln Launcher ein (Profile)",
+      "dependants": "Mods, die sie brauchen, stoppen, wenn sie aus ist: {mods}",
+      "saved_on": "Gespeichert: {mod} ist für den nächsten Spielstart eingeschaltet.",
+      "saved_off": "Gespeichert: {mod} ist für den nächsten Spielstart ausgeschaltet.",
+      "refused": "Nicht gespeichert: Kiln konnte {file} nicht ändern ({why})",
+      "why_link": "die Datei oder ihr Ordner ist eine Verknüpfung (Link oder Junction)",
+      "why_wide": "sie ist als UTF-16 gespeichert, was kiln-emf nicht liest",
+      "why_large": "sie ist keine normale Datei unter 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "WORAUF SIE WARTET",

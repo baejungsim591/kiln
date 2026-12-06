@@ -90,6 +90,15 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   entry on. A linked or junctioned folder or file is left as it is (the launcher's log says so). In game, a mod that is on
   in the profile but off by its ini says so on its row (Mods > EMF) and names the file.
   (`crates/kiln-manage/src/emf_content.rs` `switched_on`.)
+- **Switching in game** (since 0.2.0-dev.32.24): EMF's console and its Mods tab are EMF's own and do not run under Kiln.
+  The Kiln menu's Mods page (Insert) has an **Enable mod** / **Disable mod** button for each EMF mod. It sets `enabled`
+  in `<configDir>/emf/<id>.ini` for the next start, with the reading rules above. Only that value changes: a missing
+  key goes under the section header, a missing section at the end, and a missing file is made with the section. Links,
+  junctions, UTF-16 and files over 1 MB are refused. A drop-in and a profile entry that is on can be switched. A profile
+  entry switched off in the launcher stays off, so its button is disabled and points to the launcher's Profiles page.
+  Switching off a mod others need (`lua`) names the mods that stop with it. kiln-emf keeps such a change: while the game
+  runs, it writes its own copy of `enabled` over the file only after it changed the switch itself (`emf.set <mod>
+  enabled`). (`managed/services/Kiln.Ui/EmfSwitch.cs`.)
 
 <a id="mods-built-for-emf-063-to-0611"></a>
 

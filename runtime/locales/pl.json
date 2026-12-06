@@ -505,6 +505,19 @@
     "open": "Ustawienia i narzędzia SET",
     "open_failed": "Narzędzia SET są niedostępne; sprawdź stan silnika."
   },
+  "emf": {
+    "switch": {
+      "next": "Włączenie lub wyłączenie zadziała przy następnym uruchomieniu gry.",
+      "profile_off": "Wyłączony w profilu: włącz go w launcherze Kiln (Profile)",
+      "dependants": "Mody, które go potrzebują, zatrzymują się, gdy jest wyłączony: {mods}",
+      "saved_on": "Zapisano: {mod} będzie włączony przy następnym uruchomieniu gry.",
+      "saved_off": "Zapisano: {mod} będzie wyłączony przy następnym uruchomieniu gry.",
+      "refused": "Nie zapisano: Kiln nie mógł zmienić {file} ({why})",
+      "why_link": "plik lub jego folder jest linkiem albo połączeniem (junction)",
+      "why_wide": "jest zapisany w UTF-16, którego kiln-emf nie czyta",
+      "why_large": "nie jest zwykłym plikiem poniżej 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "NA CO CZEKA",

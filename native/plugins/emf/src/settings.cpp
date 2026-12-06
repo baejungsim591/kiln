@@ -49,6 +49,7 @@ struct Store {
     std::vector<SettingDef> defs;
     std::map<std::string, std::string> values;  // every key of the section (declared or not), stored form
     std::filesystem::path ini, mirror;
+    bool enabled_set = false;  // this process set `enabled` (setting_set, emf.set): only then is it written over the file's
 };
 
 std::mutex g_mutex;
@@ -124,8 +125,10 @@ void set_in(Section& sec, const std::string& k, const std::string& v) {
     sec.push_back({k, v});
 }
 
-// Writes the store's section into `file`, keeping other sections and the section's other keys.
-void write_section(const Store& st, const std::filesystem::path& file, const char* header) {
+// Writes the store's section into `file`, keeping other sections and the section's other keys. keep_switch: an `enabled`
+// the file has stays (the Kiln menu's Mods page and the launcher write it there while the game runs; the store's copy is
+// the one read at the start).
+void write_section(const Store& st, const std::filesystem::path& file, const char* header, bool keep_switch) {
     std::string text;
     IniDoc d = read_file(file, &text) ? parse_ini(text) : IniDoc{};
     if (d.sections.empty()) d.sections.push_back({"", {}});
@@ -136,7 +139,13 @@ void write_section(const Store& st, const std::filesystem::path& file, const cha
     }
     // order: enabled, then the declared settings, then the rest
     Section ordered;
-    if (auto it = st.values.find("enabled"); it != st.values.end()) ordered.push_back({"enabled", it->second});
+    if (auto it = st.values.find("enabled"); it != st.values.end()) {
+        std::string on = it->second;
+        if (keep_switch)
+            for (const auto& [k, v] : *sec)
+                if (iequals(k, "enabled")) on = v;
+        ordered.push_back({"enabled", on});
+    }
     for (const auto& def : st.defs)
         if (auto it = st.values.find(def.key); it != st.values.end()) ordered.push_back({def.key, it->second});
     for (const auto& [k, v] : st.values) {
@@ -165,8 +174,8 @@ const char* kHeader =
 // copied; the writes of one file keep their order (one thread), so the last value set is the one on disk.
 void persist(const Store& st) {
     io_post("writing EMF mod settings", [copy = st] {
-        write_section(copy, copy.ini, kHeader);
-        write_section(copy, copy.mirror, nullptr);
+        write_section(copy, copy.ini, kHeader, !copy.enabled_set);
+        write_section(copy, copy.mirror, nullptr, false);
     });
 }
 
@@ -494,8 +503,10 @@ bool set_locked(const char* mod, const char* key, const char* value, std::string
         bool b;
         if (!parse_bool(value, &b)) return *why = "enabled takes 1/0", false;
         norm = b ? "1" : "0";
-        if (st->values["enabled"] == norm) return true;
+        // (the file's switch may differ from the store's until this process sets it: write_section's keep_switch)
+        if (st->enabled_set && st->values["enabled"] == norm) return true;
         st->values["enabled"] = norm;
+        st->enabled_set = true;
         persist(*st);
         queue_change(st->mod, "enabled");
         return true;

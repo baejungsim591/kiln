@@ -296,6 +296,48 @@ public sealed class ModCatalogTests : IDisposable
         Assert.Equal(KilnText.T("catalog.help.turn_on"), Mod(s, "emf", "loose").Help);
     }
 
+    /// <summary>The Mods page's EMF switch (12-06): each EMF row carries kiln-emf's config folder, its switch at the start,
+    /// whether the launcher's profile has it off, and the mods it needs (required only), from emf.json and the profile.
+    /// An older kiln-emf without configDir gives no switch.</summary>
+    [Fact]
+    public void Emf_rows_carry_what_the_menus_switch_needs()
+    {
+        var on = Dir("library", "emf", "kill_counter", "1.0.0+aaaaaaaa");
+        var off = Dir("library", "emf", "bounty", "1.0.0+bbbbbbbb");
+        Profile(new()
+        {
+            ["emf"] =
+            [
+                new { id = "kill-counter", path = on, version = "1.0.0", enabled = true },
+                new { id = "bounty", path = off, version = "1.0.0", enabled = false },
+            ],
+        }, true);
+        var config = Dir("profiles", "p", "config");
+        Write("emf.json", new { format = 1, updatedUnixMs = StartMs + 5000, steppedAside = false, emfIdle = "", configDir = config, mods = new object[]
+        {
+            new { id = "lua", status = "loaded", origin = "legacy", enabled = true, folder = Dir("game", "emf", "mods", "lua"), depends = Array.Empty<object>() },
+            new { id = "kill_counter", status = "script", origin = "profile", profileId = "kill-counter", enabled = true, folder = on,
+                  depends = new object[] { new { id = "lua", version = ">=1.21", optional = false }, new { id = "hud", version = "*", optional = true } } },
+            new { id = "bounty", status = "disabled", reason = "switched off in the profile", origin = "profile", profileId = "bounty", enabled = false,
+                  folder = off, depends = new object[] { new { id = "lua", version = "*", optional = false } } },
+            new { id = "loose", status = "disabled", reason = "switched off (enabled=0)", origin = "legacy", enabled = false, folder = Dir("game", "emf", "mods", "loose") },
+        } });
+        var s = Read();
+        var lua = Mod(s, "emf", "lua").Emf!;
+        Assert.Equal((config, true, false, 0), (lua.ConfigDir, lua.Enabled, lua.OffInProfile, lua.Needs.Count));
+        var kc = Mod(s, "emf", "kill_counter").Emf!;
+        Assert.Equal((config, true, false), (kc.ConfigDir, kc.Enabled, kc.OffInProfile));
+        Assert.Equal(["lua"], kc.Needs);  // the optional one is no need
+        var bounty = Mod(s, "emf", "bounty").Emf!;
+        Assert.Equal((false, true), (bounty.Enabled, bounty.OffInProfile));
+        var loose = Mod(s, "emf", "loose").Emf!;
+        Assert.Equal((false, false), (loose.Enabled, loose.OffInProfile));
+
+        // kiln-emf before 32.24 wrote no configDir: no switch
+        Write("emf.json", new { format = 1, updatedUnixMs = StartMs + 5000, mods = new[] { new { id = "lua", status = "loaded" } } });
+        Assert.Null(Mod(Read(), "emf", "lua").Emf);
+    }
+
     [Fact]
     public void Eml_uses_its_pid_and_says_what_it_did()
     {
