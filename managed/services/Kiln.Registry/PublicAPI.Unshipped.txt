@@ -1,1 +1,2 @@
 #nullable enable
+[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.DropTableEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.DropTableEntry!>! configure) -> void
