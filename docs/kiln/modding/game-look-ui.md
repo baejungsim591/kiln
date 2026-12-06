@@ -303,6 +303,31 @@ if (ui.ValueSlider("Radius", ref _radius, 4, 64, 1, "%.0f m")) Preview(_radius);
 if (ui.LastWidget.GestureEnd) Save();   // the drag ended: one save, one Undo step
 ```
 
+**When to send (since 0.2.0-dev.32.23).** `ui.LastWidget.Committed` is true in the one frame the slider's value is the
+one to act on: a drag let go, a held arrow key, d-pad or trigger let go, a typed value entered, or a single wheel notch
+or press. It is never true in the middle of a drag or a held key, so a value sent to the server or saved from there goes
+once per change, and the same for mouse, keyboard and controller. Read it straight after the slider, like `GestureEnd`.
+
+```csharp
+ui.ValueSlider("Workers", ref _workers, 0, 20, 1);
+if (ui.LastWidget.Committed) Server.Send(new SetWorkers((int)_workers));   // once, when the player is done
+```
+
+**A non-linear track (since 0.2.0-dev.32.23).** Pass a `UiSliderScale` instead of `min` and `max` when equal steps of the
+track should not be equal steps of the value: `UiSliderScale.Log(1, 10000)` gives every tenfold the same length of track
+(1 to 10 as much as 1000 to 10000), and `UiSliderScale.Piecewise([(0, 0), (0.5f, 100), (1, 5000)])` runs through the
+points you give (a position on the track from 0 to 1, and its value; positions rising from 0 to 1, values never falling,
+at most 64 points). `UiSliderScale.Linear(min, max)` is the plain slider. The value text, a typed value, `step` and
+`format` are all in the value: `step` snaps the value (1: whole numbers), and the keys and the d-pad move the knob one
+hundredth of the track, at least one step. `ToPosition` and `ToValue` convert for your own drawing. On a Kiln before
+0.2.0-dev.32.23 the slider is linear between the scale's ends.
+
+```csharp
+private static readonly UiSliderScale Range = UiSliderScale.Log(1, 10000);
+ui.ValueSlider("Search range", ref _range, Range, 1, "%.0f m");
+if (ui.LastWidget.Committed) Save();
+```
+
 ### Dropdown
 
 The chosen entry of `choices` in a sunken box; a click, A or Enter opens the list in the game's pop-up box. True on the

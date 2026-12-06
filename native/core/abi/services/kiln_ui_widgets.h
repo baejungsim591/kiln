@@ -255,6 +255,14 @@ typedef struct KilnUiSlotLook {
     uint32_t reserved[4];
 } KilnUiSlotLook;           /* 72 bytes */
 
+/* slider_map (added in 0.2.0-dev.32.23): one point of a slider's value <-> track mapping. The track's position `at` (0 at
+ * the left end, 1 at the right) shows `value`; between two points the slider is linear. */
+typedef struct KilnUiSliderKnot {
+    float at;               /* 0..1, increasing from point to point (the first 0, the last 1) */
+    float value;            /* increasing from point to point (the first is the slider's least value, the last its most) */
+} KilnUiSliderKnot;         /* 8 bytes */
+enum { KILN_UI_SLIDER_KNOTS_MAX = 64 };
+
 typedef struct KilnUiWidgetsApi {
     KilnServiceHeader header; /* { sizeof(KilnUiWidgetsApi), KILN_UI_WIDGETS_VERSION } */
 
@@ -379,6 +387,17 @@ typedef struct KilnUiWidgetsApi {
      *   narrower, the bar drops whole hints from its start). 0, 0 for no hints or outside a frame callback; width or
      *   height may be NULL. */
     void(KILN_CALL* hint_bar_size)(const KilnUiHint* hints, uint32_t count, float* width, float* height);
+
+    /* ---- added in 0.2.0-dev.32.23: check header.size first ---- */
+
+    /* slider_map: slider with a non-linear track (a log scale, a piecewise one): `knots` (2..KILN_UI_SLIDER_KNOTS_MAX
+     *   points, KilnUiSliderKnot) say which value each place of the track shows; the slider runs from the first point's
+     *   value to the last's. Everything else as slider: the drag follows the mapping, the value is snapped to `step`
+     *   (0: none) and typed in values; left / right and the d-pad move the knob 1 % of the track (10 % with LT / RT held),
+     *   at least one step, as does a wheel notch. Points that are not increasing (or not finite, or too few or many) draw
+     *   the linear slider between the first and the last value. */
+    uint32_t(KILN_CALL* slider_map)(KilnStr id, KilnStr label, float* value, const KilnUiSliderKnot* knots, uint32_t count, float step,
+                                    KilnStr format, uint32_t flags, KilnStr error);
 } KilnUiWidgetsApi;
 
 #ifdef __cplusplus
@@ -389,6 +408,7 @@ static_assert(sizeof(KilnUiRow) == 120, "KilnUiRow is 120 bytes");
 static_assert(sizeof(KilnUiCard) == 104, "KilnUiCard is 104 bytes");
 static_assert(sizeof(KilnUiHint) == 40, "KilnUiHint is 40 bytes");
 static_assert(sizeof(KilnUiSlotLook) == 72, "KilnUiSlotLook is 72 bytes");
+static_assert(sizeof(KilnUiSliderKnot) == 8, "KilnUiSliderKnot is 8 bytes");
 #endif
 
 #ifdef __cplusplus

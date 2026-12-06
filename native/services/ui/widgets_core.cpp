@@ -429,11 +429,13 @@ uint32_t KILN_CALL t_check(KilnStr id, KilnStr label, bool* value, uint32_t flag
 }
 
 // ---- slider ----
-uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, float hi, float step, KilnStr format, uint32_t flags,
-                            KilnStr error) {
+// slider and slider_map: `m` maps the track to the values (slider_map), null for the linear slider over lo..hi.
+uint32_t slider_impl(KilnStr id, KilnStr label, float* value, float lo, float hi, float step, KilnStr format, uint32_t flags,
+                     KilnStr error, const ws::SliderMap* m) {
     if (!ready() || !value) return 0;
     ImGuiContext& g = *GImGui;
     const w::Env e = w::env();
+    if (m) lo = m->k[0].value, hi = m->k[m->n - 1].value;
     ws::sane_range(lo, hi);
     if (!(step >= 0) || !std::isfinite(step)) step = 0;
     const float s = e.s, pad = geo::kSliderPad * s, gap = geo::kSliderGap * s;
@@ -478,7 +480,8 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
     const bool dragging = !editing && !start_edit && it.held && g.ActiveId == it.id && g.ActiveIdSource == ImGuiInputSource_Mouse;
     bool stepped = false;
     if (dragging && track_w > 0) {
-        const float nv = ws::at_fraction((g.IO.MousePos.x - tx0) / track_w, lo, hi, step);
+        const float at = (g.IO.MousePos.x - tx0) / track_w;
+        const float nv = m ? ws::snap(ws::map_value(*m, std::clamp(at, 0.0f, 1.0f)), lo, hi, step) : ws::at_fraction(at, lo, hi, step);
         if (nv != v) v = nv, stepped = true;
     }
     // keys and the pad: left / right one step, ten with LT / RT held; the nav move they would make is cancelled
@@ -496,7 +499,8 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
                            ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight})
             key_held = key_held || ImGui::IsKeyDown(k);
         if (dir) {
-            const float nv = ws::step_by(v, ws::key_steps(dir, trig), lo, hi, step);
+            const int n = ws::key_steps(dir, trig);
+            const float nv = m ? ws::map_step_by(*m, v, n, lo, hi, step) : ws::step_by(v, n, lo, hi, step);
             if (nv != v) v = nv, stepped = true;
         }
         if (key_held && (g.NavMoveDir == ImGuiDir_Left || g.NavMoveDir == ImGuiDir_Right)) ImGui::NavMoveRequestCancel();
@@ -510,7 +514,7 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
             if (rule) {
                 const int n = ws::wheel_notches(g.IO.MouseWheel, a.wheel);
                 if (n) {
-                    const float nv = ws::step_by(v, n, lo, hi, step);
+                    const float nv = m ? ws::map_step_by(*m, v, n, lo, hi, step) : ws::step_by(v, n, lo, hi, step);
                     if (nv != v) v = nv, stepped = true;
                 }
             } else {  // claimed, but the pointer moved since: scroll what the page's wheel would (ImGui's choice: the hovered
@@ -541,7 +545,8 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
 
     ImDrawList* d = ImGui::GetWindowDrawList();
     if (it.hover > 0.001f) w::hover_glow(d, e, it.x0, it.y0, it.x1, it.y1, it.hover, it.alpha);
-    const float ty = cy + it.travel, th = geo::kTrackH * s, f = ws::fraction(*value, lo, hi), kx = tx0 + track_w * f;
+    const float f = m ? ws::map_fraction(*m, ws::snap(*value, lo, hi, 0)) : ws::fraction(*value, lo, hi);
+    const float ty = cy + it.travel, th = geo::kTrackH * s, kx = tx0 + track_w * f;
     // the track: the filled part in the slider gold, the rest sunken, a fine edge
     w::rect(d, tx0, ty - th * 0.5f, tx1, ty + th * 0.5f, ws::mix(w::color(e, KILN_UI_TOKEN_FIELD), w::color(e, KILN_UI_TOKEN_PANEL_DARK), 0.3f), it.alpha);
     w::rect(d, tx0, ty - th * 0.5f, kx, ty + th * 0.5f, w::color(e, KILN_UI_TOKEN_SLIDER_FILL), it.alpha);
@@ -607,6 +612,23 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
     }
     w::end(it, e);
     return it.result;
+}
+
+uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, float hi, float step, KilnStr format, uint32_t flags,
+                            KilnStr error) {
+    return slider_impl(id, label, value, lo, hi, step, format, flags, error, nullptr);
+}
+
+// slider_map (0.2.0-dev.32.23): knots that do not make a mapping draw the linear slider between the first and the last value
+uint32_t KILN_CALL t_slider_map(KilnStr id, KilnStr label, float* value, const KilnUiSliderKnot* knots, uint32_t count, float step,
+                                KilnStr format, uint32_t flags, KilnStr error) {
+    if (ws::map_ok(knots, count)) {
+        const ws::SliderMap m{knots, count};
+        return slider_impl(id, label, value, 0, 0, step, format, flags, error, &m);
+    }
+    const bool ends = knots && count >= 1 && count <= KILN_UI_SLIDER_KNOTS_MAX;
+    return slider_impl(id, label, value, ends ? knots[0].value : 0.0f, ends ? knots[count - 1].value : 1.0f, step, format, flags, error,
+                       nullptr);
 }
 
 // ---- drop-down ----
@@ -1311,8 +1333,9 @@ const KilnUiWidgetsApi kTable = {
     &t_hint, &t_info_tip, &t_focus_ring, &t_panel_begin, &t_panel_end,
     &w_list_begin, &w_list_end, &w_list_row, &w_card, &w_item_slot, &w_meter, &w_hint_bar,
     &w_item_slot_look, &w_hint_bar_size,  // 0.2.0-dev.32.9
+    &t_slider_map,                        // 0.2.0-dev.32.23
 };
-static_assert(sizeof(kTable) == sizeof(KilnServiceHeader) + 29 * sizeof(void*), "kiln.ui.widgets: every slot filled");
+static_assert(sizeof(kTable) == sizeof(KilnServiceHeader) + 30 * sizeof(void*), "kiln.ui.widgets: every slot filled");
 
 }  // namespace
 

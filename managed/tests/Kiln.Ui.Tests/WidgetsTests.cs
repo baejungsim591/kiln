@@ -436,7 +436,7 @@ public sealed unsafe partial class WidgetsTests : IDisposable
         ["KilnUiWidgetState"] = typeof(WidgetsNative.State), ["KilnUiWidgetsInput"] = typeof(WidgetsNative.Input),
         ["KilnUiListState"] = typeof(WidgetsNative.ListState), ["KilnUiRow"] = typeof(WidgetsNative.Row),
         ["KilnUiCard"] = typeof(WidgetsNative.Card), ["KilnUiHint"] = typeof(WidgetsNative.Hint),
-        ["KilnUiSlotLook"] = typeof(WidgetsNative.SlotLook),
+        ["KilnUiSlotLook"] = typeof(WidgetsNative.SlotLook), ["KilnUiSliderKnot"] = typeof(WidgetsNative.Knot),
     };
 
     private static Type CType(string decl)
@@ -452,16 +452,21 @@ public sealed unsafe partial class WidgetsTests : IDisposable
     {
         var api = Code[Code.IndexOf("typedef struct KilnUiWidgetsApi", StringComparison.Ordinal)..];
         var slots = SlotRegex().Matches(api).Select(m => (Return: m.Groups[1].Value, Name: m.Groups[2].Value, Args: m.Groups[3].Value)).ToList();
-        Assert.Equal(29, slots.Count);  // v1's 27 (Table), then the two added in 0.2.0-dev.32.9 (Table2 after its V1)
+        Assert.Equal(30, slots.Count);  // v1's 27 (Table), the two added in 0.2.0-dev.32.9 (Table2), slider_map in 0.2.0-dev.32.23 (Table3)
         var fields = typeof(WidgetsNative.Table).GetFields(BindingFlags.Public | BindingFlags.Instance)
             .Where(f => f.Name != nameof(WidgetsNative.Table.Header))
             .OrderBy(f => (long)Marshal.OffsetOf<WidgetsNative.Table>(f.Name))
             .Concat(typeof(WidgetsNative.Table2).GetFields(BindingFlags.Public | BindingFlags.Instance)
                 .Where(f => f.Name != nameof(WidgetsNative.Table2.V1))
-                .OrderBy(f => (long)Marshal.OffsetOf<WidgetsNative.Table2>(f.Name))).ToList();
+                .OrderBy(f => (long)Marshal.OffsetOf<WidgetsNative.Table2>(f.Name)))
+            .Concat(typeof(WidgetsNative.Table3).GetFields(BindingFlags.Public | BindingFlags.Instance)
+                .Where(f => f.Name != nameof(WidgetsNative.Table3.V2))
+                .OrderBy(f => (long)Marshal.OffsetOf<WidgetsNative.Table3>(f.Name))).ToList();
         Assert.Equal(slots.Select(s => SlotNames.GetValueOrDefault(s.Name, Pascal(s.Name))), fields.Select(f => f.Name));
         Assert.Equal(sizeof(ServiceHeader) + 27 * sizeof(nint), sizeof(WidgetsNative.Table));
-        Assert.Equal(sizeof(ServiceHeader) + slots.Count * sizeof(nint), sizeof(WidgetsNative.Table2));
+        Assert.Equal(sizeof(ServiceHeader) + 29 * sizeof(nint), sizeof(WidgetsNative.Table2));
+        Assert.Equal(sizeof(ServiceHeader) + slots.Count * sizeof(nint), sizeof(WidgetsNative.Table3));
+        Assert.Equal(sizeof(WidgetsNative.Table2), (int)Marshal.OffsetOf<WidgetsNative.Table3>(nameof(WidgetsNative.Table3.SliderMap)));
         Assert.Equal(sizeof(WidgetsNative.Table), (int)Marshal.OffsetOf<WidgetsNative.Table2>(nameof(WidgetsNative.Table2.ItemSlotLook)));
         for (var i = 0; i < slots.Count; i++)
         {
@@ -483,7 +488,7 @@ public sealed unsafe partial class WidgetsTests : IDisposable
     public void The_structs_have_the_headers_sizes_and_offsets()
     {
         var sizes = SizeRegex().Matches(Header).ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
-        Assert.Equal(7, sizes.Count);
+        Assert.Equal(8, sizes.Count);
         foreach (var (c, n) in sizes) Assert.True(Marshal.SizeOf(CTypes[c]) == n, $"{c}: {Marshal.SizeOf(CTypes[c])} bytes, header {n}");
         Assert.Equal(88, sizeof(WidgetsNative.Input));
         Assert.Equal(48, sizeof(WidgetsNative.State));
