@@ -187,6 +187,7 @@ enum: Run, Suggest, Copy, OpenUrl, Callback
 - `Node { get; init; } -> string?` — The permission node (default `<mod>.command.<name>[.<sub>]`).
 - `Path { get; } -> string` — "name" or "name sub ...".
 - `Permission { get; init; } -> CommandPermission` — Who may run it by default.
+- `Sensitive { get; init; } -> bool` `upcoming` — The command takes a secret (a password, a PIN, a token): players' Kiln clients keep no line of it, not in the chat...
 
 ## CommandCompletion — Completion of a partly typed line: replace the text from `CommandCompletion.Start` with one of `CommandCompletion.Suggestions`.
 - `CommandCompletion(int Start, IReadOnlyList<string> Suggestions)`
@@ -250,6 +251,7 @@ enum: Run, Suggest, Copy, OpenUrl, Callback
 - `Owner { get; } -> string` — Id of the mod that registered it ("kiln" for built-ins and host code).
 - `Permission { get; } -> CommandPermission` — The default level of `CommandInfo.PermissionNode`.
 - `PermissionNode { get; } -> string` — The permission node a player needs (default `<owner>.command.<name>`).
+- `Sensitive { get; } -> bool` `upcoming` — The command takes a secret: players' Kiln clients keep no line of it, not in their chat history nor in their chat...
 - `Syntax { get; } -> string` — "/name usage".
 - `ToJson(CommandSource? visibleTo = null) -> Json.Nodes.JsonObject` — Name, aliases, description, permission, usage and the argument tree (for the dashboard).
 - `Tree { get; } -> LiteralNode?` — The tree of a typed command (null for a command registered with a plain handler).
@@ -271,6 +273,7 @@ enum: Everyone, Admin, Console
 ## CommandRegistration — Disposing it unregisters the command.
 - `Dispose() -> void` — Unregisters the command; for a shared command it lets go of it instead.
 - `Info { get; } -> CommandInfo` — The command this registration made.
+- `Sensitive() -> CommandRegistration` `upcoming` — Marks the command as one that takes a secret (`/login <password>`, a PIN, a token).
 
 ## CommandResult — Outcome of `Commands.Execute`.
 - `Canceled { get; } -> bool` — A `CommandExecutingEvent` handler canceled it.
