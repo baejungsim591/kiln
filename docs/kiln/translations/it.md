@@ -14,7 +14,8 @@ it-IT loca table (read from an installed client's `enshrouded.kfc`, the same tex
 
 Files: `launcher/src/i18n/it.json` (7,321 texts) and `runtime/locales/it.json` (1,469 texts), every English text.
 These file totals count each plural form separately.
-`language.name`: "Italiano". Plural forms: `one`, `other`.
+`language.name`: "Italiano". Supplied plural forms: `one`, `other`. Italian's CLDR `many` (whole millions in the
+launcher) uses the same wording as `other`, which Kiln uses as the fallback; decimals also use `other`.
 
 ## Address form
 Informal "tu" everywhere (imperatives: "Chiudi il gioco", "Accedi", "Scegli"), as Italian games and launchers do.
@@ -68,6 +69,8 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 | workshop (world setting) | bottega | (game): "Velocità produzione bottega" |
 | chest | cassa | (game): "Cassa di legno", "Cassa d'argento" |
 | XP | PE (punti esperienza) | (game): "PE combattimento" |
+| buff(s) | potenziamento / potenziamenti | (game): "Buffs" = "Potenziamenti", loca id `1936666757`; data-pack section label |
+| perk(s) | vantaggio / vantaggi | (game): "Inspect Perks" = "Ispeziona vantaggi", loca id `1348375080`; data-pack section label; internal collection ids `buffs` / `perks` stay unchanged |
 | durability | solidità | (game) |
 | item durability (world setting) | Solidità dell'equipaggiamento | (game), loca id `3740849514` |
 | perk recycling refund (world setting) | Resa riciclo potenziamento equipaggiamento | (game), loca id `2185928` |
@@ -101,13 +104,14 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 | place (a saved, named spot) | luogo | |
 | summon | evocare; "Summon" = Evoca | |
 | lock / locked (base objects) | lucchetto; chiudere a chiave / chiuso a chiave | |
+| unlock / unlocked (base objects) | sbloccare / sbloccato | "Sblocca" removes the lock; it does not open the object |
 | stranger (not an owner) | estraneo | |
 | box (zone shape) | parallelepipedo | sphere = sfera |
 | powers (admin): God mode | poteri; Invulnerabile / Invulnerabilità | |
 | level cap | livello massimo | |
 | combat tally | conteggio scontri | |
 | web panel | pannello web | |
-| step (server simulation) | step (m.) | "Step/s", "Step p99"; kept from the reviewed tick pages |
+| step (server simulation) | step (m.) | "Step/s", "Step p99", "ogni pochi step"; not physical "passi"; map size increments still use "passi" or "decimi di metro" |
 | uptime | Attivo da | |
 | data pack | data pack (m.) | |
 | key bindings (in game) | Assegnazioni comandi | (game) "Keybindings" |
@@ -135,11 +139,11 @@ UI resources on 2026-12-06; they quote Steam's wording rather than translating t
 - `checks.verdict` PASS / FAIL as "OK" / "KO" (short, common in Italian test talk).
 - English `servers.head.stoppedKiln` / `stopped` look cut ("Start runs it ."): translated as written, without the stray space.
 - Two texts were reworded only to pass the link check (the checker reads "file:" as a URL scheme): `settings.upscalers.gameRunning`, `community.send.check.zipHint`, and in game `catalog.file.unreadable`, `shroudforge.files_unreadable`. Avoid writing "file:" in future edits.
-- **New on 2026-12-06 (machine drafts, not reviewed yet)**: the admin pages for teams and PvP, bases and locks, raids,
+- **New on 2026-12-06 (machine drafts; reviewed against English and game texts, not yet by a native speaker)**: the admin pages for teams and PvP, bases and locks, raids,
   spawners and places (`admin.teams.*`, `admin.bases.*`, `admin.raids.*`, `admin.spawners.*`, zone shapes), the
   servers overview, list, activity and wizard, the settings sections and search, and in game the settings, tools,
   server, mods, keys and conflicts pages. Look first at: "incursione" for raid, "generatore" / "luogo" for spawner /
-  place, "parallelepipedo" for a box zone (long; "riquadro" is shorter), "Invulnerabile" for the God power,
+  place, "parallelepipedo" for a box zone (long; keep its three-dimensional meaning if shortened), "Invulnerabile" for the God power,
   "Conteggio scontri" for the combat tally (`kwDeck.tally.*`, K/D as "U/M"), "Sincronia mod" for mod sync,
   "Croce su/giù/sinistra/destra" for the D-pad, `keyspage.pad.back` "Visualizza" (the Xbox View button),
   `settings.render.force*` (long technical texts about WebKit on NVIDIA), and `shell.foreignClash.placeArea`, which
