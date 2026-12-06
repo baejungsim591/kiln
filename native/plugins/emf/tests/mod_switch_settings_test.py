@@ -10,7 +10,9 @@ s = (src / "settings.cpp").read_text()
 def part(start, end):
     return s[s.index(start):s.index(end, s.index(start))]
 code = r'''
+#include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -18,8 +20,16 @@ code = r'''
 #include <iterator>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <sys/file.h>
+#include <fcntl.h>
+#include <unistd.h>
+#if __has_include("ini_lock.h")
+#include "ini_lock.h"
+#endif
 #include <vector>
 #include "mod_switch.h"
 struct SettingDef { std::string key; };
@@ -28,12 +38,18 @@ std::mutex g_mutex; std::map<std::string, Store> g_stores;
 struct { std::filesystem::path config = "profile/config", emf = "game/emf"; } P;
 struct Mod { std::string id = "sample"; bool enabled_default; std::string origin; };
 std::map<std::filesystem::path, std::string> files;
+std::mutex files_mutex;
+std::function<void(const std::filesystem::path&)> after_read;
 std::string lower(std::string_view s) { std::string r(s); for (char& c : r) c = std::tolower(static_cast<unsigned char>(c)); return r; }
 bool iequals(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
 std::wstring to_wide(const std::string& s) { return {s.begin(), s.end()}; }
 std::string path_utf8(const std::filesystem::path& p) { return p.generic_string(); }
-bool read_file(const std::filesystem::path& p, std::string* s) { auto it = files.find(p); if (it == files.end()) return false; *s = it->second; return true; }
-bool write_file_atomic(const std::filesystem::path& p, const std::string& s) { files[p] = s; return true; }
+bool read_file(const std::filesystem::path& p, std::string* s) {
+    { std::lock_guard lock(files_mutex); auto it = files.find(p); if (it == files.end()) return false; *s = it->second; }
+    if (after_read) after_read(p);
+    return true;
+}
+bool write_file_atomic(const std::filesystem::path& p, const std::string& s) { std::lock_guard lock(files_mutex); files[p] = s; return true; }
 std::map<std::filesystem::path, int> mtimes;  // fake last write times
 bool file_newer(const std::filesystem::path& a, const std::filesystem::path& b) { return files.count(a) && files.count(b) && mtimes[a] > mtimes[b]; }
 constexpr int KILN_LOG_WARN = 1, KILN_LOG_INFO = 2;
@@ -44,7 +60,65 @@ const SettingDef* def_of(const Store*, std::string_view) { return nullptr; }
 bool normalize(const SettingDef&, std::string_view, bool, std::string*, std::string*) { return false; }
 void queue_change(const std::string&, const std::string&) {}
 ''' + part("bool set_locked(", "bool api_setting_set(") + part("bool settings_enabled(", "// docs/kiln/launcher") + r'''
-int main() {
+int main(int argc, char** argv) {
+    assert(argc == 2);
+    P.config = std::filesystem::path(argv[1]) / "lock-fixture/config";
+    P.emf = std::filesystem::path(argv[1]) / "lock-fixture/game/emf";
+    const auto ini = P.config / "emf/sample.ini", mirror = P.emf / "config/sample.ini";
+    int failures = 0, regressions = 0;
+    auto verify = [&](bool ok, const char* what) { ++regressions; if (!ok) { ++failures; std::fprintf(stderr, "FAIL: %s\n", what); } };
+    auto reset = [&] { files.clear(); mtimes.clear(); g_stores.clear(); after_read = {}; };
+    // An explicit switch write is one operation, not permission to overwrite every later menu toggle.
+    reset(); files[ini] = "[sample]\nenabled=1\nvalue=7\n";
+    {
+        Store& st = make_store("sample"); std::string why;
+        assert(set_locked("sample", "enabled", "1", &why));
+        files[ini] = "[sample]\nenabled=0\nvalue=7\n";
+        st.values["value"] = "8"; persist(st);
+        verify(files.at(ini).find("enabled=0\nvalue=8\n") != std::string::npos, "unrelated save after explicit switch preserves a later menu toggle");
+        assert(set_locked("sample", "enabled", "1", &why));
+        verify(files.at(ini).find("enabled=1\n") != std::string::npos, "repeated explicit assignment still writes after a menu toggle");
+    }
+    // Import overrides the old ini once, durably, without taking other values from EMF.
+    reset(); files[ini] = "[sample]\nenabled=0\nvalue=7\n"; mtimes[ini] = 1;
+    files[mirror] = "[sample]\r\nenabled=1\r\nvalue=9\r\n"; mtimes[mirror] = 2;
+    {
+        Store& st = make_store("sample"); persist(st);
+        verify(files.at(ini).find("enabled=1\nvalue=7\n") != std::string::npos, "import overrides the old Kiln switch when persisted");
+        auto& text = files[ini]; auto at = text.find("enabled="); text.replace(at + 8, 1, "0");
+        files[mirror] = "[sample]\r\nenabled=1\r\n"; mtimes[ini] = 3; mtimes[mirror] = 4;
+        g_stores.clear();
+        verify(make_store("sample").values.at("enabled") == "0", "durable import marker prevents a second EMF import after restart");
+    }
+    // Only the final enabled value counts, and only native boolean spellings may be imported.
+    for (const auto* invalid : {"maybe", "", "1 ; comment", "2"}) {
+        reset(); files[ini] = "[sample]\nenabled=0\nvalue=7\n"; mtimes[ini] = 1;
+        files[mirror] = std::string("[sample]\r\nenabled=1\r\nEnabled=") + invalid + "\r\n"; mtimes[mirror] = 2;
+        Store& st = make_store("sample");
+        verify(st.values.at("enabled") == "0", "invalid final EMF enabled value does not override Kiln");
+        persist(st);
+        verify(files.at(ini).find("enabled=0\n") != std::string::npos, "invalid imported switch is not persisted");
+    }
+    // A menu writer holds the sidecar across its read/edit/rename. The native writer must wait BEFORE reading.
+    reset(); files[ini] = "[sample]\nenabled=1\nvalue=7\n";
+    {
+        Store& st = make_store("sample"); st.values["value"] = "8";
+        std::filesystem::create_directories(ini.parent_path());
+        int fd = open((ini.string() + ".lock").c_str(), O_CREAT | O_RDWR, 0600); assert(fd >= 0 && flock(fd, LOCK_EX) == 0);
+        std::atomic<bool> started{false}, read{false}, finish_read{false};
+        after_read = [&](const auto& path) { if (path == ini) { read = true; while (!finish_read) std::this_thread::yield(); } };
+        std::thread writer([&] { started = true; persist(st); });
+        while (!started) std::this_thread::yield();
+        for (int i = 0; i < 100 && !read; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        const bool read_while_locked = read;
+        { std::lock_guard lock(files_mutex); files[ini] = "[sample]\nenabled=0\nvalue=7\n"; }
+        finish_read = true; assert(flock(fd, LOCK_UN) == 0); close(fd); writer.join(); after_read = {};
+        verify(!read_while_locked, "native writer must not read while the menu writer holds the sidecar lock");
+        verify(files.at(ini).find("enabled=0\nvalue=8\n") != std::string::npos, "two serialized writers retain the menu switch and native setting");
+    }
+    std::printf("EMF combined settings regressions: %d checks, %d failures\n", regressions, failures);
+    if (failures) return 1;
+    reset();
     int cases = 0;
     for (int profile : {1, 0, -1}) for (bool manifest : {false, true}) for (bool mirror : {false, true})
     for (const char* key : {"enabled", "Enabled", "ENABLED"}) for (std::string saved : {"0", "1", ""}) {
@@ -129,5 +203,5 @@ int main() {
 '''
 f = out / "mod_switch_settings_test.cpp"
 f.write_text(code)
-subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-I" + str(src), str(f), "-o", str(out / "mod_switch_settings_test")], check=True)
-subprocess.run([str(out / "mod_switch_settings_test")], check=True)
+subprocess.run(["g++", "-std=c++20", "-pthread", "-Wall", "-Wextra", "-I" + str(src), str(f), "-o", str(out / "mod_switch_settings_test")], check=True)
+subprocess.run([str(out / "mod_switch_settings_test"), str(out.resolve())], check=True)
