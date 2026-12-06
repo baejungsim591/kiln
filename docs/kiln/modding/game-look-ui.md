@@ -848,9 +848,10 @@ ui.HintBar([new UiHint(UiHintAction.Alt, "Refresh", KeyBindings.HintKey(_refresh
 ```
 
 For a letter the player is not meant to change, `ui.KeyPressed(UiKey.R)` reads it straight from Dear ImGui (since
-0.2.0-dev.32.23, `UiKey.A` to `UiKey.Z`; `UiKey.F` is older and is the same key). A letter never answers true while a
-text field has the keyboard (it is typing then). These keys are not on the Keys page and do not take part in its clash
-marks, so prefer a window key for anything a player could want elsewhere.
+0.2.0-dev.32.23, `UiKey.A` to `UiKey.Z`; `UiKey.F` is older and is the same physical key). The new letter keys do not
+answer true while a text field has the keyboard (it is typing then). `UiKey.F` retains its older raw-query behavior:
+check `UiWidgets.Input.TextActive` before treating plain F as a shortcut. These keys are not on the Keys page and do
+not take part in its clash marks, so prefer a window key for anything a player could want elsewhere.
 
 ### Confirmations
 
