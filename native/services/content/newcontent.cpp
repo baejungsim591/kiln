@@ -5110,6 +5110,14 @@ bool nc_registry_supports(const std::string& registry, bool add, std::string* wh
         case EntryBackend::Station:
             if (!N.on || !layouts() || !E.recipes) return *why = "recipes of a workshop of a mod's own are unavailable on this build", false;
             return clones_section_available(KILN_GD_TEMPLATES, why);  // what a player places: a template clone of its own
+        case EntryBackend::DropTable: {  // kiln#198: a table of the mod's own, served by kiln.assets, registered by the drop-table hook
+            const KilnAssetsApi* a = assets_api();
+            if (!E.drops) return *why = "drop tables are off on this build (content.drops)", false;
+            if (!a || a->header.size < offsetof(KilnAssetsApi, resource_is_new) + sizeof(void*) || !a->resource_put || !a->resource_read ||
+                !a->resource_remove || !a->resource_is_new)
+                return *why = "kiln.assets cannot serve a new resource on this build: an added drop table has nowhere to live", false;
+            return true;
+        }
         default: break;
         }
     }

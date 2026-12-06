@@ -573,6 +573,10 @@ Env make_env() {
             size_t got = 0;
             if (a->resource_list(type, out->data(), out->size(), &got) != KILN_OK) return false;
             out->resize(std::min(got, out->size()));
+            // kiln#198: a drop table kiln.assets serves as new is a mod's added entry (an earlier start of the process put it), never a
+            // game table of the base
+            if (type == kDropTableResourceType)
+                std::erase_if(*out, [a](const KilnAssetKey& k) { return !drop_table_listed(a, k); });
             return true;
         });
     };
