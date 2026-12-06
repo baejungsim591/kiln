@@ -584,6 +584,12 @@ uint32_t apply_value(KilnOwner owner, uint64_t seq, uint32_t section, const GEnt
             errs->push_back(std::string(section_name(section)) + " " + e.name + "." + r.path + " is read-only (an identity field)");
             continue;
         }
+        // kiln#198: a drop-table reference is a template clone's own (a crop stage a mod clones); a game template keeps its table, which
+        // the drops registry edits in place. Going back to the game's value stays allowed.
+        if (const std::string why = drop_table_refusal(f, section, e.clone, value); !why.empty()) {
+            errs->push_back(std::string(section_name(section)) + " " + e.name + "." + r.path + ": " + why);
+            continue;
+        }
         const uintptr_t at = r.node.addr + f.offset;
         uint8_t orig[16], b[16];
         original_bytes(at, f.bytes, orig);

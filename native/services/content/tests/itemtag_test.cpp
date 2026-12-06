@@ -6,7 +6,9 @@
 // Voxel models (equipment.voxelObject, equipment.terrainVoxelObject): both editor types are cooked as one
 // keen::VoxelModelResource {size, data, isTerrain} under the item's GUID, and the game data never mixes them (144 items
 // name 67 shape models, isTerrain clear; 11 name 11 terrain models, isTerrain set). So each field takes only its own
-// kind, read through the reflection. Hand-made types and bytes on the host; no game.
+// kind, read through the reflection. Drop tables (kiln#198: DefaultInventory.defaultInventory on a template clone): a GUID or a
+// drops registry id, checked against what kiln.assets has (tables load on demand, so not against what is loaded); a game
+// template keeps its table (drop_table_refusal). Hand-made types and bytes on the host; no game.
 #include "../gamedata_walk.cpp"
 
 #include <cstdarg>
@@ -84,6 +86,9 @@ uintptr_t rec(const TType& t) { return reinterpret_cast<uintptr_t>(&t); }
 TType guid_t, u32, item_tag, obj_ref, tag_ref, info, info_list, item_registry;
 // keen::VoxelModelResource (client 26430625): size uint3 +0, data BlobArray<uint8> +12, isTerrain bool +20; 24 bytes.
 TType u8, uint3, bytes_t, model, shape_def, terrain_def, shape_ref, terrain_ref;
+// keen::ecs::DefaultInventoryReference -> ObjectReference<keen::ecs::DefaultInventorySetup> (server 27094742; cooked as
+// keen::ecs::DefaultInventoryResource under the same GUID)
+TType drop_setup, drop_obj_ref, drop_ref;
 std::vector<uint8_t> shape_model(24, 0), terrain_model(24, 0);
 const uint8_t shape_key[16] = {0x5a, 1}, terrain_key[16] = {0x7e, 2};
 std::vector<uint8_t> resource(4096, 0);
@@ -110,6 +115,10 @@ void types() {
     terrain_ref.name = "keen::ObjectReference<keen::TerrainVoxelObjectDefinition>", terrain_ref.kind = K_REF, terrain_ref.size = 16,
     terrain_ref.inner_rec = rec(terrain_def);
     terrain_model[20] = 1;
+    drop_setup.name = "keen::ecs::DefaultInventorySetup", drop_setup.kind = K_STRUCT;
+    drop_obj_ref.name = "keen::ObjectReference<keen::ecs::DefaultInventorySetup>", drop_obj_ref.kind = K_REF, drop_obj_ref.size = 16,
+    drop_obj_ref.inner_rec = rec(drop_setup);
+    drop_ref.name = "keen::ecs::DefaultInventoryReference", drop_ref.kind = K_TYPEDEF, drop_ref.size = 16, drop_ref.inner_rec = rec(drop_obj_ref);
 }
 // itemTags: three tags (vanilla Overgrowth's brush tag among them), labels after each GUID
 void lay_out(uint32_t n) {
@@ -129,7 +138,8 @@ void lay_out(uint32_t n) {
 namespace kc::gd {
 const TType* type_hash(uint32_t h) { return h == item_registry.hash ? &item_registry : nullptr; }
 const TType* type_named(const std::string& n) {
-    for (const TType* t : {&item_registry, &tag_ref, &obj_ref, &info, &item_tag, &model, &shape_def, &terrain_def, &shape_ref, &terrain_ref})
+    for (const TType* t : {&item_registry, &tag_ref, &obj_ref, &info, &item_tag, &model, &shape_def, &terrain_def, &shape_ref, &terrain_ref, &drop_setup, &drop_obj_ref,
+                          &drop_ref})
         if (t->name == n) return t;
     return nullptr;
 }
@@ -195,6 +205,69 @@ void voxel_models() {
     check(!encode_model("terrainVoxelObject", terrain_key, out), "a build whose model type has no isTerrain field: refused, no offset guessed");
     model.fields = {{"size", rec(uint3), 0}, {"data", rec(bytes_t), 12}, {"isTerrain", rec(u8), 20}};
 }
+// What kiln.assets has as keen::ecs::DefaultInventoryResource: the gentian seedling's game table (9d99804b) and a mod's added
+// copy (nightcrops:lily_seedling); the registry knows both ids.
+uint8_t gentian_table[16], lily_table[16];
+const uint32_t kDropResource = kc::fnv1a(std::string("keen::ecs::DefaultInventoryResource"));
+bool drop_table_exists(const uint8_t g[16], uint32_t type) {
+    return type == kDropResource && (!std::memcmp(g, gentian_table, 16) || !std::memcmp(g, lily_table, 16));
+}
+bool drop_table_guid(const std::string& id, uint8_t out[16], std::string* why) {
+    if (id == "game:t5_plant_growth_yellow_gentian_seedling_0") return std::memcpy(out, gentian_table, 16), true;
+    if (id == "nightcrops:lily_seedling") return std::memcpy(out, lily_table, 16), true;
+    if (why) *why = "no drops entry " + id;
+    return false;
+}
+bool encode_drop(const char* type_name, const std::string& value, uint8_t out[16]) {
+    kc::Field f;
+    f.path = "defaultInventory", f.type_name = type_name, f.bytes = 16, f.vt = KILN_CV_GUID, f.ref = true;
+    const uint8_t original[16] = {};
+    bool reset = false;
+    err.clear();
+    return parse_leaf(f, kc::gjson(value), original, out, &reset, &err) && !reset;
+}
+void drop_tables() {
+    kc::guid_parse("9d99804b-0d3f-4b3c-9a1e-5f2b7c6d8e01", gentian_table);
+    kc::guid_parse("3c1f0a77-5e2d-5b8a-8c44-0e9d1a2b3c4d", lily_table);
+    uint8_t out[16];
+    // red before kiln#198: no hook is consulted and the editor type is no loaded resource, so every value was refused
+    kc::gd::res_exists = &drop_table_exists;
+    kc::registry_drop_table_guid = &drop_table_guid;
+    for (const TType* t : {&drop_ref, &drop_obj_ref}) {
+        check(encode_drop(t->name.c_str(), guid36(gentian_table), out) && !std::memcmp(out, gentian_table, 16),
+              t->name + ": a game table's GUID is accepted (kiln.assets has it, loaded or not)");
+        check(encode_drop(t->name.c_str(), "game:t5_plant_growth_yellow_gentian_seedling_0", out) && !std::memcmp(out, gentian_table, 16),
+              t->name + ": a game table's drops id is written as its GUID");
+        check(encode_drop(t->name.c_str(), "nightcrops:lily_seedling", out) && !std::memcmp(out, lily_table, 16),
+              t->name + ": a table a mod added, by its drops id, is written as its served GUID");
+    }
+    check(!encode_drop(drop_ref.name.c_str(), "nightcrops:no_such_table", out) && err.find("is no drop table") != std::string::npos &&
+              err.find("no drops entry nightcrops:no_such_table") != std::string::npos,
+          "an id the drops registry lacks is refused, saying why");
+    check(!encode_drop(drop_ref.name.c_str(), "lily_seedling", out) && err.find("drops registry id") != std::string::npos,
+          "a bare name (no namespace) is no drops id: refused, saying what to give");
+    check(!encode_drop(drop_ref.name.c_str(), guid36(shape_key), out) && err.find("is no drop table the game or a mod has") != std::string::npos,
+          "a GUID kiln.assets has no table for is refused");
+    check(encode_drop(drop_ref.name.c_str(), "none", out) && !std::any_of(out, out + 16, [](uint8_t b) { return b != 0; }), "none clears the reference");
+    kc::registry_drop_table_guid = nullptr;
+    check(!encode_drop(drop_ref.name.c_str(), "nightcrops:lily_seedling", out), "no registry stage: an id cannot be resolved, refused");
+    kc::gd::res_exists = nullptr;
+    check(!encode_drop(drop_ref.name.c_str(), guid36(gentian_table), out), "no kiln.assets: nothing to check a GUID against, refused");
+    // where a table may be set: a template clone only
+    kc::Field f;
+    f.path = "DefaultInventory.defaultInventory", f.type_name = drop_ref.name, f.bytes = 16, f.vt = KILN_CV_GUID, f.ref = true;
+    const kc::gjson id = "nightcrops:lily_seedling";
+    check(drop_table_refusal(f, KILN_GD_TEMPLATES, true, id).empty(), "a template clone takes a drop table");
+    const std::string why = drop_table_refusal(f, KILN_GD_TEMPLATES, false, id);
+    check(why.find("a game template keeps its table") != std::string::npos && why.find("drops registry") != std::string::npos,
+          "a game template is refused a drop table, saying what to do instead");
+    check(drop_table_refusal(f, KILN_GD_TEMPLATES, false, kc::gjson::parse(R"({"reset": true})")).empty() &&
+              drop_table_refusal(f, KILN_GD_TEMPLATES, false, kc::gjson::parse(R"({"mul": 1})")).empty(),
+          "going back to the game template's own table stays allowed");
+    kc::Field other = f;
+    other.type_name = shape_ref.name;
+    check(drop_table_refusal(other, KILN_GD_TEMPLATES, false, id).empty(), "other references on game templates are not touched");
+}
 void tags() {
     uint8_t out[16], want[16];
     lay_out(3);
@@ -221,6 +294,7 @@ int main() {
     try {
         tags();
         voxel_models();
+        drop_tables();
         std::printf("itemtag-test: %d checks passed, 0 failed\n", checks);
         return 0;
     } catch (const std::exception& e) {

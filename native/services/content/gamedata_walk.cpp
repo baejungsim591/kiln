@@ -1060,6 +1060,8 @@ uint32_t ref_target(const std::string& type_name, int* voxel_model = nullptr) {
             if (target == "keen::ImpactDefinition") target = "keen::ImpactProgram";  // a program reference: the program's GUID
             if (target == "keen::actor::ActorSequence") target = "keen::actor::ActorSequenceResource";
             if (target == "keen::ecs::Template") target = "keen::ecs::TemplateResource";  // a template reference: a loaded template or a clone
+            // a drop table (kiln#198): templates name the editor type, the archive cooks it as DefaultInventoryResource (same GUID)
+            if (target == "keen::ecs::DefaultInventorySetup") target = "keen::ecs::DefaultInventoryResource";
             if (target == "keen::Model") target = "keen::RenderModel";  // cooked under the editor type's GUID, as a sound below
             if (target == "keen::SoundContainer") target = "keen::SoundContainerResource";
             // shape and terrain-shape models: both editor types are cooked as keen::VoxelModelResource under the same GUID
@@ -1074,6 +1076,7 @@ uint32_t ref_target(const std::string& type_name, int* voxel_model = nullptr) {
     }
     return 0;
 }
+const uint32_t kDropTableType = fnv1a(std::string("keen::ecs::DefaultInventoryResource"));
 }  // namespace
 
 bool parse_leaf(const Field& f, const gjson& j, const uint8_t* original, uint8_t* out, bool* reset, std::string* err) {
@@ -1119,6 +1122,25 @@ bool parse_leaf(const Field& f, const gjson& j, const uint8_t* original, uint8_t
                     *err = "the GUID of " + b->name + " is not known (no game data references it): give the buff's GUID";
                     return false;
                 }
+            }
+            std::memcpy(out, g, 16);
+            return true;
+        }
+        // A drop table (kiln#198: a template clone's DefaultInventory.defaultInventory, a crop stage's harvest): a GUID, or the drops
+        // registry's id of a game table or of one a mod added ("game:<table>", "<mod>:<name>"). Tables load on demand, so the check is
+        // that kiln.assets has the table (the game's archive, or a mod's served copy), not that it is loaded.
+        if ((target == kDropTableType || drop_table_ref(f)) && f.ref) {
+            if (!(s.size() == 36 && guid_parse(s, g))) {
+                std::string why;
+                if (s.find(':') == std::string::npos || !registry_drop_table_guid || !registry_drop_table_guid(s, g, &why)) {
+                    *err = "\"" + s + "\" is no drop table: give a drops registry id (game:<table>, or <mod>:<name> of a table a mod adds) or a table's GUID" +
+                           (why.empty() ? std::string() : " (" + why + ")");
+                    return false;
+                }
+            }
+            if (!res_exists || !res_exists(g, kDropTableType)) {
+                *err = guid_text(g) + " is no drop table the game or a mod has (keen::ecs::DefaultInventoryResource)";
+                return false;
             }
             std::memcpy(out, g, 16);
             return true;

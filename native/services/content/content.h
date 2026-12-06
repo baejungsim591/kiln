@@ -701,5 +701,8 @@ KilnResult KILN_CALL nc_item_name_api(uint32_t item_id, uint32_t flags, char* bu
 const KilnAssetsApi* assets_api();
 uintptr_t active_world();  // content.cpp: the world whose registries kiln.content serves (0 = none / not ready)
 uint32_t active_kind();
+// kiln#198: a drops registry id ("game:<table>", or "<mod>:<name>" a mod added) as the table's GUID, from the start's registry
+// (registry_live.cpp sets it; a template clone's drop-table reference in kiln.gamedata asks it). Unset, or false + *why: not known.
+inline bool (*registry_drop_table_guid)(const std::string& id, uint8_t out[16], std::string* why) = nullptr;
 
 }  // namespace kc

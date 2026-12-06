@@ -257,6 +257,24 @@ bool res_ready();
 const char* res_via();
 uintptr_t res_data(const uint8_t guid[16], uint32_t type, uint64_t* size = nullptr);
 bool res_list(uint32_t type, std::vector<std::array<uint8_t, 16>>* guids);
+// Whether kiln.assets has a resource of that key, loaded or not: the game's (its archive) or one it serves (kiln#198: a drop table
+// loads on demand, so a reference to one is checked here, not by res_data). gamedata_res.cpp sets it; unset: nothing is known.
+inline bool (*res_exists)(const uint8_t guid[16], uint32_t type) = nullptr;
+// kiln#198: a drop-table reference (keen::ecs::DefaultInventoryReference = ObjectReference<keen::ecs::DefaultInventorySetup>:
+// DefaultInventory.defaultInventory, TransformToLoot.defaultInventory). A template clone takes one (a game table or a mod's added
+// table, by GUID or drops id); a game template keeps its table (apply_value refuses it there; the drops registry edits the table).
+inline bool drop_table_ref(const Field& f) {
+    return f.vt == KILN_CV_GUID && f.ref &&
+           (f.type_name == "keen::ecs::DefaultInventoryReference" || f.type_name == "keen::ObjectReference<keen::ecs::DefaultInventorySetup>");
+}
+// Why a value of that leaf is refused on that entry (apply_value): a drop table set on a game template (only a clone takes one; going
+// back to the game's value, {"reset": true} or {"mul": 1}, stays allowed). Empty: not refused here.
+inline std::string drop_table_refusal(const Field& f, uint32_t section, bool clone, const gjson& value) {
+    if (!drop_table_ref(f) || section != KILN_GD_TEMPLATES || clone) return {};
+    if (value.is_object() && ((value.contains("reset") && value["reset"] == true) || value.contains("mul"))) return {};
+    return "a drop table is set on a template clone of a mod's own; a game template keeps its table (edit the table itself through the "
+           "drops registry, or clone the template and point the clone at a table of the mod's own)";
+}
 
 // ============================================================================================= registries =======
 struct GEntry {

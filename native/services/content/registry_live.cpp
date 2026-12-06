@@ -1195,6 +1195,17 @@ bool drop_appends_wanted(const Entry& table, std::vector<DropAppendItem>* out) {
 }
 [[maybe_unused]] const bool g_drop_appends_wanted_hooked = (registry_live_drop_appends = &drop_appends_wanted, true);
 
+// kiln#198 (content.h registry_drop_table_guid): a drops id as its table's GUID, from this start's ids (a game table's, or one a mod
+// added: its stable GUID), for the drop-table reference a template clone takes in kiln.gamedata.
+bool drop_table_guid_of(const std::string& id, uint8_t out[16], std::string* why) {
+    std::lock_guard lock(store_mutex());
+    if (!g.in) return *why = "the registry has not started", false;
+    const auto it = g.in->ids.find("drops|" + lower(id));
+    if (it == g.in->ids.end() || !guid_parse(it->second, out)) return *why = "the drops registry has no table " + id + " in this start", false;
+    return true;
+}
+[[maybe_unused]] const bool g_drop_table_guid_hooked = (registry_drop_table_guid = &drop_table_guid_of, true);
+
 void bind_drops(const std::shared_ptr<Binding>& b, const registry::FieldOutcome& fo) {
     std::vector<const Field*> fields;
     std::string missing;
