@@ -277,9 +277,7 @@ void KILN_CALL on_server_post(const KilnTickInfo*, void*) {
 
 // ---- kiln.markers v1 ----------------------------------------------------------------------------------------------------
 
-KilnResult KILN_CALL t_bind_owner(KilnOwner owner, KilnStr ns) {
-    return kiln::retire::gone(owner) ? KILN_ERR_REVOKED : g_store.bind(owner, ns);  // bugs-1206 (owner_retiring)
-}
+KilnResult KILN_CALL t_bind_owner(KilnOwner owner, KilnStr ns) { return g_store.bind(owner, ns); }
 KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
     if (!owner) return KILN_ERR_INVALID_ARGUMENT;
     g_subs.remove_owner(owner);  // its callbacks first: what follows is for the others
@@ -288,12 +286,18 @@ KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
     kmk::anchors_release_owner(owner);  // after the store dropped the records' references
     return rc;
 }
-// bugs-1206 (services/owner_retire.h): a revoked owner's subscriptions, sent records, local markers and leases go as on
-// release_owner (any thread; a callback of it running on another thread is waited for, as unsubscribe does), and its
-// later bind_owner and subscribe answer KILN_ERR_REVOKED. Its pins and surfaces observe the owner themselves.
+// bugs-1206 (services/owner_retire.h, owner-retire-p1): the core revoked `owner`. On the revoking thread, never waiting
+// (a callback of the owner running on another thread may itself wait for this thread): its subscriptions take no new
+// call and leave the list, and its later subscribe answers KILN_ERR_REVOKED (the list's lock); its sent records, local
+// markers, namespace and anchor leases go as on release_owner, and its later bind_owner answers KILN_ERR_REVOKED (the
+// store's lock). Nothing is left to drain: release_owner, if Kiln.Markers calls it too, still waits for a running
+// callback. Its pins and surfaces observe the owner themselves.
 void KILN_CALL owner_retiring(KilnOwner owner, void*) {
     kiln::retire::mark(owner);
-    t_release_owner(owner);
+    g_subs.close_owner(owner);  // its callbacks first: what follows is for the others
+    kmk::link_release_owner(owner);
+    g_store.retire(owner);
+    kmk::anchors_release_owner(owner);  // after the store dropped the records' references
 }
 KilnResult KILN_CALL t_catalog_count(uint32_t* count, uint64_t* generation) {
     if (!count || !generation) return KILN_ERR_INVALID_ARGUMENT;
@@ -500,8 +504,7 @@ KilnResult KILN_CALL t_suppress_sent(KilnOwner owner, KilnEntity to, KilnStr key
 }
 KilnResult KILN_CALL t_subscribe(KilnOwner owner, KilnMarkerChangedFn changed, KilnMarkerVisibilityFn visibility, KilnMarkerCatalogFn catalog,
                                  void* user, KilnHandle* out) {
-    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
-    return g_subs.subscribe(owner, changed, visibility, catalog, user, out);
+    return g_subs.subscribe(owner, changed, visibility, catalog, user, out);  // KILN_ERR_REVOKED: bugs-1206
 }
 KilnResult KILN_CALL t_unsubscribe(KilnHandle handle) { return g_subs.unsubscribe(handle); }
 

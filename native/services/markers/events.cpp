@@ -42,6 +42,7 @@ KilnResult Subscribers::subscribe(KilnOwner owner, KilnMarkerChangedFn changed, 
     s->catalog = catalog;
     s->user = user;
     std::lock_guard g(mu_);
+    if (closed_.count(owner)) return KILN_ERR_REVOKED;  // bugs-1206: under the lock close_owner takes
     s->id = ++next_;
     subs_.push_back(s);
     *out = s->id;
@@ -71,16 +72,33 @@ void Subscribers::remove_owner(KilnOwner owner) {
     std::vector<std::shared_ptr<Sub>> gone;
     {
         std::lock_guard g(mu_);
-        for (auto it = subs_.begin(); it != subs_.end();) {
-            if ((*it)->owner == owner) {
-                gone.push_back(*it);
-                it = subs_.erase(it);
-            } else {
-                ++it;
+        for (auto* list : {&subs_, &closing_})
+            for (auto it = list->begin(); it != list->end();) {
+                if ((*it)->owner == owner) {
+                    gone.push_back(*it);
+                    it = list->erase(it);
+                } else {
+                    ++it;
+                }
             }
-        }
     }
     for (auto& s : gone) retire(s);
+}
+
+void Subscribers::close_owner(KilnOwner owner) {
+    std::lock_guard g(mu_);
+    closed_.insert(owner);
+    for (auto it = subs_.begin(); it != subs_.end();) {
+        if ((*it)->owner == owner) {
+            (*it)->retired.store(true);  // seq_cst with call()'s admission, as retire
+            closing_.push_back(*it);
+            it = subs_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    // a closed subscription with no callback inside never runs again (its admission sees retired): nothing to wait for
+    std::erase_if(closing_, [](const std::shared_ptr<Sub>& s) { return s->active.load() == 0; });
 }
 
 size_t Subscribers::count() const {
@@ -121,6 +139,8 @@ void Subscribers::deliver(const std::vector<Note>& batch) {
     {
         std::lock_guard g(mu_);
         snapshot = subs_;
+        // close_owner's subscriptions whose callback has left: nobody waits for them any more
+        if (!closing_.empty()) std::erase_if(closing_, [](const std::shared_ptr<Sub>& s) { return s->active.load() == 0; });
     }
     for (const Note& n : batch) {
         for (auto& s : snapshot) {
