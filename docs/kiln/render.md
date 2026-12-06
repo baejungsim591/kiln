@@ -478,9 +478,9 @@ it is not in the SDK's headers or these API pages, and no mod calls it. What it 
 capability row:
 
 - **Supply** (any thread) copies a tile's RGBA8 pixels. Keys are immutable: a key already held (waiting, uploading or
-  shown) takes no new copy. The copies waiting may hold up to the largest upload heap limit seen; past that, and while
-  the game can make no image and none of Kiln's can go, a supply is deferred (`OutOfMemory`) and the layer supplies the
-  tile again later.
+  shown) takes no new copy. The copies waiting may hold up to the largest upload heap limit seen; past that a supply
+  is deferred (`Busy`), and while the game can make no image and none of Kiln's can go it is deferred (`OutOfMemory`);
+  the layer supplies the tile again later.
 - **Upload** (the game's render thread, from the character preview's frame link): at most a quarter of the game's
   upload heap's limit a frame, at least one tile up to half of it; a tile larger than half the largest limit seen is
   refused (`TooLarge`). Each tile goes into one of the game's images (a kept one of its size, or a new one) with the

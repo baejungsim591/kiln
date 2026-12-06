@@ -17,6 +17,18 @@
 #include <vector>
 
 #include "../native_images_core.h"
+#include "services/kiln_map.h"
+
+// the seam's supply answers are kiln.map's public numbers (kiln_native_image.h)
+constexpr bool same(uint32_t a, uint32_t b) { return a == b; }
+static_assert(same(knimg::kAccepted, KILN_MAP_SUPPLY_ACCEPTED) && same(knimg::kDeferred, KILN_MAP_SUPPLY_DEFERRED) &&
+              same(knimg::kRefused, KILN_MAP_SUPPLY_REFUSED));
+static_assert(same(knimg::kWhyNone, KILN_MAP_SUPPLY_WHY_NONE) && same(knimg::kBadSize, KILN_MAP_SUPPLY_WHY_BAD_SIZE) &&
+              same(knimg::kBadStride, KILN_MAP_SUPPLY_WHY_BAD_STRIDE) && same(knimg::kTooLarge, KILN_MAP_SUPPLY_WHY_TOO_LARGE) &&
+              same(knimg::kNotReady, KILN_MAP_SUPPLY_WHY_NOT_READY) &&
+              same(knimg::kOutOfMemory, KILN_MAP_SUPPLY_WHY_OUT_OF_MEMORY) &&
+              same(knimg::kLayerRemoved, KILN_MAP_SUPPLY_WHY_LAYER_REMOVED) &&
+              same(knimg::kBadKey, KILN_MAP_SUPPLY_WHY_BAD_KEY) && same(knimg::kBusy, KILN_MAP_SUPPLY_WHY_BUSY));
 
 static std::atomic<int> checks{0}, failures{0};
 #define CHECK(x) do { ++checks; if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -874,7 +886,8 @@ void test_epoch() {
 }
 
 // 19. backpressure: the copies waiting may hold up to pending_budget (the largest upload heap limit seen) of Kiln's
-// memory; over it supply answers Deferred/OutOfMemory before any copy; one copy is always taken when nothing waits
+// memory; over it supply answers Deferred/Busy (kiln.map's KILN_MAP_SUPPLY_WHY_BUSY, told apart from OutOfMemory)
+// before any copy; one copy is always taken when nothing waits
 void test_backpressure() {
     Rig r;
     const KilnHandle p = r.pool();
@@ -885,7 +898,7 @@ void test_backpressure() {
     CHECK(r.supply(p, 6, 128, 128) == knimg::kAccepted);                                 // 192 KiB
     uint32_t why = 0;
     CHECK(r.supply(p, 7, 128, 128, 1, &why) == knimg::kAccepted);                        // 256 KiB: full
-    CHECK(r.supply(p, 8, 64, 64, 1, &why) == knimg::kDeferred && why == knimg::kOutOfMemory);
+    CHECK(r.supply(p, 8, 64, 64, 1, &why) == knimg::kDeferred && why == KILN_MAP_SUPPLY_WHY_BUSY);
     CHECK(r.use(p, 8).state == KILN_NIMG_MISSING);
     r.step();  // 64 KiB go up
     CHECK(r.supply(p, 8, 64, 64, 1, &why) == knimg::kAccepted);

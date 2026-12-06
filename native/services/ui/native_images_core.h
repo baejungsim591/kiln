@@ -36,7 +36,8 @@ namespace knimg {
 // kiln_map.h v4's KILN_MAP_SUPPLY_* (supply's *status and *why): the same numbers.
 enum : uint32_t { kAccepted = 1, kDeferred = 2, kRefused = 3 };
 enum : uint32_t {
-    kWhyNone = 0, kBadSize = 1, kBadStride = 2, kTooLarge = 3, kNotReady = 4, kOutOfMemory = 5, kLayerRemoved = 6, kBadKey = 7
+    kWhyNone = 0, kBadSize = 1, kBadStride = 2, kTooLarge = 3, kNotReady = 4, kOutOfMemory = 5, kLayerRemoved = 6, kBadKey = 7,
+    kBusy = 10  // over the pending budget (the game's room is OutOfMemory)
 };
 
 // Kiln's housekeeping, not a limit on mods: a free image (kept for an in-place reuse by a tile of its size) that no
@@ -96,7 +97,7 @@ struct Verdict {
 // fit 64 bits.
 Verdict check_supply(uint64_t key, uint32_t width, uint32_t height, uint32_t stride, uint64_t heap_max);
 // The copies waiting for upload (queued and in this frame's pump) may hold up to this many bytes of Kiln's memory
-// before supply answers Deferred/OutOfMemory: the largest upload heap limit seen, four render frames at Kiln's pace
+// before supply answers Deferred/Busy: the largest upload heap limit seen, four render frames at Kiln's pace
 // (0: none seen yet, no bound). A copy is always taken when nothing waits.
 inline uint64_t pending_budget(uint64_t heap_max) { return heap_max; }
 

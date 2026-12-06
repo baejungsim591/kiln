@@ -236,7 +236,7 @@ KilnResult Core::supply(KilnHandle pool, uint64_t key, uint32_t width, uint32_t 
         }
         const uint64_t budget = pending_budget(heap_max_.load(std::memory_order_relaxed));
         if (budget && queued_bytes_ && queued_bytes_ + v.bytes > budget) {
-            *status = kDeferred, *why = kOutOfMemory;
+            *status = kDeferred, *why = kBusy;
             return true;
         }
         return false;

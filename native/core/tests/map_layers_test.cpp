@@ -1114,7 +1114,7 @@ void epochs() {
 
 // The seam's supply answers are kiln.map's public numbers (kiln_native_image.h): passed through, and an unknown one is
 // not ready rather than a number no caller knows (coordinator decision 4: over the pending budget the seam answers
-// DEFERRED with OUT_OF_MEMORY, or BUSY where it tells the budget apart).
+// DEFERRED with BUSY).
 void seam_answers() {
     reset();
     Want w;

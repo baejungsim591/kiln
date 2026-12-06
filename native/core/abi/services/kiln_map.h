@@ -111,7 +111,7 @@
  *     for an older generation are refused before Kiln reads them (STALE).
  *   - No cap of Kiln's on layers, tiles or GPU bytes: those limits are the game's (GPU memory, its image table, its
  *     upload memory). Only pixels still waiting for upload have a budget: over it, layer_supply answers DEFERRED with
- *     BUSY, or with OUT_OF_MEMORY where Kiln's native images do not tell the two apart (kiln-ui's v1 does not).
+ *     BUSY.
  *   - Teardown: layer_destroy never blocks; the optional release(user) runs once after the layer's last draw callback.
  * Availability: sigdb feature map.layers (needs map.view, map.view.clip and Kiln's native images, ui.native_images);
  * layer_info(0, ...) says whether layers draw here and why not.
@@ -498,7 +498,7 @@ typedef struct KilnMapApi {
      * (SHORT_BUFFER). Keys are immutable: supplying a key the layer holds (pending or ready) again is ACCEPTED and
      * copies nothing; new pixels take a new key (or release the old one first). OK: *status and *why
      * (KILN_MAP_SUPPLY_*; DEFERRED: not ready, out of memory, or BUSY: Kiln's pixels waiting for upload are over its
-     * budget, which kiln-ui's v1 answers as out of memory; supply again later). INVALID_ARGUMENT: rgba8, status or why
+     * budget; supply again later). INVALID_ARGUMENT: rgba8, status or why
      * NULL. NOT_FOUND: the layer is unknown. REVOKED: its owner is retiring. Any thread. */
     KilnResult(KILN_CALL* layer_supply)(KilnHandle layer, uint64_t generation, uint64_t key, uint32_t width,
                                         uint32_t height, const uint8_t* rgba8, uint64_t bytes, uint32_t stride,

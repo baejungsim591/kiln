@@ -651,9 +651,8 @@ void Draw(MapLayerFrame f)
     for; an older one is refused (`Stale`) before any byte is read, so pixels painted for the last world never show in
     this one.
   - **Answers.** `Accepted`; `Deferred` with `NotReady` (no world, the renderer not ready, layers still starting),
-    `OutOfMemory` (the game is out of image room and nothing could be evicted, or Kiln's pending budget below) or `Busy`
-    (the pixels waiting for upload are over Kiln's pending budget; this release answers that as `OutOfMemory`): supply
-    again later; `Refused` with `BadKey`, `BadSize`, `BadStride`, `ShortBuffer`,
+    `OutOfMemory` (the game is out of image room and nothing could be evicted, or Kiln could not hold the copy) or
+    `Busy` (the pixels waiting for upload are over Kiln's pending budget): supply again later; `Refused` with `BadKey`, `BadSize`, `BadStride`, `ShortBuffer`,
     `TooLarge` or `Stale` (the call can never work as given; checked before any byte is read) or `LayerRemoved`. An
     accepted tile whose upload fails later reads `Missing` again.
 - **GPU images are Kiln's.** It uploads a few tiles a frame below the game's own upload limit (tiles drawn in the last

@@ -349,9 +349,8 @@ public enum MapSupplyReason
     /// <summary>Deferred: no client world, the game's renderer is not ready, or map layers are still starting.</summary>
     NotReady = 4,
 
-    /// <summary>Deferred: the game is out of GPU or image room and nothing could be evicted, Kiln could not hold the
-    /// copy, or the pixels waiting for upload are over Kiln's budget where Kiln does not tell that apart
-    /// (<see cref="Busy"/>); supply again later.</summary>
+    /// <summary>Deferred: the game is out of GPU or image room and nothing could be evicted, or Kiln could not hold the
+    /// copy; supply again later. Over Kiln's pending budget is <see cref="Busy"/>.</summary>
     OutOfMemory = 5,
 
     /// <summary>Refused: the layer was disposed or its mod is unloading.</summary>
@@ -367,8 +366,8 @@ public enum MapSupplyReason
     /// <summary>Refused: the span holds fewer bytes than the size and stride need.</summary>
     ShortBuffer = 9,
 
-    /// <summary>Deferred: the pixels waiting for upload (every layer's) are over Kiln's budget; supply again later. Kiln's
-    /// native images of 0.2.0-dev.32.25 answer this as <see cref="OutOfMemory"/>.</summary>
+    /// <summary>Deferred: the pixels waiting for upload (every layer's) are over Kiln's budget; supply again
+    /// later.</summary>
     Busy = 10,
 }
 

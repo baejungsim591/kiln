@@ -362,7 +362,7 @@ KilnResult Layers::supply(KilnHandle layer, uint64_t generation, uint64_t key, u
         return answer(KILN_MAP_SUPPLY_REFUSED, KILN_MAP_SUPPLY_WHY_STALE);
     }
     // the seam answers in kiln.map's own numbers (kiln_native_image.h); one kiln.map does not know is "not now"
-    // (decision 4: over its pending budget the seam answers DEFERRED with OUT_OF_MEMORY, or BUSY where it tells them apart)
+    // (decision 4: over its pending budget the seam answers DEFERRED with BUSY)
     if (st < KILN_MAP_SUPPLY_ACCEPTED || st > KILN_MAP_SUPPLY_REFUSED || wy > KILN_MAP_SUPPLY_WHY_BUSY)
         return answer(KILN_MAP_SUPPLY_DEFERRED, KILN_MAP_SUPPLY_WHY_NOT_READY);
     return answer(st, wy);

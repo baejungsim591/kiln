@@ -27,7 +27,7 @@
  *    image it drew as gone (kiln.map bumps the layer's generation and supplies its tiles again).
  *  - supply's *status and *why are kiln.map's public KILN_MAP_SUPPLY_* numbers (kiln_map.h v4): 1 accepted,
  *    2 deferred, 3 refused; why 0 none, 1 bad size, 2 bad stride, 3 too large, 4 not ready, 5 out of memory,
- *    6 layer removed, 7 bad key.
+ *    6 layer removed, 7 bad key, 10 busy.
  * Threads: every call on any thread except resolve (the game's main thread, in a UI draw pass). */
 #ifndef KILN_NATIVE_IMAGE_H
 #define KILN_NATIVE_IMAGE_H
@@ -77,9 +77,9 @@ typedef struct KilnNativeImageApi {
  *  supply: KILN_OK with *status and *why set (refusals and deferrals are KILN_OK too); INVALID_ARGUMENT for rgba8,
  *    status or why NULL; NOT_FOUND for an unknown pool. Every answer but a fresh accepted one comes before any read.
  *    Otherwise it reads (height - 1) * stride + width * 4 bytes of rgba8 before it returns (stride 0: width * 4; the
- *    caller checks its buffer holds that many) and keeps no pointer. Deferred/OUT_OF_MEMORY also while the copies
- *    waiting for upload hold the largest upload heap limit seen of Kiln's memory (one copy is always taken when none
- *    waits).
+ *    caller checks its buffer holds that many) and keeps no pointer. Deferred/BUSY while the copies waiting for
+ *    upload hold the largest upload heap limit seen of Kiln's memory (one copy is always taken when none waits);
+ *    Deferred/OUT_OF_MEMORY when the game has no image room and none of Kiln's can go, or Kiln cannot hold the copy.
  *  release, clear: KILN_OK, also for a key not held; NOT_FOUND for an unknown pool.
  *  resolve: KILN_OK with *out filled, epoch included (out->size >= 24, set by the caller); INVALID_ARGUMENT for out
  *    NULL, a short out or widget NULL; NOT_FOUND for an unknown pool. MISSING while images are unavailable.
