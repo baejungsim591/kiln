@@ -63,8 +63,8 @@ The same marker as JSON (`MarkerSpec.FromJson`, `ToJson`), with the same default
   - **Bounded.** Nothing more is sent over the network: the map shows what the client already holds (its local and
     received markers, Limits below). Kiln writes its rows once per client step into memory the game already has, and
     a step whose map did not change copies no hit list (`kiln.markers.map` keeps the rows and moves only the step).
-  - A single mod still holds at most 128 local markers (the per-mod limit below), so one mod shows at most 128 local
-    plus its received ones; several mods, or a server's markers, fill the rest of the room.
+  - A mod's local markers have no Kiln limit (since 0.2.0-dev.32.25; 128 before), so one mod can fill the whole room
+    the game leaves.
 - The map icons are the game's 43 marker types that have an icon; 37 of them can be used on the map. The six fast-travel
   types are listed (`Markers.Icons.All`) but refused on the map, so a mod cannot make a fake travel point. Map icons are
   offered only on the game build whose icon catalog Kiln has verified; after a game update `markers.map` stays off until
@@ -248,8 +248,8 @@ if (!Markers.MapDeleteAvailable) Log.Info(Markers.MapDeleteUnavailableReason);  
   `Send` of that key does not bring it back for them; `Send(player, ...)`, `Unsend(player, key)` (back to the broadcast
   value) or `ClearSent(player)` does, as does the player leaving and joining again. The player is the one the server's
   marker link belongs to, never a name in the message; a delete of a marker the player no longer has is ignored. When the
-  server is at its limits (128 sent markers for that mod, 1024 in all) it refuses the delete: the marker is shown again
-  and kiln.log says why.
+  server is at its limits (128 sent markers for that mod; until 0.2.0-dev.32.25 also 1024 in all) it refuses the
+  delete: the marker is shown again and kiln.log says why.
 - **When it works.** `markers.map_delete` is on: on a game client whose `markers.map` is on, on a game build whose map
   Remove Kiln has checked (sigdb feature `markers.map_delete`; client builds 26430625, 27054636, 27063612 and 27093864).
   On a dedicated server it says whether the server takes its players' deletes (`markers.send`); a hosting client's row
@@ -316,15 +316,23 @@ the connection lingers) says HELLO once a second five times, then after 5, 10, 2
 connection, client world or lapsed lease starts over at once a second.
 
 ## Limits
-Kiln's own policy, not the game's: 128 markers per mod and source, 512 local and 512 received on a client (1024 in all),
-64 changes per mod (256 in all) between two client steps (the 65th is `Full`: spread big loads over steps), 4 MiB of
-marker text per process and 256 KiB of new text per mod (kept until the game exits; the same text again costs nothing),
-64 mod ids per process. Following: 128 anchor leases per mod, 256 per world, 512 in all, 1024 watched entities; 128 local
-markers of a client may follow an entity; 64 waiting `CaptureAnchorAsync` calls per mod (256 in all). Received markers may
-add at most 1 MiB of new text per link to a server (256 KiB per server mod); a label whose text keeps changing (a countdown)
-uses this up, after which that one marker keeps its last text until the player's next link (a rejoin, another server),
-while other markers and mods keep updating. A server keeps at most 1024 definitions, 512 broadcast, 128 per mod across all players, 512
-effective per player and talks to at most 32 marker peers. Nothing is evicted: a call over a limit is refused with `Full`.
+**No limit on a game's own markers** (since 0.2.0-dev.32.25, kiln#142: before, 128 local markers per mod, 512 in all and
+1024 with received ones). **No limit on how many a server holds** (since 0.2.0-dev.32.25; 1024 definitions before).
+
+What one player's game can be sent stays what the marker link (`kiln:markers` v1) carries and what Kiln's receivers
+check a server against: a snapshot holds 512 records, so a server sends at most 512 markers to one player (the broadcast
+included, so 512 broadcast markers), and a receiver refuses more than 128 records of one mod, so a server keeps 128 sent
+markers per mod across all players and the broadcast; a client keeps 512 received markers. Raising
+these needs a new version of the link, not a setting. A call over one is refused with `Full`; nothing is evicted.
+
+Other limits (Kiln's own, unchanged): 64 changes per mod (256 in all) between two client steps (the 65th is `Full`:
+spread big loads over steps), 4 MiB of marker text per process and 256 KiB of new text per mod (kept until the game
+exits; the same text again costs nothing), 64 mod ids per process. Following: 128 anchor leases per mod, 256 per world,
+512 in all, 1024 watched entities; 128 local markers of a client may follow an entity; 64 waiting `CaptureAnchorAsync`
+calls per mod (256 in all). Received markers may add at most 1 MiB of new text per link to a server (256 KiB per server
+mod); a label whose text keeps changing (a countdown) uses this up, after which that one marker keeps its last text until
+the player's next link (a rejoin, another server), while other markers and mods keep updating. A server keeps at most 64
+followed markers per player and talks to at most 32 marker peers.
 
 ## Threads and errors
 `Set`, `Remove`, `Clear`, `Icons` and the events' add/remove work on any thread; events arrive at their world's step

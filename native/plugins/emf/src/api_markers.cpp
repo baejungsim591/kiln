@@ -29,10 +29,12 @@
 //   the icon catalog (a dedicated server gets it from the first verified Kiln player) and is added once it is ready.
 // - Ids: EMF 0.6.22's ids may hold ','; Kiln's keys may not. key_of() is the identity for every id without a comma
 //   (and not ending in its suffix), else commas become '.' and "::" + the 48-bit comma mask in hex is appended.
-// - Limits are kiln.markers' (128 markers per mod and source, 512 local, 128 sent per mod across players, ...); a call
-//   over one answers EMF's failure (false, or that marker left out of marker_send's count), logged once per kind.
+// - Limits are kiln.markers': none on a game's own markers (since 0.2.0-dev.32.25; 128 per mod and 512 in all before;
+//   EMF 256 and 1024), what kiln:markers v1 carries on sent ones (128 per mod across players, 512 a player, ...); a
+//   call over one answers EMF's failure (false, or that marker left out of marker_send's count), logged once per kind.
 // - marker_send / marker_unsend off the server's tick thread are kept in order and carried out at the next server
-//   step (they answer 0 then); a joined client's game has no server world: 0 at once.
+//   step (they answer 0 then; no limit on how many wait since 0.2.0-dev.32.25, 1024 before); a joined client's game
+//   has no server world: 0 at once.
 // - Ownership: world stop clears that world's markers of every mod (kiln.markers clears its records itself); the
 //   plugin's unload releases every mod's owner (release_owner is mandatory before a native publisher goes).
 #include <intrin.h>
@@ -61,7 +63,6 @@ constexpr size_t kTextMax = 64;         // EMF cuts the text at 64 bytes
 constexpr uint32_t kPerSend = 256;      // EMF: at most 256 per marker_send
 constexpr double kCoordMax = 100000.0;  // EMF: finite, within 100 km of the origin
 constexpr uint64_t kRetryMs = 1000;     // a followed entity the world does not know yet: tried again once a second
-constexpr size_t kQueueMax = 1024;      // calls waiting for the server's tick thread
 constexpr int kBarCells = 10;
 constexpr const char* kNoService = "kiln.markers is not available";
 
@@ -690,10 +691,6 @@ uint32_t api_marker_send(uint32_t player, const EmfMarker* markers, uint32_t cou
     ModMarkers* st = state(m, k, "marker_send");
     if (!st) return 0;
     if (!on_tick()) {  // carried out at the next server step, in order with the calls before it
-        if (g_ops.size() + wants.size() > kQueueMax) {
-            refuse(m, "marker_send", "1024 marker calls already wait for the server's step: left out", true);
-            return 0;
-        }
         for (Want& w : wants) g_ops.push_back(Op{m, true, player, std::move(w), {}});
         note_work();
         return 0;
@@ -718,10 +715,6 @@ uint32_t api_marker_unsend(uint32_t player, const char* id) {
     ModMarkers* st = existing(m);
     if (!st) return 0;
     if (!on_tick()) {
-        if (g_ops.size() >= kQueueMax) {
-            refuse(m, "marker_unsend", "1024 marker calls already wait for the server's step: left out", true);
-            return 0;
-        }
         g_ops.push_back(Op{m, false, player, {}, id});
         note_work();
         return 0;

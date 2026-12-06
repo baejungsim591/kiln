@@ -170,54 +170,46 @@ void m02_limits_and_ownership() {
     H h;
     const std::string ns[5] = {"ns.a", "ns.b", "ns.c", "ns.d", "ns.e"};
     for (int i = 0; i < 5; ++i) CHECK_EQ(h.bind(10 + i, ns[i]), KILN_OK);
-    // fill one namespace to 128 (a dispatch every 50: at most 64 changes of one publisher wait for one)
-    for (int k = 0; k < 128; ++k) {
+    // no Kiln limit on local markers per namespace (128 until 0.2.0-dev.32.25): 300 in one (a dispatch every 50: at
+    // most 64 changes of one publisher wait for one)
+    for (int k = 0; k < 300; ++k) {
         Spec s("k" + std::to_string(k), "same label");
         CHECK_EQ(h.set(10, s).status, KILN_MARKER_ACCEPTED);
         if (k % 50 == 49) h.post();
     }
     h.post();
-    const size_t events = h.seen.size();
-    const uint32_t count = h.store.local_count();
-    Spec over("k128", "same label");
-    KilnMarkerResult r = h.set(10, over);
-    CHECK_EQ(r.status, KILN_MARKER_FULL);
-    CHECK_EQ(r.committed, 0u);
-    CHECK(reason_starts(r, "Full"));
-    h.post();
-    CHECK_EQ(h.seen.size(), events);  // no event
-    CHECK_EQ(h.store.local_count(), count);
-    // an update of an existing key still goes through at the namespace's limit
+    CHECK_EQ(h.store.local_count(), 300u);
+    // an update of an existing key goes through
     Spec upd("k5", "other label");
     CHECK_EQ(h.set(10, upd).status, KILN_MARKER_ACCEPTED);
     h.post();
-    // the process's 512 local markers with four namespaces, then the next one is refused
-    for (int i = 1; i < 4; ++i)
-        for (int k = 0; k < 128; ++k) {
+    // nor in all (512 until 0.2.0-dev.32.25, 1024 with received ones): 300 + 4 x 200 = 1100
+    for (int i = 1; i < 5; ++i)
+        for (int k = 0; k < 200; ++k) {
             Spec s("k" + std::to_string(k), "same label");
             CHECK_EQ(h.set(10 + i, s).status, KILN_MARKER_ACCEPTED);
             if (k % 50 == 49) h.post();
         }
     h.post();
-    CHECK_EQ(h.store.local_count(), 512u);
-    Spec fifth("k0", "same label");
-    r = h.set(14, fifth);
-    CHECK_EQ(r.status, KILN_MARKER_FULL);
-    CHECK(std::strstr(r.reason, "512") != nullptr);
+    CHECK_EQ(h.store.local_count(), 1100u);
+    Spec fifth("k200", "same label");
+    KilnMarkerResult r = h.set(14, fifth);
+    CHECK_EQ(r.status, KILN_MARKER_ACCEPTED);
+    CHECK_EQ(r.committed, 1u);
+    h.post();
+    CHECK_EQ(h.store.local_count(), 1101u);
     // two publishers, the same key: separate records
     Spec mine("k0", "a"), theirs("k0", "b");
     CHECK_EQ(h.set(10, mine).affected, 1u);
     CHECK_EQ(h.set(11, theirs).affected, 1u);
     h.post();
     CHECK_EQ(h.set(10, mine).affected, 0u);  // 10's record is still "a": the other owner did not overwrite it
-    // removing one record frees one live slot; nothing was evicted to make room
+    // removing one record removes only it; nothing is ever evicted
     CHECK_EQ(h.remove(12, "k7").status, KILN_MARKER_ACCEPTED);
     h.post();
-    CHECK_EQ(h.set(14, fifth).status, KILN_MARKER_ACCEPTED);
-    h.post();
+    CHECK_EQ(h.store.local_count(), 1100u);
     Spec again("k8", "same label");
     CHECK_EQ(h.set(12, again).affected, 0u);  // its neighbour is still there, unchanged
-    CHECK_EQ(h.set(14, over).status, KILN_MARKER_FULL);
     // interned text: the same label again costs nothing; removal gives nothing back
     const uint64_t before = h.store.text_charged("ns.a");
     CHECK(before == std::strlen("same label") + std::strlen("other label") + std::strlen("a"));

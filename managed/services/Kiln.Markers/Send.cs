@@ -28,8 +28,9 @@ public static unsafe partial class Markers
     /// <see cref="MarkerResult.Refused"/> cannot (no Kiln, a surface or the catalog missing on their side, still in the
     /// handshake, or their marker link is full or stalled); the reason starts with <c>Partial</c>, <c>RequiresClient</c>,
     /// <c>NotReady</c> or <c>Full</c>. Not stored (<see cref="MarkerResult.Committed"/> false): <c>NotFound</c> (the player is
-    /// not connected), <c>NotReady</c> (no server world), <c>Full</c> (128 sent markers per mod, 512 in the broadcast, 1024 on
-    /// the server, 512 per player, 64 followed per player, 128 followed entities), <c>CatalogNotReady</c>,
+    /// not connected), <c>NotReady</c> (no server world), <c>Full</c> (128 sent markers per mod, 512 in the broadcast and
+    /// 512 per player: what the marker link carries; no limit in all since 0.2.0-dev.32.25, 1024 before; 64 followed per
+    /// player, 128 followed entities), <c>CatalogNotReady</c>,
     /// <c>InvalidAnchor</c>. Delivery counts are the transport's, not proof that a player saw it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="marker"/>, its id or its text is null.</exception>
     /// <exception cref="ArgumentException">A value outside the rules of <see cref="MarkerSpec"/>, an icon that is not in

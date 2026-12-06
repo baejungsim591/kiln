@@ -43,11 +43,14 @@
 
 namespace kmk {
 
-// Limits (policy, chapter 04 §4.5)
-constexpr uint32_t kServerDefinitions = 1024;   // stored definitions (B and P, suppressions included)
-constexpr uint32_t kBroadcastRecords = 512;
-constexpr uint32_t kPerPublisherSent = 128;     // per publisher, B and every P together
-constexpr uint32_t kPeerEffective = 512;        // each link's effective records
+// Limits (chapter 04 §4.5). No limit on the stored definitions in all since 0.2.0-dev.32.25 (1024 before; kiln#142, the
+// owner's rule: no Kiln-side limits). What one receiver can be sent stays what kiln:markers v1 carries: a snapshot holds
+// at most 512 records (wire.h kSnapshotRecords, checked by every deployed receiver), so a link's view and the broadcast
+// stay at 512; every deployed receiver also refuses a view with more than 128 records of one namespace (store.h
+// kReceivedPerNamespace), which kPerPublisherSent keeps (B and every P together). Raising those is a protocol question.
+constexpr uint32_t kBroadcastRecords = 512;     // = wire::kSnapshotRecords: every link sees the whole broadcast
+constexpr uint32_t kPerPublisherSent = 128;     // per publisher, B and every P together (receivers' 128 per namespace)
+constexpr uint32_t kPeerEffective = 512;        // each link's effective records (= wire::kSnapshotRecords)
 constexpr uint32_t kPeerFollowed = 64;          // each link's effective followed records (also the broadcast's)
 constexpr uint32_t kServerFollowAnchors = 128;  // distinct followed incarnations
 constexpr uint32_t kBridgePeers = 32;           // registered server-role peers
