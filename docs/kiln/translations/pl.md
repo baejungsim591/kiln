@@ -12,10 +12,15 @@ Below: the choices the translation made, its glossary, and what a native speaker
 pl-PL text table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
 "(game)" rows below are the game's wording; change them only if the game changes them.
 
-As of this review, `launcher/src/i18n/pl.json` contains 6461 text values and `runtime/locales/pl.json` contains 1022 text values
-(including additional Polish plural forms). Structural checks pass, but the launcher has 1173 of 7122 source texts
-untranslated and the runtime has 455 of 1447 source texts untranslated (plural groups counted once). Those texts fall back
-to English; this lane does not add keys. Machine translation by an AI agent: please read it as a native speaker would.
+As of the 2026-12-06 fill, `launcher/src/i18n/pl.json` contains 7715 text values and `runtime/locales/pl.json` contains
+1510 text values (including additional Polish plural forms). Every source text is translated: 0 of 7122 launcher texts and
+0 of 1447 in-game texts are left out (plural groups counted once). 264 launcher and 57 in-game values equal English on
+purpose: names (Kiln, Steam, Steam Deck, Nexus Mods, ShroudForge, Pack Studio, Crucible, Discord, Rich Presence, Xbox,
+PlayStation, Nintendo Switch, AMD FSR, Intel XeSS, OptiScaler, DLSSTweaks, Wine, kilnctl, umu-launcher, Valve), words
+Polish gaming uses as they are (Mod, Modpack, Launcher, Loader, Proxy, Online, Offline, Host, Admin, Port, Folder, Log,
+Menu, Gamepad, Start, Restart, Problem, System, Tester, Status, Format, Mana, Boss, PvP, K/D, Shift, Beta, Dev, Commit,
+Backend, Tier), the native phase ids (Dllmain, Early, Boot, World), units and format-only texts ({n} m, {ms} ms,
+X {x} · Z {z}, {name} ({id}), compass letters). Machine translation by an AI agent: please read it as a native speaker would.
 
 ## Address form
 - Informal "ty", lower case in the middle of a sentence ("twoje mody", "Zamknij grę"), as Polish games and launchers do.
@@ -104,6 +109,30 @@ to English; this lane does not add keys. Machine translation by an AI agent: ple
 | attributes (save editor) | Siła, Zręczność, Inteligencja, Krzepa (Constitution), Kondycja (Endurance), Dusza (Spirit) (game) |
 | skill-tree classes | Ocalały, Władca bestii, Obieżyświat (Ranger), Skrytobójca, Manipulant (Trickster), Czarodziej, Uzdrowiciel, Mag bitewny, Twardziel (Tank: the game's English says Guardian), Wojownik, Barbarzyńca, Mięśniak (Athlete) (game) |
 | endorsements (Nexus) | polecenia ("Najczęściej polecane") |
+| team / leader / member | drużyna / lider / członek |
+| raid / raid group | najazd / grupa |
+| spawner (admin) | przyzywacz (game's "Spawner") |
+| place (saved admin spot) | miejsce |
+| summon (admin action) | przywołać (game) |
+| base / chest / station / lock | baza / skrzynia / stanowisko / zamek, zamknąć |
+| stranger (not an owner) | obcy |
+| safe zone / PvP zone | strefa bezpieczna / strefa PvP |
+| friendly fire | ogień sojuszniczy |
+| box zone / sphere | prostopadłościan / kula |
+| God mode / stamina / heal aura | Tryb boga / Wytrzymałość (game) / Aura leczenia |
+| level cap / skill points | maksymalny poziom / punkty umiejętności (game) |
+| combat tally / kills / deaths | bilans walk / zabójstwa / śmierci |
+| data pack | paczka danych |
+| buffs / perks / gear | wzmocnienia (game) / atuty / sprzęt (game) |
+| web panel | panel webowy |
+| step (server tick) / uptime | krok / czas działania |
+| key bindings (in-game page title) | Funkcje przycisków (game, "Keybindings") |
+| unbound | Nie przypisano (game, "Unassigned") |
+| D-pad / stick | krzyżak / drążek (game) |
+| the Gate (Kiln's conflict resolver) | Gate (name, no article) |
+| conflict / overlap | konflikt / nakładanie się |
+| server windows | okna serwera |
+| developer tools | narzędzia deweloperskie |
 | confirm words | wyczyść, usuń, zapomnij, przywróć, przełącz, odinstaluj |
 
 ## Please check
@@ -128,6 +157,13 @@ to English; this lane does not add keys. Machine translation by an AI agent: ple
 7. **Compass letters** on the admin map stay N, NE, E... (Polish "Pn-Wsch" was too wide for the map); "W" there means west.
 8. Polish quotes „…” are used where English has “…”; straight quotes where English has straight ones.
 9. Kiln terms kept as English loanwords: loader, hook, modpack, launcher, tick, proxy, preset, Rich Presence.
+10. **The 2026-12-06 fill** (1,173 launcher and 455 in-game texts that showed in English) is unreviewed machine text.
+   Look first at: "najazd" (raid) and "przyzywacz" (spawner, the game's word for its own spawner object),
+   "Ogień sojuszniczy" (friendly fire), "prostopadłościan" (box zone; long on the map), "Bilans walk" (combat tally),
+   "Funkcje przycisków" (the in-game key bindings page, after the game's menu) and "Krzyżak w górę"... (D-pad),
+   keyspage.pad.back "Widok" (the Xbox View button), servers.silent.* "Preferuj obrazy systemowe" (check the real
+   Polish Windows label), shell.foreignClash.placeArea "kod gry z obszaru „{area}”" (quotes the area noun so all 34
+   area words stay in the nominative), and settings.sections.general.say "Język launchera: {language}."
 
 ## Labels longer than about 130% of English
 Most are common Polish phrases with no shorter natural form: "Uruchom ponownie" (Restart), "Kopie zapasowe" (Backups),
