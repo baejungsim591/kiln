@@ -332,8 +332,10 @@ the game loads only the ones a cook on this PC made ([../modding/cooking.md](../
 them (dev.27, `shell/cook.ts`, `cook_plan` / `cook_run`, `kiln_manage::cook`):
 
 - **Before the game starts.** Play (desktop and Deck: the shared `usePlayControl`) runs `cook_run` before `launch_play`
-  for a start with the profile; so does Launch in a server's modpack offer (`ModpackOffer.tsx`), which starts the
-  modpack's profile the install made active. The cook first writes the active profile again when it changed since its activation
+  for a start with the profile (0.2.0-dev.32.26: after a pack update that waited for the game to close, `pack_apply_queued`,
+  "Updating a pack without the game" below); so does Launch in a server's modpack offer (`ModpackOffer.tsx`), which starts the
+  modpack's profile the install made active (0.2.0-dev.32.26: installed while the game ran, the offer takes the mods and
+  the profile without loading it, `activate: false`, and says so; Launch loads it after a save backup, then starts). The cook first writes the active profile again when it changed since its activation
   (kilnctl, another window), so it cooks the mods the start then loads, and ends at once when nothing needs a cook. A mod
   needs a cook when it was never cooked for this game (it was installed, or switched on), when it was updated (its
   identity changed), when the game was updated (cooked files are made from the game's data; Steam's build id tells,
@@ -497,8 +499,9 @@ window, Play. The mod is in the list on Play, switched on.
   ("Installing Kiln…" for `runtime_install` and `runtime_rollback`, "Removing Kiln…" for `runtime_uninstall`) and is
   off, and so are Vanilla and Without mods (a Vanilla or Play once dialog opened before says the guard's sentence
   instead of starting); it comes back when the activation ends or fails. `src/shell/applying.ts` decides it from two
-  places only: the task list (`library_add`, `modpack_install`, `found_add`, `nexus_install`, `runtime_install`,
-  `runtime_rollback`, `runtime_uninstall` queued or running; tasks name no game, so one holds Play in every game; the
+  places only: the task list (`library_add`, `modpack_install`, `found_add`, `nexus_install`, (0.2.0-dev.32.26) the pack
+  updates `crucible_update`, `pack_update` and `pack_apply_queued`, `runtime_install`, `runtime_rollback`,
+  `runtime_uninstall` queued or running; tasks name no game, so one holds Play in every game; the
   list is read once the `kiln://task` listener is in, so a task that ends in between is not left running) and the
   guard above (`useDirectActivations`, Play's own `launchPlay` aside; the guard lives in the page, so a reload while a
   Load runs forgets it). `tests/applying.spec.ts` holds each kind with `__kilnMock.holdTasks(kind, {gate, fail?})`. A
@@ -518,6 +521,29 @@ window, Play. The mod is in the list on Play, switched on.
 Optional slots for server pages (picked up by `import.meta.glob`, no route edit needed):
 `src/pages/servers/ServersPage.tsx` (the `/servers` index), `ServerLayout.tsx` (wraps `/servers/:id/*`),
 `ModpackOffer.tsx` (props `{gameId, lastServer, open, onClose}`; Play opens it from the refusal banner).
+
+### Updating a pack without the game (0.2.0-dev.32.26)
+Owner 12-06: "crucible pack updates need to be quicker and allow the user to "update" the pack without launching the
+game". The update screen (`src/crucible/Update.tsx` `UpdateModal`, opened by See changes on Play's banner, in Settings >
+Profiles and in the pack preview; with a `path` for a dropped .kilnpack of another version of an installed pack: the
+preview's "Update to <version>", `PackPreview.installed`) has one primary button, **Update**, never "Update and play".
+It opens on the plan without downloading a mod (`crucible_update_plan` / `pack_update_plan`; "Download <size>" is what
+Update fetches). Update runs `crucible_update` / `pack_update`, which never start the game:
+- while it runs: the steps as a list (Download what changed, Check the files, Add new mods to your Library, Apply it to
+  your profile, Get the game folder ready; from `Task.stage`) with the bar and the task's line;
+- then one result line: "Ready: Play starts the game right away. Took 3 s." (the profile was written into the game),
+  "Your profile is updated. Load it when you want to play it." (loaded nowhere), or the game folder catching up at the
+  next Play with why; with Undo (`pack_undo`), Close and Play (the loaded profile only).
+- While the game runs with the pack, Update stays on and says so first ("Update downloads it now and finishes when you
+  next press Play"): only the download and the Library part run, nothing the game uses is touched, the result is
+  "<name> <version> is downloaded", and the update waits (`pack_queued`; the screen then shows "Version <v> is
+  downloaded and waits for your next Play"). Play's `beforeStart` (`applyQueuedBeforePlay`, `shell/play.ts`) applies it
+  first as the task `pack_apply_queued`, then cooks and starts; a failure keeps the version the player had, says so in
+  a toast and starts anyway.
+- As in 0.2.0-dev.32.24, Play never takes a new pack version on its own (an update can need the player's choice for a
+  setting): a pack the player never pressed Update for stays on its version and the banner stays. The old "Update and
+  play" is now Update, then Play on the result line.
+Kiln side: [crucible.md](crucible.md), "Update without the game".
 
 ## The catalog and Mod Manager Download
 [catalog.md](catalog.md): which mods count as Kiln mods, Nexus's rules for apps (headers, the key, rate limits, free
