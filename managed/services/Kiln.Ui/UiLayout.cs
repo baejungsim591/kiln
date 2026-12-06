@@ -209,7 +209,7 @@ public enum UiKey : uint
     /// <summary>The right face button (Xbox B, PlayStation Circle): Back. Experimental (KILNX033).</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     GamepadB,
-    /// <summary>The letter A (the key in its place on the player's layout). Since 0.2.0-dev.32.23, not while a text field has the keyboard; prefer a window key the player can change (<see cref="KeyBindings.RegisterWindowKey"/>). Experimental (KILNX033).</summary>
+    /// <summary>The letter A (the key in its place on the player's layout). Since 0.2.0-dev.32.24, not while a text field has the keyboard; prefer a window key the player can change (<see cref="KeyBindings.RegisterWindowKey"/>). Experimental (KILNX033).</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     A = 23,
     /// <summary>The letter B, as <see cref="A"/>. Experimental (KILNX033).</summary>
@@ -501,14 +501,14 @@ public sealed unsafe partial class UiDraw
     /// from ImGui's own navigation (Tab then stops moving the focus): claim it every frame you use it. An Escape or B that
     /// closed one of ImGui's pop-ups (a <c>Combo</c>'s list) is that press's one effect: false that frame, claimed or
     /// not. Escape and B are false too while a <see cref="UiLetterBoard"/> is open and drawn, and in the frame it cancels
-    /// (since 0.2.0-dev.32.23: the board closes first, not your window).</summary>
+    /// (since 0.2.0-dev.32.24: the board closes first, not your window).</summary>
     public bool KeyPressed(UiKey key, bool repeat = false, bool claim = false)
     {
         var t = T3;
         if (t == null) return false;
-        // a letter (0.2.0-dev.32.23) is text while a field has the keyboard, never a shortcut
+        // a letter (0.2.0-dev.32.24) is text while a field has the keyboard, never a shortcut
         if (key is >= UiKeyLetters.First and <= UiKeyLetters.Last && UiWidgets.Input.TextActive) return false;
-        // Escape and B close an open letter board first (0.2.0-dev.32.23); the board reads them itself (BoardKeyPressed)
+        // Escape and B close an open letter board first (0.2.0-dev.32.24); the board reads them itself (BoardKeyPressed)
         if (key is UiKey.Escape or UiKey.GamepadB && UiLetterBoard.HoldsBack(FrameNumber)) return false;
         return t->KeyPressed((uint)key, (repeat ? 1u : 0u) | (claim ? 2u : 0u)) != 0;
     }

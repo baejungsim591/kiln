@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// GameItemCatalog (0.2.0-dev.32.23): the items this game knows, read from its own data, for an item picker anywhere: in the
+// GameItemCatalog (0.2.0-dev.32.24): the items this game knows, read from its own data, for an item picker anywhere: in the
 // main menu, on the host, and on a client that joined another's world, where Items.All is empty (kiln.items has no world
 // registry there) and the server sends nothing. Built from what Kiln already reads on every game client:
 //  - the ids: GameNames (every ItemInfo resource of the game's data through kiln.assets, and kiln.content's new items listed
@@ -51,7 +51,7 @@ public sealed record GameItemEntry(ItemId Id, string DisplayName, string? Englis
 /// language, categories and ids, on the host, in the main menu and on a client that joined another's world alike (where
 /// <see cref="Items.All"/> is empty). For a searchable item picker on any client; its icons are <c>Ui.ItemImage(id)</c>.
 /// UiKit's <c>UiItemPicker</c> draws one. Empty until the game's data is read (a few seconds after the game starts;
-/// <see cref="Ready"/>); any thread, never waits. Since 0.2.0-dev.32.23.
+/// <see cref="Ready"/>); any thread, never waits. Since 0.2.0-dev.32.24.
 /// </summary>
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
 public static class GameItemCatalog

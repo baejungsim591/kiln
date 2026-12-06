@@ -383,7 +383,7 @@ var now = Ui.Crafting.Current;   // CraftingScreen?: AtStation, Workshop (keen::
 - Panels are Kiln overlay windows in the game's look, first placed along the screen's right edge (or `Left` / `Bottom`), stacked; the player can drag them (the spot is kept);
   their buttons take the mouse while it is over the panel, the keyboard stays the game's. They draw on the render
   thread every frame while a crafting menu is open.
-- **Keyboard and controller in a panel** (since 0.2.0-dev.32.23, experimental `KILNX033`): `Ui.Crafting.FocusPanel(panel)`
+- **Keyboard and controller in a panel** (since 0.2.0-dev.32.24, experimental `KILNX033`): `Ui.Crafting.FocusPanel(panel)`
   (what `AddPanel` returned) gives the panel the keyboard and the controller while the game's screen stays open behind
   it: its window takes the focus with the gold outline shown, the d-pad and the arrows move through its widgets, A and
   Enter use them, and the game's screen gets no key or button. Esc or B gives the focus back (a drop-down, a field or a

@@ -81,14 +81,14 @@ a screen sized for 1080p (1560 x 860, say) still fits at the player's largest Ki
 | A caption with the diamond-tipped rule | `k.Divider(x0, x1, y, caption, trailing)` (at the cursor: `ui.SectionDivider`) |
 | A key and value over a hairline | `k.Pair(x0, x1, y, key, value)` (at the cursor: `ui.ValueRow`) |
 | The inspector's foot buttons | `k.InspectorFootBottom(info)` (`UiKit.InspectorFootUnits` is its distance from the inspector's bottom edge, in units), then `ui.PlaceNextWidget` and `ui.ActionButton` |
-| The inspector's body that scrolls, with the thin rail (since 0.2.0-dev.32.23) | `k.BeginBody(id, x0, x1, top, bottom)` → `(X0, X1, Top)`, then `k.EndBody(end)` |
-| A button's own size, and a button at a point in it (since 0.2.0-dev.32.23) | `k.ButtonSize(label, compact, minUnits)`, `k.ButtonAt(x, y, label, kind, options)` (its rectangle: `k.LastButton`) |
+| The inspector's body that scrolls, with the thin rail (since 0.2.0-dev.32.24) | `k.BeginBody(id, x0, x1, top, bottom)` → `(X0, X1, Top)`, then `k.EndBody(end)` |
+| A button's own size, and a button at a point in it (since 0.2.0-dev.32.24) | `k.ButtonSize(label, compact, minUnits)`, `k.ButtonAt(x, y, label, kind, options)` (its rectangle: `k.LastButton`) |
 | Nothing to list | `k.EmptyState(list, title, hint, action)` |
 
 The inspector's text starts 35 units in from its sides: `info.X + k.U(35)` to `info.X + info.Width - k.U(35)`. Leave
 `UiKit.SectionGapUnits` under a paragraph before the next divider.
 
-### The inspector's body and its buttons (since 0.2.0-dev.32.23)
+### The inspector's body and its buttons (since 0.2.0-dev.32.24)
 
 An inspector whose text can be longer than its panel scrolls between its head and its foot, the way Kiln's Commands
 detail does: `k.BeginBody` opens the region with the text column you give and the game's thin rail and gold thumb in the
@@ -161,7 +161,7 @@ take its colours from `k.RowInk(ui.LastWidget, UiToken.Sub)`: on the cream focus
 (`UiToken.FocusInk`, `UiToken.FocusSub`), elsewhere it keeps the token you give. `k.FillShown(state)` says whether the
 fill shows. Kiln's Tools page draws its log rows this way.
 
-Group headers inside the list ("WEAPONS", "ARMOUR") are section captions (since 0.2.0-dev.32.23): name their rows with
+Group headers inside the list ("WEAPONS", "ARMOUR") are section captions (since 0.2.0-dev.32.24): name their rows with
 `_list.SetCaptions(rows)` and draw them with `ui.ListCaption("Weapons", "12")`. They scroll with the rows and the
 selection steps over them; see [UiScrollList and ListRow](game-look-ui.md#uiscrolllist-and-listrow).
 
@@ -207,7 +207,7 @@ not (never cut: a cut count reads as another number); `UiKit.CountText(count)` m
 then 12.4k, 3.1M), in the player's culture. It is a new string each call: keep it while the count stays the same.
 `rarity:` tints the slot, `disabled: true` dims it.
 
-## Picking an item (since 0.2.0-dev.32.23)
+## Picking an item (since 0.2.0-dev.32.24)
 
 `UiItemPicker` is a search box over a list of the game's items with their icons and names in the player's language,
 grouped under category captions. It reads `GameItemCatalog`, the items of the player's own game data, so it works on a
@@ -241,7 +241,7 @@ private void DrawPick(UiDraw ui)
 For a picker of your own, `GameItemCatalog.Search(text, category)` gives the matching items and `Ui.ItemImage(id)` their
 icons ([items.md](../services/items.md)).
 
-## Amounts: the stepper (since 0.2.0-dev.32.23)
+## Amounts: the stepper (since 0.2.0-dev.32.24)
 
 An amount the player sets (a production run, a stock target, a count to keep) is a stepper, not a text field:
 `k.Stepper(id, x, y, ref value, min, max, options)` draws a [-] button, the amount on a sunken plate and a [+] button.
@@ -330,7 +330,7 @@ Kiln's pages follow a few rules; follow them and your window reads like theirs.
   an item picker (`UiItemPicker`) or a list to pick from, not a text field the player types an id, an enum or a time into.
   Text fields are for words that are the player's own (a name, a search).
 - **Send when the player is done.** A slider's value goes to the server or the disk when `ui.LastWidget.Committed`
-  (a drag or a held key let go, a typed value, a wheel notch; since 0.2.0-dev.32.23), not on every frame it changes.
+  (a drag or a held key let go, a typed value, a wheel notch; since 0.2.0-dev.32.24), not on every frame it changes.
   A range that spans tenfolds (1 m to 10 km) takes a `UiSliderScale.Log` so its low end is not a few pixels
   ([ValueSlider](game-look-ui.md#valueslider)).
 - **Window shortcuts are keys.** A letter that does something in your window is `KeyBindings.RegisterWindowKey`, so it is

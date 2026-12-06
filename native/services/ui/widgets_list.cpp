@@ -468,7 +468,7 @@ bool KILN_CALL w_list_begin(KilnStr id, uint32_t count, float row_units, KilnUiL
     const float prev = mem.fresh ? 0.0f : mem.scroll_units * s;
     float scroll = prev;
     const int32_t sel_in = st->selected;
-    // section captions (0.2.0-dev.32.23): never selected; a page that names one selects the row after it
+    // section captions (0.2.0-dev.32.24): never selected; a page that names one selects the row after it
     const L::Captions caps{st->captions, st->captions ? st->caption_count : 0u};
     int32_t sel = L::past_captions(caps, L::clamp_selected(sel_in, count), 1, count);
     bool want = mem.fresh, key_moved = false, free_scroll = false;
@@ -704,7 +704,7 @@ void lists_end_to(int depth) {
 // ---- a row ----
 
 namespace {
-// A section caption row (KILN_UI_ROW_CAPTION, 0.2.0-dev.32.23): the divider at the foot of the list's next row, no item
+// A section caption row (KILN_UI_ROW_CAPTION, 0.2.0-dev.32.24): the divider at the foot of the list's next row, no item
 // (never focused, selected or clicked); outside a list, the divider at the cursor.
 uint32_t caption_row(ListCtx* c, const w::Env& e, const KilnUiRow& row) {
     if (!c) {

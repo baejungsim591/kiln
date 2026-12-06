@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Window keys (0.2.0-dev.32.23): a mod's letter shortcut for its own windows ("R: refresh", "P: pause") that the player sees,
+// Window keys (0.2.0-dev.32.24): a mod's letter shortcut for its own windows ("R: refresh", "P: pause") that the player sees,
 // changes and resets on Kiln's Keys page like every binding, and that fires only while that mod's window has the input
 // (never in play or on the game's screens). Multiple mods' windows can be open together, so their keys still clash on the
 // Keys page. Letters read straight from Dear ImGui (UiDraw.KeyPressed with UiKey.A..Z) are there too, for what the player is not meant to change.
@@ -12,7 +12,7 @@ public sealed partial class KeyBinding
     /// <summary>A window key (<see cref="KeyBindings.RegisterWindowKey"/>): it fires only while one of its mod's windows or
     /// screens has the input (the top Kiln screen is its mod's, or no screen is open and one of its mod's interactive
     /// windows is), never during play or on the game's screens. Keyboard keys only: mouse and controller inputs navigate
-    /// the window and cannot be bound to it. Since 0.2.0-dev.32.23.</summary>
+    /// the window and cannot be bound to it. Since 0.2.0-dev.32.24.</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public bool WindowOnly { get; internal set; }
 }
@@ -26,7 +26,7 @@ public static partial class KeyBindings
     /// draw callback with <see cref="UiDraw.KeyPressed(KeyBinding)"/> (or give it an <see cref="KeyBinding.OnPress"/>), and
     /// show the key in your hint bar with <see cref="HintKey"/>: the player may have moved it. Window keys sharing a key
     /// are clashes too: multiple mods' windows can be open together. Only keyboard keys (or None) are accepted, not mouse
-    /// or controller inputs, which navigate the window. Since 0.2.0-dev.32.23.
+    /// or controller inputs, which navigate the window. Since 0.2.0-dev.32.24.
     /// </summary>
     /// <example><code>
     /// _refresh = KeyBindings.RegisterWindowKey("ledger.refresh", "R", "Refresh the ledger");
@@ -63,7 +63,7 @@ public sealed unsafe partial class UiDraw
 {
     /// <summary>True once for every press of <paramref name="binding"/>'s key since the last call (<see
     /// cref="KeyBinding.TakePresses"/>): a window key (<see cref="KeyBindings.RegisterWindowKey"/>) read in your draw
-    /// callback. Since 0.2.0-dev.32.23.</summary>
+    /// callback. Since 0.2.0-dev.32.24.</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public bool KeyPressed(KeyBinding binding)
     {
@@ -72,7 +72,7 @@ public sealed unsafe partial class UiDraw
     }
 }
 
-/// <summary>The letters of <see cref="UiKey"/> (0.2.0-dev.32.23): A to Z, F among them as 28 (UiKey.F is 13).</summary>
+/// <summary>The letters of <see cref="UiKey"/> (0.2.0-dev.32.24): A to Z, F among them as 28 (UiKey.F is 13).</summary>
 internal static class UiKeyLetters
 {
     internal const UiKey First = (UiKey)23, Last = (UiKey)48;

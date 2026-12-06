@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// A crafting panel given the keyboard and the controller (UiPanelFocus.cs, 0.2.0-dev.32.23): FocusPanel only for a shown,
+// A crafting panel given the keyboard and the controller (UiPanelFocus.cs, 0.2.0-dev.32.24): FocusPanel only for a shown,
 // interactive panel of AddPanel's; the focus counts as a capture (UiEngine.CaptureWanted) so kiln.ui gives Kiln the input; the
 // panel's window takes the window focus (no NoFocusOnAppearing that frame); Esc / B, a click outside it, the panel not drawn,
 // the screen closing and the panel disposed give the focus back.

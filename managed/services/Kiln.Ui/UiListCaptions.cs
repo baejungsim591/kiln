@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Section captions in a scroll list (0.2.0-dev.32.23): group headers that scroll with the rows ("WEAPONS", "ARMOUR" over a
+// Section captions in a scroll list (0.2.0-dev.32.24): group headers that scroll with the rows ("WEAPONS", "ARMOUR" over a
 // stock list), drawn as the divider's caption and rule in the row's place, which the selection steps over (kiln.ui.widgets
 // list_begin's KilnUiListState.captions, list_row's KILN_UI_ROW_CAPTION). The list keeps the caption rows in a pinned
 // array kiln.ui reads during list_begin. Render thread.
@@ -18,7 +18,7 @@ public sealed unsafe partial class UiScrollList
     /// Names the rows that are section captions (<see cref="UiDraw.ListCaption"/>): the arrows, the d-pad, free scrolling
     /// and <see cref="ScrollToTop"/> step over them, and a <see cref="Selected"/> set on one selects the row after it. Rows
     /// count captions too (<see cref="Count"/>, <see cref="Visible"/>): build one list of captions and items and give the
-    /// caption rows here whenever it changes (null or empty: none). Kept until set again. Since 0.2.0-dev.32.23; on an
+    /// caption rows here whenever it changes (null or empty: none). Kept until set again. Since 0.2.0-dev.32.24; on an
     /// older kiln.ui the captions are plain rows the selection can land on.
     /// </summary>
     /// <example><code>
@@ -66,7 +66,7 @@ public sealed unsafe partial class UiDraw
     /// (<paramref name="caption"/> in gold capitals, the diamond-tipped rule, <paramref name="trailing"/> muted at its right
     /// end); it scrolls with the rows and is never focused, selected or clicked. Name its row in
     /// <see cref="UiScrollList.SetCaptions"/> so the selection steps over it. Outside a list it is
-    /// <see cref="SectionDivider"/>. Since 0.2.0-dev.32.23 (an older kiln.ui draws a plain row). Experimental (KILNX033).
+    /// <see cref="SectionDivider"/>. Since 0.2.0-dev.32.24 (an older kiln.ui draws a plain row). Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public void ListCaption(string caption, string? trailing = null)

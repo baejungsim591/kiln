@@ -619,14 +619,14 @@ uint32_t KILN_CALL t_slider(KilnStr id, KilnStr label, float* value, float lo, f
     return slider_impl(id, label, value, lo, hi, step, format, flags, error, nullptr);
 }
 
-// show_focus (0.2.0-dev.32.23): ImGui's navigation cursor shown, as a navigation key would (a window that took the focus on
+// show_focus (0.2.0-dev.32.24): ImGui's navigation cursor shown, as a navigation key would (a window that took the focus on
 // a press of its own: ImGui shows it only after a move)
 void KILN_CALL t_show_focus() {
     if (!ready()) return;
     ImGui::SetNavCursorVisible(true);
 }
 
-// slider_map (0.2.0-dev.32.23): knots that do not make a mapping draw the linear slider between the first and the last value
+// slider_map (0.2.0-dev.32.24): knots that do not make a mapping draw the linear slider between the first and the last value
 uint32_t KILN_CALL t_slider_map(KilnStr id, KilnStr label, float* value, const KilnUiSliderKnot* knots, uint32_t count, float step,
                                 KilnStr format, uint32_t flags, KilnStr error) {
     if (ws::map_ok(knots, count)) {
@@ -1317,7 +1317,7 @@ const KilnUiWidgetsApi kTable = {
     &t_hint, &t_info_tip, &t_focus_ring, &t_panel_begin, &t_panel_end,
     &w_list_begin, &w_list_end, &w_list_row, &w_card, &w_item_slot, &w_meter, &w_hint_bar,
     &w_item_slot_look, &w_hint_bar_size,  // 0.2.0-dev.32.9
-    &t_slider_map, &t_show_focus,         // 0.2.0-dev.32.23
+    &t_slider_map, &t_show_focus,         // 0.2.0-dev.32.24
 };
 static_assert(sizeof(kTable) == sizeof(KilnServiceHeader) + 31 * sizeof(void*), "kiln.ui.widgets: every slot filled");
 

@@ -368,7 +368,7 @@ static void pad_glyphs() {
     CHECK(L::kHintPadFamily == KILN_UI_PAD_CURRENT);
 }
 
-// section captions (0.2.0-dev.32.23): rows 0, 4 and 9 of 10 are captions; the selection steps over them
+// section captions (0.2.0-dev.32.24): rows 0, 4 and 9 of 10 are captions; the selection steps over them
 static void captions() {
     const uint32_t rows[] = {0, 4, 9};
     const L::Captions c{rows, 3};

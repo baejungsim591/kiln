@@ -210,7 +210,7 @@ inline float at_fraction(float f, float lo, float hi, float step) {
     sane_range(lo, hi);
     return snap(lo + std::clamp(f, 0.0f, 1.0f) * (hi - lo), lo, hi, step);
 }
-// ---- slider_map: a non-linear track (0.2.0-dev.32.23) ----
+// ---- slider_map: a non-linear track (0.2.0-dev.32.24) ----
 // The knots say which value each place of the track shows (KilnUiSliderKnot: at 0..1 and value, both increasing); between
 // two the slider is linear. n == 0: no mapping (the linear slider).
 struct SliderMap {

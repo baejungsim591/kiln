@@ -35,7 +35,7 @@ static void abi() {
     // added in 0.2.0-dev.32.9, after v1's 27 (a caller checks header.size first)
     CHECK(offsetof(KilnUiWidgetsApi, item_slot_look) == sizeof(KilnServiceHeader) + 27 * sizeof(void*));
     CHECK(offsetof(KilnUiWidgetsApi, hint_bar_size) == sizeof(KilnServiceHeader) + 28 * sizeof(void*));
-    CHECK(offsetof(KilnUiWidgetsApi, slider_map) == sizeof(KilnServiceHeader) + 29 * sizeof(void*));  // 0.2.0-dev.32.23
+    CHECK(offsetof(KilnUiWidgetsApi, slider_map) == sizeof(KilnServiceHeader) + 29 * sizeof(void*));  // 0.2.0-dev.32.24
     CHECK(offsetof(KilnUiWidgetsApi, show_focus) == sizeof(KilnServiceHeader) + 30 * sizeof(void*));
     CHECK(sizeof(KilnUiWidgetsApi) == sizeof(KilnServiceHeader) + 31 * sizeof(void*));
     CHECK(sizeof(KilnUiSliderKnot) == 8 && offsetof(KilnUiSliderKnot, value) == 4);

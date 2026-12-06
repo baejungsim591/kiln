@@ -293,7 +293,7 @@ internal static class GameNames
 
     /// <summary>The ids of the game's own items (every ItemInfo of its data) and of kiln.content's new items listed with
     /// them, or null while the data is read (this starts the read; <paramref name="wait"/>: on a worker, up to 10 s). Since
-    /// 0.2.0-dev.32.23 (GameItemCatalog).</summary>
+    /// 0.2.0-dev.32.24 (GameItemCatalog).</summary>
     internal static (IReadOnlyCollection<uint> Game, IReadOnlyCollection<uint> New)? ItemIds(bool wait = false) =>
         Data(wait) is { } d ? (d.Items.Keys, d.NewItems.Keys) : null;
 

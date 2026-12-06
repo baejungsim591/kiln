@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Non-linear sliders and the slider's "save now" (0.2.0-dev.32.23). UiSliderScale maps a slider's track to its values (a
+// Non-linear sliders and the slider's "save now" (0.2.0-dev.32.24). UiSliderScale maps a slider's track to its values (a
 // log scale for 1..100,000, a piecewise one with a fine start): kiln.ui.widgets' slider_map (kiln_ui_widgets.h) draws and
 // drives the slider by the same points this class answers ToPosition / ToValue with (a log scale is 33 points between its
 // ends, linear between them). UiWidgetState.Committed says when a slider's value is the one to send: a drag or a held
@@ -149,7 +149,7 @@ public sealed unsafe partial class UiDraw
     /// scale, left / right and the d-pad move the knob 1 % of the track (10 % with LT / RT held) and at least one
     /// <paramref name="step"/>, as does a wheel notch; the value is snapped to <paramref name="step"/> (0: none) and typed
     /// as a value. Everything else as <see cref="ValueSlider(string, ref float, float, float, float, string, UiWidgetOptions)"/>
-    /// (the format, the label, the gesture, <see cref="UiWidgetState.Committed"/>). On a kiln.ui older than 0.2.0-dev.32.23
+    /// (the format, the label, the gesture, <see cref="UiWidgetState.Committed"/>). On a kiln.ui older than 0.2.0-dev.32.24
     /// the track is linear between the scale's ends. True on every frame <paramref name="value"/> changes. Experimental
     /// (KILNX033).
     /// </summary>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Keyboard and controller focus for a panel beside the game's crafting and factory screens (0.2.0-dev.32.23). While the
+// Keyboard and controller focus for a panel beside the game's crafting and factory screens (0.2.0-dev.32.24). While the
 // game's screen is open the game has the keyboard and the controller; a panel there takes only the mouse while the pointer
 // is over it (kiln.ui's hover capture, UiEngine.Recount). A mod hands the focus to its panel (Ui.Crafting.FocusPanel, on a key
 // or button of its own): the panel counts as a capture (UiEngine.CaptureWanted), so kiln.ui gives Kiln the keyboard, the
@@ -20,7 +20,7 @@ public sealed unsafe partial class UiDraw
     /// <summary>
     /// Shows the keyboard and controller focus now (the gold outline on the focused widget), as a d-pad or arrow press
     /// would; it hides again when the pointer moves. For a window that takes the focus on a press of your own (Dear ImGui
-    /// shows it only after a navigation move). Nothing on an older kiln.ui. Since 0.2.0-dev.32.23.
+    /// shows it only after a navigation move). Nothing on an older kiln.ui. Since 0.2.0-dev.32.24.
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public void ShowFocus()
@@ -54,7 +54,7 @@ public static unsafe partial class Ui
         /// (<see cref="CraftingPanelOptions.Interactive"/> false), or is not one of yours. Call it from a key or button of
         /// your own (<see cref="KeyBindings.Register(string, string, Action?, string?, string?)"/> with
         /// <see cref="KeyBinding.OnGameScreens"/>: a key works on the game's screens only with it; a controller button does
-        /// either way). Any thread. Since 0.2.0-dev.32.23.
+        /// either way). Any thread. Since 0.2.0-dev.32.24.
         /// </summary>
         [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
         public static bool FocusPanel(IDisposable panel)
@@ -81,7 +81,7 @@ public static unsafe partial class Ui
         }
 
         /// <summary>Gives the keyboard and the controller back to the game's screen from whichever panel has them (none:
-        /// nothing). Any thread. Since 0.2.0-dev.32.23.</summary>
+        /// nothing). Any thread. Since 0.2.0-dev.32.24.</summary>
         [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
         public static void ReturnFocus()
         {

@@ -151,7 +151,7 @@ inline int32_t follow(int32_t selected, const Range& r) {
     return selected;
 }
 
-// Section captions (0.2.0-dev.32.23, KilnUiListState.captions): rows the selection steps over. `rows` ascending.
+// Section captions (0.2.0-dev.32.24, KilnUiListState.captions): rows the selection steps over. `rows` ascending.
 struct Captions {
     const uint32_t* rows = nullptr;
     uint32_t n = 0;

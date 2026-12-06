@@ -220,7 +220,7 @@ public sealed class LetterBoardTests : IDisposable
         Assert.Equal("A ", b.Text);  // a cancel leaves the text as it was: the caller drops it
     }
 
-    // ---- Back: the board's before the window's (0.2.0-dev.32.23) ----
+    // ---- Back: the board's before the window's (0.2.0-dev.32.24) ----
 
     [Fact]
     public void An_open_board_has_B_and_Escape_before_the_window_around_it()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Kit helpers (0.2.0-dev.32.23): the game button's own size for a label (kiln.ui.widgets' button rule, widgets_state.h
+// Kit helpers (0.2.0-dev.32.24): the game button's own size for a label (kiln.ui.widgets' button rule, widgets_state.h
 // button_width: the label plus 19 units each side, at least 170 units, 120 compact; the theme's button height, 40 units
 // compact), a button placed at a point in that size, and an inspector's scrolling body with the thin rail right of its text
 // column (Kiln's Commands detail; what Busy Hands' and the storage terminal's Look.BeginBody / ButtonWidth copied).
@@ -35,7 +35,7 @@ public sealed partial class UiKit
     /// The size in pixels <see cref="UiDraw.ActionButton"/> gives a button with <paramref name="label"/> (the part before
     /// "##"): the label in the button's type with the game's padding, at least 170 units wide (120 when
     /// <paramref name="compact"/>) and at least <paramref name="minUnits"/>; the theme's button height (40 units compact).
-    /// For laying out a row of buttons (right-aligned, two side by side) before drawing them. Since 0.2.0-dev.32.23.
+    /// For laying out a row of buttons (right-aligned, two side by side) before drawing them. Since 0.2.0-dev.32.24.
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public (float Width, float Height) ButtonSize(string label, bool compact = false, float minUnits = 0)
@@ -49,7 +49,7 @@ public sealed partial class UiKit
     }
 
     /// <summary>The game button's height in pixels: the theme's (<see cref="UiMetric.ButtonHeight"/>), 40 units
-    /// <paramref name="compact"/>. Since 0.2.0-dev.32.23.</summary>
+    /// <paramref name="compact"/>. Since 0.2.0-dev.32.24.</summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public float ButtonHeight(bool compact = false) => U(compact ? CompactButtonHeightUnits : Tokens.Metric(UiMetric.ButtonHeight));
 
@@ -58,7 +58,7 @@ public sealed partial class UiKit
     /// screen pixels in its own size (<see cref="ButtonSize"/>; <paramref name="options"/>' Compact and Width count, Width
     /// in units), at most <paramref name="maxWidth"/> pixels wide (0: any). True when clicked or activated, never while
     /// Disabled. Its rectangle is <see cref="LastButton"/> after the call; an <see cref="UiDraw.InfoTip"/> straight after it
-    /// is its tip. Since 0.2.0-dev.32.23.
+    /// is its tip. Since 0.2.0-dev.32.24.
     /// </summary>
     /// <example><code>
     /// var (w, h) = k.ButtonSize("Clear all", compact: true);
@@ -88,7 +88,7 @@ public sealed partial class UiKit
     /// under the pointer, the right stick under the focus, and the d-pad and the arrows move into and through its widgets
     /// as if they were the window's own (it is no separate stop). Lay the body out down from the answer's
     /// <see cref="UiBody.Top"/> and always end it with <see cref="EndBody"/>, with where the content ended. Since
-    /// 0.2.0-dev.32.23.
+    /// 0.2.0-dev.32.24.
     /// </summary>
     /// <example><code>
     /// var body = k.BeginBody("ledger.detail", x0, x1, headBottom, footTop);

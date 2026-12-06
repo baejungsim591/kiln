@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The item picker (0.2.0-dev.32.23): a search box over a scroll list of the game's items with their icons and names in the
+// The item picker (0.2.0-dev.32.24): a search box over a scroll list of the game's items with their icons and names in the
 // player's language, grouped under category captions, on any client (GameItemCatalog: the game's own data, so a client that
 // joined another's world has every item too). Built from the kit's own pieces: SearchField, UiScrollList with section
 // captions, ListRow with Ui.ItemImage, ListCaption. Mouse, keyboard and controller: Y / Ctrl+F to the search box, the d-pad
@@ -31,7 +31,7 @@ public enum UiItemPickerResult
 /// (<see cref="GameItemCatalog"/>: the game's own data, nothing from the server). Keep one per picker (a field) and draw it
 /// each frame into the space left in your window or panel; <see cref="Draw"/> answers <see cref="UiItemPickerResult.Picked"/>
 /// with the item in <see cref="Picked"/>. The search matches the name, the English name and the debug name, word by word.
-/// Since 0.2.0-dev.32.23.
+/// Since 0.2.0-dev.32.24.
 /// </summary>
 /// <example><code>
 /// private readonly UiItemPicker _picker = new() { Filter = i => i.Category is ItemCategory.Materials };

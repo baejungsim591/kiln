@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Window keys and letter keys (KeyBindingsWindow.cs, 0.2.0-dev.32.23): a mod's window key fires only while its mod's screen
+// Window keys and letter keys (KeyBindingsWindow.cs, 0.2.0-dev.32.24): a mod's window key fires only while its mod's screen
 // is on top (or, with no screen, one of its interactive windows is open) and never in play; two mods' window keys on one key
 // do not clash on the Keys page, a window key and a binding that fires everywhere do; the hint bar's key follows the
 // player's rebinding; UiKey's letters are kiln.ui's (kiln_ui.h KILN_UI_KEY_A..Z) and never fire while a text field types.

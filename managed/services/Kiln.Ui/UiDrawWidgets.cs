@@ -169,7 +169,7 @@ public sealed unsafe partial class UiDraw
     /// it (so a page scrolled past it never changes it). Clicking the value (or A / Enter on it) types a number: Enter
     /// commits (<see cref="UiWidgetState.Submitted"/>, clamped and snapped), Esc / B cancels. To send the value once, when the
     /// player is done (a drag or a held key let go, a typed value, a wheel notch), read <see cref="UiWidgetState.Committed"/>
-    /// of <see cref="LastWidget"/> after it (since 0.2.0-dev.32.23). A non-linear track: the <see cref="UiSliderScale"/>
+    /// of <see cref="LastWidget"/> after it (since 0.2.0-dev.32.24). A non-linear track: the <see cref="UiSliderScale"/>
     /// overload. A label of only an id ("##volume") draws no label. Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]

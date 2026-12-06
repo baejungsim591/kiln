@@ -250,7 +250,7 @@ public readonly record struct UiWidgetState(UiWidgetResult Result, float MinX, f
     /// it was held), a typed value committed, or a wheel notch; never in the middle of a drag or a held key. Kiln follows
     /// each slider's gesture for this (kiln.ui says only when one begins and ends), so <c>if (ui.LastWidget.Committed)
     /// Send(value);</c> after the slider sends once per change, with the mouse, the keyboard and a controller alike. False
-    /// for every other widget. Since 0.2.0-dev.32.23.</summary>
+    /// for every other widget. Since 0.2.0-dev.32.24.</summary>
     public bool Committed { get; init; }
 }
 

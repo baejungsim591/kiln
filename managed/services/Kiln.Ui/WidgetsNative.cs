@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // kiln.ui.widgets v1 (native/core/abi/services/kiln_ui_widgets.h): the game-look widget set (UiDrawWidgets.cs,
-// UiWidgetTypes.cs), the members added in 0.2.0-dev.32.9 (Table2: item_slot_look, hint_bar_size) and in 0.2.0-dev.32.23
+// UiWidgetTypes.cs), the members added in 0.2.0-dev.32.9 (Table2: item_slot_look, hint_bar_size) and in 0.2.0-dev.32.24
 // (Table3: slider_map, UiSliderScale.cs; show_focus, UiPanelFocus.cs). Layouts mirror the C
 // header; Kiln.Ui.Tests' WidgetsTests checks their sizes and offsets.
 using System.Runtime.InteropServices;
@@ -74,7 +74,7 @@ internal static unsafe class WidgetsNative
         public int Selected, First, Last, FirstFull, LastFull;
         public uint Count, Flags;
         public float Scroll, ScrollMax, RowHeight;
-        public uint* Captions;  // 0.2.0-dev.32.23: the caption rows, ascending (UiScrollList.SetCaptions)
+        public uint* Captions;  // 0.2.0-dev.32.24: the caption rows, ascending (UiScrollList.SetCaptions)
         public uint CaptionCount;
         public fixed uint Reserved[3];
     }
@@ -179,7 +179,7 @@ internal static unsafe class WidgetsNative
     /// <summary>KILN_UI_SLIDER_KNOTS_MAX.</summary>
     public const int KnotsMax = 64;
 
-    /// <summary>KilnUiWidgetsApi with the member added in 0.2.0-dev.32.23 (slider_map) after Table2's (null on an older
+    /// <summary>KilnUiWidgetsApi with the member added in 0.2.0-dev.32.24 (slider_map) after Table2's (null on an older
     /// kiln.ui: <see cref="T3"/>).</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Table3
@@ -203,7 +203,7 @@ internal static unsafe class WidgetsNative
         }
     }
 
-    /// <summary>The table with slider_map, or null (no kiln.ui.widgets, or one older than 0.2.0-dev.32.23).</summary>
+    /// <summary>The table with slider_map, or null (no kiln.ui.widgets, or one older than 0.2.0-dev.32.24).</summary>
     public static Table3* T3
     {
         get

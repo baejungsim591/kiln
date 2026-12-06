@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The kit's amount stepper (UiKit.Stepper, 0.2.0-dev.32.23): [-] value [+] for a whole amount between two ends, what the Busy
+// The kit's amount stepper (UiKit.Stepper, 0.2.0-dev.32.24): [-] value [+] for a whole amount between two ends, what the Busy
 // Hands 0.2.12 rewrite built by hand from two compact buttons and a plate. Both buttons are the game's (ActionButton), so the
 // mouse, Enter and A press them and the d-pad moves between them; the signs are drawn as bars (no glyph the game's font may
 // lack); a button whose way is at its end is dimmed. A press steps once, ten times with Shift or one trigger held, a hundred

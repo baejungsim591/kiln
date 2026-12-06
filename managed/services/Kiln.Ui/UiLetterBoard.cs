@@ -42,7 +42,7 @@ public enum UiLetterBoardResult
 ///     }
 /// </code>
 /// The board keeps its own copy of the text: nothing changes yours until you take <see cref="Text"/>.
-/// <para>B / Circle and Escape close the board first, never the window around it (since 0.2.0-dev.32.23): while a board
+/// <para>B / Circle and Escape close the board first, never the window around it (since 0.2.0-dev.32.24): while a board
 /// is open (<see cref="IsOpen"/>), <see cref="UiDraw.KeyPressed(UiKey, bool, bool)"/> answers false for
 /// <see cref="UiKey.Escape"/> and <see cref="UiKey.GamepadB"/> everywhere else, in the frame the board cancels too, Escape
 /// does not close the <see cref="UiScreen"/> it is on, and Kiln's menu takes no Back for that press. The next press is the
@@ -96,7 +96,7 @@ public sealed class UiLetterBoard
     /// <summary>The board is showing: <see cref="Open"/> was called or it was drawn, and it has not answered
     /// <see cref="UiLetterBoardResult.Submitted"/> or <see cref="UiLetterBoardResult.Cancelled"/> (or been
     /// <see cref="Close"/>d) since. While it is open and drawn each frame, it has Escape and B (see the class). Since
-    /// 0.2.0-dev.32.23.</summary>
+    /// 0.2.0-dev.32.24.</summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public bool IsOpen
     {
@@ -105,7 +105,7 @@ public sealed class UiLetterBoard
     }
 
     /// <summary>Closes the board without an answer (your window closed it another way): Escape and B are the window's
-    /// again from the next press. Since 0.2.0-dev.32.23.</summary>
+    /// again from the next press. Since 0.2.0-dev.32.24.</summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public void Close()
     {
@@ -113,7 +113,7 @@ public sealed class UiLetterBoard
         if (ReferenceEquals(_live, this)) Volatile.Write(ref _liveTick, 0);
     }
 
-    // ---- Back: the board's before the window's (0.2.0-dev.32.23) ----
+    // ---- Back: the board's before the window's (0.2.0-dev.32.24) ----
     // The board drawn last (render thread), the overlay frame and the time it was drawn in, and the frame a board took Back in.
     private static UiLetterBoard? _live;
     private static ulong _liveFrame, _backFrame = ulong.MaxValue;

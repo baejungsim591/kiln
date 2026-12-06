@@ -188,7 +188,7 @@ typedef struct KilnUiListState {
     float scroll;           /* out: the scroll offset, UI units (kept per id across frames and sections) */
     float scroll_max;       /* out: its largest value, UI units */
     float row_height;       /* out: one row, pixels */
-    /* 0.2.0-dev.32.23 (zero before it: no captions) */
+    /* 0.2.0-dev.32.24 (zero before it: no captions) */
     const uint32_t* captions; /* in: the rows that are section captions (list_row with KILN_UI_ROW_CAPTION), ascending;
                                  NULL: none. The arrows, the d-pad, the left stick, free scrolling and REQ_TOP never select
                                  one: they step over it to the next row (back, at the list's end) */
@@ -201,7 +201,7 @@ typedef struct KilnUiListState {
 enum {  /* KilnUiRow.row_flags */
     KILN_UI_ROW_CHEVRON = 1u,           /* a ">" at the right end: the row opens something */
     KILN_UI_ROW_SMALL_ICON = 2u,        /* the icon at text height (plate 13's list row), not the 56-unit slot */
-    KILN_UI_ROW_CAPTION = 4u,           /* 0.2.0-dev.32.23: a section caption in a list (the divider's look: the title in
+    KILN_UI_ROW_CAPTION = 4u,           /* 0.2.0-dev.32.24: a section caption in a list (the divider's look: the title in
                                            gold capitals, the diamond-tipped rule, the trailing words muted at its right
                                            end, at the row's foot), no item: never focused, selected or clicked. Name its
                                            row in KilnUiListState.captions. An older kiln.ui draws a plain row */
@@ -264,7 +264,7 @@ typedef struct KilnUiSlotLook {
     uint32_t reserved[4];
 } KilnUiSlotLook;           /* 72 bytes */
 
-/* slider_map (added in 0.2.0-dev.32.23): one point of a slider's value <-> track mapping. The track's position `at` (0 at
+/* slider_map (added in 0.2.0-dev.32.24): one point of a slider's value <-> track mapping. The track's position `at` (0 at
  * the left end, 1 at the right) shows `value`; between two points the slider is linear. */
 typedef struct KilnUiSliderKnot {
     float at;               /* 0..1, increasing from point to point (the first 0, the last 1) */
@@ -397,7 +397,7 @@ typedef struct KilnUiWidgetsApi {
      *   height may be NULL. */
     void(KILN_CALL* hint_bar_size)(const KilnUiHint* hints, uint32_t count, float* width, float* height);
 
-    /* ---- added in 0.2.0-dev.32.23: check header.size first ---- */
+    /* ---- added in 0.2.0-dev.32.24: check header.size first ---- */
 
     /* slider_map: slider with a non-linear track (a log scale, a piecewise one): `knots` (2..KILN_UI_SLIDER_KNOTS_MAX
      *   points, KilnUiSliderKnot) say which value each place of the track shows; the slider runs from the first point's
