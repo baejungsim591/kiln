@@ -49,7 +49,9 @@ Unknown keys are kept but logged as warnings (`mod my-mod: unknown key 'dependec
 Kiln.Sdk writes `kilnBuild` when it builds a mod (also into a project's own kiln.mod.json): the Kiln build of the
 Kiln.Api it compiled against, named as the runtime bundle is (`<semver>+<yyyymmdd>.<git>`, the commit's time in
 `created`). Don't write it by hand. Two dev builds both say `0.2.0-dev`, so semver can't tell a mod that uses something
-newer than the player's Kiln; the stamp can:
+newer than the player's Kiln; the stamp can. Two builds of one numbered release (`0.2.0-dev.32.23`, `0.2.0`) are the same
+Kiln whatever their commit times (a release's runtime and SDK may be built from different commits); only builds of a
+working version (`0.2.0-dev`) order by `created`, else by the day:
 - **The launcher** compares the active profile's mods with the game's runtime (its receipt, and that bundle's `created`)
   and shows "Update Kiln" on Play, naming the mods built for a newer Kiln.
 - **Kiln.Host** compares with its own Kiln.Api's stamp before the mod loads:
