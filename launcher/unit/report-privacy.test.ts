@@ -48,3 +48,15 @@ test("the browser preview's never list is the backend's, item by item, and each 
   const en = JSON.parse(readFileSync(join(locales, "en.json"), "utf8")).reportContents.never;
   for (const n of backend) expect(typeof en[n.id]).toBe("string");
 });
+
+test("every shipped locale describes the game's log tail, including German and Chinese save hints", () => {
+  for (const tag of Object.keys(exceptionWords)) {
+    const locale = JSON.parse(readFileSync(join(locales, `${tag}.json`), "utf8"));
+    expect(typeof locale.reportContents.about["game-log"]).toBe("string");
+    expect(locale.reportContents.about["game-log"].length).toBeGreaterThan(0);
+  }
+  const de = JSON.parse(readFileSync(join(locales, "de.json"), "utf8"));
+  const zh = JSON.parse(readFileSync(join(locales, "zh-CN.json"), "utf8"));
+  expect(de.supportReport.hint).toContain("Spielprotokolls");
+  expect(zh.supportReport.hint).toContain("游戏自身日志");
+});
