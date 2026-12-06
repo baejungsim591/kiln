@@ -5577,6 +5577,12 @@
           "kind": "improved"
         },
         {
+          "title": "Creature changes for joining players",
+          "text": "Creature changes made by mods (faction, size, resistances, behaviour, calming) reach players who join a server again.",
+          "area": "content",
+          "kind": "fix"
+        },
+        {
           "title": "ShroudForge after a game update",
           "text": "ShroudForge no longer refuses its clean copy of the game data after a game update (\"enshrouded.kfc.bak was replaced\").",
           "area": "compat",
