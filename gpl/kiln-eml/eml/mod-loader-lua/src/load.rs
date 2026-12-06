@@ -537,15 +537,19 @@ fn doubt_words(stem: &str, why: &str) -> String {
     )
 }
 
-/// kiln-eml (review of the stale-game-data fix): the working baseline of `stem` (`<stem>.kfc.bak`, its resource backup and
-/// its seal, those of them that are there) moved out of the game folder into a generation of its own under
+/// kiln-eml (review of the stale-game-data fix): the working baseline of `stem` (`<stem>.kfc.bak`, its resource backup,
+/// its seal and ShroudForge's record of it, those of them that are there) moved out of the game folder into a generation of its own under
 /// `kiln/eml/backups/outdated/<stem>/`, before a new pair takes their names: replaced pairs are set aside, never
 /// overwritten. The header backup goes first, so a start interrupted in between finds no header backup and takes the
 /// pair anew (what is left of the old one is set aside then). Only the generation just made is kept (the disk holds at
 /// most one old pair). None when there was nothing to move.
 fn set_aside_backups(root: &std::path::Path, stem: &str) -> std::io::Result<Option<std::path::PathBuf>> {
     crate::ownership::check_stem(stem)?;
-    let names = [format!("{stem}.kfc.bak"), format!("{stem}.kfc_resources.bak"), format!("{stem}.kfc.bak.integrity")];
+    // KR-HZYQ: Kiln's ShroudForge fork's record of the pair (`<stem>.kfc.baseline.json`, sizes and SHA-256s) goes with it,
+    // as ShroudForge moves this seal with its pair. Left behind, it describes the old pair, and ShroudForge's next start
+    // refuses the new one ("was replaced since it was made together with").
+    let names = [format!("{stem}.kfc.bak"), format!("{stem}.kfc_resources.bak"), format!("{stem}.kfc.bak.integrity"),
+        format!("{stem}.kfc.baseline.json")];
     let mut found = Vec::new();
     for name in &names {
         let from = root.join(name);
@@ -1193,6 +1197,26 @@ mod kiln_tests {
         rewrite(&dir, "updated fixture", b"content another program wrote");
         assert!(format!("{:#}", create_backup(&kfc).unwrap_err()).contains("are not the files Steam installed"));
         assert!(!dir.join("g.kfc.bak").exists() && !dir.join("g.kfc_resources.bak").exists());
+        std::fs::remove_dir_all(library).unwrap();
+    }
+    // kiln-eml (KR-HZYQ, 2026-12-06): Kiln's ShroudForge fork keeps its own record of the pair it made,
+    // `<stem>.kfc.baseline.json` (sizes and SHA-256s). kiln-eml replaced the pair after a game update and left that record
+    // behind; the next ShroudForge start found the new pair "replaced since it was made" and, with the game files built
+    // over it, refused every asset mod. The record moves with the pair it describes, as ShroudForge moves kiln-eml's seal.
+    #[test]
+    fn a_replaced_pair_takes_shroudforges_record_of_it_along() {
+        let (library, dir) = library_fixture("sf-record");
+        let kfc = dir.join("g.kfc");
+        create_backup(&kfc).unwrap();
+        let record = br#"{"scheme":"kiln-sf-baseline 1","target":"g","files":{}}"#;
+        std::fs::write(dir.join("g.kfc.baseline.json"), record).unwrap();
+        rewrite(&dir, "updated fixture", b"content of the updated game");
+        steam_lists(&library, &dir, "27093864");
+        create_backup(&kfc).unwrap();
+        assert!(!dir.join("g.kfc.baseline.json").exists(), "ShroudForge's record of the old pair stays behind");
+        let kept = set_aside_generations(&dir);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(std::fs::read(kept[0].join("g.kfc.baseline.json")).unwrap(), record);
         std::fs::remove_dir_all(library).unwrap();
     }
     // kiln-eml (stale game data, HadToRegister 2026-11-26): a working baseline that an earlier start (with no Steam proof
