@@ -70,7 +70,7 @@
     "native/services/repl/msgcore.h:232-237": {"text": "inline void rx_set_size", "offset": 2},
     "native/services/repl/msgcore.h:250": "constexpr uint32_t kRxJumpRoom",
     "native/services/repl/net.cpp:34-55": "const KilnReplNetApi",
-    "native/services/repl/remap.cpp:121": "void remap_component",
+    "native/services/repl/remap.cpp:125": "void remap_component",
     "native/services/repl/repl.cpp:104-107": "void d_send_step(uintptr_t",
     "native/services/repl/repl.cpp:159-200": "bool read_registry_raw",
     "native/services/repl/repl.cpp:316-319": "const KilnReplApi kTable",

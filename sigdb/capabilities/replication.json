@@ -31,7 +31,7 @@
             "native/services/repl/layout.h:153 kIndexOffsets 0x280 (u16 per component index)",
             "native/services/repl/layout.h:151 kStateHeader 8 (component data at state + 8 + offset)"
           ],
-          "at": "native/services/repl/remap.cpp:46"
+          "at": "native/services/repl/remap.cpp:50"
         }
       ],
       "api": [
@@ -40,8 +40,8 @@
       ],
       "evidence": [
         "managed/services/Kiln.Replication/ReplicationCapabilities.cs:90-92",
-        "managed/services/Kiln.Replication/Remap.cs:385-430",
-        "managed/services/Kiln.Replication/Remap.cs:211-222",
+        "managed/services/Kiln.Replication/Remap.cs:386-431",
+        "managed/services/Kiln.Replication/Remap.cs:212-223",
         "native/services/repl/remap.cpp:1-14"
       ],
       "confidence": "checked",

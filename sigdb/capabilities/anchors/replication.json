@@ -3,8 +3,8 @@
   "area": "replication",
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/replication.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
-    "managed/services/Kiln.Replication/Remap.cs:211-222": "/// <summary>A client",
-    "managed/services/Kiln.Replication/Remap.cs:385-430": {"text": "/// <summary>Every keen", "offset": 2},
+    "managed/services/Kiln.Replication/Remap.cs:212-223": "/// <summary>A client",
+    "managed/services/Kiln.Replication/Remap.cs:386-431": {"text": "/// <summary>Every keen", "offset": 2},
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:86-88": "// managed rows (no sigdb",
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:90-92": "ServiceCaps.Report(ItemRemap",
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:93-95": "var msgs = ReplNetNative",
@@ -21,7 +21,7 @@
     "native/services/repl/messages.cpp:401": "r->size = length;",
     "native/services/repl/messages.cpp:431": "g_sites[0] = msg::RxSite",
     "native/services/repl/remap.cpp:1-14": "// SPDX-License-Identifier",
-    "native/services/repl/remap.cpp:46": "void remap_sites(const",
+    "native/services/repl/remap.cpp:50": "void remap_sites(const",
     "native/services/repl/track.cpp:1-23": "// SPDX-License-Identifier",
     "native/services/repl/track.cpp:15": "// create tick) for peer_entities"
   }
