@@ -30,7 +30,7 @@
 // - Ids: EMF 0.6.22's ids may hold ','; Kiln's keys may not. key_of() is the identity for every id without a comma
 //   (and not ending in its suffix), else commas become '.' and "::" + the 48-bit comma mask in hex is appended.
 // - Limits are kiln.markers': none on a game's own markers (since 0.2.0-dev.32.25; 128 per mod and 512 in all before;
-//   EMF 256 and 1024), what kiln:markers v1 carries on sent ones (128 per mod across players, 512 a player, ...); a
+//   EMF 256 and 1024), what kiln:markers v1 carries on sent ones (128 per mod per player, 512 a player in total, ...); a
 //   call over one answers EMF's failure (false, or that marker left out of marker_send's count), logged once per kind.
 // - marker_send / marker_unsend off the server's tick thread are kept in order and carried out at the next server
 //   step (they answer 0 then; no limit on how many wait since 0.2.0-dev.32.25, 1024 before); a joined client's game
@@ -490,7 +490,10 @@ uint32_t send_one(const KilnMarkersApi* k, ModMarkers& st, uint32_t player, cons
         for (auto it = st.sent.begin(); it != st.sent.end();) {
             if (it->first.first && it->first.second == w.id) {
                 KilnMarkerResult r = result();
-                k->unsend(m->owner, it->first.first, kstr(w.key), &r);
+                if (k->unsend(m->owner, it->first.first, kstr(w.key), &r) != KILN_OK || !r.committed) {
+                    ++it;  // a full view may keep a suppression: retry it on the next broadcast send
+                    continue;
+                }
                 it = st.sent.erase(it);
             } else {
                 ++it;

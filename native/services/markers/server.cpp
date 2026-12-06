@@ -169,6 +169,17 @@ const Server::Spec1* Server::effective_identity(const Pub& p, uint64_t identity,
 
 const Server::Spec1* Server::effective(const Pub& p, const Link& l, const std::string& key) const { return effective_identity(p, l.identity, key); }
 
+// How many of p's records one view (connection identity) holds: the broadcast, with that identity's layer over it.
+uint32_t Server::pub_view(const Pub& p, uint64_t identity) const {
+    uint32_t n = static_cast<uint32_t>(p.B.size());
+    if (auto layer = p.P.find(identity); layer != p.P.end())
+        for (const auto& [k, ov] : layer->second) {
+            if (!ov.suppress) ++n;
+            if (p.B.count(k)) --n;  // the override stands in for (or hides) a broadcast record
+        }
+    return n;
+}
+
 void Server::recount(Link& l) {
     l.eff = l.followed = 0;
     for (const auto& [o, p] : pubs_) {
@@ -420,10 +431,12 @@ KilnResult Server::send(KilnOwner owner, KilnEntity recipient, const KilnMarkerS
 
     if (!identical) {
         // the projected counts, before anything changes
-        if (!existed) {
-            if (p->count >= kPerPublisherSent)
-                return refuse(r, KILN_MARKER_FULL, "Full: '%s' has %u sent markers (broadcast and per-player together; the most)", ns.c_str(), kPerPublisherSent);
-            if (!to && broadcast_ >= kBroadcastRecords) return refuse(r, KILN_MARKER_FULL, "Full: %u broadcast markers (the most)", kBroadcastRecords);
+        if (!existed && !to) {
+            // every player sees the broadcast, also one who joins later
+            if (p->B.size() >= kPerPublisherSent)
+                return refuse(r, KILN_MARKER_FULL, "Full: '%s' broadcasts %u markers (the most a player can be sent of one mod)", ns.c_str(),
+                              kPerPublisherSent);
+            if (broadcast_ >= kBroadcastRecords) return refuse(r, KILN_MARKER_FULL, "Full: %u broadcast markers (the most)", kBroadcastRecords);
         }
         if (!to) {
             const int f = (s.follow ? 1 : 0) - (old_b && old_b->follow ? 1 : 0);
@@ -436,6 +449,9 @@ KilnResult Server::send(KilnOwner owner, KilnEntity recipient, const KilnMarkerS
         for (const Delta& d : deltas) {
             const int de = (d.after ? 1 : 0) - (d.before ? 1 : 0);
             const int df = (d.after && d.after->follow ? 1 : 0) - (d.before && d.before->follow ? 1 : 0);
+            if (de > 0 && pub_view(*p, d.l->identity) + de > kPerPublisherSent)
+                return refuse(r, KILN_MARKER_FULL, "Full: a recipient (peer 0x%x) would see more than %u markers of '%s'", d.l->peer, kPerPublisherSent,
+                              ns.c_str());
             if (de > 0 && d.l->eff + de > kPeerEffective)
                 return refuse(r, KILN_MARKER_FULL, "Full: a recipient (peer 0x%x) would see more than %u markers", d.l->peer, kPeerEffective);
             if (df > 0 && d.l->followed + df > kPeerFollowed)
@@ -559,6 +575,14 @@ KilnResult Server::unsend(KilnOwner owner, KilnEntity recipient, KilnStr key, Ki
     if (!exists)
         return refuse(r, KILN_MARKER_NOT_FOUND, to ? "NotFound: '%s' sent no marker '%s' to player %u" : "NotFound: '%s' broadcasts no marker '%s'",
                       ns.c_str(), k.c_str(), recipient);
+    if (to && p->P.find(to->identity)->second.find(k)->second.suppress)
+        if (auto b = p->B.find(k); b != p->B.end()) {  // the broadcast record shows again for that player: within its limits
+            if (pub_view(*p, to->identity) + 1 > kPerPublisherSent)
+                return refuse(r, KILN_MARKER_FULL, "Full: player %u would see more than %u markers of '%s'", recipient, kPerPublisherSent, ns.c_str());
+            if (to->eff + 1 > kPeerEffective) return refuse(r, KILN_MARKER_FULL, "Full: player %u would see more than %u markers", recipient, kPeerEffective);
+            if (b->second.follow && to->followed + 1 > kPeerFollowed)
+                return refuse(r, KILN_MARKER_FULL, "Full: player %u would see more than %u followed markers", recipient, kPeerFollowed);
+        }
     const char* why = nullptr;
     if (!store_.server_change(owner, KILN_MARKER_REMOVED, to ? KILN_MARKER_SERVER_TARGET : KILN_MARKER_SERVER_BROADCAST, to ? to->entity : 0,
                               to ? to->generation : 0, k, 1, KILN_MARKER_API, true, &why))
@@ -659,10 +683,6 @@ KilnResult Server::suppress_sent(KilnOwner owner, KilnEntity recipient, KilnStr 
     }
     const Spec1* was = p ? effective(*p, *to, k) : nullptr;
     if (!was) return refuse(r, KILN_MARKER_NOT_FOUND, "NotFound: player %u sees no marker '%s' of '%s' to suppress", recipient, k.c_str(), ns.c_str());
-    if (!old) {
-        if (p->count >= kPerPublisherSent)
-            return refuse(r, KILN_MARKER_FULL, "Full: '%s' has %u sent markers (broadcast and per-player together; the most)", ns.c_str(), kPerPublisherSent);
-    }
     const char* why = nullptr;
     if (!store_.server_change(owner, old ? KILN_MARKER_UPDATED : KILN_MARKER_ADDED, KILN_MARKER_SERVER_TARGET, to->entity, to->generation, k, 1,
                               KILN_MARKER_API, true, &why))
@@ -725,6 +745,11 @@ KilnResult Server::clear_sent(KilnOwner owner, KilnEntity recipient, KilnMarkerR
         r->status = KILN_MARKER_ACCEPTED;
         r->committed = 1;
         return KILN_OK;
+    }
+    if (to) {  // that player's view of the mod becomes its broadcast (at most 128): the total must stay within 512
+        const uint32_t was = pub_view(*p, to->identity), now = static_cast<uint32_t>(p->B.size());
+        if (now > was && to->eff + (now - was) > kPeerEffective)
+            return refuse(r, KILN_MARKER_FULL, "Full: player %u would see more than %u markers", recipient, kPeerEffective);
     }
     const char* why = nullptr;
     if (!store_.server_change(owner, KILN_MARKER_CLEARED, to ? KILN_MARKER_SERVER_TARGET : KILN_MARKER_SERVER_BROADCAST, to ? to->entity : 0,
@@ -1120,7 +1145,6 @@ void Server::on_map_delete(Link& l, const wire::MapDelete& m, uint64_t now) {
         l.view.erase(v);  // the client dropped it: it goes again under a new wire id
         mark();
     };
-    if (!old && p->count >= kPerPublisherSent) return refuse("its publisher has 128 sent markers (the most)");
     const char* why = nullptr;
     if (!store_.server_change(p->owner, KILN_MARKER_REMOVED, KILN_MARKER_SERVER_TARGET, l.entity, l.generation, m.key, 1,
                               KILN_MARKER_PLAYER_DELETED, true, &why))
@@ -1276,6 +1300,16 @@ void Server::build_snapshot(Link& l, uint64_t now) {
         log(KILN_LOG_WARN, "markers: peer 0x%x takes at most %u markers; its view has %u: nothing is sent until it has room", l.peer, limit,
             static_cast<unsigned>(cur.size()));
         return;
+    }
+    {  // every receiver refuses more than 128 of one namespace (send keeps each view within it; this never sends one)
+        std::map<std::string_view, uint32_t> per_ns;
+        for (const auto& [k, s] : cur)
+            if (++per_ns[std::get<0>(k)] > kPerPublisherSent) {
+                l.refused = wire::kAckFull;
+                log(KILN_LOG_WARN, "markers: peer 0x%x's view has more than %u markers of '%s': nothing is sent until it has room", l.peer,
+                    kPerPublisherSent, std::get<0>(k).c_str());
+                return;
+            }
     }
     std::map<EKey, ViewRow> view;
     std::vector<wire::Record> recs;

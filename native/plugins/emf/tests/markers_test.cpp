@@ -906,6 +906,27 @@ static void test_unsend(const EmfApi& t) {
     CHECK(t.marker_unsend(0, "k") == 0 && count_calls("unsend") == 0);
 }
 
+static void test_broadcast_unsend_full(const EmfApi& t) {
+    fresh();
+    g_side = KILN_SIDE_SERVER;
+    players = {5, 6};
+    EmfMarker m = marker("k");
+    CHECK(one(t, 0, m) == 2);
+    CHECK(t.marker_unsend(6, "k") == 1);
+    // Revealing the broadcast can exceed the player's view limit: keep the suppression tracked for a retry.
+    const auto unsend = fake.unsend;
+    fake.unsend = +[](KilnOwner, KilnEntity, KilnStr, KilnMarkerResult* r) -> KilnResult {
+        reset(r);
+        return status(r, KILN_MARKER_FULL, "Full: player would see more than 128 markers");
+    };
+    m.text = "updated while full";
+    CHECK(one(t, 0, m) == 1 && suppressed.count({mod_a.owner, 6, "k"}));
+    fake.unsend = unsend;  // room again: the same broadcast must retry the refused removal
+    calls.clear();
+    CHECK(one(t, 0, m) >= 1 && !suppressed.count({mod_a.owner, 6, "k"}));
+    CHECK(count_calls("unsend 6 k") == 1);
+}
+
 static void test_server_catalog(const EmfApi& t) {
     fresh();
     g_side = KILN_SIDE_SERVER;
@@ -1001,6 +1022,7 @@ int main(int argc, char** argv) {
     test_types(t);
     test_send(t);
     test_unsend(t);
+    test_broadcast_unsend_full(t);
     test_server_catalog(t);
     markers_shutdown();
     std::printf("markers_test: %d checks, %d failures\n", checks, failures);

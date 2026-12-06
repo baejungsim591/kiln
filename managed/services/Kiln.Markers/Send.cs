@@ -28,9 +28,10 @@ public static unsafe partial class Markers
     /// <see cref="MarkerResult.Refused"/> cannot (no Kiln, a surface or the catalog missing on their side, still in the
     /// handshake, or their marker link is full or stalled); the reason starts with <c>Partial</c>, <c>RequiresClient</c>,
     /// <c>NotReady</c> or <c>Full</c>. Not stored (<see cref="MarkerResult.Committed"/> false): <c>NotFound</c> (the player is
-    /// not connected), <c>NotReady</c> (no server world), <c>Full</c> (128 sent markers per mod, 512 in the broadcast and
-    /// 512 per player: what the marker link carries; no limit in all since 0.2.0-dev.32.25, 1024 before; 64 followed per
-    /// player, 128 followed entities), <c>CatalogNotReady</c>,
+    /// not connected), <c>NotReady</c> (no server world), <c>Full</c> (128 per mod per player, 512 per player in total:
+    /// limits of the marker link; the broadcast counts for every player, also later joins; a send to one player over a
+    /// limit is refused for that player only; per player since 0.2.0-dev.32.25, 128 per mod across all players before; no
+    /// limit in all since 0.2.0-dev.32.25, 1024 before; 64 followed per player, 128 followed entities), <c>CatalogNotReady</c>,
     /// <c>InvalidAnchor</c>. Delivery counts are the transport's, not proof that a player saw it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="marker"/>, its id or its text is null.</exception>
     /// <exception cref="ArgumentException">A value outside the rules of <see cref="MarkerSpec"/>, an icon that is not in
@@ -92,7 +93,8 @@ public static unsafe partial class Markers
     /// <param name="player">The layer: <see cref="EntityId.None"/> for the broadcast, else a connected player.</param>
     /// <param name="id">The marker's key.</param>
     /// <returns><c>Ok</c> (or a partial delivery as with <see cref="Send"/>), <c>NotFound</c> (no such marker in that layer,
-    /// or the player is not connected), <c>NotReady</c>, <c>Full</c> (the step's change queue).</returns>
+    /// or the player is not connected), <c>NotReady</c>, <c>Full</c> (the step's change queue, or removing a player's
+    /// suppression would show that player more than 128 of the mod's markers, 512 in total or 64 followed).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="id"/> is not a key (1 to 64 of <c>A-Z a-z 0-9 _ . : -</c>).</exception>
     /// <exception cref="KilnUnavailableException"><c>markers.send</c> is off.</exception>
@@ -125,7 +127,8 @@ public static unsafe partial class Markers
     /// <see cref="MarkerResult.Affected"/> 0.</summary>
     /// <param name="player">A connected player, or <see cref="EntityId.None"/> (the default) for everything.</param>
     /// <returns><c>Ok</c> (or a partial delivery as with <see cref="Send"/>), <c>NotFound</c> (the player is not connected),
-    /// <c>NotReady</c>, <c>Full</c>.</returns>
+    /// <c>NotReady</c>, <c>Full</c> (the step's change queue, or the broadcast showing again would give that player more
+    /// than 512 markers in total).</returns>
     /// <exception cref="KilnUnavailableException"><c>markers.send</c> is off.</exception>
     /// <exception cref="InvalidOperationException">Not called from a mod's code, or not on the tick thread.</exception>
     [ServerOnly, TickThreadOnly, RequiresCapability("markers.send")]

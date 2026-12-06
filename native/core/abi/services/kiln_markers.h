@@ -26,7 +26,9 @@
  *
  * Limits (policy, not engine limits): no count limit on local records (since 0.2.0-dev.32.25; 128 per namespace, 512
  * local and 1024 on a client in all before); 512 received records and 128 of one namespace (what kiln:markers v1
- * carries); at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
+ * carries). Sent (send): 128 per mod per player, 512 per player in total (limits of the marker link; per player since
+ * 0.2.0-dev.32.25, 128 per namespace across all players before): each player's view (the broadcast, which counts for
+ * every player and later joins, with that player's layer over it) stays within them, else FULL for that call; at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
  * dispatch, the next one is FULL; 64 distinct namespaces per process. Text is interned in a process-lifetime arena:
  * 4 MiB in all and 256 KiB of new text per namespace; the same text again costs nothing, and nothing is given back on
  * removal (FULL when exhausted). Nothing is ever evicted.
