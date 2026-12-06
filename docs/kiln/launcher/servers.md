@@ -416,7 +416,10 @@ host's file manager shows it (`/` when the login starts there, an absolute path,
 Optional: the host panel's address (shown as a button) and a speed limit in KiB/s. Plain FTP needs the player's
 "I understand" (the password and files travel unencrypted). Link tries the connection first and says when the folder
 shows neither `enshrouded_server.exe` nor `enshrouded_server.json` (Link anyway). Reading a linked FTP/FTPS server
-requires the game folder and `enshrouded_server.exe` to be visible; a missing optional mod folder does not stop the read.
+requires the game folder and, in it, `enshrouded_server.exe` or Kiln's record of a server start there
+(`kiln/state/boot.json` with side `server`: Kiln writes it only beside the running server's own .exe), for hosts whose
+login hides the .exe (G-Portal, 0.2.0-dev.32.24). A Kiln receipt alone is not enough. A missing optional mod folder
+does not stop the read.
 The record: `<data>/servers/<id>.json` (runner `rented`, no folder) and
 `<data>/servers/rented/<id>/connection.json` (`RentedSpec`: host, port, protocol, user, auth kind and key path, dir,
 pin, plainOk, limitKib, panelUrl), never the password.

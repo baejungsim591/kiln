@@ -65,6 +65,10 @@ pub trait Transport: Send {
     fn list(&mut self, dir: &RPath) -> Result<Option<Vec<Entry>>>;
     /// None when nothing is there.
     fn stat(&mut self, p: &RPath) -> Result<Option<Entry>>;
+    /// For a small proof file: verify the kind without following a link (FTP's MLST/SIZE may follow one).
+    fn stat_no_follow(&mut self, p: &RPath) -> Result<Option<Entry>> {
+        self.stat(p)
+    }
     /// Writes the file's bytes from `offset` on into `to`; the count.
     fn get(&mut self, p: &RPath, offset: u64, to: &mut dyn Write) -> Result<u64>;
     /// Creates or replaces the file with `from`'s bytes; with `offset` > 0, appends them at that size (a resumed upload).
@@ -306,9 +310,17 @@ impl Session {
         self.retry(|t, _| t.stat(p))
     }
 
-    /// Reads a small file whole (at most `max` bytes); None when it is not there.
+    /// Reads a small file whole (at most `max` received bytes), with no linked parents or leaf; None when absent.
     pub fn read(&mut self, p: &RPath, max: u64) -> Result<Option<Vec<u8>>> {
-        let Some(e) = self.stat(p)? else { return Ok(None) };
+        let mut dir = RPath::root();
+        for name in p.segments().take(p.depth().saturating_sub(1)) {
+            dir = dir.child(name)?;
+            let Some(e) = self.retry(|t, _| t.stat_no_follow(&dir))? else { return Ok(None) };
+            if e.kind != Kind::Dir {
+                return Err(Error::new(ErrorCode::Refused, format!("{dir} on the server is not a plain folder")));
+            }
+        }
+        let Some(e) = self.retry(|t, _| t.stat_no_follow(p))? else { return Ok(None) };
         if e.kind != Kind::File {
             return Err(Error::invalid(format!("{p} on the server is not a file")));
         }
@@ -318,7 +330,7 @@ impl Session {
         let mut buf = Vec::new();
         self.retry_data(|t, _| {
             buf.clear();
-            t.get(p, 0, &mut buf)
+            t.get(p, 0, &mut Bounded { buf: &mut buf, max })
         })?;
         Ok(Some(buf))
     }
@@ -525,6 +537,25 @@ impl Session {
             }
             Some(_) => self.remove_file_as(p, stored),
         }
+    }
+}
+
+/// Enforces the small-file cap during a transfer too: a host's stat can be stale or understate the size.
+struct Bounded<'a> {
+    buf: &'a mut Vec<u8>,
+    max: u64,
+}
+
+impl Write for Bounded<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() as u64 > self.max.saturating_sub(self.buf.len() as u64) {
+            return Err(std::io::Error::new(std::io::ErrorKind::FileTooLarge, "the small file exceeded its download limit"));
+        }
+        self.buf.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
