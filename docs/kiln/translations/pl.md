@@ -12,8 +12,10 @@ Below: the choices the translation made, its glossary, and what a native speaker
 pl-PL text table (read from an installed client's `enshrouded.kfc`, the same texts Kiln reads at runtime): the
 "(game)" rows below are the game's wording; change them only if the game changes them.
 
-Files: `launcher/src/i18n/pl.json` (4010 texts) and `runtime/locales/pl.json` (805 texts). Both checks pass with 0 texts
-left out. Machine translation by an AI agent: please read it as a native speaker would.
+As of this review, `launcher/src/i18n/pl.json` contains 6461 text values and `runtime/locales/pl.json` contains 1022 text values
+(including additional Polish plural forms). Structural checks pass, but the launcher has 1173 of 7122 source texts
+untranslated and the runtime has 455 of 1447 source texts untranslated (plural groups counted once). Those texts fall back
+to English; this lane does not add keys. Machine translation by an AI agent: please read it as a native speaker would.
 
 ## Address form
 - Informal "ty", lower case in the middle of a sentence ("twoje mody", "Zamknij grę"), as Polish games and launchers do.
@@ -82,7 +84,7 @@ left out. Machine translation by an AI agent: please read it as a native speaker
 | workshop (world setting) | warsztat (game): "Prędkość produkcji warsztatu" |
 | recipe | receptura (game) |
 | equipment (worn gear) / inventory | wyposażenie / ekwipunek (game: "Ekwipunek" is the inventory screen) |
-| consumables | jednorazowe (game: "przedmioty jednorazowe") |
+| consumables | jednorazowe (shortened from the game's "Przedmioty jednorazowego użytku", loca ID 1601110851) |
 | blueprints | schematy (game) |
 | durability | trwałość (game) |
 | grappling hook | hak z liną (game) |
@@ -110,16 +112,19 @@ left out. Machine translation by an AI agent: please read it as a native speaker
    Settings with no game label kept Kiln's wording: "Pogoda", "Osłabienie z głodu" (the game's closest is "Tryb śmierci
    głodowej"), "Zdobywane surowce", "Premia zagrożenia", "Siła klątwy", and the tombstone options. Is "Tier" (save editor
    item filter) better as a Polish word?
-2. **DLSS modes** are translated as Polish games usually show them: Jakość, Zrównoważony, Wydajność, Ultrawydajność,
-   Ultrajakość (`graphics.mode.*` in game, DLSS labels in launcher settings). If Enshrouded's Polish menu keeps the English
-   names, change them back.
+2. **DLSS modes**: the game table confirms Jakość (loca ID 1442456054), Wydajność (952609214), Ultrawydajność
+   (318966959) and Ultrajakość (3956544914). Kiln uses Zrównoważony for Balanced; the table also has "Balance" →
+   "Równowaga" (1905947454), but its menu context was not verified. Please check the Balanced label in the actual game menu
+   before changing it (`graphics.mode.*` in game, DLSS labels in launcher settings).
 3. **"Runtime" = "Środowisko"**: a short Polish word for the page; some Polish modders may prefer "Runtime".
 4. **"Cook" = "przygotować"**: neutral; the furnace pun of Kiln ("wypalić") was not used. Check it reads clearly.
 5. **Confirm words keep Polish letters** (usuń, wyczyść, przywróć, przełącz): typed exactly. If ASCII words are wanted
    (e.g. "skasuj", "odzyskaj"), change them.
 6. **Steam's Polish labels** in Deck help and launch-option hints: Biblioteka, Właściwości, Ogólne, Opcje uruchamiania,
-   Zasilanie, Przełącz na pulpit, Dodaj do biblioteki grę spoza Steam, Dodaj wybrane programy, Spoza Steam,
-   "Zweryfikuj spójność plików gry". Please match the current Steam client.
+   Zasilanie, Przełącz na pulpit, Dodaj grę spoza Steam do mojej biblioteki…, Dodaj wybrane programy, Spoza Steam,
+   "Sprawdź spójność plików gry". Checked read-only against the installed client's `steamui/localization/steamui_polish-json.js`
+   on 2026-12-06 (`Menu_AddNonSteam`, `AddNonSteam_AddSelected`, `SwitchToDesktop`, `LibraryTab_NonSteam`,
+   `AppProperties_LocalFilesVerify_game`); the legacy `public/steamui_polish.txt` agrees on the changed labels.
 7. **Compass letters** on the admin map stay N, NE, E... (Polish "Pn-Wsch" was too wide for the map); "W" there means west.
 8. Polish quotes „…” are used where English has “…”; straight quotes where English has straight ones.
 9. Kiln terms kept as English loanwords: loader, hook, modpack, launcher, tick, proxy, preset, Rich Presence.

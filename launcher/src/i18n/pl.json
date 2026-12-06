@@ -1727,7 +1727,7 @@
       "switchToDesktop": "Przełącz na pulpit",
       "gameModeStep2": "Otwórz Steam. W menu {games} wybierz {addNonSteam}.",
       "games": "Gry",
-      "addNonSteam": "Dodaj do biblioteki grę spoza Steam",
+      "addNonSteam": "Dodaj grę spoza Steam do mojej biblioteki…",
       "gameModeStep3": "{browse} do AppImage Kiln Launcher, zaznacz go, {addSelected}.",
       "browse": "Przeglądaj",
       "addSelected": "Dodaj wybrane programy",
@@ -3762,7 +3762,7 @@
     },
     "staleBackup": "Ta kopia pochodzi z wcześniejszej wersji gry: gra została zaktualizowana od jej powstania. Kiln nie porównuje z nią danych gry i niczego z niej nie przywraca; następne uruchomienie z modem EML zrobi nową kopię.",
     "nothingToDo": "Nic nie trzeba robić.",
-    "removeHow": "Aby usunąć zmiany EML, wyłącz mody EML i uruchom grę przez Kiln: jego zapis archiwów sprawdza własność i przywraca tylko to, co na pewno sam zapisał (także we wcześniejszych wersjach Kiln). Gdy nie może, zostawia dane w spokoju i pisze tutaj dlaczego; wtedy włącz dowolny mod EML na jedno uruchomienie i znowu go wyłącz albo użyj w Steam opcji \"Zweryfikuj spójność plików gry\".",
+    "removeHow": "Aby usunąć zmiany EML, wyłącz mody EML i uruchom grę przez Kiln: jego zapis archiwów sprawdza własność i przywraca tylko to, co na pewno sam zapisał (także we wcześniejszych wersjach Kiln). Gdy nie może, zostawia dane w spokoju i pisze tutaj dlaczego; wtedy włącz dowolny mod EML na jedno uruchomienie i znowu go wyłącz albo użyj w Steam opcji \"Sprawdź spójność plików gry\".",
     "othersKept": "Dane innych loaderów zostają; launcher nigdy nie kopiuje wspólnych kopii bezpośrednio."
   },
   "folderNotes": {
@@ -3924,7 +3924,7 @@
     "undo": "Cofnij przeniesienie",
     "offer": "W folderze gry są pliki innego loadera modów, a mody EML w Kiln nie mogą obok nich ruszyć. Kiln może je odsunąć na bok.",
     "moveAside": "Odsuń pliki",
-    "explain": "Inny loader modów zostawił w folderze gry pliki archiwów i kopie zapasowe, o których Kiln nie może udowodnić, że sam je zapisał. Najpierw zweryfikuj pliki gry w Steam (Właściwości gry, Zainstalowane pliki, \"Zweryfikuj spójność plików gry\"). Potem Kiln przeniesie poniższe pliki do folderu w kiln/eml/displaced. Nic nie zostanie usunięte, a przeniesienie możesz cofnąć.",
+    "explain": "Inny loader modów zostawił w folderze gry pliki archiwów i kopie zapasowe, o których Kiln nie może udowodnić, że sam je zapisał. Najpierw zweryfikuj pliki gry w Steam (Właściwości gry, Zainstalowane pliki, \"Sprawdź spójność plików gry\"). Potem Kiln przeniesie poniższe pliki do folderu w kiln/eml/displaced. Nic nie zostanie usunięte, a przeniesienie możesz cofnąć.",
     "repaired": "Jeśli Steam naprawił pliki, Kiln poprosi cię o jeszcze jedno uruchomienie gry, zanim cokolwiek przeniesie: listę pozostałych plików odczytuje przy uruchomieniu.",
     "verified": "Zweryfikowałem pliki gry w Steam",
     "mb": "{size} MB",
