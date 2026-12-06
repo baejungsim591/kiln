@@ -5675,6 +5675,12 @@
           "kind": "improved"
         },
         {
+          "title": "Kiln file icons in GNOME Files",
+          "text": ".kiln and .kilnpack files show Kiln's own icons in GNOME Files and other GTK file managers.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
           "title": "Drop tables of a mod's own",
           "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
           "area": "api"
