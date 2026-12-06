@@ -79,6 +79,9 @@ identity still comes from `kiln.mod.json`.
 Double-click a `.kiln`, drag it onto the launcher, or use **Add mods** to pick it. It follows the normal mod-install
 flow into the active profile (including the launcher's existing new-mod settings and profile picker when needed).
 Its name, version and icon come from its manifest. Packages and folder mods appear together in Mods.
+The Windows installer, the deb and the Linux AppImage (from its first start) give `.kiln` and `.kilnpack` files their
+own icons and open them in the launcher on double-click, exactly as if dropped onto it (a `.kilnpack` goes to Crucible's
+import); a program you chose yourself for these files stays your choice.
 
 The Library preserves the original package bytes. It keeps a metadata copy of the manifest and display icons beside
 them so the normal profile, version, icon and rollback tools work; this does not unpack the mod's code or content.
