@@ -305,6 +305,81 @@
       "hidden": "{mod}   ·   ora non è nel menu del gioco"
     }
   },
+  "modspage": {
+    "title": "Mod installate",
+    "count": {
+      "one": "{count} mod",
+      "other": "{count} mod"
+    },
+    "search": "Cerca mod o autori",
+    "engines": {
+      "all": "Tutti i motori",
+      "other": "Altro"
+    },
+    "engine": {
+      "native": "DLL nativa",
+      "plugin": "Plugin di Kiln",
+      "chain": "DLL concatenata"
+    },
+    "state": {
+      "all": "Tutte",
+      "on": "Accese",
+      "off": "Spente",
+      "error": "Errore",
+      "restart": "Richiede riavvio",
+      "not_loaded": "Non caricata",
+      "do_not_save": "Non salvare",
+      "off_this_start": "Spenta a questo avvio"
+    },
+    "list": {
+      "range": "{first}–{last} di {count}",
+      "range_none": "0 di {count}",
+      "device": "Installate su questo dispositivo",
+      "scroll": "Scorri l'elenco",
+      "wheel": "Rotellina",
+      "entries": "Voci di menu ({count})"
+    },
+    "empty": {
+      "no_match": "Nessuna mod corrispondente",
+      "no_match_hint": "Prova un altro nome, autore o filtro.",
+      "clear": "Cancella i filtri"
+    },
+    "detail": {
+      "caption": "Dettagli della mod",
+      "pick": "Seleziona una mod corrispondente",
+      "kind": "Mod {engine}",
+      "by_version": "Di {author}   ·   Versione {version}",
+      "by": "Di {author}",
+      "version": "Versione {version}",
+      "installation": "Installazione",
+      "runs_on": "Gira su",
+      "load_order": "Ordine di caricamento",
+      "position": "Posizione {number}",
+      "not_loaded": "Non caricata",
+      "missing_requirement": "Requisito mancante",
+      "failed": "Questa mod non si è caricata.",
+      "enable": "Attiva la mod",
+      "disable": "Disattiva la mod",
+      "view_installation": "Vedi l'installazione",
+      "view_error": "Vedi l'errore",
+      "hide_installation": "Nascondi l'installazione",
+      "show_details": "Mostra la cartella e gli id",
+      "hide_details": "Nascondi la cartella e gli id",
+      "settings": "Impostazioni",
+      "raw_id": "Id della mod",
+      "raw_engine": "Motore",
+      "raw_folder": "Cartella",
+      "needs": "Richiede",
+      "status": "Stato",
+      "entries": "Nel menu del gioco"
+    },
+    "safety": {
+      "do_not_save": "Non salvare",
+      "off_this_start": "Spenta a questo avvio",
+      "hide": "Nascondi il banner",
+      "hidden": "Il banner è nascosto. Riappare entrando in un mondo, con un nuovo avviso e a ogni salvataggio."
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "Caricata",
@@ -842,6 +917,68 @@
     "toast": {
       "wheel_menu": "Il tasto del menu di Kiln non può stare sulla rotellina ({key}): chiuderebbe il menu mentre lo scorri",
       "pad_menu": "Il tasto del menu Kiln non può essere un pulsante del controller ({key}): il menu si apre dalla tastiera o con un pulsante del mouse"
+    }
+  },
+  "keyspage": {
+    "title": "Assegnazioni comandi",
+    "caption": "Assegnazioni delle azioni",
+    "kiln": "Kiln",
+    "menu": "Apri il menu di Kiln",
+    "col": {
+      "action": "Azione",
+      "keyboard": "Tastiera",
+      "controller": "Controller"
+    },
+    "shared": "Assegnazione condivisa",
+    "unbound": "Non assegnato",
+    "listening": "In ascolto…",
+    "pause_menu": "Menu di pausa",
+    "foot": {
+      "idle": "Seleziona un'assegnazione per cambiarla."
+    },
+    "hint": {
+      "cancel": "Annulla",
+      "rebind": "Riassegna"
+    },
+    "info": {
+      "caption": "Dettagli dell'assegnazione",
+      "rebind": "Riassegna l'azione",
+      "press_key": "Premi un tasto della tastiera da assegnare a «{action}».",
+      "press_pad": "Premi un pulsante del controller da assegnare a «{action}».",
+      "replaces": "Un'azione ha un solo tasto: il nuovo sostituisce {key}.",
+      "line": "{owner} · Predefinito: {default}",
+      "menu_line": "{owner} · Predefinito: {default}. Con un controller il menu di Kiln si apre dal menu di pausa.",
+      "shared": "Assegnazioni condivise",
+      "shared_text": "Le azioni che condividono un tasto scattano insieme. Scegline una per cambiarla.",
+      "conflict": "Conflitto"
+    },
+    "no_clash": "Nessun conflitto",
+    "refused": {
+      "want_keyboard": "Quello era un pulsante del controller: questa colonna accetta un tasto della tastiera o un pulsante del mouse.",
+      "want_pad": "Quello era un tasto: questa colonna accetta un pulsante del controller."
+    },
+    "cancel": "Annulla la riassegnazione",
+    "unbind": "Togli l'assegnazione",
+    "reset": "Ripristina il predefinito",
+    "reset_owner": "Ripristina i tasti di {owner}",
+    "reset_group_ask": "Riportare ogni tasto di {owner} al suo valore predefinito?",
+    "keep": "Tieni i tasti",
+    "reset_group": "Ripristina i tasti",
+    "show_raw": "# Mostra l'ID grezzo",
+    "hide_raw": "Nascondi l'ID grezzo",
+    "toast": {
+      "bound": "{action}: {key}",
+      "reset": "{owner}: tasti riportati ai predefiniti"
+    },
+    "pad": {
+      "up": "Croce su",
+      "down": "Croce giù",
+      "left": "Croce sinistra",
+      "right": "Croce destra",
+      "ls": "Pressione levetta sinistra",
+      "rs": "Pressione levetta destra",
+      "start": "Menu",
+      "back": "Visualizza"
     }
   },
   "network": {
