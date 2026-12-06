@@ -31,6 +31,16 @@ namespace Kiln;
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
 public sealed record GameItemEntry(ItemId Id, string DisplayName, string? EnglishName, ItemCategory? Category, string? DebugName, bool Named)
 {
+    private readonly string? _displayName = DisplayName;
+
+    /// <summary>The item's name for players, never null or empty, including when initialized or copied with an empty
+    /// name: in that case a name is made from <see cref="DebugName"/> or <see cref="Id"/>.</summary>
+    public string DisplayName
+    {
+        get => string.IsNullOrEmpty(_displayName) ? DisplayNames.Derived(DebugName, $"item_{Id.Value:x8}") : _displayName;
+        init => _displayName = value;
+    }
+
     /// <summary>Whether every word of <paramref name="search"/> (split at spaces; case and accents ignored) is in the
     /// item's name, its English name or its debug name. An empty search matches every item.</summary>
     public bool Matches(string? search) => GameItemCatalog.Matches(this, GameItemCatalog.Words(search));
@@ -105,7 +115,7 @@ public static class GameItemCatalog
     }
 
     private static bool TextsIn(string language) =>
-        TextsInOverride?.Invoke() ?? (GameTextStore.Unavailable is not null || GameTextStore.TryGet(GameTextStore.Resolve(language)) is not null);
+        TextsInOverride?.Invoke() ?? GameTextStore.TryGet(GameTextStore.Resolve(language)) is { Texts: not null };
 
     private static void Build()
     {
