@@ -4,6 +4,7 @@
 // - the identity scan of a cooked folder has no depth limit, follows no link, and says when it was cut;
 // - a cut scan makes a file outside its own assets/cooked unproven: refused under "local", said under "warn";
 // - folder mods follow links at assets or below it, while package content still refuses them.
+// - only package content asks for final paths (containment); a folder mod never does (SMB traverse-only ancestors).
 // Run by tests/run.sh.
 #include <sys/stat.h>
 #include <unistd.h>
@@ -146,6 +147,28 @@ int main(int argc, char** argv) {
     fs::create_directories(root / "mod-linked-cooked" / "assets");
     fs::create_directory_symlink(a / "assets" / "cooked", root / "mod-linked-cooked" / "assets" / "cooked");
     CHECK(scan_load_order({root / "mod-linked-cooked"}, list_posix, id_posix, kind_posix).ids.empty());
+
+    // The final-path half: only package content asks where its folders really are. A folder mod never asks (an SMB
+    // traverse-only ancestor can deny the lookup), so a lookup that fails or leads outside does not refuse it.
+    {
+        int asked = 0;
+        const FinalFn denied = [&](const fs::path&) { ++asked; return std::wstring(); };
+        std::wstring final_root = L"stale";
+        why.clear();
+        CHECK(package_root(L"C:\\share\\mods\\a\\assets", denied, true, &final_root, &why) && final_root.empty() && asked == 0 && why.empty());
+        CHECK(!package_root(L"C:\\share\\mods\\a\\assets", denied, false, &final_root, &why) && asked > 0 &&
+              why.find("cannot open") != std::string::npos);
+        const auto at = [](std::wstring assets, std::wstring mod) {
+            return FinalFn([=](const fs::path& p) { return p.filename() == L"assets" ? assets : mod; });
+        };
+        CHECK(package_root(L"cache/h/assets", at(L"\\\\?\\C:\\cache\\h\\assets", L"\\\\?\\C:\\CACHE\\h"), false, &final_root, &why) &&
+              final_root == L"\\\\?\\C:\\cache\\h\\assets");
+        CHECK(!package_root(L"cache/h/assets", at(L"\\\\?\\D:\\elsewhere\\assets", L"\\\\?\\C:\\cache\\h"), false, &final_root, &why) &&
+              why.find("link or a junction") != std::string::npos);
+        CHECK(package_root(L"m/assets", at(L"\\\\?\\D:\\elsewhere\\assets", L"\\\\?\\C:\\m"), true, &final_root, &why) && final_root.empty());
+        CHECK(final_inside(L"\\\\?\\C:\\a", L"\\\\?\\c:\\A\\b") && final_inside(L"C:\\", L"C:\\x"));
+        CHECK(!final_inside(L"C:\\a", L"C:\\ab\\x") && !final_inside(L"C:\\a", L"C:\\a") && !final_inside(L"", L"C:\\a"));
+    }
 
     CHECK(named_in_cooked("cooked/x.bin") && named_in_cooked("Cooked/sub/x.bin") && !named_in_cooked("cooked") && !named_in_cooked("x/cooked/y"));
 

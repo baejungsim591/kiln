@@ -68,6 +68,19 @@ AliasVerdict alias_verdict(bool named_cooked, bool in_cooked_ids, bool ids_compl
 bool names_plain(const std::filesystem::path& base, const std::filesystem::path& rel, const AttrFn& attr, std::string* why,
                  bool follow_links = true);
 
+// Where a folder really is (links and junctions resolved, as GetFinalPathNameByHandleW says); empty when it cannot be told.
+using FinalFn = std::function<std::wstring(const std::filesystem::path&)>;
+
+// Whether final path `file` lies below final path `root`: ASCII case-insensitive, on a '\' boundary. Empty: never.
+bool final_inside(const std::wstring& root, const std::wstring& file);
+
+// The final-path half of the containment check, for package content only (follow_links=false): the final paths of `base`
+// (the assets folder) and of its mod folder are told, and `base` must lie inside the mod's; `root` is then base's final
+// path, which every opened file must lie below. A folder mod (follow_links) is not asked at all: true, `root` left empty,
+// `final_of` never called. On SMB a traverse-only ancestor can deny that lookup although the mod's files are readable,
+// and a folder mod's links may lead anywhere anyway.
+bool package_root(const std::filesystem::path& base, const FinalFn& final_of, bool follow_links, std::wstring* root, std::string* why);
+
 // Whether a manifest path below the assets folder is in the mod's own assets/cooked ("cooked/..." in any case).
 bool named_in_cooked(const std::filesystem::path& rel);
 
