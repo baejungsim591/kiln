@@ -113,6 +113,27 @@ int main(int argc,char** argv) {
         CHECK(kg::t_subscribe(77,1,counted,nullptr,&h)==KILN_ERR_REVOKED); CHECK(kg::t_unsubscribe(kept)==KILN_OK);
         std::printf("remaining %s: %u checks, %u failures\n",mode.c_str(),checks,failed); return failed ? 1 : 0;
     }
+    if(mode=="owner-retire-off-thread") {  // bugs-1206 (owner-retire-p1): another thread (a Greeneye client world) revokes
+        // owner 77 after this step's posted tasks ran: none of its subscribers runs in the step that is running, in the
+        // tick dispatch or an event dispatch, before the task posted for the next Pre; the task then changes nothing
+        static int runs=0,mine=0,tag=0; static KilnTaskFn posted=nullptr; static void* posted_user=nullptr; KilnHandle h=0,kept=0;
+        const KilnGameplayFn counted=[](KilnGameplayEvent*,void* u)->uint32_t { ++runs; if(u) ++mine; return 0; };
+        CHECK(kg::t_subscribe(77,1,counted,&tag,&h)==KILN_OK); CHECK(kg::t_subscribe(78,1,counted,nullptr,&kept)==KILN_OK);
+        kg::tick_subscribers(); CHECK(runs==2 && mine==1);
+        api.post=[](KilnOwner self,KilnTaskFn fn,void* user)->KilnResult { CHECK(self==kg::g_owner); posted=fn; posted_user=user; return KILN_OK; };
+        api.on_tick_thread=[]()->bool { return false; };
+        std::thread revoker([] { kg::subs_owner_retiring(77,nullptr); }); revoker.join();
+        api.on_tick_thread=[]()->bool { return true; };
+        CHECK(posted!=nullptr);
+        kg::tick_subscribers(); CHECK(runs==3 && mine==1);  // this step's tick dispatch
+        KilnGameplayEvent ev{}; ev.size=sizeof ev; ev.kind=KILN_GAMEPLAY_TICK;
+        kg::dispatch(&ev); CHECK(runs==4 && mine==1);       // and an event dispatch
+        std::printf("after the observer returned on another thread, before the task: owner 77 ran %d more time(s) (expected 0)\n",mine-1);
+        if(posted) posted(posted_user);                     // the next Pre's task
+        kg::tick_subscribers(); CHECK(runs==5 && mine==1);
+        CHECK(kg::t_subscribe(77,1,counted,&tag,&h)==KILN_ERR_REVOKED); CHECK(kg::t_unsubscribe(kept)==KILN_OK);
+        std::printf("remaining %s: %u checks, %u failures\n",mode.c_str(),checks,failed); return failed ? 1 : 0;
+    }
     if(mode.starts_with("r4-")) {
         if(mode=="r4-legacy-retry" || mode=="r4-legacy-retry-noworld") {
             retry_each=true; ready=mode=="r4-legacy-retry" ? 1 : 2;

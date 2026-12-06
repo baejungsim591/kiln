@@ -19,8 +19,11 @@
  *     applied (the game removes it without moving), and a subscriber may change the destination.
  *
  * Threads: every callback runs on the tick thread (KILN_GAMEPLAY_PHASE_* says Pre or Post); game state may be read.
- * Native subscribers must unsubscribe (and remove their zones) before they unload: the service cannot see
- * owner_revoke. The managed Kiln.Gameplay does this per mod.
+ * Native subscribers must unsubscribe (and remove their zones) before they unload. Since 0.2.0-dev.32.25 (bugs-1206)
+ * the service also sees owner_revoke (kiln.hooks' owner cleanup: a mod unloading, a plugin whose start failed, a
+ * stopped Greeneye generation): from the revoke on, none of that owner's subscribers is called (also in the step that
+ * is running when another thread revokes it), they are removed as unsubscribe does, and the owner's later subscribe
+ * answers KILN_ERR_REVOKED. Its zones are not removed by the revoke. The managed Kiln.Gameplay unsubscribes per mod.
  * All table functions: tick thread, except status (any thread). A faulting native subscriber is removed (logged).
  * Natural spawns (KILN_GAMEPLAY_SPAWN) run in Post: the creature exists; cancel destroys it before the step returns.
  * Entity creation / destruction (KILN_GAMEPLAY_ENTITY_JOINED / _LEFT): Post, for the categories set with entity_filter.
