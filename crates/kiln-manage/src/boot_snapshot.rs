@@ -238,18 +238,23 @@ pub fn make(runner: &dyn Runner, game: &Path, force: bool, limit: Option<Duratio
 
 /// The enabled Kiln mods of the start that ask for the boot phase (`"boot": true` or `"required"` in their
 /// kiln.mod.json), by id, as kiln.boot finds them (native/core/src/services/boot_service.cpp `scan`): the enabled kiln
-/// entries of the game's `kiln/profile.json`, then the drop-in folders `kiln/mods/<folder>` (without `.disabled`) when
-/// the profile loads Kiln drop-ins and does not list that id; without a profile file every drop-in folder (the
-/// legacy layout). A dedicated server leaves out client-only mods. A mod of another loader (EML, SET, ShroudForge,
+/// entries of the game's `kiln/profile.json`, then the drop-in folders `kiln/mods/<folder>` (without `.disabled`) and
+/// packages `kiln/mods/*.kiln` when the profile loads Kiln drop-ins and does not list that id; without a profile file
+/// every drop-in (the legacy layout). A package, listed or not, gives way to a drop-in folder of its id. A dedicated server leaves out client-only mods. A mod of another loader (EML, SET, ShroudForge,
 /// Flame, ...) never needs the snapshot: only kiln entries are read.
 pub fn boot_mods(install: &GameInstall) -> Vec<String> {
     match crate::profile::read_game_profile(&install.path) {
         Ok(Some(file)) => {
             let listed = file.mods.kiln.iter().map(|m| m.id.clone()).collect();
+            // the entries, on or off, that name a .kiln file (profile.rs renders a Library package so)
+            let mut every = file.clone();
+            every.mods.kiln.iter_mut().for_each(|m| m.enabled = true);
+            let packaged = crate::launch::kiln_folders(install, &every).into_iter()
+                .filter(|(_, p)| p.is_file() && crate::mod_package::is_package(p)).map(|(m, _)| m.id.clone()).collect();
             let folders = crate::launch::kiln_folders(install, &file).into_iter().map(|(m, folder)| (m.id.clone(), folder)).collect();
-            boot_mods_of(install, folders, listed, file.dropins.names(ModKind::Kiln))
+            boot_mods_of(install, folders, listed, packaged, file.dropins.names(ModKind::Kiln))
         }
-        Ok(None) => boot_mods_of(install, Vec::new(), Default::default(), true),
+        Ok(None) => boot_mods_of(install, Vec::new(), Default::default(), Default::default(), true),
         Err(_) => Vec::new(),  // a profile file this Kiln cannot read: kiln.boot does not run its mods either
     }
 }
@@ -262,43 +267,47 @@ pub fn boot_mods(install: &GameInstall) -> Vec<String> {
 pub fn boot_mods_once(dirs: &crate::paths::DataDirs, install: &GameInstall, profile_id: &str) -> crate::Result<Vec<String>> {
     let profile = crate::profile::get(dirs, profile_id)?;
     let listed = profile.mods.kiln.iter().map(|m| m.id.clone()).collect();
+    let lref = |m: &crate::profile::ProfileMod| crate::library::LibraryRef { kind: ModKind::Kiln, id: m.id.clone(), version: m.version.clone(), hash: m.hash.clone() };
+    let packaged = profile.mods.kiln.iter()
+        .filter(|m| crate::library::record(dirs, &lref(m)).is_ok_and(|rec| crate::mod_package::payload(&rec).is_some())).map(|m| m.id.clone()).collect();
     let folders = profile.mods.kiln.iter().filter(|m| m.enabled).filter_map(|m| {
-        let r = crate::library::LibraryRef { kind: ModKind::Kiln, id: m.id.clone(), version: m.version.clone(), hash: m.hash.clone() };
-        crate::library::path_of(dirs, &r).ok().map(|folder| (m.id.clone(), folder))
+        crate::library::path_of(dirs, &lref(m)).ok().map(|folder| (m.id.clone(), folder))
     }).collect();
-    Ok(boot_mods_of(install, folders, listed, profile.dropins_file().names(ModKind::Kiln)))
+    Ok(boot_mods_of(install, folders, listed, packaged, profile.dropins_file().names(ModKind::Kiln)))
 }
 
 /// The rule both read: the listed mods' folders (`(id, folder)`, enabled ones only) that ask for the boot phase, then,
-/// with `dropins`, each drop-in folder whose mod asks for it and is not listed.
+/// with `dropins`, each drop-in folder or package whose mod asks for it and is not listed. `packaged`: the listed ids
+/// whose entry (on or off) is a .kiln package.
 fn boot_mods_of(install: &GameInstall, folders: Vec<(String, std::path::PathBuf)>, listed: std::collections::HashSet<String>,
-                dropins: bool) -> Vec<String> {
+                packaged: std::collections::HashSet<String>, dropins: bool) -> Vec<String> {
     let server = install.exe.eq_ignore_ascii_case("enshrouded_server.exe");
     // a mod is a folder or a .kiln package (its manifest read in place, as the host reads it); one that cannot be read
     // (a corrupt package, a broken manifest) is left out, as the Mods page leaves it out
     let read = |p: &Path| if p.is_file() && crate::mod_package::is_package(p) { crate::mod_package::manifest(p) } else { crate::manifest::read_kiln(p) };
     let boot_id = |p: &Path| read(p).ok().filter(|m| m.boot && !(server && m.side == Side::Client)).map(|m| m.id);
+    let entries: Vec<std::path::PathBuf> = if !dropins { Vec::new() } else {
+        std::fs::read_dir(install.path.join(crate::paths::game::DROPIN_KILN)).into_iter().flatten().flatten().map(|e| e.path()).collect()
+    };
+    let mut dirs: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_dir() && !p.join(crate::paths::game::DISABLED_MARKER).exists()).collect();
+    dirs.sort();
+    // a drop-in folder wins over a package of its id, a drop-in or the profile's entry (on or off), which then does not
+    // hide the folder either (Kiln.Host's BootCandidates; the Mods page: mod_package::mark_folder_conflicts, found.rs)
+    let folder_ids: std::collections::HashSet<String> = dirs.iter().filter_map(|d| crate::manifest::read_kiln(d).ok().map(|m| m.id)).collect();
+    let yields = |id: &String| packaged.contains(id) && folder_ids.contains(id);
     let mut out: Vec<String> = Vec::new();
     for (id, folder) in folders {
-        if boot_id(&folder).as_deref() == Some(id.as_str()) && !out.contains(&id) {
+        if !yields(&id) && boot_id(&folder).as_deref() == Some(id.as_str()) && !out.contains(&id) {
             out.push(id);
         }
     }
-    if dropins {
-        let entries: Vec<std::path::PathBuf> = std::fs::read_dir(install.path.join(crate::paths::game::DROPIN_KILN)).into_iter().flatten().flatten()
-            .map(|e| e.path()).collect();
-        let mut dirs: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_dir() && !p.join(crate::paths::game::DISABLED_MARKER).exists()).collect();
-        dirs.sort();
-        // a drop-in folder wins over a package of its id (crate::mod_package::mark_folder_conflicts): folders first
-        let folder_ids: std::collections::HashSet<String> = dirs.iter().filter_map(|d| crate::manifest::read_kiln(d).ok().map(|m| m.id)).collect();
-        let mut packages: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_file() && crate::mod_package::is_package(p)).collect();
-        packages.sort();
-        for (d, package) in dirs.into_iter().map(|d| (d, false)).chain(packages.into_iter().map(|p| (p, true))) {
-            if let Some(id) = boot_id(d)
-                && !listed.contains(&id) && !out.contains(&id) && !(package && folder_ids.contains(&id))
-            {
-                out.push(id);
-            }
+    let mut packages: Vec<&std::path::PathBuf> = entries.iter().filter(|p| p.is_file() && crate::mod_package::is_package(p)).collect();
+    packages.sort();
+    for (d, package) in dirs.into_iter().map(|d| (d, false)).chain(packages.into_iter().map(|p| (p, true))) {
+        if let Some(id) = boot_id(d)
+            && !(listed.contains(&id) && !yields(&id)) && !out.contains(&id) && !(package && folder_ids.contains(&id))
+        {
+            out.push(id);
         }
     }
     out
@@ -571,6 +580,40 @@ mod tests {
         package(&root.join("kiln/lib/listed.kiln"), "listed", ", \"boot\": true");
         std::fs::write(root.join("kiln/profile.json"), "{\"format\": 1, \"id\": \"p\", \"generation\": 1, \"dropins\": false, \"mods\": {\"kiln\": [{\"id\": \"listed\", \"path\": \"lib/listed.kiln\", \"enabled\": true}]}}").unwrap();
         assert_eq!(boot_mods(&g), ["listed"], "a profile entry that names a package counts");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Kiln.Host's BootCandidates and the Mods page (found.rs, "package-folder-conflict"): a drop-in folder wins over the
+    /// profile's package of its id too, the entry on or off; that entry then neither boots nor hides the folder.
+    #[cfg(feature = "zip")]
+    #[test]
+    fn a_drop_in_folder_wins_over_the_profiles_package_of_its_id() {
+        let (root, g) = game_at("pkgfolder", "enshrouded.exe");
+        let dev = root.join("kiln/mods/dev");
+        let file = |on: bool| std::fs::write(root.join("kiln/profile.json"), format!("{{\"format\": 1, \"id\": \"p\", \"generation\": 1, \"dropins\": true, \"mods\": {{\"kiln\": [{{\"id\": \"x\", \"path\": \"lib/x.kiln\", \"enabled\": {on}}}]}}}}")).unwrap();
+        package(&root.join("kiln/lib/x.kiln"), "x", "");
+        manifest(&dev, "x", ", \"boot\": true");
+        file(true);
+        assert_eq!(boot_mods(&g), ["x"], "the folder that boots wins over the profile's package that does not");
+        file(false);
+        assert_eq!(boot_mods(&g), ["x"], "the profile's package switched off does not hide the folder");
+        package(&root.join("kiln/lib/x.kiln"), "x", ", \"boot\": true");
+        manifest(&dev, "x", "");
+        file(true);
+        assert!(boot_mods(&g).is_empty(), "the profile's package that boots gives way to the folder that does not");
+
+        // play once: the profile's entry is a Library package
+        let dirs = crate::paths::DataDirs::at(root.join("library-data"));
+        let src = root.join("src/x.kiln");
+        package(&src, "x", "");
+        let r = crate::library::import(&dirs, &[src], &mut crate::task::NoProgress).unwrap();
+        let x = r.imported.iter().chain(&r.existing).find(|x| x.id == "x").unwrap();
+        let mut p = crate::profile::create(&dirs, "Once", None).unwrap();
+        p.mods.kiln = vec![crate::profile::ProfileMod { id: x.id.clone(), version: x.version.clone(), hash: x.hash.clone(), enabled: true }];
+        p.dropins = vec![ModKind::Kiln];
+        let p = crate::profile::save(&dirs, &p).unwrap();
+        manifest(&dev, "x", ", \"boot\": true");
+        assert_eq!(boot_mods_once(&dirs, &g, &p.id).unwrap(), ["x"], "play once: the drop-in folder wins over the Library package");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
