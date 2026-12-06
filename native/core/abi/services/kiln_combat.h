@@ -338,7 +338,13 @@ typedef struct KilnCombatApi {
      * game's death check runs. Several owners may hold it; it ends when the last one releases it. */
     KilnResult(KILN_CALL* set_invulnerable)(KilnOwner owner, KilnEntity entity, bool on);
     bool(KILN_CALL* invulnerable)(KilnEntity entity);
-    /* Drops everything `owner` holds: its god-mode entries and its queued hits (call when the owner goes away). */
+    /* Drops everything `owner` holds: its god-mode entries and its queued hits (call when the owner goes away).
+     * Since 0.2.0-dev.32.25 (bugs-1206) the service also does this by itself when the core revokes an owner (owner_revoke:
+     * a mod unloading, a plugin whose start failed, a stopped Greeneye generation; kiln.hooks' owner cleanup): on the
+     * revoking thread, without waiting, the owner's hit and environment callbacks start no more (also in the step that is
+     * running); the rest (draining a callback still running, god mode, max-health raises, queued hits) follows on the tick
+     * thread before the next Pre. From then on the owner's set_invulnerable(on), max_health_raise, hit_subscribe and
+     * environment_subscribe answer KILN_ERR_REVOKED. Calling release_owner as well (before or after) is safe. */
     KilnResult(KILN_CALL* release_owner)(KilnOwner owner);
     /* One listener (the managed Kiln.Combat); a second call replaces it, fn NULL removes it. Any thread. */
     KilnResult(KILN_CALL* set_listener)(KilnCombatListenerFn fn, void* user);
