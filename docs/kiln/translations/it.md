@@ -89,6 +89,12 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 | respec | redistribuire (punti) | |
 | endorsements (Nexus) | apprezzamenti | |
 | Rich Presence | Rich Presence | |
+| Power (Steam Deck menu) | On/Off | Steam `steamui/localization/steamui_italian-json.js`: `Power` |
+| Add a Non-Steam Game to My Library | Aggiungi un gioco non di Steam alla Libreria... | Steam `public/steamui_italian.txt`: `Steam_menu_AddShortcut` |
+| Add Selected Programs | Aggiungi i programmi scelti | Steam `public/steamui_italian.txt`: `steam_addshortcuts_AddSelectedPrograms` |
+
+The Steam labels above and "Opzioni di avvio" (Launch Options) were checked against the installed client's Italian
+UI resources on 2026-12-06; they quote Steam's wording rather than translating the English labels literally.
 
 ## Please check (native speaker)
 - **Skill-tree class labels**: the game's texts have two words for some classes (Wizard: "Stregone" / "Stregoneria", Healer: "Guaritore" / "Guarigione", Barbarian: "Barbaro" / "Barbarie"). The editor uses the person form like the other classes; if the game's skill tree shows the other form, use that.
@@ -98,7 +104,6 @@ Buttons use the imperative ("Salva", "Aggiorna"); status lines use past particip
 - **"Lit / Out" flame wording** (servers Mods page, mod lists): rendered as Accesa / Spenta, so the flame image is weaker than in English.
 - `servers.list.namePlaceholder` "Ember Isles" became "Isole di Brace" (a sample server name).
 - `checks.verdict` PASS / FAIL as "OK" / "KO" (short, common in Italian test talk).
-- `deck.help.power` "Power" (Steam Deck menu entry) = "Spegni": the Italian Steam Deck may call this menu entry differently (e.g. "Alimentazione"); `addNonSteam` ("Aggiungi un gioco non di Steam alla mia libreria"), `addSelected`, "Launch Options" = "Opzioni di avvio": these should match Steam's Italian UI.
 - English `servers.head.stoppedKiln` / `stopped` look cut ("Start runs it ."): translated as written, without the stray space.
 - Two texts were reworded only to pass the link check (the checker reads "file:" as a URL scheme): `settings.upscalers.gameRunning`, `community.send.check.zipHint`, and in game `catalog.file.unreadable`, `shroudforge.files_unreadable`. Avoid writing "file:" in future edits.
 
