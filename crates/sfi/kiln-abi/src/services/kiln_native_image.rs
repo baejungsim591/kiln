@@ -3,6 +3,7 @@
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, unused_imports)]
 use crate::*;
 pub const KILN_NATIVE_IMAGE_SERVICE: &[u8] = b"kiln.ui.native_image\0";
+pub const KILN_NATIVE_IMAGE_STATUS_V1_SIZE: u32 = 208;
 pub const KILN_NATIVE_IMAGE_VERSION: u32 = 1;
 pub const KILN_NIMG_MISSING: i32 = 0;
 pub const KILN_NIMG_PENDING: i32 = 1;
@@ -31,6 +32,8 @@ pub struct KilnNativeImageStatus {
     pub evicted: u64,
     pub upload_bytes_last_frame: u64,
     pub reason: [core::ffi::c_char; 160],
+    pub tiles: u32,
+    pub reserved: u32,
 }
 
 #[repr(C)]

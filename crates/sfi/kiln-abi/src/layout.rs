@@ -4738,7 +4738,7 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageUse, width) == 12);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageUse, height) == 16);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageUse, epoch) == 20);
-    assert!(core::mem::size_of::<crate::services::kiln_native_image::KilnNativeImageStatus>() == 208);
+    assert!(core::mem::size_of::<crate::services::kiln_native_image::KilnNativeImageStatus>() == 216);
     assert!(core::mem::align_of::<crate::services::kiln_native_image::KilnNativeImageStatus>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, size) == 0);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, available) == 4);
@@ -4749,6 +4749,8 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, evicted) == 32);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, upload_bytes_last_frame) == 40);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, reason) == 48);
+    assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, tiles) == 208);
+    assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageStatus, reserved) == 212);
     assert!(core::mem::size_of::<crate::services::kiln_native_image::KilnNativeImageApi>() == 72);
     assert!(core::mem::align_of::<crate::services::kiln_native_image::KilnNativeImageApi>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_native_image::KilnNativeImageApi, header) == 0);
