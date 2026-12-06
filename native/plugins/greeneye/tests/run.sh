@@ -7,8 +7,9 @@ out=${KILN_OUT:-$here/../../../build}/greeneye-tests
 mkdir -p "$out"
 "${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
     -I"$here/host" -I"$here/../include" "$here/find_code_test.cpp" -o "$out/find_code_test"
-# kiln_greeneye_bridge's logic (src/bridge.h, 0.2.0-dev.32.17): the token table, the answers and refusals; again under
-# ThreadSanitizer (mods ask from their own threads while a reload adds generations)
+# kiln_greeneye_bridge's logic (src/bridge.h, 0.2.0-dev.32.17): the token table, the answers and refusals, each generation's
+# own owner and its retirement (bugs-1206); again under ThreadSanitizer (mods ask from their own threads while a reload adds
+# generations and retires them)
 "${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=address,undefined \
     -I"$here/../../../core/abi" "$here/bridge_test.cpp" -o "$out/bridge_test"
 "${CXX:-c++}" -std=c++20 -O1 -g -Wall -Wextra -pthread -fsanitize=thread \

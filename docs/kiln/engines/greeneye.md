@@ -96,9 +96,10 @@ The mods start in `on_ready`, before the game's entry point, the moment Greeneye
 
 As in Greeneye Loader: create `<game>/greeneye/hotreload.enable`, copy a new build over the mod's DLL, then create
 `<mod folder>/reload`. Each generation loads from a shadow copy in `<mod folder>/.hot/`; `<mod folder>/hotload.status`
-says `active generation N` when the swap happened. Safe points: the top of the game's UI frame (found by Greeneye's
-pattern), a mod's `host->poll`, the loader's watcher thread on a dedicated server, and on Kiln also each client-world
-step.
+says `active generation N` when the swap happened. What the old generation registered with Kiln through
+`kiln_greeneye_bridge` is released then ([below](#reaching-kiln-from-a-greeneye-mod)). Safe points: the top of the
+game's UI frame (found by Greeneye's pattern), a mod's `host->poll`, the loader's watcher thread on a dedicated server,
+and on Kiln also each client-world step.
 
 ## When Greeneye Loader is installed too
 
@@ -166,7 +167,8 @@ addresses, bytes or blocks it needs during `OnLoad`, and catch every exception i
 Hook publication waits until a generation has finished starting and stored its original trampolines. Swaps wait for
 leases and suspend other threads before replacing live instruction bytes. Loader-driven callbacks under a swap
 see inactive leases, including callbacks that reenter their own detours. Failed generations retain any host tokens,
-modules and trampolines their own threads may still use. The compatibility runtime stays mapped on plugin revoke.
+modules and trampolines their own threads may still use (their Kiln owner is revoked: see "Reaching Kiln from a
+Greeneye mod"). The compatibility runtime stays mapped on plugin revoke.
 Direct native detours and mod-owned threads cannot be generically fault-wrapped; lifecycle and hot callbacks are guarded.
 
 ## Reaching Kiln from a Greeneye mod
@@ -174,10 +176,10 @@ Direct native detours and mod-owned threads cannot be generically fault-wrapped;
 Since 0.2.0-dev.32.17 a Greeneye mod can use Kiln's services without linking anything of Kiln's. `kiln-greeneye.dll`
 exports `kiln_greeneye_bridge` (`native/core/abi/kiln_greeneye.h`). The mod hands it its own `GreeneyeHost.token` and
 gets back the Kiln API (`KilnApi`, the table Kiln's own plugins get, whose `service` finds every Kiln service) and a
-Kiln owner of its own: `greeneye:<mod id>`, the mod's Gate sub-owner that its hook sites are already recorded under. So
-Kiln calls that belong to an owner (render textures, world faces and the like) are the mod's. GreeneyeHost itself does
-not change: it stays Greeneye Loader's API 2, and under Greeneye's own loader there is no `kiln-greeneye.dll`, so the
-lookup finds nothing and the mod keeps its own path.
+Kiln owner of its own generation, named `greeneye:<mod id>`. So Kiln calls that belong to an owner (render textures,
+world faces and the like) are the mod's, and they end with the generation that made them (below). GreeneyeHost itself
+does not change: it stays Greeneye Loader's API 2, and under Greeneye's own loader there is no `kiln-greeneye.dll`, so
+the lookup finds nothing and the mod keeps its own path.
 
 ```c
 #include "kiln_greeneye.h"
@@ -197,20 +199,51 @@ if (bridge && bridge(host->token, &kiln) == KILN_OK)
   were. Later versions append fields: the plugin fills the smaller of the caller's `size` and its own struct and never
   writes past the caller's `size`. Every kiln-greeneye answers a struct of at least `KILN_GREENEYE_BRIDGE_V1_SIZE` (24
   bytes, version 1), so a mod built against version 1 keeps working with every later Kiln.
-- `KILN_ERR_NOT_FOUND`: the token is not one kiln-greeneye handed a mod (each generation's token counts under hot
-  reload, and all of a mod's generations get the same owner). `KILN_ERR_INVALID_ARGUMENT`: no token, no struct, or a
-  `size` below 24 (nothing is written then). `KILN_ERR_UNAVAILABLE`: no owner could be made. On an error `api` and
-  `owner` stay 0.
+- `KILN_ERR_NOT_FOUND`: the token is not one kiln-greeneye handed a mod. `KILN_ERR_REVOKED`: the token's generation
+  has stopped (the next generation took over, or its start failed; see below). `KILN_ERR_INVALID_ARGUMENT`: no token,
+  no struct, or a `size` below 24 (nothing is written then). `KILN_ERR_UNAVAILABLE`: no owner could be made. On an
+  error `api` and `owner` stay 0.
 - What the API gives depends on where the mod runs: `kiln.render` (and its `gpu_frames`) is there only in the game
   client, so `service` gives NULL for it on a dedicated server, and an older Kiln without render v8 gives NULL for
   version 8. Check what `service` returns before using it.
-- Any thread, from `GreeneyeModStart` on. The result stays valid for the life of the process (the plugin is never
-  unloaded; the owner lives as long as it).
+- Any thread, from `GreeneyeModStart` on. `api` stays valid for the life of the process (the plugin is never
+  unloaded). `owner` is valid while its generation runs: under hot reload each generation gets its own owner, with the
+  same name, from its own token.
+
+**What happens to a generation's Kiln owner when it stops.** A generation stops for good when the next one took over
+after a hot reload (the swap happened: `hotload.status` says `active generation N`), or when its own start failed
+(`GreeneyeModStart` returned false or crashed, a hook was refused: the mod does not run, as if switched off). Its owner
+is then revoked, and Kiln releases everything registered under it, as it does for a Kiln mod that unloads: hooks and
+byte patches made through `kiln.hooks` (its handlers leave their chains), tick and log subscriptions, posted tasks, and
+every service's state for that owner (UI, markers, render textures and world faces, input, `kiln.gate` holds, ...).
+Calls with that owner are refused from then on (services answer `KILN_ERR_REVOKED` or refuse it their own way), and
+a bridge call with that generation's token gets `KILN_ERR_REVOKED`, so a thread the old generation left running cannot
+make a new owner for it. `kiln.log` says `[greeneye] <name>: generation N stopped; its Kiln owner was revoked (what it
+registered with Kiln is released)` when the generation had asked for one. If a reload's new generation fails to
+start, the old one keeps running and keeps its owner; only the failed one's owner goes.
+- When: after the swap or the failed start, at the loader's next own safe point, with none of its locks held (a revoke
+  waits for the owner's Kiln callbacks that are already running, and one of those may be waiting for its mod's lease):
+  a failed first start right away (before the game's entry point); on a client the top of the next UI frame or the
+  next client-world step; on a dedicated server Kiln's next server tick (the reload watcher before the first tick).
+  Never inside a mod's own `host->poll`, which may run inside a Kiln callback of the generation being retired.
+- What it does not touch: the mod's hook sites (they stay written for every generation, and kiln.gate keeps recording
+  them under the mod's Gate sub-owner `greeneye:<id>` for the life of the process), its DLL (no generation is ever
+  unloaded, so a callback already running finishes safely), `host->keep` blocks, and threads the mod started itself
+  (stop them in `GreeneyeHot.prepare`; their Kiln calls with the old owner are refused). The owner's name stays
+  `greeneye:<mod id>`, so kiln.gate, logs and saved data see the same mod. After a reload, values it wrote once through
+  kiln.gate stay (as for a Kiln mod's reload) and a hold the new generation does not take again ends; after a failed
+  first start they are put back, as for a Kiln mod that unloads.
+- For mod authors: ask the bridge again in every generation (`GreeneyeModStart` is a good place) and register what you
+  need with the owner you get there. Do not carry the owner (or handles made with it) over a reload in `host->keep`:
+  it is revoked once the next generation is active.
 
 The Worst Map Mod is the first user: its tiles are the game's own UI images, refilled in place, and kiln.render's GPU
 frame clock replaces its guessed wait (`framesInFlight + 2`) with the frame the GPU has finished. Tests:
 `native/plugins/greeneye/tests/bridge_test.cpp` (in `tests/run.sh`: the token table, every answer and refusal, nothing
-written past the caller's struct, adds during lookups under ThreadSanitizer). Not yet called by a real Greeneye mod.
+written past the caller's struct, adds during lookups under ThreadSanitizer; each generation's own owner, its
+retirement, the revoke order (kiln.hooks first, then the owner), and bridge calls racing a retirement never leaving a
+live owner). The reload and failed-start paths in a running plugin are not covered by a host test yet. Not yet called
+by a real Greeneye mod.
 
 ## Manual test (real client)
 

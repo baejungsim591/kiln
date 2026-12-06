@@ -1,49 +1,149 @@
 // SPDX-License-Identifier: MIT
 // kiln_greeneye_bridge (since 0.2.0-dev.32.17; native/core/abi/kiln_greeneye.h): a Greeneye mod reaches Kiln with its
 // GreeneyeHost token. The pure part, shared by plugin.cpp/hot.cpp and tests/bridge_test.cpp: the tokens kiln-greeneye
-// handed out (each generation's GreeneyeHost.token -> its mod's id) and the answer.
+// handed out (each generation's GreeneyeHost.token -> its mod's id and that generation's own Kiln owner), the answer, and
+// the retirement of a generation's owner (bugs-1206, owner go 12-06).
+//
+// Each generation of a mod gets a Kiln owner of its own on its first bridge call, named "greeneye:<mod id>" (the name of
+// the mod's Gate sub-owner, so kiln.gate, logs and saved rows see the same mod). A generation is retired when it stops for
+// good: its successor's swap committed (hot reload), or its start was declined (a failed start: the mod does not run).
+// From then on the bridge refuses its token (KILN_ERR_REVOKED) and the owner it had is revoked, which takes back
+// everything the generation registered with Kiln under it (release below). The Gate sub-owner itself is not this owner:
+// it records the hook sites' jumps, which every generation shares and which stay for the life of the process.
 #pragma once
+#include <atomic>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <shared_mutex>
 #include <string>
+#include <vector>
 
 #include "kiln_greeneye.h"
+#include "services/kiln_hooks.h"
 
 namespace kgreeneye::bridge {
 
-// Every token handed to a mod, with the mod's id. A generation is never unloaded, so its token stays registered for the
-// life of the process. Its own lock, taken alone (never while another of the plugin's locks is held, nor while calling
-// out), so a mod may call the bridge from any thread, also while a reload holds the hook owner's locks.
+// Every token handed to a mod, with the mod's id and the generation's own owner. A generation is never unloaded, so its
+// token stays registered for the life of the process (a retired one is refused). Its own lock, taken alone (never while
+// another of the plugin's locks is held), so a mod may call the bridge from any thread, also while a reload holds the hook
+// owner's locks. The one call made under it is `make` (the core's owner_create, which calls nothing back): a generation's
+// owner is made at most once, and a retirement never misses one being made.
 class Tokens {
 public:
     void add(const void* token, const std::string& mod_id) {
         if (!token) return;
         std::unique_lock lock(mu_);
-        ids_[token] = mod_id;
+        gens_[token].id = mod_id;
     }
     bool find(const void* token, std::string* mod_id) const {
         if (!token) return false;
         std::shared_lock lock(mu_);
-        const auto it = ids_.find(token);
-        if (it == ids_.end()) return false;
-        if (mod_id) *mod_id = it->second;
+        const auto it = gens_.find(token);
+        if (it == gens_.end()) return false;
+        if (mod_id) *mod_id = it->second.id;
         return true;
+    }
+    // The generation's own owner: made by make(mod id) on its first call, the same owner after that. *out is 0 unless
+    // KILN_OK. KILN_ERR_NOT_FOUND: not a token handed out; KILN_ERR_REVOKED: the generation was retired (nothing is made
+    // for it, ever); KILN_ERR_UNAVAILABLE: make gave 0 (nothing kept: a later call tries again).
+    template <class Make>
+    KilnResult owner(const void* token, KilnOwner* out, Make&& make) {
+        *out = 0;
+        if (!token) return KILN_ERR_NOT_FOUND;
+        {
+            std::shared_lock lock(mu_);
+            const auto it = gens_.find(token);
+            if (it == gens_.end()) return KILN_ERR_NOT_FOUND;
+            if (it->second.retired) return KILN_ERR_REVOKED;
+            if (it->second.owner) return *out = it->second.owner, KILN_OK;
+        }
+        std::unique_lock lock(mu_);
+        const auto it = gens_.find(token);
+        if (it == gens_.end()) return KILN_ERR_NOT_FOUND;
+        Gen& g = it->second;
+        if (g.retired) return KILN_ERR_REVOKED;
+        if (!g.owner) g.owner = make(g.id);
+        if (!g.owner) return KILN_ERR_UNAVAILABLE;
+        *out = g.owner;
+        return KILN_OK;
+    }
+    // Retires the generation: owner() refuses it from now on. Returns the owner it had (0: none was made, or it was
+    // retired before), for the caller to release after this lock is released.
+    KilnOwner retire(const void* token) {
+        if (!token) return 0;
+        std::unique_lock lock(mu_);
+        const auto it = gens_.find(token);
+        if (it == gens_.end() || it->second.retired) return 0;
+        it->second.retired = true;
+        const KilnOwner o = it->second.owner;
+        it->second.owner = 0;
+        return o;
     }
     size_t size() const {
         std::shared_lock lock(mu_);
-        return ids_.size();
+        return gens_.size();
     }
 
 private:
+    struct Gen {
+        std::string id;
+        KilnOwner owner = 0;
+        bool retired = false;
+    };
     mutable std::shared_mutex mu_;
-    std::map<const void*, std::string> ids_;
+    std::map<const void*, Gen> gens_;
 };
 
-// The answer to kiln_greeneye_bridge(token, out): `mod_of(token, &id)` says whose token it is, `owner_of(id)` gives that
-// mod's Kiln owner (0: none could be made). Any caller with at least version 1's struct is answered; the smaller of
-// its size and this struct is filled, no byte past either. (A later version appends fields and writes each one only when
+// The generations to retire. Swap and Decline (hot.cpp) queue one while they hold the hook owner's locks; a safe point of
+// the loader's own drains the queue after every lock is released, because a revoke waits for the owner's Kiln callbacks
+// already running (kiln.gate's notices), and such a callback may be waiting for the mod's gate (a lease). Its lock is a
+// leaf: nothing else is taken while it is held. An empty queue is seen without it (drain runs at every safe point).
+class Retiring {
+public:
+    void push(const void* token) {
+        if (!token) return;
+        std::lock_guard lock(mu_);
+        due_.push_back(token);
+        any_.store(true, std::memory_order_release);
+    }
+    // Retires every queued generation in `tokens` and calls release(token, owner) for each that had an owner, with no lock
+    // held. Returns how many generations it retired. Any thread; two drains never retire one generation twice.
+    template <class Release>
+    size_t drain(Tokens& tokens, Release&& release) {
+        if (!any_.load(std::memory_order_acquire)) return 0;
+        std::vector<const void*> due;
+        {
+            std::lock_guard lock(mu_);
+            due.swap(due_);
+            any_.store(false, std::memory_order_relaxed);
+        }
+        for (const void* t : due)
+            if (const KilnOwner o = tokens.retire(t)) release(t, o);
+        return due.size();
+    }
+
+private:
+    std::mutex mu_;
+    std::atomic<bool> any_{false};
+    std::vector<const void*> due_;
+};
+
+// What revoking a generation's owner takes back: first the hooks and byte patches it installed through kiln.hooks
+// (revoke_owner: its handlers leave their chains, so the retired generation's code is never called from them again; the
+// core's owner_revoke leaves kiln.hooks' links alone), then everything else (owner_revoke: tick and log subscriptions,
+// posted tasks, and every service that keeps state for owners: UI, markers, render textures, kiln.gate's rows, ...).
+// `hooks` may be NULL (no kiln.hooks): owner_revoke alone. Never owner 0.
+inline void release(const KilnApi* api, const KilnHooksApi* hooks, KilnOwner owner) {
+    if (!owner || !api) return;
+    if (hooks && hooks->revoke_owner) hooks->revoke_owner(owner);
+    if (api->owner_revoke) api->owner_revoke(owner);
+}
+
+// The answer to kiln_greeneye_bridge(token, out): `mod_of(token, &id)` says whose token it is, `owner_of(token, id, &owner)`
+// gives that generation's own owner (KILN_OK), or why not (KILN_ERR_REVOKED: the generation was retired;
+// KILN_ERR_UNAVAILABLE: none could be made). Any caller with at least version 1's struct is answered; the smaller of its
+// size and this struct is filled, no byte past either. (A later version appends fields and writes each one only when
 // `filled` covers it, so a version 1 caller keeps getting version 1's answer.)
 template <class ModOf, class OwnerOf>
 KilnResult answer(const void* token, KilnGreeneyeBridge* out, const KilnApi* api, ModOf&& mod_of, OwnerOf&& owner_of) {
@@ -57,7 +157,9 @@ KilnResult answer(const void* token, KilnGreeneyeBridge* out, const KilnApi* api
     std::string id;
     if (!mod_of(token, &id)) return KILN_ERR_NOT_FOUND;
     if (!api) return KILN_ERR_UNAVAILABLE;
-    const KilnOwner owner = owner_of(id);
+    KilnOwner owner = 0;
+    const KilnResult rc = owner_of(token, id, &owner);
+    if (rc != KILN_OK) return rc;
     if (!owner) return KILN_ERR_UNAVAILABLE;
     out->size = filled;  // version 1's fields (version, api, owner) all lie inside KILN_GREENEYE_BRIDGE_V1_SIZE
     out->version = KILN_GREENEYE_BRIDGE_VERSION;

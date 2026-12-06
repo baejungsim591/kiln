@@ -8,6 +8,8 @@
 
 #include <greeneye/greeneye.h>
 
+#include "kiln_api.h"
+
 namespace kgreeneye {
 
 constexpr const char* kPluginId = "kiln-greeneye";
@@ -55,8 +57,13 @@ std::string StartMod(const ModInfo& mod, bool* ok);
 // After every mod started: the reload watcher (hot reload only).
 void StartWatcher();
 
-// A safe point offered from outside (Kiln's client-world tick): pending reloads may happen here.
+// A safe point offered from outside (Kiln's client-world tick): pending reloads may happen here, and generations that
+// stopped have their own Kiln owner revoked.
 void PollFromKiln();
+
+// Kiln's server tick (plugin.cpp subscribes it with hot reload on the dedicated server): generations that stopped have
+// their own Kiln owner revoked here, on the tick thread, from the first tick on (before it, the server's reload watcher).
+void RetireFromKiln();
 
 // G5b: a hook site's jump the hook owner wrote for a mod (told after the stopped threads resumed, never while they are
 // stopped): plugin.cpp records it as the mod's raw entry in kiln.gate (greeneye:<mod>, KEEP: code is behaviour, D7).
@@ -69,6 +76,17 @@ std::vector<ModState> Describe();
 // kiln_greeneye_bridge (0.2.0-dev.32.17): whether `token` is a GreeneyeHost token handed to a mod, and that mod's id. Any
 // thread; takes only the token table's own lock.
 bool ModOfToken(const void* token, std::string* mod_id);
+
+// kiln_greeneye_bridge (bugs-1206): the own Kiln owner of the generation `token` names, made by make(mod id) on its first
+// call (bridge.h Tokens::owner). KILN_ERR_NOT_FOUND: not a token handed out; KILN_ERR_REVOKED: the generation stopped (its
+// successor took over, or its start was declined) and was retired; KILN_ERR_UNAVAILABLE: make gave 0. Any thread; takes
+// only the token table's own lock.
+KilnResult OwnerOfToken(const void* token, KilnOwner* out, KilnOwner (*make)(const std::string& mod_id));
+
+// How a stopped generation's own Kiln owner is revoked (plugin.cpp: kiln.hooks revoke_owner, then owner_revoke). Set before
+// the first StartMod; called at the loader's safe points with no lock of the hook owner held.
+using RevokeFn = void (*)(KilnOwner owner);
+void SetRevoke(RevokeFn fn);
 
 // Test hooks for the conformance host: the GreeneyeHost functions, reachable without a mod.
 uint8_t* FindForTest(const char* pattern);
