@@ -623,6 +623,135 @@ void skill_links_by_their_mod() {
        "the added link is linker's, though cutter's row is the field's last: " + json(docs).dump());
 }
 
+// kiln#198: drops add. A drop table of the mod's own: a copy of the like game table, served by kiln.assets as a new
+// DefaultInventoryResource under the entry's stable GUID; the registry's rows on the entry are its values.
+namespace fake_assets {
+struct Put { KilnOwner owner; KilnAssetKey key; std::vector<uint8_t> bytes; uint32_t flags; };
+std::vector<Put> puts;
+std::vector<KilnAssetKey> removed;
+std::map<std::string, std::vector<uint8_t>> game;  // GUID text -> the game's table bytes
+std::string text(const uint8_t g[16]) { return guid_text(g); }
+KilnResult KILN_CALL read(const KilnAssetKey* key, void* buffer, size_t capacity, size_t* out_len) {
+    if (key->type != kDropTableResourceType) return KILN_ERR_NOT_FOUND;
+    const auto it = game.find(text(key->guid));
+    if (it == game.end()) return KILN_ERR_NOT_FOUND;
+    *out_len = it->second.size();
+    if (capacity < it->second.size()) return KILN_ERR_BUFFER_TOO_SMALL;
+    std::memcpy(buffer, it->second.data(), it->second.size());
+    return KILN_OK;
+}
+KilnResult KILN_CALL put(KilnOwner owner, const KilnAssetKey* key, const void* data, size_t len, uint32_t flags) {
+    puts.push_back({owner, *key, std::vector<uint8_t>(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + len), flags});
+    return KILN_OK;
+}
+KilnResult KILN_CALL remove(KilnOwner, const KilnAssetKey* key) { removed.push_back(*key); return KILN_OK; }
+int32_t KILN_CALL is_new(const KilnAssetKey* key) {
+    for (const Put& p : puts)
+        if (std::memcmp(p.key.guid, key->guid, 16) == 0 && p.key.type == key->type) return 1;
+    return 0;
+}
+KilnAssetsApi api() {
+    KilnAssetsApi a{};
+    a.header.size = sizeof a;
+    a.resource_read = &read, a.resource_put = &put, a.resource_remove = &remove, a.resource_is_new = &is_new;
+    return a;
+}
+}  // namespace fake_assets
+
+void drop_tables() {
+    constexpr const char* GENTIAN_SEEDLING = "9d99804b-6349-440c-a457-1a9f79ca31a3";  // game:t5_plant_growth_yellow_gentian_seedling_0 (RE.md 1)
+    uint32_t kind = 0;
+    g6(registry_entry_backend("drops", &kind) == EntryBackend::DropTable && kind == KILN_CONTENT_DROPS,
+       "drops has an entry back-end: a drop table of the mod's own (kiln#198)");
+    RegistryLive in = g6_live();
+    auto schema = std::make_shared<registry::Schema>(*in.schema);
+    auto& drops = schema->registries["drops"];
+    drops.name = "drops", drops.add = true;
+    drops.fields["weight"] = field("weight", FieldType::Float);  // stands for the table's stacks (the schema's entries list)
+    in.schema = schema;
+    registry::BaseModel::Entry table;
+    table.id = "game:t5_plant_growth_yellow_gentian_seedling_0";
+    table.fields = {{"weight", registry::Value::number(100)}};
+    in.base.registries["drops"].push_back(table);
+    in.ids["drops|game:t5_plant_growth_yellow_gentian_seedling_0"] = "9D99804B-6349-440C-A457-1A9F79CA31A3";
+    in.nums["drops|game:t5_plant_growth_yellow_gentian_seedling_0"] = 0x1234u;
+    in.nums["drops|game:drops_noguid"] = 0x99u;
+    registry::BaseModel::Entry noguid;
+    noguid.id = "game:drops_noguid";
+    in.base.registries["drops"].push_back(noguid);
+    in.mods = {g6_mod(in, "nightcrops", {
+        {{"registry", "drops"}, {"entry", "add"}, {"id", "nightcrops:lily_seedling"}, {"like", "game:t5_plant_growth_yellow_gentian_seedling_0"}},
+        {{"registry", "drops"}, {"entry", "add"}, {"id", "nightcrops:lily_copy"}, {"like", "nightcrops:lily_seedling"}},
+        {{"registry", "drops"}, {"entry", "add"}, {"id", "nightcrops:nothing"}, {"like", "game:drops_noguid"}},
+    })};
+    compose_into(in);
+    g6(in.result.definitions.size() == 3, "the three table adds compose (" + std::to_string(in.result.definitions.size()) + ")");
+    for (const auto& [ref, d] : in.result.definitions) {
+        const std::string guid = fake_guid(ref.registry, ref.id);
+        uint8_t g[16];
+        guid_parse(guid, g);
+        in.ids[ref.registry + "|" + ref.id] = guid, in.nums[ref.registry + "|" + ref.id] = fnv1a(g, 16);
+    }
+    std::string why;
+    auto lower = [&](const char* id) {
+        why.clear();
+        const auto d = in.result.definitions.find({"drops", id});
+        return d == in.result.definitions.end() ? json() : registry_entry_definition({"drops", id}, d->second, in, &why);
+    };
+    const json t = lower("nightcrops:lily_seedling");
+    g6(sv(t, "guid") == fake_guid("drops", "nightcrops:lily_seedling") && sv(t, "base") == GENTIAN_SEEDLING && sv(t, "registryId") == "nightcrops:lily_seedling" &&
+           sv(t, "registryKind") == "drops",
+       "an added table lowers into a copy of its like game table under its stable GUID: " + t.dump() + why);
+    g6(lower("nightcrops:lily_copy").is_null() && why.find("copy of a game table") != std::string::npos, "a copy of an added table is refused with its reason: " + why);
+    g6(lower("nightcrops:nothing").is_null() && why.find("no table GUID") != std::string::npos, "a like without a table GUID is refused: " + why);
+
+    // the native back-end: kiln.assets serves the copy
+    fake_assets::puts.clear(), fake_assets::removed.clear(), fake_assets::game.clear();
+    std::vector<uint8_t> bytes(76);
+    for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<uint8_t>(i * 7 + 1);
+    fake_assets::game[GENTIAN_SEEDLING] = bytes;
+    const KilnAssetsApi A = fake_assets::api();
+    const KilnOwner owner = 0x51;
+    g6(drop_table_put(&A, owner, t, &why) && fake_assets::puts.size() == 1, "the table is put: " + why);
+    if (fake_assets::puts.size() == 1) {
+        const auto& p = fake_assets::puts[0];
+        g6(guid_text(p.key.guid) == fake_guid("drops", "nightcrops:lily_seedling") && p.key.type == 0x3eb1bc48u && p.key.part == 0 && p.bytes == bytes &&
+               p.flags == KILN_ASSET_PUT_NEW && p.owner == owner,
+           "as a new keen::ecs::DefaultInventoryResource under the entry's GUID, the like table's bytes as they are, by the entry's owner");
+    }
+    g6(drop_table_put(&A, owner, t, &why) && fake_assets::puts.size() == 1, "the same table again (a later start) is not put again");
+    g6(drop_table_served(&A, sv(t, "guid"), &why), "a served table is registered: " + why);
+    KilnAssetKey game_key{}, added_key{}, template_key{};
+    guid_parse(GENTIAN_SEEDLING, game_key.guid), guid_parse(sv(t, "guid"), added_key.guid), guid_parse(sv(t, "guid"), template_key.guid);
+    game_key.type = added_key.type = 0x3eb1bc48u, template_key.type = 0x12345678u;
+    g6(drop_table_listed(&A, game_key) && !drop_table_listed(&A, added_key) && drop_table_listed(&A, template_key),
+       "the base lists the game's tables, never one served as a mod's (an earlier start's put), and leaves other types alone");
+    json gone = t;
+    gone["base"] = "00000000-0000-4000-8000-0000000000ff";
+    gone["guid"] = fake_guid("drops", "nightcrops:other");
+    g6(!drop_table_put(&A, 0x52, gone, &why) && why.find("no drop table the game has") != std::string::npos && fake_assets::puts.size() == 1,
+       "a like the game has no table of is refused, nothing put: " + why);
+    g6(!drop_table_served(&A, sv(gone, "guid"), &why), "a table never put is not registered: " + why);
+    KilnAssetsApi none{};
+    g6(!drop_table_put(&none, owner, t, &why) && why.find("kiln.assets") != std::string::npos, "without kiln.assets' resources the add is refused: " + why);
+    drop_table_take_back(&A, owner);
+    g6(fake_assets::removed.size() == 1 && std::memcmp(fake_assets::removed[0].guid, added_key.guid, 16) == 0,
+       "a table not added in a start comes off kiln.assets");
+    g6(drop_table_put(&A, owner, t, &why) && fake_assets::puts.size() == 2, "and is put again when it is added again");
+
+    // the start: the definition goes through the adapter and pins its identity (missing content: entry_compat)
+    std::map<registry::EntryRef, json> defined, pinned;
+    in.define_entry = [&](const auto& ref, const auto& body, std::string*) { defined[ref] = body; return true; };
+    in.pin_definition = [&](const auto& ref, const auto& body, auto*) { pinned[ref] = body; return true; };
+    registry_entries_prepare(&in);
+    const registry::EntryRef lily{"drops", "nightcrops:lily_seedling"};
+    g6(defined.count(lily) && sv(pinned[lily], "guid") == fake_guid("drops", "nightcrops:lily_seedling") && sv(pinned[lily], "base") == GENTIAN_SEEDLING,
+       "the added table is defined and pins its GUID and its like table");
+    g6(!in.result.definitions.count({"drops", "nightcrops:lily_copy"}) && refused_with(in.result, "copy of a game table") &&
+           in.result.definitions.count(lily),
+       "a refused table is refused alone, named; the valid one stays");
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     {
@@ -642,6 +771,7 @@ int main() {
     skill_links_at_start();
     skill_links_without_entries();
     skill_links_by_their_mod();
+    drop_tables();
     std::printf("registry-entries-g6-test: %d checks, %d failed\n", g6_checks, g6_failures);
     return g6_failures ? 1 : 0;
 }
