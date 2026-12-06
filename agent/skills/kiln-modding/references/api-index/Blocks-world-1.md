@@ -303,6 +303,8 @@ enum: UpTo, Add
 - `Exact { get; init; } -> bool` — All of it or nothing; default false: as many crafts as the base's stock and the station's room cover.
 - `Keep { get; init; } -> IReadOnlyDictionary<ItemId, long>?` — Reserves: at least this many of each item stay in the base's stock containers (up to 64 items).
 - `Mode { get; init; } -> FillMode` — `FillMode.UpTo` (default) or `FillMode.Add`.
+- `OnlyIfSelected { get; init; } -> bool` `upcoming` — Refuse unless `FillOptions.Recipe` is still the station's selected recipe when the fill runs.
+- `OnlyIfUseAllOptions { get; init; } -> bool` `upcoming` — Refuse unless the station's "use all ingredient options" switch (`StationInfo.UseAllOptions`) is on when the fill...
 - `Player { get; init; } -> EntityId` — Also take from this player's inventories first, as the game's own button does.
 - `Recipe { get; init; } -> uint?` — The recipe to fill for; null: the station's selected recipe.
 - `UseLinkedSources { get; init; } -> bool` `0.2.21` — Also take from `FillOptions.Player`'s linked crafting sources registered with `CraftSourceOptions.Fills`, in any...
@@ -514,9 +516,3 @@ enum: Ok, NotAChest, NotPersistent, NoPolicy, NoLock, Busy
 ## MenuBlock — The crafting menu a station opens.
 - `Like { get; init; } -> StationKind?` — The station whose menu it opens.
 - `Tabs { get; init; } -> IReadOnlyList<StationMenuTabBlock>?` `0.2.17` — The menu in tabs of its own: each tab a name, the icon of a tab of the menu it is `MenuBlock.Like`, and sets of...
-
-## MenuDefinitionResult `0.2.17` — What `StationMenus.Define` answered.
-- `Generation { get; init; } -> ulong` — The generation of this game's station menus after the call.
-- `Ok { get; init; } -> bool` — The layout is stored and shows on the station's menu.
-- `Reason { get; init; } -> string` — Why not, a word first: `PendingContent` (a recipe it lists is not in the game yet: try again after the next content...
-- `Registration { get; init; } -> StationMenuRegistration?` — The layout, to take it off again.

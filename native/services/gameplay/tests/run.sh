@@ -25,7 +25,8 @@ g++ -std=c++20 -D__fastcall= -O1 -g -pthread -ffunction-sections -fdata-sections
     "$here/../entities.cpp" "$here/../zones.cpp" "$here/../protect.cpp" -Wl,--gc-sections -o "$out/remaining_hooks_test"
 for mode in r4-fallback-noworld r4-fallback-play r4-fallback-server r4-fallback-other r4-build-inject-noworld r4-late-timing r4-legacy-retry r4-legacy-retry-noworld r4-legacy-status r4-aware-status r4-build-inject-0 r4-build-inject-2 r4-build-unmarked r4-all-pace r4-all-retry r4-build-subscribe r4-build-late r4-build-immediate r4-old-host r4-native-only r4-client-menu r4-aware-host idle craft craft-threads craft-late craft-refuse craft-sigrefuse craft-tick spawn spawn-threads spawn-late spawn-refuse spawn-tick spawn-replace spawn-replace-late spawn-replace-refuse spawn-replace-sigrefuse spawn-zone spawn-zone-late spawn-update spawn-update-late \
     terraform terraform-subscribe terraform-tick terraform-threads terraform-late terraform-refuse terraform-zone terraform-zone-sphere terraform-zone-late terraform-update terraform-update-late \
-    entities entities-threads entities-late entities-refuse entities-partial-refuse entities-sigrefuse entities-tick entities-filter; do
+    entities entities-threads entities-late entities-refuse entities-partial-refuse entities-sigrefuse entities-tick entities-filter \
+    owner-retire owner-retire-off-thread; do
     "$out/remaining_hooks_test" "$mode"
 done
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined \

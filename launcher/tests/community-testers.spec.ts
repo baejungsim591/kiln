@@ -67,7 +67,7 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("kc-send-results")).toBeEnabled();
     // the report attached for the team is shown before Send results: its size and files, prepared once and sent as shown
     const attached = page.getByTestId("kc-attached");
-    await expect(attached).toContainText("13 files: Kiln's logs and state files, the profile, the launcher's log and lists of the game folder.");
+    await expect(attached).toContainText("13 files: Kiln's logs and state files, the end of the game's own log, the profile, the launcher's log and lists of the game folder.");
     await attached.getByRole("button", { name: "Show the files" }).click();
     await expect(page.getByTestId("kc-attached-files")).toContainText("game/kiln/logs/kiln.log");
     await expect(attached).toContainText("Saves and mod settings are never in it.");

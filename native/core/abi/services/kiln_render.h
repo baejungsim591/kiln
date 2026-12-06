@@ -7,8 +7,10 @@
  *  - Drawing happens inside a kiln.ui frame callback (kiln_ui.h subscribe_frame): the game's render thread, once per
  *    presented frame while the overlay draws. acquire_frames asks for a frame at every present (as a HUD line would);
  *    release gives it back (it does not unsubscribe the callback). Before unloading, unsubscribe from outside a callback,
- *    then release the frame handle. Unsubscribe waits for an in-flight frame callback; core owner_revoke does not clean
- *    up these service handles. With nothing acquired and nothing else on the overlay the presents pass through untouched.
+ *    then release the frame handle, before revoking the owner. Unsubscribe waits for an in-flight frame callback;
+ *    owner_revoke cancels its callbacks and releases frame demand without waiting. acquire_frames and outline return
+ *    KILN_ERR_REVOKED for a retired owner. With nothing acquired and nothing else on the overlay the presents pass through
+ *    untouched.
  *  - A frame that draws nothing records no GPU work (kiln.ui skips the submit when ImGui's draw data is empty), so a
  *    per-frame callback that only computes costs CPU time only.
  *  - Everything below is drawn on ImGui's background list: under every Kiln window, screen, HUD line and toast, over

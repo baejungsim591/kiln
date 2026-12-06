@@ -50,6 +50,9 @@ bool g_hot = false;
 // G5b: each Greeneye mod's Gate sub-owner "greeneye:<id>" (kiln.gate bind_foreign under kiln-greeneye's owner), and the hook
 // sites' jumps the hook owner wrote for it as its raw entries (KEEP: code is behaviour, D7; the hook map still shows the
 // detours). The mods' own code beyond the host API is best effort (code_state, the hook map, drift), as before the Gate.
+// The sub-owner lives as long as the plugin: the jumps it records are shared by every generation of the mod and stay for
+// the life of the process. What a generation registers with Kiln through kiln_greeneye_bridge is under that generation's
+// own owner instead (generation_owner, bugs-1206), revoked when the generation stops.
 std::mutex g_gate_mu;
 std::map<std::string, KilnOwner> g_gate_owners;
 KilnOwner gate_owner_of(const std::string& id) {
@@ -62,6 +65,41 @@ void note_jump(const std::string& id, uintptr_t at, const uint8_t* before, const
     static const KilnHooksApi* hooks = kcompat::gate::hooks_with_note(H.api);
     if (const KilnOwner o = hooks ? gate_owner_of(id) : 0)
         kcompat::gate::note_write(hooks, o, at, before, after, n, KILN_GATE_REMOVAL_KEEP, "greeneye hook site");
+}
+
+// bugs-1206 (owner go 12-06): a generation's own Kiln owner (kiln_greeneye_bridge, bridge.h). A plain core owner with the
+// sub-owner's name "greeneye:<id>": kiln.gate takes it as that hosted package by its name (generation 0, the same mod for
+// its rows and reports), and logs and saved data see the same id. Not the sub-owner itself: bind_foreign gives one owner per
+// package while it lives, and the next generation starts (and asks) while the one it replaces still runs.
+KilnOwner generation_owner(const std::string& id) { return kcompat::gate::plain_owner(H.api, "greeneye", id); }
+
+// A stopped generation's owner (hot.cpp RetireDue): the hooks and patches it installed through kiln.hooks now, the owner
+// with everything else it registered on Kiln's tick where Kiln runs mods (bridge.h release: the server world's tick thread,
+// or on a client without a server world the client world's step; at once while on_ready runs).
+// `successor` (a hot reload's swap: the mod's active generation) gets its own owner first, if it has none yet: a live
+// owner named greeneye:<id> is how kiln.gate tells a reload from an unload (gate_core.cpp live_owner_of), so the values
+// the mod wrote once stay with the generation that took over, even one that never calls the bridge (as for a Kiln mod's
+// reload). A failed start names none: its values go back unless the mod's running generation has an owner.
+const char* revoke_generation(KilnOwner owner, const void* successor, bool direct) {
+    static const KilnHooksApi* const hooks = [] {
+        if (!H.api || !H.api->service) return static_cast<const KilnHooksApi*>(nullptr);
+        const auto* h = static_cast<const KilnHooksApi*>(H.api->service(KilnStr{KILN_HOOKS_SERVICE, sizeof(KILN_HOOKS_SERVICE) - 1}, 1));
+        return h && h->header.size >= offsetof(KilnHooksApi, revoke_owner) + sizeof(h->revoke_owner) ? h : nullptr;
+    }();
+    if (successor) {
+        KilnOwner next = 0;
+        hot::OwnerOfToken(successor, &next, &generation_owner);
+    }
+    switch (bridge::release(H.api, hooks, H.owner, owner, direct)) {
+        case bridge::Revoked::now: return "its Kiln owner was revoked (what it registered with Kiln is released)";
+        case bridge::Revoked::at_tick:
+            return "its kiln.hooks hooks were removed; its Kiln owner is revoked at Kiln's next tick (the server world's; on a "
+                   "client without one, the client world's next step), and what else it registered with Kiln is released then";
+        case bridge::Revoked::kept:
+            return "its kiln.hooks hooks were removed; its Kiln owner could not be handed to Kiln's tick and stays";
+        case bridge::Revoked::none: break;
+    }
+    return "its Kiln owner stays (no Kiln API)";
 }
 fs::path g_state;
 
@@ -371,6 +409,7 @@ void KILN_CALL on_ready(void*) {
     hot::Init(g_side == KILN_SIDE_SERVER ? kGreeneyeServer : kGreeneyeClient, with_slash(game), g_hot, kiln_code_reader(),
               KILN_HOOKS_CODE_RANGE_MAX);
     hot::SetNote(&note_jump);  // G5b
+    hot::SetRevoke(&revoke_generation);  // bugs-1206
     size_t started = 0;
     for (auto& e : g_entries) {
         if (e.status != "candidate") {
@@ -455,11 +494,16 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
 }
 
 // Kiln's way in for Greeneye mods (0.2.0-dev.32.17; kiln_greeneye.h, docs/kiln/engines/greeneye.md): a mod hands its own
-// GreeneyeHost token and gets the Kiln API and its Gate sub-owner greeneye:<id> (the owner its hook sites are recorded
-// under). Unknown tokens are refused. Any thread: the token table's lock, then gate_owner_of's, never both at once.
+// GreeneyeHost token and gets the Kiln API and its generation's own owner greeneye:<id> (bugs-1206: revoked when that
+// generation stops; a stopped generation's token is refused with KILN_ERR_REVOKED). Unknown tokens are refused. The Gate
+// sub-owner is no longer bound here (note_jump binds it for the hook sites): a live owner of the mod's name makes kiln.gate
+// keep a stopped generation's rows as the same mod's, so a start that failed after asking would keep its Kiln writes. Any
+// thread: the token table's lock only.
 extern "C" __declspec(dllexport) KilnResult KILN_CALL kiln_greeneye_bridge(const void* token, KilnGreeneyeBridge* out) {
     using namespace kgreeneye;
-    return bridge::answer(token, out, H.api, &hot::ModOfToken, [](const std::string& id) { return gate_owner_of(id); });
+    return bridge::answer(token, out, H.api, &hot::ModOfToken, [](const void* t, const std::string&, KilnOwner* o) {
+        return hot::OwnerOfToken(t, o, &generation_owner);
+    });
 }
 
 // Conformance hooks for native/plugins/compat/tests (the host calls them through GetProcAddress): Greeneye's find and

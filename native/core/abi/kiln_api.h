@@ -248,7 +248,8 @@ typedef struct KilnVec3 {
 
 /* ---- native modules ----
  * Service DLLs (<game>/kiln/services/kiln-<name>.dll, shipped with Kiln) and plugins export `kiln_plugin_main`.
- * Load order: all services, then (kiln.json "plugins" on, not play-once no-mods) Kiln's own plugins
+ * Load order: all services, then (kiln.json "plugins" on, not play-once no-mods: there only Kiln's own data writers
+ * kiln-eml and kiln-shroudforge load, at the early step, restore-only) Kiln's own plugins
  * (<game>/kiln/plugins/kiln-*.dll), the profile's "plugin" entries (services/kiln_profile.h), then the plugin drop-ins
  * (the other DLLs in kiln/plugins: no profile, or profile dropins incl. "plugin"); each folder in file-name order; then
  * every on_ready in the same order. Everything runs on the main thread before the game's entry point, and only when
@@ -302,7 +303,10 @@ typedef KilnResult(KILN_CALL* KilnPluginMainFn)(const KilnApi* api, KilnOwner ow
 enum {
     KILN_PLAY_ONCE_NONE = 0,     /* no play-once.ini: normal boot from kiln/profile.json (or the legacy layout) */
     KILN_PLAY_ONCE_VANILLA = 1,  /* mode=vanilla: the proxy loads nothing, so the core never sees this value */
-    KILN_PLAY_ONCE_NO_MODS = 2,  /* mode=no-mods: Kiln and its own services run; no managed, native, EMF or chained mod */
+    KILN_PLAY_ONCE_NO_MODS = 2,  /* mode=no-mods: no mods; Kiln's own data writers still restore clean data. Kiln and
+                                  * its own services run; no managed, native, plugin, EMF or chained mod. Of Kiln's own
+                                  * plugins only kiln-eml and kiln-shroudforge load, at the early step and restore-only:
+                                  * each puts back the game data an earlier start's mods wrote (since 0.2.0-dev.32.24) */
     KILN_PLAY_ONCE_PROFILE = 3,  /* mode=profile: boot from play_once_profile instead of kiln/profile.json, once */
     /* a play-once.ini was found but not applied (boot as NONE): */
     KILN_PLAY_ONCE_IGNORED_EXPIRED = 16,     /* "created" older than 600 s, or more than 60 s in the future */

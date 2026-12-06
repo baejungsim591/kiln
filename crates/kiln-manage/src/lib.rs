@@ -113,6 +113,7 @@ pub mod winpath;
 pub mod bundle;
 pub mod chain;
 pub mod compat;
+pub mod emf_content;
 pub mod foreign_overlap;
 pub mod install;
 pub mod blocked;

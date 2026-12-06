@@ -1177,6 +1177,10 @@ register use differs between the executables (the server keeps the program conte
 bag count then overwrites), but in both `rdi` is the cursor context, whose first qword is the program context (its job's
 storage kind tells the world). A terraformer's material (the other branch, `add eax,ebx; je`) is not hooked.
 
+GitHub #189: from client 27054636 and server 27054986 on (the 12-01 game update) the query's material is `[[rsi+0x78]]`
+(`mov r8,[rsi+0x78]` before the call); `+0x68` is no longer it (kiln-items read it there on 32.5 to 32.23 and faulted at
+the first short check). The displacement is captured per build as `build/cursor.material`.
+
 **The payment.** `player_building_blueprints` (S `0xc4410`) opens the placement's transaction from a setup whose stock-mode
 byte (`[rbp+0x291]`) is `sete`: 1 (the base's stock list first, then the owner) or 0 (the owner alone); `InventoryInit`
 copies it to `tx+0xb1`. It calls `ApplyMaterials({mode 0, tx}, list, take = r12b)`, which in mode 0 calls
@@ -1234,6 +1238,11 @@ per listed material** (`0x40e6ab`: `[access+0x58]` lists, `0x40e750` loop, `0x40
 (`0x40ee46`, return `0x40ee4b`). `0x40c010` finds a row by item and adds the count at `+0x10` of a 24-byte row
 (`0x40c0f4`), else appends one, except in modes 1 and 4 for anything but a zero row (`0x40c04b`); a full group grows by its
 callback at `+0x18`, and with none the game stops (`0x40c11e`).
+
+GitHub #189: from client 27054636 on a group is `0xa20` bytes (its inline row buffer grew; mode `+0xa10`, current group
+`+0x46e0`; docs/re/building.md, issue 176's re-port of kiln-tools' picker, has the same). kiln-items stepped `0x648`
+there until 32.23 and read the middle of a group as a group; the size is captured per build as
+`build/client.row_group_stride` (the `imul rcx,rax,<size>` before the row add).
 
 So the doc's earlier claim ("a material only the links hold still has its row") was wrong: such a material has a row only
 in Last Used and Favorites. 31.12 to 31.14 raised the rows after the gatherer, and Fuzen777 (#148, 31.13) saw exactly that:

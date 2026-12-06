@@ -390,6 +390,10 @@ __declspec(noinline) uint64_t game_site_ok(uint64_t x) {  // test_site_check: th
     g_real.fetch_add(1);
     return x * 7 + 2;
 }
+__declspec(noinline) uint64_t game_revoked(uint64_t x) {  // test_revoked_owner: a revoked owner installs nothing here
+    g_real.fetch_add(1);
+    return x * 11 + 3;
+}
 }
 #pragma code_seg()
 
@@ -2969,6 +2973,40 @@ void retire_owner(KilnOwner o) {
     for (auto& [fn, user] : g_retiring) fn(o, user);
 }
 
+// ---- bugs-1206: a revoked owner installs nothing. A thread its mod left running (a stopped Greeneye generation's, say)
+// must not put a link or a patch of the dead owner into the game after its revoke: every hook kind and patch answer
+// KILN_ERR_REVOKED and write nothing, while a live owner still installs on the same target. An install racing its
+// owner's revoke either lands before the revoke_owner that follows the revoke (and goes with it) or is refused.
+void test_revoked_owner() {
+    std::puts("-- a revoked owner installs nothing: raw, structured, v1, mid and patch answer KILN_ERR_REVOKED");
+    const uintptr_t t = reinterpret_cast<uintptr_t>(&game_revoked);
+    retire_owner(13);
+    static uint64_t (*orig)(uint64_t) = nullptr;
+    static auto raw = +[](uint64_t x) -> uint64_t { ran('X'); return orig(x) + 1000; };
+    static auto structured = +[](KilnHookCall2* c, void*) -> uintptr_t { ran('Y'); return A->call_original2(c); };
+    static auto v1 = +[](KilnHookCall* c, void*) -> uintptr_t { ran('Z'); return A->call_original(c); };
+    static auto mid = +[](KilnRegisters*, void*) { ran('M'); };
+    const auto o = ord(1, "t/revoked");
+    KilnHandle h = 0;
+    check(A->raw_detour(13, t, &o, reinterpret_cast<void*>(raw), reinterpret_cast<void**>(&orig), &h) == KILN_ERR_REVOKED && !h,
+          "a revoked owner's raw link is refused");
+    check(A->detour2(13, t, &o, 1, structured, nullptr, &h) == KILN_ERR_REVOKED && !h, "...its structured link");
+    check(A->detour(13, t, 0, v1, nullptr, &h) == KILN_ERR_REVOKED && !h, "...its v1 detour");
+    check(A->mid2(13, t, &o, mid, nullptr, &h) == KILN_ERR_REVOKED && !h, "...its mid link (v2)");
+    check(A->mid(13, t, 0, mid, nullptr, &h) == KILN_ERR_REVOKED && !h, "...its mid hook (v1)");
+    static uint8_t scratch[4] = {1, 2, 3, 4};
+    const uint8_t bytes[2] = {9, 9};
+    check(A->patch(13, reinterpret_cast<uintptr_t>(scratch), bytes, 2, &h) == KILN_ERR_REVOKED && !h && scratch[0] == 1,
+          "...and its patch, which writes nothing");
+    take_order();
+    check(game_revoked(2) == 25 && take_order().empty(), "nothing of the revoked owner runs");
+    check(A->raw_detour(6, t, &o, reinterpret_cast<void*>(raw), reinterpret_cast<void**>(&orig), &h) == KILN_OK && h,
+          "a live owner still hooks the same target");
+    take_order();
+    check(game_revoked(2) == 1025 && take_order() == "X", "...and its link runs");
+    A->revoke(h);
+}
+
 // ---- since 0.2.0-dev.32.15 (pr-q3): an entry link lands where a function starts. The host (boot.cpp: sigdb's exception
 // table) is asked before an entry link (raw, structured, v1, typed) on a target in the exe is written; a refusal is
 // KILN_ERR_UNAVAILABLE with nothing written and its reason for the thread (entry_refusal). Mid links are never asked, nor
@@ -3646,6 +3684,7 @@ int main(int argc, char** argv) {
     test_refused_target();
     test_symbol_cache_and_counts();
     test_foreign_module();
+    test_revoked_owner();
     test_entry_check();
     test_site_check();
     test_protected_ranges();

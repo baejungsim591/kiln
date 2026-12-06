@@ -68,6 +68,44 @@
         "callback": "Użyj",
         "commands": "Lista poleceń"
       }
+    },
+    "log": {
+      "key": "Dziennik czatu (w polu czatu)",
+      "title": "Dziennik czatu",
+      "lines": {
+        "one": "{count} wiersz",
+        "few": "{count} wiersze",
+        "many": "{count} wierszy",
+        "other": "{count} wiersza"
+      },
+      "matches": {
+        "one": "{count} wynik",
+        "few": "{count} wyniki",
+        "many": "{count} wyników",
+        "other": "{count} wyniku"
+      },
+      "copied": "Skopiowano",
+      "search": "Szukaj",
+      "search_hint": "Pisz, aby szukać",
+      "none": "Jeszcze nie ma wierszy czatu",
+      "no_match": "Brak pasujących wierszy",
+      "separator": "Inny serwer lub świat",
+      "filter": {
+        "all": "Wszystko",
+        "players": "Gracze",
+        "server": "Serwer i mody",
+        "mine": "Moje"
+      },
+      "clear": "Wyczyść",
+      "keys": "PageUp/PageDown: strona · Góra/Dół: wybierz · Enter: wstaw do czatu · Ctrl+C: kopiuj · Tab: filtr · Esc: wstecz",
+      "keys_pad": "Krzyżak: wybierz · {page}: strona · {pick}: wstaw do czatu · {filter}: filtr · {back}: wstecz",
+      "history": {
+        "clear": "Wyczyść historię Góra/Dół",
+        "ask": "Zapomnieć wszystkie linie, które przywołują Góra i Dół?",
+        "forget": "Zapomnij",
+        "keep": "Zachowaj",
+        "cleared": "Historia czatu wyczyszczona"
+      }
     }
   },
   "language": {
@@ -472,6 +510,7 @@
     },
     "help": {
       "turn_on": "Włącz go w launcherze Kiln (Profile), potem uruchom grę ponownie.",
+      "emf_ini_off": "Wyłączył go jego własny plik ustawień. Ustaw enabled=1 w pliku config\\emf\\{id}.ini swojego profilu, potem uruchom grę ponownie. Albo wyłącz go i włącz ponownie w launcherze Kiln (Profile).",
       "kept": "Usuń go w launcherze Kiln albo przenieś ten folder poza folder mods gry, aby mieć pewność, że nie działa.",
       "repair": "Napraw go lub usuń w launcherze Kiln (Biblioteka), potem uruchom grę ponownie."
     },
@@ -866,6 +905,20 @@
     "open": "Ustawienia i narzędzia SET",
     "open_failed": "Narzędzia SET są niedostępne; sprawdź stan silnika."
   },
+  "emf": {
+    "switch": {
+      "next": "Włączenie lub wyłączenie zadziała przy następnym uruchomieniu gry.",
+      "profile_off": "Wyłączony w profilu: włącz go w launcherze Kiln (Profile)",
+      "dependants": "Mody, które go potrzebują, zatrzymują się, gdy jest wyłączony: {mods}",
+      "saved_on": "Zapisano: {mod} będzie włączony przy następnym uruchomieniu gry.",
+      "saved_off": "Zapisano: {mod} będzie wyłączony przy następnym uruchomieniu gry.",
+      "refused": "Nie zapisano: Kiln nie mógł zmienić {file} ({why})",
+      "why_link": "plik lub jego folder jest linkiem albo połączeniem (junction)",
+      "why_wide": "plik jest w UTF-16; użyj zamiast tego emf.set <mod> enabled 0|1",
+      "why_busy": "plik ustawień jest zajęty; spróbuj ponownie",
+      "why_large": "nie jest zwykłym plikiem poniżej 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "NA CO CZEKA",
@@ -984,7 +1037,8 @@
     "unbind": "Usuń przypisanie",
     "toast": {
       "wheel_menu": "Klawisz menu Kiln nie może być na kółku ({key}): zamykałby menu podczas przewijania",
-      "pad_menu": "Klawisz menu Kiln nie może być przyciskiem kontrolera ({key}): menu otwiera się klawiaturą lub przyciskiem myszy"
+      "pad_menu": "Klawisz menu Kiln nie może być przyciskiem kontrolera ({key}): menu otwiera się klawiaturą lub przyciskiem myszy",
+      "chat_log_mouse": "Klawisz dziennika czatu nie może być na myszy ({key}): otwiera się klawiszem lub przyciskiem kontrolera"
     }
   },
   "keyspage": {

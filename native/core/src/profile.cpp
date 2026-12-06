@@ -353,7 +353,8 @@ void load() {
     std::error_code ec;
     if (bi.play_once == KILN_PLAY_ONCE_NO_MODS) {
         g_state.mode = KILN_PROFILE_NO_MODS;
-        KLOG_I("profile: play-once no-mods: no managed, native, plugin or EMF mods this start");
+        KLOG_I("profile: play-once no-mods: no managed, native, plugin or EMF mods this start; Kiln's own data writers "
+               "still restore clean game data");
     } else if (bi.play_once == KILN_PLAY_ONCE_PROFILE) {
         const std::string once(sv(bi.play_once_profile));
         read_profile(once.empty() ? paths().kiln / L"profile.once.json" : resolve(once), KILN_PROFILE_ONCE);

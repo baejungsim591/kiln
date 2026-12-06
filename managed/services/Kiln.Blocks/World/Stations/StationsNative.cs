@@ -20,7 +20,8 @@ internal static unsafe class StationsNative
     // request flags
     public const uint FillAdd = 0x1, FillExact = 0x2, DryRun = 0x4, NoWater = 0x8, AfterCraft = 0x10, KeepStopped = 0x20,
         AllowLocked = 0x40, FillNoOutputs = 0x80, FillLinked = 0x100,  // FillLinked: 0.2.0-dev.31.12 (GitHub #132)
-        FillItem = 0x200;  // 0.2.0-dev.31.16 (GitHub #132): the station screen's per-ingredient transfer, only where FillFlags names it
+        FillItem = 0x200,  // 0.2.0-dev.31.16 (GitHub #132): the station screen's per-ingredient transfer, only where FillFlags names it
+        FillIfSelected = 0x400, FillIfUseAll = 0x800;  // 0.2.0-dev.32.24: a recipe fill's guards, only where FillFlags names them
     // event kinds
     public const uint EvState = 1, EvPlaced = 2, EvRemoved = 3, EvBases = 4;
     // KilnStation.flags

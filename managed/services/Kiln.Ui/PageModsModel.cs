@@ -437,9 +437,9 @@ internal enum ModPrimaryAction
     Installation = 0,
     /// <summary>Does what the mod's entry in the game's menu does (Flame Altars: "Open altar ledger").</summary>
     MenuEntry = 1,
-    /// <summary>ShroudForge's switch, on.</summary>
+    /// <summary>ShroudForge's switch, or an EMF mod's (EmfSwitch.cs), on.</summary>
     Enable = 2,
-    /// <summary>ShroudForge's switch, off.</summary>
+    /// <summary>ShroudForge's switch, or an EMF mod's, off.</summary>
     Disable = 3,
 }
 
@@ -448,8 +448,8 @@ internal enum ModPrimaryAction
 /// <param name="Snapshot">The catalog (dependencies and their names).</param>
 /// <param name="Entries">The mod's entries in the game's menu the player can open where they are.</param>
 /// <param name="HasSettings">The mod has a settings form (the Settings action, S, X / Square).</param>
-/// <param name="SwitchOn">ShroudForge's switch as saved; null when the package has no switch here (not read yet, a Library
-/// copy, unreadable, or another engine).</param>
+/// <param name="SwitchOn">ShroudForge's switch as saved, or an EMF mod's (EmfSwitchUi.SwitchOn); null when the mod has no
+/// switch here (not read yet, a Library copy, unreadable, or another engine).</param>
 /// <param name="RawShown">The ids and paths are shown (the installation action's state).</param>
 internal readonly record struct ModDetailFacts(string Process, CatalogSnapshot Snapshot, IReadOnlyList<GameMenuRow> Entries,
     bool HasSettings, bool? SwitchOn, bool RawShown);
@@ -473,6 +473,10 @@ internal sealed record ModDetail
     public IReadOnlyList<(string Key, string Value)> Pairs { get; init; } = [];
     public ModPrimaryAction Primary { get; init; }
     public required string PrimaryLabel { get; init; }
+    /// <summary>The main action shows but cannot be used (an EMF mod switched off in the launcher's profile).</summary>
+    public bool PrimaryDisabled { get; init; }
+    /// <summary>An EMF mod's lines about its switch (when it applies, the profile, the mods that stop with it).</summary>
+    public IReadOnlyList<(string Text, UiTone Tone)> SwitchNotes { get; init; } = [];
     /// <summary>The menu entry the main action runs (<see cref="ModPrimaryAction.MenuEntry"/>).</summary>
     public GameMenuRow? PrimaryEntry { get; init; }
     /// <summary>The mod's other entries in the game's menu (each with an Open button).</summary>
@@ -542,7 +546,8 @@ internal sealed record ModDetail
             pairs.Add((KilnText.T("modspage.detail.load_order"), m.LoadIndex >= 0
                 ? KilnText.T("modspage.detail.position", ("number", m.LoadIndex + 1)) : KilnText.T("modspage.detail.not_loaded")));
 
-        // the main action: the mod's own entry in the game's menu, else ShroudForge's switch, else the installation
+        // the main action: the mod's own entry in the game's menu, else ShroudForge's or an EMF mod's switch, else the
+        // installation
         var installLabel = f.RawShown ? KilnText.T("modspage.detail.hide_installation")
             : row.State == ModPackageState.Error ? KilnText.T("modspage.detail.view_error") : KilnText.T("modspage.detail.view_installation");
         var primary = ModPrimaryAction.Installation;
@@ -560,6 +565,22 @@ internal sealed record ModDetail
         {
             primary = on ? ModPrimaryAction.Disable : ModPrimaryAction.Enable;
             primaryLabel = on ? KilnText.T("modspage.detail.disable") : KilnText.T("modspage.detail.enable");
+        }
+        // an EMF mod's: kiln-emf's ini, at the next start; one the launcher's profile has off shows it, disabled
+        var switchNotes = new List<(string, UiTone)>();
+        var disabled = false;
+        if (EmfSwitch.KindOf(m) == EmfSwitchKind.OffInProfile)
+        {
+            (primary, primaryLabel, disabled) = (ModPrimaryAction.Enable, KilnText.T("modspage.detail.enable"), true);
+            switchNotes.Add((KilnText.T("emf.switch.profile_off"), UiTone.Warn));
+        }
+        else if (EmfSwitch.KindOf(m) == EmfSwitchKind.Switch && f.SwitchOn is { } emfOn)
+        {
+            primary = emfOn ? ModPrimaryAction.Disable : ModPrimaryAction.Enable;
+            primaryLabel = emfOn ? KilnText.T("modspage.detail.disable") : KilnText.T("modspage.detail.enable");
+            switchNotes.Add((KilnText.T("emf.switch.next"), UiTone.Neutral));
+            if (EmfSwitch.Dependants(m, f.Snapshot) is { Count: > 0 } stop)
+                switchNotes.Add((KilnText.T("emf.switch.dependants", ("mods", string.Join(", ", stop))), UiTone.Warn));
         }
 
         var raw = new List<(string, string)> { (KilnText.T("modspage.detail.raw_id"), m.Id) };
@@ -584,6 +605,8 @@ internal sealed record ModDetail
             Pairs = pairs,
             Primary = primary,
             PrimaryLabel = primaryLabel,
+            PrimaryDisabled = disabled,
+            SwitchNotes = switchNotes,
             PrimaryEntry = entry,
             MoreEntries = more,
             InstallationAction = primary != ModPrimaryAction.Installation,

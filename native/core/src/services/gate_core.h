@@ -37,6 +37,9 @@ struct Env {
     std::string (*owner_id)(void* user, KilnOwner owner) = nullptr;
     KilnOwner (*owner_create)(void* user, std::string_view id) = nullptr;
     void (*owner_revoke)(void* user, KilnOwner owner) = nullptr;
+    // a live owner with exactly this core id (the newest), 0: none. bugs-1206: how the Gate finds a mod's new instance
+    // that never called it (a Greeneye generation that took over quietly). Null: only owners the Gate has met count.
+    KilnOwner (*owner_named)(void* user, std::string_view id) = nullptr;
     bool (*on_world_thread)(void* user, uint32_t world_kind) = nullptr;
     uint32_t (*side)(void* user) = nullptr;           // KILN_SIDE_* of the process
     bool (*has_world)(void* user, uint32_t world_kind) = nullptr;  // a world of that kind runs in this process

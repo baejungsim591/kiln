@@ -586,6 +586,17 @@ impl Transport for Ftp {
         }
     }
 
+    fn stat_no_follow(&mut self, p: &RPath) -> Result<Option<Entry>> {
+        let Some(e) = self.stat(p)? else { return Ok(None) };
+        let Some(parent) = p.parent() else { return Ok(Some(e)) };
+        let Some(unix) = self.list_unix(&self.abs(&parent))? else { return Ok(None) };
+        // MLST and SIZE can describe a link's target, even for files. LIST identifies the link itself.
+        // Windows hosts may list "Kiln" while the runtime opens "kiln"; prefer exact spelling when both exist.
+        let listed = unix.iter().find(|u| u.name == p.name())
+            .or_else(|| unix.iter().find(|u| u.name.eq_ignore_ascii_case(p.name())));
+        Ok(listed.map(|u| Entry { kind: u.kind, ..e }))
+    }
+
     fn get(&mut self, p: &RPath, offset: u64, to: &mut dyn Write) -> Result<u64> {
         let abs = self.abs(p);
         if offset > 0 {

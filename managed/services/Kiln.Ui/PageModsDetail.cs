@@ -7,11 +7,11 @@
 //  - the body (scrolls when it is long): the eyeline (KILN MOD and the state badge), the name, "By ... · Version ...", the
 //    do-not-save warning of a package kiln-sfi flags (with the banner's Hide), the problem and what to do about it, the
 //    description, INSTALLATION (Runs on, Load order or the missing requirement), the ids and paths on demand, the mod's
-//    other entries in the game's menu, its status lines, ShroudForge's own block (news, waits, switch and settings) and
-//    SET's tools button;
-//  - the actions, pinned (18 / 32 / 24 units): the gold main action (the mod's menu entry, ShroudForge's Enable / Disable,
-//    else View installation / View error), the stone Settings (the Settings page's form of the mod: S, X / Square), and
-//    the installation toggle when the main action is something else.
+//    other entries in the game's menu, its status lines, ShroudForge's own block (news, waits, switch and settings), an
+//    EMF mod's switch lines (EmfSwitch.cs) and SET's tools button;
+//  - the actions, pinned (18 / 32 / 24 units): the gold main action (the mod's menu entry, ShroudForge's or an EMF mod's
+//    Enable / Disable, else View installation / View error), the stone Settings (the Settings page's form of the mod: S,
+//    X / Square), and the installation toggle when the main action is something else.
 // The menu entries' directory (route "entries", the list's foot button) takes the pane's place: every entry mods added to
 // the menu the player can open here, each doing what its row in the menu does (hidden ones included).
 // Render thread only.
@@ -76,7 +76,8 @@ internal sealed partial class PageMods
     {
         var m = row.Mod;
         // ShroudForge's switch as its own block shows it (the last read and an edit waiting to be written; never a file read)
-        var on = m.Engine == "shroudforge" && m.Folder is { } folder ? ShroudForgeUi.SwitchOn(folder) : null;
+        var on = m.Engine == "shroudforge" && m.Folder is { } folder ? ShroudForgeUi.SwitchOn(folder)
+            : m.Engine == "emf" ? EmfSwitchUi.SwitchOn(m) : null;
         var (entries, entriesHash) = EntriesOf(m);
         var settings = SettingsOf(row) is not null;
         var raw = _rawKey == row.Key;
@@ -259,6 +260,11 @@ internal sealed partial class PageMods
             Gap(ui, 16);
             // its switch is this pane's Enable / Disable action: not a second on/off box
             using (ui.FontSize(17 * k)) ShroudForgeUi.Draw(ui, m, _s, k, Caption, switchShown: d.Primary is not (ModPrimaryAction.Enable or ModPrimaryAction.Disable));
+        }
+        if (d.SwitchNotes.Count > 0)
+        {
+            Gap(ui, 16);
+            EmfSwitchUi.Draw(ui, m, d.SwitchNotes, k);
         }
         if (m.Engine == "set")
         {
@@ -484,7 +490,9 @@ internal sealed partial class PageMods
         // a mod's own entry names the main action: its words on one line that leaves room for Settings in the pane, and
         // never ImGui's id syntax (the id is the page's own)
         var room = r.Width - U(2 * ActionsX) - (d.Settings ? U(sw + ActionGap) : 0) - U(2 * _t.Metric(UiMetric.ButtonEdge) + 16);
-        if (ui.ActionButton(PrimaryText(ui, d.PrimaryLabel, room) + "##kiln.mods.primary", UiButtonKind.Primary)) Primary(ctx, row, d);
+        if (ui.ActionButton(PrimaryText(ui, d.PrimaryLabel, room) + "##kiln.mods.primary", UiButtonKind.Primary,
+                new UiWidgetOptions { Disabled = d.PrimaryDisabled }) && !d.PrimaryDisabled)
+            Primary(ctx, row, d);
         if (ui.LastWidget.Focused) ctx.Focused(FocusPrimary);
         if (d.Settings)
         {
@@ -517,6 +525,12 @@ internal sealed partial class PageMods
         {
             case ModPrimaryAction.MenuEntry when d.PrimaryEntry is { } e:
                 Activate(ctx, e);
+                break;
+            case ModPrimaryAction.Enable when row.Mod.Engine == "emf":
+                EmfSwitchUi.Set(row.Mod, true);
+                break;
+            case ModPrimaryAction.Disable when row.Mod.Engine == "emf":
+                AskThen(ModAsk.Disable, row.Title, () => EmfSwitchUi.Set(row.Mod, false));
                 break;
             case ModPrimaryAction.Enable when row.Mod.Folder is { } folder:
                 Switch(folder, true);

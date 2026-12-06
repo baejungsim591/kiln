@@ -33,6 +33,8 @@ internal sealed class SidecarPeer(uint id)
     public bool Reseed = true;
     public double LastResync = double.NegativeInfinity;
     public long FramesSent;                                                        // kiln:repl messages to it
+    // Moves whenever Tracked, Has, Sent or Queue change outside the step's comparison and Flush (SettledReplication).
+    internal long SettledGeneration;
 
     /// <summary>It may be sent frames: a Kiln client with kiln:repl (not the local client, not an unbound fake).</summary>
     public bool Frames => !Facts.Local && Facts.Kiln && Facts.Peer!.HasChannel(SidecarWire.Channel);
@@ -68,8 +70,23 @@ internal interface ISidecarHost
 }
 
 /// <summary>The server's sidecar state machine (tick thread; no game calls of its own: <see cref="ISidecarHost"/>).</summary>
-internal sealed class SidecarServerCore(ISidecarHost host)
+internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
 {
+    /// <summary>The settled-cohort skip is on unless KILN_REPL_SETTLED=0 (read once per process).</summary>
+    internal static readonly bool SettledDefault = !Off(Environment.GetEnvironmentVariable("KILN_REPL_SETTLED"));
+
+    private static bool Off(string? v) => v?.Trim() is { } t && (t == "0" || t.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+        t.Equals("off", StringComparison.OrdinalIgnoreCase));
+
+    public SidecarServerCore(ISidecarHost host) : this(host, SettledDefault) { }
+
+    private readonly SettledReplication? _settled = settled ? new SettledReplication() : null;  // null: the reference loop only
+
+    internal SettledReplication? Settled => _settled;
+    internal long LastSettledSkippedPairs => _settled?.SkippedPairs ?? 0;
+    internal int SettledAdmissions => _settled?.Admissions ?? 0;
+    internal int SettledRetainedPairs => _settled?.RetainedPairs ?? 0;
+
     public const int DefaultBudget = 32 * 1024;
     public const double SafetyNetSeconds = 5, ResyncSeconds = 1;
 
@@ -87,7 +104,11 @@ internal sealed class SidecarServerCore(ISidecarHost host)
     public IReadOnlyDictionary<uint, SidecarPeer> PeerStates => _peers;
 
     /// <summary>The providers came or went: the component tests are made again.</summary>
-    public void ProvidersChanged() => _providersVersion++;
+    public void ProvidersChanged()
+    {
+        _providersVersion++;
+        _settled?.Invalidate();
+    }
 
     private SidecarPeer Peer(uint id, byte machine, byte flags)
     {
@@ -111,11 +132,13 @@ internal sealed class SidecarServerCore(ISidecarHost host)
             if (e.Kind == ReplNetNative.TrackPeerGone)
             {
                 _peers.Remove(e.Peer);
+                _settled?.Forget(e.Peer);
                 ExtensionAdvert.Forget(e.Peer);
                 continue;
             }
             if (e.Peer == 0) continue;
             var p = Peer(e.Peer, e.Machine, e.PeerFlags);
+            p.SettledGeneration++;  // every event, also a repeated or zero-tick create
             switch (e.Kind)
             {
                 case ReplNetNative.TrackCreated:
@@ -158,6 +181,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
     {
         if (!_peers.TryGetValue(peer, out var p) || now - p.LastResync < ResyncSeconds) return false;
         p.LastResync = now;
+        p.SettledGeneration++;
         foreach (var it in items)
         {
             if (!p.Tracked.ContainsKey(it.Entity)) continue;
@@ -183,39 +207,93 @@ internal sealed class SidecarServerCore(ISidecarHost host)
             _lastDefs = version;
         }
         _step.Clear();
+        var index = _settled is { } settled && settled.Begin(_peers, _views, version, _order) ? settled : null;
         foreach (var p in _peers.Values)
         {
             p.Facts = host.Resolve(p.Id, p.Flags);
             if (p.Reseed) Reseed(p);
             UpdateHas(p, exts);
             if (p.Frames && p.Has.Count > 0 && p.DefsVersion != version) SendDefs(p, version);  // none to a peer without any
+            if (index is null)
+            {
+                foreach (var ext in exts)
+                {
+                    if (!p.Has.Contains(ext.Id) || ext.Providers.Count == 0) continue;
+                    foreach (var (entity, ct) in p.Tracked)
+                    {
+                        var key = (entity, ext.Id);
+                        if (!Value(ext, entity, out var v)) continue;  // the provider faulted: keep what the peer has
+                        var had = p.Sent.TryGetValue(key, out var sent);
+                        if (v is not null)
+                        {
+                            if (had && sent!.AsSpan().SequenceEqual(v)) p.Queue.Remove(key);
+                            else p.Queue[key] = new Queued(ct, v, p.Queue.TryGetValue(key, out var q) ? q.Order : _order++);
+                        }
+                        else if (had) p.Queue[key] = new Queued(ct, null, p.Queue.TryGetValue(key, out var q) ? q.Order : _order++);
+                        else p.Queue.Remove(key);
+                    }
+                }
+                if (p.Facts.Local) DeliverLocal(p);
+                else if (p.Frames && p.DefsVersion == version) Flush(p, now, serverTick);
+                else p.Queue.Clear();  // nobody to send to: a vanilla peer or an unbound fake never gets a frame
+            }
+            else StepIndexed(p, exts, version, now, serverTick, index);
+        }
+        if (index is null || !index.TryPublish(exts)) Publish(exts);
+        if (now - _safety >= SafetyNetSeconds)
+        {
+            _safety = now;
+            SafetyNet(exts);
+        }
+        _settled?.End(_order);
+    }
+
+    /// <summary>One peer on an indexed step: the reference comparison (or none, when SettledReplication proves it would
+    /// change nothing), then the same delivery. Samples come from the index's lane, one lookup per pair like _step.</summary>
+    private void StepIndexed(SidecarPeer p, ReplicatedExtension[] exts, int version, double now, uint serverTick, SettledReplication index)
+    {
+        var generation = p.SettledGeneration;
+        var scan = default(SettledReplication.Scan);
+        var compared = !index.TrySkip(p);
+        if (compared)
             foreach (var ext in exts)
             {
                 if (!p.Has.Contains(ext.Id) || ext.Providers.Count == 0) continue;
+                var lane = index.LaneOf(ext.Id);
                 foreach (var (entity, ct) in p.Tracked)
                 {
                     var key = (entity, ext.Id);
-                    if (!Value(ext, entity, out var v)) continue;  // the provider faulted: keep what the peer has
+                    bool ok;
+                    byte[]? v;
+                    if (lane is null) ok = Value(ext, entity, out v);  // the index is over budget: the step's memo only
+                    else if (lane.Current.TryGetValue(entity, out var s))
+                    {
+                        scan.Add(s);
+                        ok = s.Ok;
+                        v = s.Value;
+                    }
+                    else
+                    {
+                        ok = Provide(ext, entity, out v);
+                        if (index.Record(lane, entity, ok, ref v, out s)) scan.Add(s);
+                        else lane = null;
+                        _step[(ext.Id, entity)] = (ok, v);
+                    }
+                    if (!ok) continue;  // the provider faulted: keep what the peer has
                     var had = p.Sent.TryGetValue(key, out var sent);
                     if (v is not null)
                     {
-                        if (had && sent!.AsSpan().SequenceEqual(v)) p.Queue.Remove(key);
+                        if (had && (ReferenceEquals(sent, v) || sent!.AsSpan().SequenceEqual(v))) p.Queue.Remove(key);
                         else p.Queue[key] = new Queued(ct, v, p.Queue.TryGetValue(key, out var q) ? q.Order : _order++);
                     }
                     else if (had) p.Queue[key] = new Queued(ct, null, p.Queue.TryGetValue(key, out var q) ? q.Order : _order++);
                     else p.Queue.Remove(key);
                 }
             }
-            if (p.Facts.Local) DeliverLocal(p);
-            else if (p.Frames && p.DefsVersion == version) Flush(p, now, serverTick);
-            else p.Queue.Clear();  // nobody to send to: a vanilla peer or an unbound fake never gets a frame
-        }
-        Publish(exts);
-        if (now - _safety >= SafetyNetSeconds)
-        {
-            _safety = now;
-            SafetyNet(exts);
-        }
+        if (p.Facts.Local) DeliverLocal(p);
+        else if (p.Frames && p.DefsVersion == version) Flush(p, now, serverTick);
+        else p.Queue.Clear();  // nobody to send to: a vanilla peer or an unbound fake never gets a frame
+        if (compared) index.Complete(p, generation, scan);
     }
 
     private int _lastDefs = -1;
@@ -225,6 +303,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
         var map = host.PeerEntities(p.Id);
         if (map is null) return;
         p.Reseed = false;
+        p.SettledGeneration++;
         var now = new Dictionary<uint, uint>(map.Length);
         foreach (var (entity, ct) in map)
             now[entity] = ct != 0 ? ct : p.Tracked.GetValueOrDefault(entity);
@@ -240,6 +319,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
         {
             var has = ext.IsRegistered && (p.Facts.Local || (p.Facts.Kiln && ext.AvailableFor(p.Facts.Peer!)));
             if (has == p.Has.Contains(ext.Id)) continue;
+            p.SettledGeneration++;
             if (has)
             {
                 p.Has.Add(ext.Id);
@@ -254,7 +334,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
             }
         }
         // an id that is no extension any more (disposed, hot reload)
-        p.Has.RemoveWhere(id => Array.Find(exts, e => e.Id == id) is null);
+        if (p.Has.RemoveWhere(id => Array.Find(exts, e => e.Id == id) is null) != 0) p.SettledGeneration++;
     }
 
     private void SendDefs(SidecarPeer p, int version)
@@ -264,6 +344,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
         if (!host.Send(p, SidecarWire.Defs, w.ToArray())) return;
         p.FramesSent++;
         p.DefsVersion = version;
+        p.SettledGeneration++;
         // the client drops every value when the definitions change: all of them go out again under the new ids
         p.Sent.Clear();
         p.Queue.Clear();
@@ -278,6 +359,14 @@ internal sealed class SidecarServerCore(ISidecarHost host)
             value = known.Value;
             return known.Ok;
         }
+        var ok = Provide(ext, entity, out value);
+        _step[(ext.Id, entity)] = (ok, value);
+        return ok;
+    }
+
+    /// <summary>The first encounter of the entity's value this step: the component test (cached) and the provider.</summary>
+    private bool Provide(ReplicatedExtension ext, uint entity, out byte[]? value)
+    {
         var providers = ext.Providers;
         if (!_match.TryGetValue((ext.Id, entity), out var pick))
         {
@@ -301,7 +390,6 @@ internal sealed class SidecarServerCore(ISidecarHost host)
             {
                 if (Interlocked.Increment(ref provider.Faults) == 1)
                     Sidecars.Report(provider.Mod, $"a provider of extension {ext} on {provider.ComponentName} threw (entity {entity}); its values stay as they were", e);
-                _step[(ext.Id, entity)] = (false, null);
                 return false;
             }
             finally
@@ -309,7 +397,6 @@ internal sealed class SidecarServerCore(ISidecarHost host)
                 ModContext.CurrentMod = outer;
             }
         }
-        _step[(ext.Id, entity)] = (true, value);
         return true;
     }
 
@@ -413,7 +500,7 @@ internal sealed class SidecarServerCore(ISidecarHost host)
         }
     }
 
-    private static bool Same(Dictionary<uint, byte[]> a, Dictionary<uint, byte[]> b)
+    internal static bool Same(Dictionary<uint, byte[]> a, Dictionary<uint, byte[]> b)
     {
         if (a.Count != b.Count) return false;
         foreach (var (k, v) in a)
@@ -443,7 +530,9 @@ internal sealed class SidecarServerCore(ISidecarHost host)
                 wrong++;
                 _match.Remove((id, entity));
             }
-            if (wrong > 0) host.Log(LogLevel.Warn, $"repl: sidecar safety net: {wrong} tracked entities had a stale component test for {ext}; tested again");
+            if (wrong == 0) continue;
+            _settled?.Invalidate();
+            host.Log(LogLevel.Warn, $"repl: sidecar safety net: {wrong} tracked entities had a stale component test for {ext}; tested again");
         }
     }
 }

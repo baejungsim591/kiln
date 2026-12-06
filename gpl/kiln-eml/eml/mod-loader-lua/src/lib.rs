@@ -49,6 +49,8 @@ mod displacement;
 pub use ownership::{recovery_inventory, owns_output, adopt, prune, retained_containers, recovery_guidance, Adoption};
 // (kiln mode's ShroudForge handoff, Deferred, and the handoff it owes)
 pub use ownership::{SfHandoff, handoff_owed, settle_owed_handoff, RECORDED_ORIGINS};
+// (kiln-eml's play-once restore: ShroudForge's output is kiln-shroudforge's to put back)
+pub use ownership::sf_pass_on_record;
 // The startup pass's type registry, read as EML's run reads it (the change cache's types file, else the exe),
 // and the witness checks' one system question asked on the boot thread
 pub use load::load_type_registry;

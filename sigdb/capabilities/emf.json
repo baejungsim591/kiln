@@ -17,11 +17,11 @@
             "combat/AttrAdd",
             "combat/AttrFind"
           ],
-          "at": "native/services/abilities/abilities.cpp:3573-3577"
+          "at": "native/services/abilities/abilities.cpp:3607-3611"
         }
       ],
       "evidence": [
-        "native/services/abilities/abilities.cpp:3573-3577"
+        "native/services/abilities/abilities.cpp:3607-3611"
       ],
       "confidence": "checked",
       "note": "attributes read and added through the game's AttrFind/AttrAdd"
@@ -113,11 +113,11 @@
       "writes": [
         {
           "what": "an event record emitted into the per-job buffer",
-          "at": "native/services/gameplay/gameplay.cpp:510"
+          "at": "native/services/gameplay/gameplay.cpp:541"
         }
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:507-513"
+        "native/services/gameplay/gameplay.cpp:538-544"
       ],
       "confidence": "guess",
       "note": "ECS events emitted into the job's event buffer"
@@ -140,9 +140,9 @@
         }
       ],
       "evidence": [
-        "native/core/src/boot.cpp:1043-1047",
+        "native/core/src/boot.cpp:1045-1049",
         "native/core/src/log.cpp:220-225",
-        "native/core/src/api.cpp:175-178"
+        "native/core/src/api.cpp:176-179"
       ],
       "confidence": "checked",
       "note": "AddLogListener is no read: it writes Kiln's callback into the game's listener list through the game's own function (no layout of Kiln's; the call shape rests on that function's bytes). The listener itself only records, but the registration is a write into the game: class 3."

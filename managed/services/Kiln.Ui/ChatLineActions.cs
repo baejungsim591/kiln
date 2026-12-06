@@ -32,6 +32,7 @@ internal static class ChatLineActions
     private static readonly Queue<uint> Order = new();
     private static readonly Queue<long> Clicks = new();
     private static uint _generation;
+    internal static uint Generation { get { lock (Gate) return _generation; } }
 
     // ---- seams (tests replace them) ----
     internal static Func<long> Now = static () => Environment.TickCount64;
@@ -126,11 +127,20 @@ internal static class ChatLineActions
     internal static bool Click(uint tag2, float x, float y, in UiNative.ChatCompletion field, string fieldText) => Click(tag2, x, y);
 
     /// <summary>Runs action <paramref name="index"/> (wire order) of line <paramref name="tag2"/>, under the rules of its kind.</summary>
-    internal static bool Activate(uint tag2, int index)
+    internal static bool Activate(uint tag2, int index, uint? generation = null, ClickAction? expected = null)
     {
-        if (For(tag2)?.FirstOrDefault(a => a.Index == index) is not { } action) return false;
+        ChatLineAction action;
         object? link;
-        lock (Gate) link = Lines.TryGetValue(tag2, out var line) ? line.Link : null;
+        lock (Gate)
+        {
+            // Scrollback can still show an old page while a new server reuses an id. Check the generation and the saved
+            // action together with choosing its link, not in a separate read before Activate.
+            if (generation is { } g && g != _generation) return false;
+            if (For(tag2)?.FirstOrDefault(a => a.Index == index) is not { } kept) return false;
+            if (expected is not null && (kept.Kind != expected.WireKind || kept.Value != expected.Value)) return false;
+            action = kept;
+            link = Lines.TryGetValue(tag2, out var line) ? line.Link : null;
+        }
         switch (action.Kind)
         {
             case Run or Callback:

@@ -167,7 +167,7 @@
         "Gameplay.Protect"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:528-536",
+        "native/services/gameplay/gameplay.cpp:559-567",
         "native/services/gameplay/hooks.cpp:82-204",
         "native/services/gameplay/hooks.cpp:455-467"
       ],
@@ -328,7 +328,7 @@
         "ItemCraftedEvent"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:519",
+        "native/services/gameplay/gameplay.cpp:550",
         "native/services/gameplay/hooks.cpp:334-357",
         "native/services/gameplay/hooks.cpp:468"
       ],
@@ -393,7 +393,7 @@
         "ItemCraftedEvent"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:520-527",
+        "native/services/gameplay/gameplay.cpp:551-558",
         "native/services/gameplay/craft_phase.h:31-39"
       ],
       "confidence": "checked",
@@ -444,7 +444,7 @@
         "ItemTossEvent"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:543-549",
+        "native/services/gameplay/gameplay.cpp:574-580",
         "native/services/gameplay/intercept.cpp:458-545"
       ],
       "confidence": "checked"
@@ -797,7 +797,7 @@
         ]
       },
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:505-509",
+        "native/services/gameplay/gameplay.cpp:536-540",
         "native/services/gameplay/intercept.cpp:220-259",
         "native/services/gameplay/intercept.cpp:265-283"
       ],
@@ -872,7 +872,7 @@
         "Gameplay.Protect"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:541-542",
+        "native/services/gameplay/gameplay.cpp:572-573",
         "native/services/gameplay/hooks.cpp:391-421",
         "native/services/gameplay/hooks.cpp:511-512"
       ],
@@ -1401,8 +1401,8 @@
         "Gameplay.WatchTeleports"
       ],
       "evidence": [
-        "native/services/gameplay/gameplay.cpp:356-375",
-        "native/services/gameplay/gameplay.cpp:475-552",
+        "native/services/gameplay/gameplay.cpp:386-405",
+        "native/services/gameplay/gameplay.cpp:506-583",
         "native/services/gameplay/intercept.cpp:97-105",
         "native/services/gameplay/intercept.cpp:401-412",
         "native/services/gameplay/program.cpp:87-101"

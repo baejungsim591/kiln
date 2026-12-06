@@ -5,8 +5,9 @@
 //! - EMF's loader: the exports `emf_loader_identity` / `emf_loader_play_once`, or its marker text
 //!   `EMF-LOADER-7d3c9f`. Backed up, never chained. Checked before ShroudForge: EMF 0.4 and later also export
 //!   `ShroudforgeSetDinput8Provider` (EMF's loader can host ShroudForge's chain).
-//! - ShroudForge: ASCII `shroudforge/shroudforge-runtime.dll` or `shroudforge/config/modloader-config.json`, or the
-//!   export `ShroudforgeSetDinput8Provider`. Refused by the installer unless the user switches; never chained.
+//! - ShroudForge: `shroudforge/shroudforge-runtime.dll` or `shroudforge/config/modloader-config.json` (ASCII or
+//!   UTF-16LE, case ignored), or the exports `ShroudforgeSetDinput8Provider`, `ShroudforgeStop`, `shroudforge_create`,
+//!   `KfcRuntimeInitialize`. The word alone is no marker. Refused by the installer unless the user switches; never chained.
 //! - Every other engine Kiln knows (EML, SET, Enshwick, Greeneye, Shroudtopia, Flame, shroudlink, Ember, ModLoader
 //!   Proxy, Ultimate ASI Loader, ...): its own kind, from `engines::classify_markers`. Chained when it holds
 //!   `dinput8.dll`; left in place under any other name.

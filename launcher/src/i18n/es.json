@@ -3899,6 +3899,7 @@
       "crash": "El informe de fallo más reciente de Kiln",
       "launcher-log": "El registro del propio launcher",
       "game-start": "Lo que mostró el juego cuando el launcher lo inició",
+      "game-log": "El final del registro propio del juego del último inicio",
       "kiln-other": "Uno de los registros de Kiln",
       "state": "Lo que vio Kiln en el último inicio",
       "profile": "Tu perfil: qué mods están activados",
@@ -3943,7 +3944,7 @@
     "copiedDetail": "Pégalo en tu publicación. El zip tiene los detalles.",
     "copyFailed": "No se pudo copiar el resumen",
     "title": "Informe de soporte",
-    "hint": "¿Los mods no cargan? Guarda un zip con los registros de Kiln, sus archivos de estado, el perfil y una lista de la carpeta del juego. Tu nombre, las rutas y las direcciones de servidores se reemplazan; las partidas guardadas y la configuración de los mods quedan fuera.",
+    "hint": "¿Los mods no cargan? Guarda un zip con los registros de Kiln, sus archivos de estado, el final del registro del propio juego, el perfil y una lista de la carpeta del juego. Tu nombre, las rutas y las direcciones de servidores se reemplazan; las partidas guardadas y la configuración de los mods quedan fuera.",
     "save": "Guardar informe...",
     "copy": "Copiar resumen"
   },
@@ -4409,7 +4410,8 @@
       "changedAgain": "{name} cambió de nuevo",
       "failed": "No se pudieron usar los archivos modificados de {name}",
       "title": "{name} se modificó en su carpeta",
-      "detail": "Sus archivos no son los que Kiln importó, así que Kiln no lo carga tal como está. Usa los archivos modificados o vuelve a poner los antiguos."
+      "detail": "Sus archivos no son los que Kiln importó, así que Kiln no lo carga tal como está. Usa los archivos modificados o vuelve a poner los antiguos.",
+      "onlyLog": "Solo cambió su archivo de registro: el mod lo reescribe por sí mismo, y eso es seguro. «Usar los archivos modificados» lo soluciona."
     },
     "modFiles": {
       "filterName": "Mods",
@@ -5343,7 +5345,7 @@
           "info": "Nota"
         },
         "zip": "El zip del informe",
-        "zipHint": "{size}, {count} archivos: los registros y archivos de estado de Kiln, el perfil, el registro del launcher y listas de la carpeta del juego.",
+        "zipHint": "{size}, {count} archivos: los registros y archivos de estado de Kiln, el final del registro del propio juego, el perfil, el registro del launcher y listas de la carpeta del juego.",
         "showFiles": "Mostrar los archivos",
         "hideFiles": "Ocultar los archivos",
         "who": "¿Quién ve el zip del informe?",

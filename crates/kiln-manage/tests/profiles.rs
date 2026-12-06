@@ -473,6 +473,19 @@ fn mods_built_against_a_newer_kiln_are_named() {
     // an updated runtime names nothing
     let updated = KilnBuild::from_parts("0.2.0-dev+20261106.0f0a3f6", Some("2026-11-06T12:12:16Z")).unwrap();
     assert!(profile::built_for_newer(&dirs, &p, &updated).is_empty());
+
+    // One release's SDK may have a later commit than its runtime. Only the next release should be named.
+    let same_release = kiln_mod(&t.0, "same-release", "1.0.0", &stamp("0.2.0-dev.32.23+20261206.2fc1f50", "2026-12-06T07:55:00Z"));
+    let next_release = kiln_mod(&t.0, "next-release", "1.0.0", &stamp("0.2.0-dev.32.24+20261206.1111111", "2026-12-06T01:00:00Z"));
+    let r = library::import(&dirs, &[same_release, next_release], &mut NoProgress).unwrap();
+    let mut p = p.clone();
+    p.mods.kiln = ["same-release", "next-release"].iter().map(|id| pm(&refs(&r, ModKind::Kiln, id), true)).collect();
+    let p = profile::save(&dirs, &p).unwrap();
+    for created in [Some("2026-12-06T06:59:00Z"), None] {
+        let runtime = KilnBuild::from_parts("0.2.0-dev.32.23+20261206.8fdcec3", created).unwrap();
+        let named = profile::built_for_newer(&dirs, &p, &runtime);
+        assert_eq!(named.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["next-release"]);
+    }
 }
 
 /// Review of dev.27's identity rule: a Kiln mod's cook outputs are outside its hash, so nothing a folder or an archive

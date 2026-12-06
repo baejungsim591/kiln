@@ -61,6 +61,38 @@
         "callback": "사용",
         "commands": "명령어 목록"
       }
+    },
+    "log": {
+      "key": "채팅 기록 (채팅 입력란에서)",
+      "title": "채팅 기록",
+      "lines": {
+        "other": "{count}줄"
+      },
+      "matches": {
+        "other": "{count}개 일치"
+      },
+      "copied": "복사함",
+      "search": "검색",
+      "search_hint": "입력해서 검색",
+      "none": "아직 채팅 줄이 없습니다",
+      "no_match": "일치하는 줄이 없습니다",
+      "separator": "다른 서버 또는 월드",
+      "filter": {
+        "all": "전체",
+        "players": "플레이어",
+        "server": "서버와 모드",
+        "mine": "내 글"
+      },
+      "clear": "비우기",
+      "keys": "PageUp/PageDown: 페이지 · 위/아래: 선택 · Enter: 채팅에 넣기 · Ctrl+C: 복사 · Tab: 필터 · Esc: 뒤로",
+      "keys_pad": "방향 패드: 선택 · {page}: 페이지 · {pick}: 채팅에 넣기 · {filter}: 필터 · {back}: 뒤로",
+      "history": {
+        "clear": "위/아래 기록 지우기",
+        "ask": "위/아래 키로 불러오는 줄을 모두 지울까요?",
+        "forget": "지우기",
+        "keep": "유지",
+        "cleared": "채팅 기록을 지웠습니다"
+      }
     }
   },
   "language": {
@@ -204,6 +236,7 @@
     },
     "help": {
       "turn_on": "Kiln 런처(프로필)에서 켠 뒤 게임을 다시 시작하세요.",
+      "emf_ini_off": "모드 자체 설정 파일에서 꺼져 있습니다. 프로필의 config\\emf\\{id}.ini에서 enabled=1로 바꾼 뒤 게임을 다시 시작하세요. 또는 Kiln 런처(프로필)에서 껐다가 다시 켜세요.",
       "kept": "실행되지 않게 하려면 Kiln 런처에서 제거하거나 그 폴더를 게임의 mods 폴더 밖으로 옮기세요.",
       "repair": "Kiln 런처(라이브러리)에서 복구하거나 제거한 뒤 게임을 다시 시작하세요."
     },
@@ -458,6 +491,20 @@
     "open": "SET 설정과 도구",
     "open_failed": "SET 도구를 쓸 수 없습니다. 엔진 상태를 확인하세요."
   },
+  "emf": {
+    "switch": {
+      "next": "켜고 끄기는 다음 게임 실행 때 적용됩니다.",
+      "profile_off": "프로필에서 꺼져 있음: Kiln 런처(프로필)에서 켜세요",
+      "dependants": "이 모드가 꺼지면 이 모드가 필요한 모드도 멈춥니다: {mods}",
+      "saved_on": "저장함: 다음 게임 실행 때 {mod}이(가) 켜지도록 설정했습니다.",
+      "saved_off": "저장함: 다음 게임 실행 때 {mod}이(가) 꺼지도록 설정했습니다.",
+      "refused": "저장 안 됨: Kiln이 {file}을(를) 바꾸지 못했습니다 ({why})",
+      "why_link": "파일 또는 그 폴더가 링크나 정션입니다",
+      "why_wide": "파일이 UTF-16입니다. 대신 emf.set <mod> enabled 0|1을 사용하세요",
+      "why_busy": "설정 파일을 사용 중입니다. 다시 시도하세요",
+      "why_large": "1 MB 미만의 일반 파일이 아닙니다"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "기다리는 것",
@@ -572,7 +619,8 @@
     "unbind": "지정 해제",
     "toast": {
       "wheel_menu": "Kiln 메뉴 키는 휠({key})에 둘 수 없습니다. 스크롤하면 메뉴가 닫히기 때문입니다",
-      "pad_menu": "Kiln 메뉴 키는 컨트롤러 버튼일 수 없습니다({key}): 메뉴는 키보드나 마우스 버튼으로 엽니다"
+      "pad_menu": "Kiln 메뉴 키는 컨트롤러 버튼일 수 없습니다({key}): 메뉴는 키보드나 마우스 버튼으로 엽니다",
+      "chat_log_mouse": "채팅 기록 키는 마우스에 둘 수 없습니다 ({key}): 키나 컨트롤러 버튼으로 엽니다"
     }
   },
   "network": {

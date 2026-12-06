@@ -291,6 +291,12 @@ internal static class GameNames
     public static Guid? AnyItemGuid(ItemId id) =>
         Data() is { } d && (d.Items.TryGetValue(id.Value, out var g) || d.NewItems.TryGetValue(id.Value, out g)) ? g : null;
 
+    /// <summary>The ids of the game's own items (every ItemInfo of its data) and of kiln.content's new items listed with
+    /// them, or null while the data is read (this starts the read; <paramref name="wait"/>: on a worker, up to 10 s). Since
+    /// 0.2.0-dev.32.24 (GameItemCatalog).</summary>
+    internal static (IReadOnlyCollection<uint> Game, IReadOnlyCollection<uint> New)? ItemIds(bool wait = false) =>
+        Data(wait) is { } d ? (d.Items.Keys, d.NewItems.Keys) : null;
+
     /// <summary>The text of a loca tag in <see cref="Language"/>, markup out and trimmed; null while the table loads (GameTextStore
     /// reads it on a worker, started here), on a server (no texts in its data), or for an unknown or empty text. A language the
     /// game does not ship reads English, as before.</summary>

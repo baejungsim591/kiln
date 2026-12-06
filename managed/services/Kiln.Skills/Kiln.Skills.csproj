@@ -17,6 +17,8 @@
     <!-- ClientSkillRequestTests: the kiln.client.skill_input binding byte for byte -->
     <!-- /talents grant's rights (TalentCommands.MayGrant: players.admin_rights) -->
     <InternalsVisibleTo Include="Kiln.Players.Tests" />
+    <!-- PlayersSnapshotTests: the holder kept per player in game (Skills.HolderOfInGame) over the kit's kiln.players -->
+    <InternalsVisibleTo Include="Kiln.TestKit.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../Kiln.Api/Kiln.Api.csproj" Private="false" />

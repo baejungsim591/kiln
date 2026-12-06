@@ -111,11 +111,21 @@ The early step:
 3. Calls each `on_ready`.
 
 kiln-eml publishes `kiln.eml` in its `kiln_plugin_early` and runs the mods in `on_ready`, so other early plugins can
-hand it mods first (section 6). It does not run with kiln.json `"plugins": false`, play-once no-mods, or an invalid
-profile. **Limit:** in those starts, and in a play-once vanilla start (no Kiln code at all), nothing puts the game data
-back, so the archives keep the last EML patch: such a start runs vanilla code on EML-patched data. To get truly vanilla
-data, switch the EML mods off in the active profile and start once normally through Kiln (that start restores what
-kiln-eml wrote), or use Steam's "Verify integrity of game files" ([client.md](client.md#boot-and-side)). Later in the same boot the plugin step loads the DLL again: `kiln_plugin_main` returns OK and does nothing.
+hand it mods first (section 6). It does not run with kiln.json `"plugins": false` or an invalid profile.
+**Play once without mods** (since 0.2.0-dev.32.24): the core loads kiln-eml at its early step in a restore-only mode.
+It collects and runs no EML mod (profile entries, drop-ins and other plugins' mods alike) and runs its no-EML-mods
+restore, with all its ownership checks: its own output goes back to the vanilla backup, output it cannot prove it wrote
+stays. When a ShroudForge startup pass is on record (the two share the `.kfc.bak` pair), data that is not kiln-eml's
+own, or a backup of an earlier game build, is left to kiln-shroudforge, which calls ShroudForge's restore-only entry
+right after it (it restores only output ShroudForge can prove its last pass left).
+`kiln/state/eml.json` `playOnce` says which: `restored`, `clean`, `shroudforge`, `left` or `not-restored`, with
+`mayBeModified` and, when there is one, `reason`. With no trustworthy clean copy (the backup is of an earlier game
+build, and no ShroudForge pass is on record) the start goes on anyway, with one kiln.log warning. A busy install
+lock still stops the start, as in every start. On a game build Kiln has not verified, a no-mods start is safe idle and
+restores nothing. **Limit:** a `"plugins": false` start, an invalid profile and a play-once vanilla start (no Kiln
+code at all) put nothing back, so the archives keep the last EML patch: such a start runs vanilla code on EML-patched
+data. To get truly vanilla data there, start once "without mods" through Kiln, or use Steam's "Verify integrity of
+game files" ([client.md](client.md#boot-and-side)). Later in the same boot the plugin step loads the DLL again: `kiln_plugin_main` returns OK and does nothing.
 With an older kiln-core that has no early step, the run happens there instead, still before the game's entry point.
 
 ### Which mods
@@ -664,6 +674,10 @@ A ShroudForge writer refusal carries its own lock or handoff explanation; let th
   described under [What you see while it runs](#what-you-see-while-it-runs).
   `generation` (0.2.0-dev.31.18, phase `done` only): the SHA-256 of the ownership receipt of the game data this start
   runs on (the one it published, or the one an unchanged start found live); the change journal below names it.
+  `emfLoader` (0.2.0-dev.32.24, any phase, absent otherwise): EMF's own loader runs in the game next to Kiln, under
+  this file. kiln-core found it by its exports and warned in kiln.log; kiln-eml runs all the same. Repair in the
+  launcher fixes it ([emf.md](emf.md#when-emf-itself-is-installed)). The private environment handoff is captured at
+  plugin start and cleared by the core on every boot exit; later state publications keep the captured path.
 - `kiln/eml/ownership/<file>.change-journal.json` (0.2.0-dev.31.18): which EML mod wrote which of the game's resources
   and which members of each, written after each publication beside the receipt and kept by an unchanged start. Kiln's
   registry uses it to name EML mods on the Conflicts page ("<mod> (EML package) wrote this field in the game's archive

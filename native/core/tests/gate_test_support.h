@@ -90,6 +90,14 @@ struct Core {
         };
         e.owner_create = [](void* u, std::string_view id) { return static_cast<Core*>(u)->make(std::string(id)); };
         e.owner_revoke = [](void* u, KilnOwner o) { static_cast<Core*>(u)->revoke(o); };
+        e.owner_named = [](void* u, std::string_view id) {
+            auto* c = static_cast<Core*>(u);
+            std::lock_guard l(c->mu);
+            KilnOwner best = 0;
+            for (const auto& [o, name] : c->ids)
+                if (name == id && o > best) best = o;
+            return best;
+        };
         e.on_world_thread = [](void* u, uint32_t k) {
             auto* c = static_cast<Core*>(u);
             return c->any_thread || std::this_thread::get_id() == c->world_thread[k];

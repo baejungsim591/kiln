@@ -21,6 +21,7 @@
 #include "kiln_api.h"
 #include "services/kiln_assets.h"
 #include "services/kiln_caps.h"
+#include "services/kiln_hooks.h"
 #include "services/kiln_markers.h"
 #include "pins_watch.h"
 
@@ -97,6 +98,13 @@ KilnResult KILN_CALL a_when_ready(void(KILN_CALL*)(void*), void*) {
 
 KilnCapsApi g_caps_table{};
 KilnAssetsApi g_assets_table{};
+KilnHooksApi g_hooks_table{};          // bugs-1206: only the owner-retiring observer
+KilnOwnerRetiringFn g_retiring = nullptr;
+KilnResult KILN_CALL h_subscribe_owner_retiring(KilnOwner, KilnOwnerRetiringFn fn, void*, KilnHandle* out) {
+    g_retiring = fn;
+    *out = 3;
+    return KILN_OK;
+}
 
 void KILN_CALL k_log(KilnOwner, int32_t, KilnStr) {}
 KilnResult KILN_CALL k_build_info(KilnBuildInfo* out) {
@@ -110,6 +118,7 @@ const void* KILN_CALL k_service(KilnStr name, uint32_t) {
     const std::string n = s(name);
     if (n == KILN_CAPS_SERVICE) return &g_caps_table;
     if (n == KILN_ASSETS_SERVICE) return F.assets ? &g_assets_table : nullptr;
+    if (n == KILN_HOOKS_SERVICE) return &g_hooks_table;
     return nullptr;
 }
 KilnResult KILN_CALL k_register(KilnOwner, KilnStr name, const void* table) {
@@ -140,6 +149,8 @@ KilnApi make_api() {
     g_assets_table.header = {sizeof(KilnAssetsApi), KILN_ASSETS_VERSION};
     g_assets_table.resource_read = &a_read;
     g_assets_table.when_resources_ready = &a_when_ready;
+    g_hooks_table.header = {sizeof(KilnHooksApi), KILN_HOOKS_VERSION};
+    g_hooks_table.subscribe_owner_retiring = &h_subscribe_owner_retiring;
     KilnApi api{};
     api.size = sizeof(KilnApi);
     api.abi_version = KILN_ABI_VERSION;
@@ -295,6 +306,25 @@ int main() {
         [] {
             CHECK_EQ(F.resources_waits, 0);
             CHECK(row_is("markers.catalog", KILN_CAP_UNAVAILABLE, KILN_CAP_REASON_SERVICE_MISSING));
+        });
+    // bugs-1206: the core revokes a subscriber's owner: its subscription and namespace go, its later subscribe and bind
+    // are refused (KILN_ERR_REVOKED); another owner keeps its own
+    run_case(
+        "a revoked owner's subscription and binding go with it (the owner-retiring observer)",
+        [] { F.side = KILN_SIDE_SERVER; },
+        [] {
+            const KilnMarkerChangedFn changed = [](const KilnMarkerChange*, void*) {};
+            KilnHandle mine = 0, other = 0, again = 0;
+            CHECK(g_retiring != nullptr);
+            CHECK_EQ(F.markers->bind_owner(5, KilnStr{"mod.five", 8}), KILN_OK);
+            CHECK_EQ(F.markers->subscribe(5, changed, nullptr, nullptr, nullptr, &mine), KILN_OK);
+            CHECK_EQ(F.markers->subscribe(6, changed, nullptr, nullptr, nullptr, &other), KILN_OK);
+            if (g_retiring) g_retiring(5, nullptr);
+            CHECK_EQ(F.markers->unsubscribe(mine), KILN_ERR_NOT_FOUND);
+            CHECK_EQ(F.markers->subscribe(5, changed, nullptr, nullptr, nullptr, &again), KILN_ERR_REVOKED);
+            CHECK_EQ(F.markers->bind_owner(5, KilnStr{"mod.five", 8}), KILN_ERR_REVOKED);
+            CHECK_EQ(F.markers->bind_owner(7, KilnStr{"mod.five", 8}), KILN_OK);  // the namespace is free again
+            CHECK_EQ(F.markers->unsubscribe(other), KILN_OK);
         });
     return kmk_test::finish("ready_test");
 }

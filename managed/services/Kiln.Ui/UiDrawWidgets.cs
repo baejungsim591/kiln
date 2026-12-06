@@ -92,7 +92,7 @@ public sealed unsafe partial class UiDraw
             if (w == null) return default;
             var s = new WidgetsNative.State { Size = (uint)sizeof(WidgetsNative.State) };
             if (w->GetState(&s) != 0) return default;
-            return new UiWidgetState((UiWidgetResult)s.Result, s.X0, s.Y0, s.X1, s.Y1, s.Id);
+            return new UiWidgetState((UiWidgetResult)s.Result, s.X0, s.Y0, s.X1, s.Y1, s.Id) { Committed = CommittedNow(s.Id) };
         }
     }
 
@@ -167,8 +167,10 @@ public sealed unsafe partial class UiDraw
     /// <see cref="UiWidgetState.GestureBegin"/> ... <see cref="UiWidgetState.GestureEnd"/>, one Undo step); left / right and
     /// the d-pad move one step, LT / RT held ten. The mouse wheel changes it by one step only after the pointer has rested on
     /// it (so a page scrolled past it never changes it). Clicking the value (or A / Enter on it) types a number: Enter
-    /// commits (<see cref="UiWidgetState.Submitted"/>, clamped and snapped), Esc / B cancels. A label of only an id
-    /// ("##volume") draws no label. Experimental (KILNX033).
+    /// commits (<see cref="UiWidgetState.Submitted"/>, clamped and snapped), Esc / B cancels. To send the value once, when the
+    /// player is done (a drag or a held key let go, a typed value, a wheel notch), read <see cref="UiWidgetState.Committed"/>
+    /// of <see cref="LastWidget"/> after it (since 0.2.0-dev.32.24). A non-linear track: the <see cref="UiSliderScale"/>
+    /// overload. A label of only an id ("##volume") draws no label. Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public bool ValueSlider(string label, ref float value, float min, float max, float step = 0, string format = "",
@@ -182,6 +184,7 @@ public sealed unsafe partial class UiDraw
         var id = Utf8.Of(label);
         var r = Noted(w->Slider(id, Shown(id, label), &v, min, max, step, Utf8.Of(WidgetsNative.SliderFormat(format)), options.Flags,
             Utf8.Of(options.Error)));
+        SliderDone(r);
         value = v;
         return Has(r, WidgetsNative.Changed);
     }
@@ -395,8 +398,10 @@ public sealed unsafe partial class UiDraw
 
     /// <summary>
     /// The design's tooltip (the pop-up surface with a gold-brown edge and a tail) with <paramref name="text"/>, over the
-    /// widget drawn last while it is hovered or focused. Answers what it did (shown: hovered or focused). For a line in the
-    /// layout instead use <see cref="InfoLine"/>. Experimental (KILNX033).
+    /// widget drawn last while it is hovered or focused. Answers what it did (shown: hovered or focused). It is no widget
+    /// of its own: <see cref="LastWidget"/> (and Dear ImGui's last item) still answer for the widget it is the tip of, so
+    /// read <c>LastWidget</c> before or after it alike. For a line in the layout instead use <see cref="InfoLine"/>.
+    /// Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public UiWidgetResult InfoTip(string text, UiWidgetOptions options = default)
@@ -409,7 +414,8 @@ public sealed unsafe partial class UiDraw
 
     /// <summary>
     /// The design's tooltip surface with <paramref name="text"/> drawn in the layout at the cursor (an inspector line beside a
-    /// form), not as a pop-up. Experimental (KILNX033).
+    /// form), not as a pop-up. It is a widget in the layout: after it <see cref="LastWidget"/> is the line's (read the
+    /// widget before's state first), and an <see cref="InfoTip"/> after it is the line's tip. Experimental (KILNX033).
     /// </summary>
     [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
     public UiWidgetResult InfoLine(string text, UiWidgetOptions options = default)

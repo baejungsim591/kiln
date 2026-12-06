@@ -132,6 +132,16 @@ internal static unsafe class ChatCompletionPanel
     private static long _changedAt, _lastAttempt;
     private static bool _active, _dismissed, _askedForLine;
     private static uint _field;
+    private static int _hoveredRow = -1;  // the match the pointer was over last frame (its usage hint shows)
+
+    /// <summary>The usage hint of a match (#44 leftovers): the usage line and description from the server's command list
+    /// (<see cref="ChatCompletionHint"/>); tests replace it.</summary>
+    internal static Func<string, (string Usage, string Description)?> HintFor =
+        static line => ChatCompletionHint.For(CommandBrowser.Model.Reply, line);
+
+    /// <summary>Which match's hint shows: the one pointed at, else the chosen one while Tab cycles, else the first.</summary>
+    internal static int HintIndex(int count, int hovered, bool active, int selected) =>
+        count <= 0 ? -1 : hovered >= 0 && hovered < count ? hovered : active && selected >= 0 && selected < count ? selected : 0;
 
     private static void Reset() => Clear(true);
 
@@ -147,6 +157,7 @@ internal static unsafe class ChatCompletionPanel
         _selected = 0;
         _active = _dismissed = _askedForLine = false;
         _field = 0;
+        _hoveredRow = -1;
         if (native) UiNative.ChatCandidates(false, false);
     }
 
@@ -205,7 +216,8 @@ internal static unsafe class ChatCompletionPanel
         // A chat line's open choices list (ChatActionPopup, 0.2.0-dev.32.13) has the field's keys and reads their actions
         // from the field's snapshot itself: completion stands aside (reading the snapshot would take the list's key) and
         // leaves kiln.ui's key state to the list.
-        if (ChatActionPopup.IsOpen)
+        // The chat log panel (ChatLogPanel, #44 S4.2) has the field's keys while it is open: completion stands aside too.
+        if (ChatActionPopup.IsOpen || ChatLogPanel.IsOpen)
         {
             if (_line.Length != 0 || _suggestions.Length != 0) Clear(false);
             return;
@@ -322,6 +334,11 @@ internal static unsafe class ChatCompletionPanel
                            ImGuiFlags.NoSavedSettings | ImGuiFlags.NoFocusOnAppearing | ImGuiFlags.NoNav;
         var count = Math.Min(MaxVisible, _suggestions.Length);
         var hovered = false;
+        var hoveredRow = -1;
+        // the usage hint under the list: the chosen (or pointed at, else first) match's command, its usage and description
+        var tipAt = HintIndex(_suggestions.Length, _hoveredRow, _active, _selected);
+        var tip = tipAt >= 0 ? HintFor(_prefix + _suggestions[tipAt]) : null;
+        var tipLines = tip is { } shown ? (shown.Description.Length > 0 ? 2 : 1) : 0;
         ui.PushStyleRaw(UiStyle.Player);  // first: the sizes below are at the look's scale, as its text (Ui.Scale is the look's)
         try
         {
@@ -333,6 +350,7 @@ internal static unsafe class ChatCompletionPanel
             var rowsHeight = ChatCompletionDisplayRules.RowsHeight(s, rowHeight, count);
             var height = ChatCompletionDisplayRules.PopupHeight(
                 s, ChatCompletionDisplayRules.HeaderHeight(s, hintHeight, 1), rowsHeight);
+            if (tipLines > 0) height += MathF.Ceiling(ChatCompletionDisplayRules.Gap * s + ChatCompletionDisplayRules.HeaderHeight(s, hintHeight, tipLines));
             var (x, y, width, popupHeight) = ChatCompletionDisplayRules.PopupRect(
                 ui, input.X, input.Y, input.Width, input.Height, height);
             rowsHeight = Math.Max(4f, rowsHeight - (height - popupHeight));
@@ -373,7 +391,7 @@ internal static unsafe class ChatCompletionPanel
                                 Accept(input, text, i, keyboard: false);
                             }
                             if (scrollSelection && i == _selected) ui.ScrollHere();
-                            if (ui.ItemHovered) hovered = true;
+                            if (ui.ItemHovered) (hovered, hoveredRow) = (true, i);
                         }
                     }
                     _drawnSuggestions = _suggestions;
@@ -381,9 +399,19 @@ internal static unsafe class ChatCompletionPanel
                     _drawnLayout = layout;
                 }
                 finally { ui.EndChild(); }
+                if (tip is { } t)
+                {
+                    var room = Math.Max(1f, width - 2f * ChatCompletionDisplayRules.PadX * s);
+                    using (ui.FontSize(ChatPopupMetrics.HintFont))
+                    {
+                        float Measure(string m) => ui.MeasureText(m).Width;
+                        ui.Text(TextFit.Ellipsize(t.Usage, room, Measure));
+                        if (t.Description.Length > 0) ui.TextDisabled(TextFit.Ellipsize(t.Description, room, Measure));
+                    }
+                }
             }
             finally { ui.EndWindow(); }
         }
-        finally { UiNative.ChatHover(hovered); ui.PopStyleRaw(); }
+        finally { _hoveredRow = hoveredRow; UiNative.ChatHover(hovered); ui.PopStyleRaw(); }
     }
 }

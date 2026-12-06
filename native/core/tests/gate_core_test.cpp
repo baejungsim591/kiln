@@ -1400,6 +1400,42 @@ void test_reload_grace() {
     check(h.cr.get(4).stamina == game, "...and the reloaded mod's real removal reverts it");
 }
 
+// bugs-1206: a Greeneye generation replaced by one that never calls the Gate (no hold, no write, no owner_info, no
+// mod_reload). The replacement's owner exists in the core under the same core id ("greeneye:<id>", kiln-greeneye makes it
+// before the old one is revoked); the Gate has never met it. Its ONCE stays; the mod's real removal still reverts it.
+void test_quiet_replacement() {
+    const double game = 50;  // the creature's own stamina
+    Fixture h;
+    const KilnOwner q1 = h.core.make("greeneye:quiet");
+    h.put(q1, 1, 4, vf(2.5));
+    h.turn();
+    check(h.cr.get(4).stamina == 2.5, "quiet replacement: the first generation's ONCE applies");
+    const KilnOwner q2 = h.core.make("greeneye:quiet");  // the generation that took over: made, never introduced
+    h.core.revoke(q1);
+    for (int i = 0; i < 4; ++i) h.turn();
+    check(h.cr.get(4).stamina == 2.5, "quiet replacement: a ONCE stays when the new generation never calls the Gate");
+    h.core.revoke(q2);
+    for (int i = 0; i < 4; ++i) h.turn();
+    check(h.cr.get(4).stamina == game, "...and the mod's real removal (its last owner revoked) reverts it");
+    // no replacement (disabled, or its start failed): reverted after the grace
+    Fixture d;
+    const KilnOwner d1 = d.core.make("greeneye:quiet");
+    d.put(d1, 1, 4, vf(2.5));
+    d.turn();
+    d.core.revoke(d1);
+    for (int i = 0; i < 4; ++i) d.turn();
+    check(d.cr.get(4).stamina == game, "no replacement: the revoked generation's ONCE reverts");
+    // another mod's live owner is not this mod's replacement
+    Fixture o;
+    const KilnOwner o1 = o.core.make("greeneye:quiet");
+    o.core.make("greeneye:other");
+    o.put(o1, 1, 4, vf(2.5));
+    o.turn();
+    o.core.revoke(o1);
+    for (int i = 0; i < 4; ++i) o.turn();
+    check(o.cr.get(4).stamina == game, "a live owner of another mod does not keep this mod's ONCE");
+}
+
 void test_txn_unexpected_pending_completion() {
     Fixture f;
     const auto owner = f.mod("a");
@@ -2834,6 +2870,7 @@ int main() {
     test_same_turn_removal_policy();
     test_removal();
     test_reload_grace();
+    test_quiet_replacement();
     test_txn_unexpected_pending_completion();
     test_txn();
     test_txn_abort_notice_after_result_eviction();

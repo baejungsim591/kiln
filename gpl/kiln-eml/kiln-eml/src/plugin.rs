@@ -672,8 +672,29 @@ fn eml_json(game: &Utf8Path) -> (bool, Option<std::path::PathBuf>) {
     (export, dir)
 }
 
+/// kiln-core's private handoff (native/core/src/emf_loader.h kRunningVar, set before the early plugins): the file of
+/// EMF's own loader when it runs in this process next to Kiln, unset otherwise.
+const EMF_LOADER_VAR: &str = "KILN_INTERNAL_EMF_LOADER_RUNNING";
+
+/// Snapshot at plugin start: the core clears the private handoff when boot returns, before children inherit it.
+fn emf_loader_path() -> Option<String> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| std::env::var(EMF_LOADER_VAR).ok().filter(|p| !p.is_empty())).clone()
+}
+
+/// eml.json's text: the outcome, with `emfLoader` when kiln-core found EMF's own loader running (`emf_loader`).
+fn state_text(out: &Outcome, emf_loader: Option<String>) -> String {
+    let emf_loader = emf_loader.filter(|p| !p.is_empty());
+    if emf_loader.is_none() {
+        return serde_json::to_string_pretty(out).unwrap_or_default();
+    }
+    let mut out = out.clone();
+    out.emf_loader = emf_loader;
+    serde_json::to_string_pretty(&out).unwrap_or_default()
+}
+
 fn publish(out: &Outcome, state_dir: Option<&Utf8Path>) {
-    let json = serde_json::to_string_pretty(out).unwrap_or_default();
+    let json = state_text(out, emf_loader_path());
     if let Some(dir) = state_dir {
         let _ = std::fs::create_dir_all(dir);
         let tmp = dir.join("eml.json.tmp");
@@ -703,8 +724,11 @@ fn run_now() {
     let mut profile_note = "no profile";
     if let Some(p) = profile() {
         let mode = unsafe { (p.mode)() };
-        if mode == KILN_PROFILE_NO_MODS || mode == KILN_PROFILE_INVALID {
-            klog(3, "kiln-eml: no mods this start (play-once no-mods or an invalid profile)");
+        if mode == KILN_PROFILE_NO_MODS {
+            return play_once_restore(&game, &kiln, state);
+        }
+        if mode == KILN_PROFILE_INVALID {
+            klog(3, "kiln-eml: no mods this start (an invalid profile)");
             publish(&Outcome::new(Phase::Idle, Vec::new()), state.as_deref());
             return;
         }
@@ -829,6 +853,83 @@ fn run_now() {
     enforce_startup_safety(&out);
 }
 
+/// "Play once: Without mods" (play-once no-mods; kiln-core loads only Kiln's game-data writers then, restore-only). No
+/// EML mod runs: not the profile's (there is none), not a drop-in, not one another plugin added. The EML output an
+/// earlier start left in the game data goes back: the runner's no-EML-mods restore with every ownership check it has
+/// (`runner::run` with no mods; never Kiln's interpreter). kiln.log and the state file's `playOnce` say what it did.
+/// Without a trustworthy clean copy (EML's backup is of another game build) or when the restore fails, the game starts
+/// anyway: one warning says that its data may still be modified. A busy install still stops the start, as in any start.
+fn play_once_restore(game: &Utf8Path, kiln: &Utf8Path, state: Option<Utf8PathBuf>) {
+    let table = api().map_or(std::ptr::null(), |a| unsafe { (a.service)(KilnStr::lit("kiln.progress"), 1) });
+    let progress = Some(std::sync::Arc::new(unsafe { crate::progress::Display::new(state.clone(), table) }));
+    let cfg = RunConfig {
+        progress,
+        game_dir: game.to_owned(),
+        file_name: exe_stem(),
+        cache_dir: kiln.join("eml").join("cache"),
+        patch: true,
+        ..Default::default()
+    };
+    let mut out = runner::run(&cfg, Vec::new(), Vec::new());
+    let (play_once, level, line) = play_once_outcome(&out, game);
+    out.play_once = Some(play_once);
+    klog(level, &line);
+    publish(&out, state.as_deref());
+    enforce_startup_safety(&out);
+}
+
+/// The state file's `playOnce` and kiln.log's line (level, text) for a "Play once: Without mods" start's restore in `game`.
+fn play_once_outcome(out: &Outcome, game: &Utf8Path) -> (runner::PlayOnce, i32, String) {
+    let row = |restore, reason: Option<String>| runner::PlayOnce { restore, may_be_modified: reason.is_some(), reason };
+    let not_restored = |why: String| {
+        let line = format!("Play once without mods: kiln-eml could not put the clean game data back ({why}); the game \
+            starts anyway, and its data may still be modified by the EML mods of an earlier start. Steam's \"Verify \
+            integrity of game files\" puts the original files back");
+        (row("not-restored", Some(why)), 2, line)
+    };
+    if out.start_blocked {
+        let why = out.error.clone().unwrap_or_else(|| "install lock failed".into());
+        let line = format!("kiln-eml: {why}; stopping this start before the game entry point");
+        return (row("not-restored", Some(why)), 1, line);
+    }
+    if out.phase == Phase::Failed {
+        return not_restored(out.error.clone().unwrap_or_else(|| "the restore failed".into()));
+    }
+    if out.restored {
+        return (row("restored", None), 3, "kiln-eml: play once without mods: the game data went back to vanilla from \
+            EML's backup (.kfc.bak); no EML mod runs this start".into());
+    }
+    // ShroudForge's pass is on record: the .kfc.bak pair is its working baseline too, and its restore-only entry (only
+    // over output ShroudForge proves) is kiln-shroudforge's, next, at its own early on_ready (core early_plugins.h runs
+    // kiln-eml's first)
+    let sf = || out.file.as_deref().is_some_and(|file| mod_loader::lua::sf_pass_on_record(game.as_std_path(), file));
+    let to_shroudforge = |why: &str| {
+        let reason = format!("{why}, and a startup pass of ShroudForge is on record: kiln-shroudforge puts ShroudForge's \
+            clean copy back (kiln/state/shroudforge.json \"playOnce\")");
+        let line = format!("kiln-eml: play once without mods: {why}; a startup pass of ShroudForge is on record, so \
+            kiln-shroudforge puts ShroudForge's clean copy back next (kiln/state/shroudforge.json \"playOnce\" says whether \
+            it did)");
+        (runner::PlayOnce { restore: "shroudforge", may_be_modified: false, reason: Some(reason) }, 3, line)
+    };
+    if out.stale_backup {
+        if sf() {
+            return to_shroudforge("EML's vanilla backup (.kfc.bak, which ShroudForge shares) is of an earlier game build");
+        }
+        return not_restored("EML's vanilla backup is of an earlier game build: the game was updated since it was made".into());
+    }
+    if out.unproven {
+        if sf() {
+            return to_shroudforge("the game data differs from EML's vanilla backup and is not output kiln-eml wrote");
+        }
+        let why = "the game data differs from EML's vanilla backup, but it is not output kiln-eml can prove it wrote, and \
+            no startup pass of ShroudForge is on record";
+        return (row("left", Some(why.into())), 2, format!("kiln-eml: play once without mods: {why}, so kiln-eml left it as \
+            it is (another loader's output stays; kiln/state/eml.json says why)"));
+    }
+    (row("clean", None), 3, "kiln-eml: play once without mods: no EML output of an earlier start in the game data, \
+        nothing to put back; no EML mod runs this start".into())
+}
+
 /// kiln.log's line for a kiln-mode start (its startup pass, runner.rs `run_kiln`).
 fn kiln_summary(out: &Outcome) -> String {
     let applied = out.mods.iter().filter(|m| m.source == "shroudforge" && m.state == "loaded").count();
@@ -889,6 +990,7 @@ fn start(api: *const KilnApi, owner: u64, info: *mut KilnPluginInfo, with_ready:
     if STARTED.swap(true, Ordering::AcqRel) {
         return KILN_OK;
     }
+    let _ = emf_loader_path();
     init_logging(kpath(KILN_PATH_LOGS).as_deref());
     tracing::info!("kiln-eml {} (EML {}) starting", crate::VERSION, crate::EML_VERSION);
     let a = unsafe { &*api };
@@ -1183,6 +1285,41 @@ mod tests {
         assert!(v["reason"].as_str().unwrap().contains("Keep one"));
         assert!(serde_json::to_value(Outcome::new(Phase::Aside, Vec::new())).unwrap().get("loaders").is_none());
     }
+    /// fix-emf-beside (0.2.0-dev.32.24): kiln-core found EMF's own loader running next to Kiln (its private handoff,
+    /// native/core/src/emf_loader.h kRunningVar). kiln-eml keeps running, and eml.json names the loader's file.
+    #[test]
+    fn eml_json_names_emf_loader_running_next_to_kiln() {
+        let out = Outcome::new(Phase::Done, Vec::new());
+        let v: serde_json::Value = serde_json::from_str(&state_text(&out, Some(r"C:\Game\dinput8.dll".into()))).unwrap();
+        assert_eq!(v["emfLoader"], r"C:\Game\dinput8.dll");
+        assert_eq!(v["phase"], "done", "the run's own result is unchanged");
+        let v: serde_json::Value = serde_json::from_str(&state_text(&out, None)).unwrap();
+        assert!(v.get("emfLoader").is_none());
+        assert!(serde_json::from_str::<serde_json::Value>(&state_text(&out, Some(String::new()))).unwrap().get("emfLoader").is_none());
+        let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../native/core/src/emf_loader.h")).unwrap();
+        assert!(core.contains(&format!("L\"{EMF_LOADER_VAR}\"")), "kiln-core hands it over under another name");
+    }
+    #[test]
+    fn emf_loader_handoff_survives_core_clearing_the_environment() {
+        const CHILD: &str = "KILN_EMF_HANDOFF_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let child = mod_loader_lua::test_gate::spawn(std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "plugin::tests::emf_loader_handoff_survives_core_clearing_the_environment"])
+                .env(CHILD, "1").env(EMF_LOADER_VAR, r"C:\Game\dinput8.dll")
+                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())).unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+        publish(&Outcome::new(Phase::Running, Vec::new()), None);
+        // The isolated child runs only this test and has no environment-reading workers.
+        unsafe { std::env::remove_var(EMF_LOADER_VAR); }
+        publish(&Outcome::new(Phase::Done, Vec::new()), None);
+        let v: serde_json::Value = serde_json::from_str(&STATE_JSON.lock().unwrap()).unwrap();
+        assert_eq!(v["emfLoader"], r"C:\Game\dinput8.dll");
+        assert_eq!(v["phase"], "done");
+    }
+
     #[test]
     fn pe_identity_reads_the_header_fields() {
         let mut b = vec![0u8; 512];
@@ -1743,4 +1880,142 @@ mod tests {
         }
     }
 
+
+    /// "Play once: Without mods" (play-once no-mods: kiln.profile mode NO_MODS, kiln.launch idle 0x201; kiln-core loads
+    /// only Kiln's game-data writers then): through the plugin's early step and on_ready, kiln-eml runs its no-EML-mods
+    /// restore and nothing else. Its own published output goes back to the vanilla pair; output it cannot prove is its
+    /// own stays as it is (the ownership checks hold); a vanilla backup of another game build is not used, and the start
+    /// goes on with one warning and `playOnce` saying the data may still be modified; clean data is left alone. No EML mod
+    /// runs: not the profile's enabled entry, not the drop-in in <game>/mods. In child processes: the API pointer, RAN
+    /// and the stem are process-wide.
+    #[test]
+    fn play_once_without_mods_runs_only_the_restore() {
+        const CHILD: &str = "KILN_EML_PLAY_ONCE_CHILD";
+        if let Ok(case) = std::env::var(CHILD) {
+            use crate::runner::ownership_tests::{CONTENT, Game, published};
+            let g = match case.as_str() {
+                "clean" => Game::new("play-once-clean", CONTENT),
+                _ => published(&format!("play-once-{case}"), CONTENT),
+            };
+            let game = g.game().to_owned();
+            match case.as_str() {
+                "foreign" => g.as_written_by_another_loader(),
+                // the same, with a startup pass of ShroudForge on record (its state.json): its output, which
+                // kiln-shroudforge puts back next (they share the .kfc.bak pair)
+                "shroudforge" => g.as_written_by_another_loader(),
+                "stale" | "stale-shroudforge" => {
+                    // the game was updated since EML's backup was made: the live header is of another build
+                    use kfc::{container::{KFCFile, KFCWriter}, guid::ContentHash, reflection::TypeRegistry};
+                    let update = g.root.join("update");
+                    std::fs::create_dir_all(&update).unwrap();
+                    for name in ["enshrouded.kfc", "enshrouded.kfc_resources"] { std::fs::File::create(update.join(name)).unwrap(); }
+                    let mut writer = KFCWriter::<std::rc::Rc<KFCFile>, _>::new(update.as_std_path(), "enshrouded",
+                        std::rc::Rc::new(TypeRegistry::default()), "fixture-update").unwrap();
+                    writer.write_content(&ContentHash::from_data(b"updated blob"), b"updated blob").unwrap();
+                    writer.finalize().unwrap();
+                    std::fs::copy(update.join("enshrouded.kfc"), game.join("enshrouded.kfc")).unwrap();
+                }
+                _ => {}
+            }
+            if case.ends_with("shroudforge") {
+                std::fs::create_dir_all(game.join("shroudforge")).unwrap();
+                std::fs::write(game.join("shroudforge/state.json"), r#"{"schemaVersion":1,"assets":{"schemaVersion":1,
+                    "status":"applied","phase":"startup","target":"enshrouded","completedAt":1795889182,
+                    "mods":[{"id":"pkg","version":"1.0.0"}]}}"#).unwrap();
+            }
+            let before = g.archives();
+            // an EML drop-in that would patch the game data if anything ran it
+            let dropin = game.join("mods/dropin");
+            std::fs::create_dir_all(dropin.join("src")).unwrap();
+            std::fs::write(dropin.join("mod.json"), r#"{"id":"dropin","name":"dropin","version":"1.0.0","capabilities":["patch"]}"#).unwrap();
+            std::fs::write(dropin.join("src/mod.lua"), CONTENT).unwrap();
+            GAME_DIR.set(game.to_string()).unwrap();
+            EXE_STEM.set("enshrouded".into()).unwrap();
+            PROFILE_MODE.set(KILN_PROFILE_NO_MODS);
+            PROFILE_JSON.set(Box::leak(serde_json::json!({"mods": {"eml": [
+                {"id": "a", "path": g.root.join("mods/a").as_str(), "enabled": true}]}, "dropins": true}).to_string().into_boxed_str()));
+            serve((std::mem::size_of::<KilnLaunchApi>() as u32, 1), None, Some(record(KILN_LAUNCH_BACKEND_NONE, 0x201)));
+            let mut info = KilnPluginInfo { size: std::mem::size_of::<KilnPluginInfo>() as u32, id: KilnStr::lit(""),
+                version: KilnStr::lit(""), on_unload: None, user: std::ptr::null_mut(), on_ready: None };
+            assert_eq!(unsafe { kiln_plugin_early(fake_api(), 1, &mut info) }, KILN_OK);
+            unsafe { (info.on_ready.expect("kiln-eml's early on_ready"))(info.user) };
+            let text = std::fs::read_to_string(game.join("kiln/state/eml.json")).unwrap();
+            let state: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let logged = LOGGED.with_borrow(|l| l.clone());
+            assert_eq!(state["mods"], serde_json::json!([]), "no EML mod is listed or run: {text}");
+            assert!(!logged.iter().any(|(_, t)| t.contains("EML mod(s) loaded")), "{logged:?}");
+            assert_eq!(std::fs::read(dropin.join("src/mod.lua")).unwrap(), CONTENT.as_bytes());
+            // kiln-eml's own lines (the runner's tracing warnings, mirrored as "[eml] ...", are as in any start)
+            let warnings: Vec<&String> = logged.iter().filter(|(level, t)| *level <= 2 && !t.starts_with("[eml] "))
+                .map(|(_, t)| t).collect();
+            let play_once = &state["playOnce"];
+            match case.as_str() {
+                "owned" => {
+                    assert_eq!(g.archives(), g.vanilla, "kiln-eml's own output went back to the vanilla pair");
+                    assert_eq!((state["phase"].as_str(), state["restored"].as_bool()), (Some("idle"), Some(true)), "{text}");
+                    assert_eq!(*play_once, serde_json::json!({"restore": "restored", "mayBeModified": false}), "{text}");
+                    assert!(logged.contains(&(3, "kiln-eml: play once without mods: the game data went back to vanilla \
+                        from EML's backup (.kfc.bak); no EML mod runs this start".to_owned())), "{logged:?}");
+                    assert!(warnings.is_empty(), "{warnings:?}");
+                }
+                "foreign" => {
+                    assert_eq!(g.archives(), before, "output kiln-eml cannot prove is its own stays");
+                    assert_eq!(state["restored"].as_bool(), Some(false), "{text}");
+                    assert_eq!((play_once["restore"].as_str(), play_once["mayBeModified"].as_bool()), (Some("left"), Some(true)), "{text}");
+                    assert!(state["reason"].as_str().is_some_and(|r| r.contains("no ownership receipt")), "{text}");
+                    assert_eq!(warnings, [&"kiln-eml: play once without mods: the game data differs from EML's vanilla \
+                        backup, but it is not output kiln-eml can prove it wrote, and no startup pass of ShroudForge is on \
+                        record, so kiln-eml left it as it is (another loader's output stays; kiln/state/eml.json says \
+                        why)".to_owned()], "{logged:?}");
+                }
+                "shroudforge" => {
+                    assert_eq!(g.archives(), before, "ShroudForge's output is kiln-shroudforge's to put back");
+                    assert_eq!(*play_once, serde_json::json!({"restore": "shroudforge", "mayBeModified": false,
+                        "reason": "the game data differs from EML's vanilla backup and is not output kiln-eml wrote, and a \
+                            startup pass of ShroudForge is on record: kiln-shroudforge puts ShroudForge's clean copy back \
+                            (kiln/state/shroudforge.json \"playOnce\")"}), "{text}");
+                    assert!(logged.contains(&(3, "kiln-eml: play once without mods: the game data differs from EML's \
+                        vanilla backup and is not output kiln-eml wrote; a startup pass of ShroudForge is on record, so \
+                        kiln-shroudforge puts ShroudForge's clean copy back next (kiln/state/shroudforge.json \"playOnce\" \
+                        says whether it did)".to_owned())), "{logged:?}");
+                    assert!(warnings.is_empty(), "no warning of kiln-eml's own: {warnings:?}");
+                }
+                // the vanilla backup is of an earlier game build, and ShroudForge's pass is on record: the pair is
+                // ShroudForge's working baseline too, and whether it goes back is kiln-shroudforge's (its restore-only
+                // entry)
+                "stale-shroudforge" => {
+                    assert_eq!(g.archives(), before, "a backup of another game build is never put back");
+                    assert_eq!(*play_once, serde_json::json!({"restore": "shroudforge", "mayBeModified": false,
+                        "reason": "EML's vanilla backup (.kfc.bak, which ShroudForge shares) is of an earlier game build, \
+                            and a startup pass of ShroudForge is on record: kiln-shroudforge puts ShroudForge's clean copy \
+                            back (kiln/state/shroudforge.json \"playOnce\")"}), "{text}");
+                    assert!(warnings.is_empty(), "no warning of kiln-eml's own: {warnings:?}");
+                }
+                "stale" => {
+                    assert_eq!(g.archives(), before, "a backup of another game build is never put back");
+                    assert_eq!((state["restored"].as_bool(), state["staleBackup"].as_bool()), (Some(false), Some(true)), "{text}");
+                    assert_eq!(*play_once, serde_json::json!({"restore": "not-restored", "mayBeModified": true,
+                        "reason": "EML's vanilla backup is of an earlier game build: the game was updated since it was made"}), "{text}");
+                    // one clear line, and the start goes on (this process was not ended)
+                    assert_eq!(warnings, [&"Play once without mods: kiln-eml could not put the clean game data back (EML's \
+                        vanilla backup is of an earlier game build: the game was updated since it was made); the game starts \
+                        anyway, and its data may still be modified by the EML mods of an earlier start. Steam's \"Verify \
+                        integrity of game files\" puts the original files back".to_owned()], "{logged:?}");
+                }
+                _ => {
+                    assert_eq!((g.archives(), before), (g.vanilla.clone(), g.vanilla.clone()), "clean data is left alone");
+                    assert_eq!(*play_once, serde_json::json!({"restore": "clean", "mayBeModified": false}), "{text}");
+                    assert!(warnings.is_empty(), "{warnings:?}");
+                }
+            }
+            return;
+        }
+        for case in ["owned", "foreign", "shroudforge", "stale", "stale-shroudforge", "clean"] {
+            let out = mod_loader_lua::test_gate::output(std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "plugin::tests::play_once_without_mods_runs_only_the_restore"])
+                .env(CHILD, case).env_remove("KILN_SHROUDFORGE")).unwrap();
+            assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{case}: {}{}",
+                String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        }
+    }
 }

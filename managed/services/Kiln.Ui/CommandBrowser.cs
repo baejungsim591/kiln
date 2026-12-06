@@ -4,7 +4,9 @@ namespace Kiln;
 internal enum CommandIndexStatus { NoWorld, Unsupported, Waiting, Ready, NoAnswer }
 internal enum CommandIndexLink { NoWorld, Connecting, Unsupported, Available }
 
-/// <summary>Render-thread lifecycle. A timeout retries once; a fresh answer never causes periodic requests.</summary>
+/// <summary>Render-thread lifecycle. A timeout retries once; a fresh answer never causes periodic requests. With
+/// <c>prefetch</c> (since 0.2.0-dev.32.24) a new link is asked once, browser closed or not: the chat's usage hint and the
+/// server's sensitive commands come from the same list.</summary>
 internal sealed class CommandBrowserModel
 {
     internal CommandIndexReply? Reply { get; private set; }
@@ -17,7 +19,7 @@ internal sealed class CommandBrowserModel
     private bool _open, _retried;
     private long _sent = long.MinValue / 2, _received;
     internal bool CanRefresh(long now) => _link == CommandIndexLink.Available && now - _sent >= 2000;
-    internal bool Update(object? peer, uint world, CommandIndexLink link, bool open, long now, Func<uint> ask)
+    internal bool Update(object? peer, uint world, CommandIndexLink link, bool open, long now, Func<uint> ask, bool prefetch = false)
     {
         var changed = !ReferenceEquals(peer, _peer) || world != _world || link != _link;
         if (changed)
@@ -28,9 +30,9 @@ internal sealed class CommandBrowserModel
             Status = link switch { CommandIndexLink.NoWorld => CommandIndexStatus.NoWorld,
                 CommandIndexLink.Unsupported => CommandIndexStatus.Unsupported, _ => CommandIndexStatus.Waiting };
         }
-        if (open && link == CommandIndexLink.Available)
+        if (link == CommandIndexLink.Available && (open || prefetch && (changed || Waiting != 0)))
         {
-            if (changed || (!_open && (Reply is null || now - _received >= 30000))) Refresh(now, ask);
+            if (changed || (open && !_open && (Reply is null || now - _received >= 30000))) Refresh(now, ask);
             else if (Waiting != 0 && now - _sent >= 5000)
             {
                 if (!_retried) { Send(now, ask); _retried = true; }
@@ -165,6 +167,9 @@ internal static class CommandBrowser
     // Tests and the UI preview: a link and a server of their own (null / the network's by default).
     internal static Func<CommandIndexLink>? LinkForTests;
     internal static Func<uint> Ask = CommandIndexNetwork.Ask;
+    /// <summary>Ask a new link for its list even with the browser closed (#44 leftovers): kiln.ui has the chat (its
+    /// chat_lines slot), so the completion list's usage hint and the sensitive commands want it.</summary>
+    internal static Func<bool> Prefetch = static () => ChatHistoryNative.Present;
     internal static Func<CommandIndexReply?> TakeReply = static () => CommandIndexNetwork.TakeReply(out var reply) ? reply : null;
 
     internal static void Update(bool open)
@@ -182,8 +187,9 @@ internal static class CommandBrowser
         }
         var now = Environment.TickCount64;
         Pending.Expire(now);
-        Model.Update(peer, world, link, open, now, Ask);
+        Model.Update(peer, world, link, open, now, Ask, link == CommandIndexLink.Available && Prefetch());
         if (TakeReply() is { } reply) Model.Receive(reply, now);
+        ChatSensitiveSync.Update(Model.Reply);  // kiln.ui keeps no line of the server's sensitive commands
     }
     internal static bool Copy(string prefix, string usage) => CopyText(prefix + usage);
 

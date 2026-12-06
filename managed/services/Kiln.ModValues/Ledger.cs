@@ -92,15 +92,20 @@ internal sealed class Ledger(ModValueDefinitions defs, IValueStore store, Func<C
     /// <summary>A value of (character, key) changed, appeared or left: the stream marks it.</summary>
     public event Action<CharacterKey, ModValueKey>? Dirty;
 
-    private static Partition PartitionOf(ModValuePersistence p) => p == ModValuePersistence.Carried ? Partition.CarriedAuthority : Partition.World;
+    // A successful canonical save, before any mod callback or wakeup. Unlike Dirty, this names both sides of a
+    // partition move and includes Sync=None writes (their partition revision changes visible siblings too).
+    internal event Action<Partition, CharacterKey, string>? CanonicalSaved;
+
+    internal static Partition PartitionOf(ModValuePersistence p) => p == ModValuePersistence.Carried ? Partition.CarriedAuthority : Partition.World;
 
     // ---------------------------------------------------------------------------------------------- records ----
 
     /// <summary>The record, a fresh object; an empty one when there is none. Null when the stored JSON does not read
     /// (another writer used the reserved key): the record is then held, never overwritten.</summary>
-    internal ValueRecord? Load(Partition p, CharacterKey c, string owner)
+    internal ValueRecord? Load(Partition p, CharacterKey c, string owner) => ReadRecord(Store.Read(p, c, owner));
+
+    private static ValueRecord? ReadRecord(string? json)
     {
-        var json = Store.Read(p, c, owner);
         if (json is null) return new ValueRecord { Schema = 1 };
         try
         {
@@ -119,7 +124,11 @@ internal sealed class Ledger(ModValueDefinitions defs, IValueStore store, Func<C
         return r;
     }
 
-    private void Save(Partition p, CharacterKey c, string owner, ValueRecord r) => Store.Write(p, c, owner, JsonSerializer.Serialize(r, Json));
+    private void Save(Partition p, CharacterKey c, string owner, ValueRecord r)
+    {
+        Store.Write(p, c, owner, JsonSerializer.Serialize(r, Json));
+        if (p != Partition.Projection) CanonicalSaved?.Invoke(p, c, owner);
+    }
 
     private ModValueSnapshot Snap(Def d, CharacterKey c, Entry e, ValueRecord r) =>
         new(Store.World, c, d.Key, e.Raw, d.LevelOf(e.Raw), e.Scale, e.Kind, d.Persistence, e.DefinitionVersion, e.CarryEpoch, e.ValueRevision, r.PartitionRevision);
@@ -468,6 +477,27 @@ internal sealed class Ledger(ModValueDefinitions defs, IValueStore store, Func<C
 
     // ---------------------------------------------------------------------------------------------- the stream ----
 
+    /// <summary><see cref="Visible"/> for one canonical partition whose stored JSON the caller has read already, limited
+    /// to <paramref name="definitions"/> (that partition's synced ones, in Visible's order). Nothing mutable escapes.</summary>
+    internal IReadOnlyList<(Def Def, ModValueSnapshot? Value)> VisiblePartition(CharacterKey c, Partition p,
+        IReadOnlyList<Def> definitions, string? json)
+    {
+        var list = new List<(Def, ModValueSnapshot?)>();
+        if (c.IsNone || c.IsAccountOnly || Store.World == Guid.Empty) return list;
+        var rec = ReadRecord(json);
+        if (rec is null) return list;
+        foreach (var d in definitions) AppendVisible(list, c, p, rec, d);
+        return list;
+    }
+
+    private void AppendVisible(List<(Def, ModValueSnapshot?)> list, CharacterKey c, Partition p, ValueRecord rec, Def d)
+    {
+        if (!rec.Entries.TryGetValue(d.Id, out var e)) { list.Add((d, null)); return; }
+        if (e.DefinitionVersion != d.Version || e.DefinitionFingerprint != d.Fingerprint || p == Partition.CarriedAuthority && e.CarryEpoch != d.CarryEpoch)
+            return;  // held for migration: neither definition nor value
+        list.Add((d, Snap(d, c, e, rec)));
+    }
+
     /// <summary>What the character's own client may receive: every active definition with sync, and its value when the
     /// character has one that is not held.</summary>
     public IReadOnlyList<(Def Def, ModValueSnapshot? Value)> Visible(CharacterKey c)
@@ -480,11 +510,7 @@ internal sealed class Ledger(ModValueDefinitions defs, IValueStore store, Func<C
             if (d.Sync == ModValueSyncPolicy.None) continue;
             var p = PartitionOf(d.Persistence);
             if (!records.TryGetValue((p, d.Owner), out var rec)) records[(p, d.Owner)] = rec = Load(p, c, d.Owner);
-            if (rec is null) continue;
-            if (!rec.Entries.TryGetValue(d.Id, out var e)) { list.Add((d, null)); continue; }
-            if (e.DefinitionVersion != d.Version || e.DefinitionFingerprint != d.Fingerprint || p == Partition.CarriedAuthority && e.CarryEpoch != d.CarryEpoch)
-                continue;  // held for migration: neither definition nor value
-            list.Add((d, Snap(d, c, e, rec)));
+            if (rec is not null) AppendVisible(list, c, p, rec, d);
         }
         return list;
     }

@@ -6,3 +6,8 @@ kiln_plugin(greeneye
     src/plugin.cpp
     src/hot.cpp)
 target_include_directories(kiln-greeneye PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+# Production safe points and leases under Wine; the portable bridge/queue sanitizer tests are tests/run.sh.
+add_executable(greeneye-retire-test EXCLUDE_FROM_ALL tests/retire_test.cpp)
+target_include_directories(greeneye-retire-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/core/abi" "${CMAKE_SOURCE_DIR}/third_party")

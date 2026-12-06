@@ -225,6 +225,12 @@ KilnResult KILN_CALL t_raw_detour(KilnOwner owner, uintptr_t target, const KilnH
 }
 uintptr_t KILN_CALL t_caller(KilnHandle h) { return chain::caller_of(h); }
 KilnResult KILN_CALL t_revoke(KilnHandle h) { return chain::revoke(h); }
+KilnOwnerRetiringFn g_retiring = nullptr;  // kiln.chat's owner-retiring observer (bugs-1206)
+KilnResult KILN_CALL t_subscribe_owner_retiring(KilnOwner, KilnOwnerRetiringFn fn, void*, KilnHandle* out) {
+    g_retiring = fn;
+    *out = 3;
+    return KILN_OK;
+}
 
 KilnHooksApi make_hooks() {
     KilnHooksApi t{};
@@ -232,6 +238,7 @@ KilnHooksApi make_hooks() {
     t.raw_detour = &t_raw_detour;
     t.caller = &t_caller;
     t.revoke = &t_revoke;
+    t.subscribe_owner_retiring = &t_subscribe_owner_retiring;
     return t;
 }
 const KilnHooksApi g_hooks_table = make_hooks();
@@ -613,6 +620,21 @@ int main(int argc, char** argv) {
             check(n == 2, "the mod link in front saw the line once per typing (the game's call), not again on the add-back",
                   std::to_string(n));
         }
+    }
+
+    // ---- bugs-1206: the core revokes a subscriber's owner: it hears no more lines, its later subscribe is refused ----
+    {
+        static int revoked_heard = 0;
+        const KilnChatReceiveFn counted = [](const KilnChatMessage*, void*) -> bool { return ++revoked_heard, false; };
+        chat->unsubscribe(sub);  // owner 5's subscriber, if still there (NOT_FOUND otherwise)
+        KilnHandle s6 = 0, again = 0;
+        check(g_retiring && chat->subscribe(6, counted, nullptr, &s6) == KILN_OK, "kiln.chat observes owner retirement");
+        g_retiring(6, nullptr);
+        game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("after the revoke"), 0, 0x41);
+        g_pre(nullptr, nullptr);
+        check(revoked_heard == 0, "a revoked owner's subscriber hears no line", std::to_string(revoked_heard));
+        check(chat->subscribe(6, counted, nullptr, &again) == KILN_ERR_REVOKED && chat->unsubscribe(s6) == KILN_ERR_NOT_FOUND,
+              "a revoked owner's subscribe is refused (KILN_ERR_REVOKED), its old handle is gone");
     }
 
     if (front) check(g_front_calls.load() > 0, "the mod link in front saw the calls");

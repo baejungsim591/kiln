@@ -204,4 +204,113 @@ public sealed class EngineAdvertiseTests
         }
         finally { Directory.Delete(game, true); }
     }
+
+    /// somamint's report (2026-12-06): Climb Anywhere off in the profile, the player's own folder (ShroudForge's own switch
+    /// on, which Kiln never writes) skipped by the runtime this start (shroudforge.json profileOff, skipped: true), and the
+    /// host still advertised it as a mod players need. A row the runtime did not skip still runs, and a state file of
+    /// another process says nothing about this start.
+    [Theory]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, true)]
+    public void A_shroudforge_folder_skipped_this_start_is_not_advertised(bool skipped, bool thisProcess, bool advertised, bool oldState)
+    {
+        var game = Path.Combine(Path.GetTempPath(), "kiln-sf-off-" + Guid.NewGuid());
+        foreach (var (folder, id) in new[] { ("climb-anywhere", "climb-anywhere"), ("ammo-slots", "ammo-slots") })
+        {
+            var dir = Path.Combine(game, "mods", folder);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "mod.json"), $"{{\"id\":\"{id}\",\"version\":\"0.3.2\"}}");
+            File.WriteAllText(Path.Combine(dir, "extended.mod.json"), "{\"schemaVersion\":1,\"launcher\":\"SF\",\"enabled\":true,\"targets\":[\"client\"]}");
+        }
+        Directory.CreateDirectory(Path.Combine(game, "kiln", "state"));
+        try
+        {
+            var pid = thisProcess ? Environment.ProcessId : Environment.ProcessId + 1;
+            File.WriteAllText(Path.Combine(game, "kiln", "state", "shroudforge.json"),
+                $"{{\"pid\":{pid},\"profileOff\":[{{\"id\":\"climb-anywhere\",\"package\":\"climb-anywhere\"," +
+                $"\"path\":\"\\\\\\\\?\\\\S:\\\\steamapps\\\\common\\\\Enshrouded\\\\mods\\\\climb-anywhere\",\"own\":true,\"skipped\":{(skipped ? "true" : "false")}}}]}}");
+            if (oldState)
+            {
+                using var process = System.Diagnostics.Process.GetCurrentProcess();
+                File.SetLastWriteTimeUtc(Path.Combine(game, "kiln", "state", "shroudforge.json"), process.StartTime.ToUniversalTime().AddMinutes(-1));
+            }
+            var ids = NetAdvertise.EngineMods(game, null).Select(c => c.Id).ToList();
+            Assert.Contains("ammo-slots", ids);
+            Assert.Equal(advertised, ids.Contains("climb-anywhere"));
+        }
+        finally { Directory.Delete(game, true); }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("{\"pid\":\"$pid\",\"profileOff\":[]}")]
+    [InlineData("{\"pid\":null,\"profileOff\":[]}")]
+    [InlineData("{\"pid\":true,\"profileOff\":[]}")]
+    [InlineData("{\"pid\":{},\"profileOff\":[]}")]
+    [InlineData("{\"pid\":[],\"profileOff\":[]}")]
+    [InlineData("{\"pid\":1.5,\"profileOff\":[]}")]
+    [InlineData("{\"pid\":9223372036854775808,\"profileOff\":[]}")]
+    [InlineData("{\"pid\":$pid,\"profileOff\":null}")]
+    [InlineData("{\"pid\":$pid,\"profileOff\":{}}")]
+    [InlineData("{\"pid\":$pid,\"profileOff\":[null,1,{}, {\"skipped\":\"true\",\"path\":\"climb-anywhere\"}, {\"skipped\":true,\"path\":null}, {\"skipped\":true,\"path\":123}, {\"skipped\":true,\"path\":\"/\"}]}")]
+    public void Missing_or_malformed_shroudforge_state_does_not_hide_mods(string? state)
+    {
+        WithShroudforgeState(state, (game, _) => Assert.Equal("package.test", Assert.Single(NetAdvertise.EngineMods(game, null)).Id));
+    }
+
+    [Theory]
+    [InlineData(@"\\?\S:\steamapps\common\Enshrouded\custom\packages\CLIMB-ANYWHERE")]
+    [InlineData(@"S:\deep\custom\packages\Climb-Anywhere\\")]
+    [InlineData("/deep/game/custom/packages/climb-anywhere///")]
+    [InlineData(@"custom\packages/climb-anywhere\/")]
+    [InlineData("climb-anywhere")]
+    public void Skipped_folder_names_match_with_case_separators_and_a_bom(string path)
+    {
+        WithShroudforgeState(SkippedState(path), (game, _) => Assert.Empty(NetAdvertise.EngineMods(game, null)), bom: true);
+    }
+
+    [Fact]
+    public void A_shroudforge_state_being_written_is_ignored_and_retried()
+    {
+        WithShroudforgeState("{", (game, file) =>
+        {
+            Assert.NotEmpty(NetAdvertise.EngineMods(game, null));
+            File.WriteAllText(file, SkippedState("climb-anywhere"));
+            using (var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None))
+                Assert.NotEmpty(NetAdvertise.EngineMods(game, null));
+            Assert.Empty(NetAdvertise.EngineMods(game, null));
+        });
+    }
+
+    private static string SkippedState(string path) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        pid = Environment.ProcessId, updated = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), side = "client",
+        profileOff = new[] { new { id = "library.id", package = "package.test", path, own = true, skipped = true } },
+    });
+
+    private static void WithShroudforgeState(string? state, Action<string, string> test, bool bom = false)
+    {
+        var game = Path.Combine(Path.GetTempPath(), "kiln-sf-state-" + Guid.NewGuid());
+        var dir = Path.Combine(game, "custom", "packages", "climb-anywhere");
+        var file = Path.Combine(game, "kiln", "state", "shroudforge.json");
+        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        Directory.CreateDirectory(Path.Combine(game, "shroudforge", "config"));
+        try
+        {
+            File.WriteAllText(Path.Combine(game, "shroudforge", "config", "modloader-config.json"), "{\"paths\":{\"mods\":\"custom\\\\packages\"}}");
+            File.WriteAllText(Path.Combine(dir, "mod.json"), "{\"id\":\"package.test\",\"version\":\"1.0.0\"}");
+            File.WriteAllText(Path.Combine(dir, "extended.mod.json"), "{\"enabled\":true,\"targets\":[\"client\",\"server\"]}");
+            if (state != null) File.WriteAllText(file, state.Replace("$pid", Environment.ProcessId.ToString()), new System.Text.UTF8Encoding(bom));
+            test(game, file);
+        }
+        finally { Directory.Delete(game, true); }
+    }
 }

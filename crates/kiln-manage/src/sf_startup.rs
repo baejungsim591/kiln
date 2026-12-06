@@ -17,9 +17,12 @@
 //! that start or later ([`BOOT_SLACK`]), and something ran ShroudForge then. Kiln's adapter (kiln-shroudforge) says in
 //! `kiln/state/shroudforge.json` whether it hosted ShroudForge or found ShroudForge's own loader in the process
 //! (`self-hosted`); that word counts only when the adapter wrote it in Kiln's last start (its `pid` and `updated` against
-//! boot.json's `pid` and `started`). A start that skips Kiln's plugins ("Play once: without mods") leaves the adapter's
-//! word and ShroudForge's record as an earlier start left them: nothing is said about it unless ShroudForge's own loader
-//! wrote a newer record. ShroudForge does not take a failed pass as done (`calculate_preparation_fingerprint.rs`
+//! boot.json's `pid` and `started`). A "Play once: without mods" start (since 0.2.0-dev.32.24) calls ShroudForge's
+//! restore-only entry (no pass, so no record of one) when an earlier pass is on record, to put the clean game data back,
+//! and the adapter writes its word for that start: `off` with `playOnce` (`failed` when no runtime could be used), so
+//! [`failure`] finds no failed pass of that start. A start that skips Kiln's plugins (kiln.json `"plugins":
+//! false`, safe idle) leaves the adapter's word and ShroudForge's record as an earlier start left them: nothing is said
+//! about it unless ShroudForge's own loader wrote a newer record. ShroudForge does not take a failed pass as done (`calculate_preparation_fingerprint.rs`
 //! `matches` wants `applied`), so every start in which it runs writes `preparing` and then the new outcome over it.
 //!
 //! Kiln's ShroudForge (since 0.2.0-dev.29.18) runs a pass that failed in one mod's own code once more without that mod
@@ -497,6 +500,64 @@ pub fn skipped(game_dir: &Path) -> Option<SfStartupSkipped> {
     })
 }
 
+/// The startup mods ShroudForge's last pass wrote into the game data (bugs-1206 K3: the support report's
+/// `allocator-fatal-startup-mods`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SfAppliedPass {
+    /// "id version" of each mod in the record's `mods` (EML packs and ShroudForge mods that need the pass), at most
+    /// [`MAX_SKIPPED`]; never empty.
+    pub mods: Vec<String>,
+    /// The record's `completedAt`, RFC 3339 (UTC).
+    pub at: Option<String>,
+    /// The dedicated server's pass (`target` `enshrouded_server`).
+    pub server: bool,
+    /// Validated completion time, used to rule out a game log from before this pass.
+    pub completed_at: std::time::SystemTime,
+}
+
+/// The game data as ShroudForge's last startup pass left it, when that pass wrote startup mods into it: the record says
+/// `applied` with a non-empty `mods`. Not tied to Kiln's last start: a later start without ShroudForge ("Play once:
+/// without mods") still runs on that data. None when the game's data files (`<target>.kfc`, `.kfc_resources`) were
+/// written after the pass ([`BOOT_SLACK`] allowed): a Steam update, file check or reinstall put other data there. Reads only.
+pub fn applied(game_dir: &Path) -> Option<SfAppliedPass> {
+    let assets = record(game_dir)?;
+    if assets.get("status")?.as_str()? != "applied" {
+        return None;
+    }
+    let mods: Vec<String> = assets.get("mods")?.as_array()?.iter().filter_map(|m| {
+        let id = m.get("id")?.as_str()?.trim();
+        let version = m.get("version").and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty());
+        (!id.is_empty()).then(|| version.map_or_else(|| id.to_string(), |v| format!("{id} {v}")))
+    }).take(MAX_SKIPPED).collect();
+    if mods.is_empty() {
+        return None;
+    }
+    let server = match assets.get("target").and_then(|v| v.as_str()) {
+        Some("enshrouded_server") => true,
+        Some("enshrouded") => false,
+        _ => return None,
+    };
+    // An absent, malformed or implausibly future timestamp cannot establish the data's provenance. Allow the same
+    // two-minute clock slack, but compare SystemTimes: rounding an mtime down admits writes past the 120 s boundary.
+    let completed = assets.get("completedAt")?.as_u64()?;
+    let completed_at = std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(completed))?;
+    let latest = completed_at.checked_add(std::time::Duration::from_secs(BOOT_SLACK))?;
+    if completed_at > std::time::SystemTime::now().checked_add(std::time::Duration::from_secs(BOOT_SLACK))? {
+        return None;
+    }
+    let stem = if server { "enshrouded_server" } else { "enshrouded" };
+    for ext in ["kfc", "kfc_resources"] {
+        match std::fs::metadata(game_dir.join(format!("{stem}.{ext}"))) {
+            Ok(m) if m.modified().ok()? > latest => return None,
+            Ok(_) => {}
+            // A missing file is not evidence of a rewrite; unreadable metadata cannot establish the guard.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(SfAppliedPass { mods, at: Some(crate::util::rfc3339(i64::try_from(completed).ok()?)), server, completed_at })
+}
+
 /// "ShroudForge 1.7.9's own loader", "ShroudForge, hosted by Kiln,".
 fn who(own_loader: bool, version: Option<&str>) -> String {
     match (own_loader, version) {
@@ -723,7 +784,7 @@ mod tests {
 
         /// ShroudForge installed with its own loader next to the game.
         fn own_loader(&self, version: &str) {
-            std::fs::write(self.0.join("dbghelp.dll"), crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge")).unwrap();
+            std::fs::write(self.0.join("dbghelp.dll"), crate::pe::build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json")).unwrap();
             self.w("shroudforge/shroudforge-runtime.dll", "x");
             self.w("shroudforge/version.json", &format!(r#"{{"version":"{version}"}}"#));
         }

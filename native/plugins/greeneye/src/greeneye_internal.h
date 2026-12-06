@@ -8,6 +8,8 @@
 
 #include <greeneye/greeneye.h>
 
+#include "kiln_api.h"
+
 namespace kgreeneye {
 
 constexpr const char* kPluginId = "kiln-greeneye";
@@ -55,7 +57,8 @@ std::string StartMod(const ModInfo& mod, bool* ok);
 // After every mod started: the reload watcher (hot reload only).
 void StartWatcher();
 
-// A safe point offered from outside (Kiln's client-world tick): pending reloads may happen here.
+// A safe point offered from outside (Kiln's client-world tick): pending reloads may happen here, and generations that
+// stopped are retired (their own Kiln owner's revoke handed to Kiln's tick, SetRevoke).
 void PollFromKiln();
 
 // G5b: a hook site's jump the hook owner wrote for a mod (told after the stopped threads resumed, never while they are
@@ -69,6 +72,20 @@ std::vector<ModState> Describe();
 // kiln_greeneye_bridge (0.2.0-dev.32.17): whether `token` is a GreeneyeHost token handed to a mod, and that mod's id. Any
 // thread; takes only the token table's own lock.
 bool ModOfToken(const void* token, std::string* mod_id);
+
+// kiln_greeneye_bridge (bugs-1206): the own Kiln owner of the generation `token` names, made by make(mod id) on its first
+// call (bridge.h Tokens::owner). KILN_ERR_NOT_FOUND: not a token handed out; KILN_ERR_REVOKED: the generation stopped (its
+// successor took over, or its start was declined) and was retired; KILN_ERR_UNAVAILABLE: make gave 0. Any thread; takes
+// only the token table's own lock.
+KilnResult OwnerOfToken(const void* token, KilnOwner* out, KilnOwner (*make)(const std::string& mod_id));
+
+// How a stopped generation's own Kiln owner is revoked (plugin.cpp, bridge.h release: its kiln.hooks hooks now, the owner on
+// Kiln's tick thread). `successor`: the token of the mod's active generation when Swap retired this one (it took over),
+// else NULL. `direct`: before the first tick (on_ready), so the owner may go at once. Returns the words for the log line
+// ("its Kiln owner was revoked ..."). Set before the first StartMod; called at the loader's safe points with no lock of
+// the hook owner held.
+using RevokeFn = const char* (*)(KilnOwner owner, const void* successor, bool direct);
+void SetRevoke(RevokeFn fn);
 
 // Test hooks for the conformance host: the GreeneyeHost functions, reachable without a mod.
 uint8_t* FindForTest(const char* pattern);

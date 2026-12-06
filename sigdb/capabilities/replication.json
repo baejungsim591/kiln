@@ -125,7 +125,7 @@
             "net/SessionAlloc",
             "net/SessionCommit"
           ],
-          "at": "managed/services/Kiln.Replication/SidecarServer.cs:57"
+          "at": "managed/services/Kiln.Replication/SidecarServer.cs:59"
         }
       ],
       "api": [

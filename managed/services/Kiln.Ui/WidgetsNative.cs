@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // kiln.ui.widgets v1 (native/core/abi/services/kiln_ui_widgets.h): the game-look widget set (UiDrawWidgets.cs,
-// UiWidgetTypes.cs) and the members added in 0.2.0-dev.32.9 (Table2: item_slot_look, hint_bar_size). Layouts mirror the C
+// UiWidgetTypes.cs), the members added in 0.2.0-dev.32.9 (Table2: item_slot_look, hint_bar_size) and in 0.2.0-dev.32.24
+// (Table3: slider_map, UiSliderScale.cs; show_focus, UiPanelFocus.cs). Layouts mirror the C
 // header; Kiln.Ui.Tests' WidgetsTests checks their sizes and offsets.
 using System.Runtime.InteropServices;
 using System.Text;
@@ -27,7 +28,7 @@ internal static unsafe class WidgetsNative
     public const uint ListSelectionMoved = 1, ListScrolled = 2, ListAtTop = 4, ListAtBottom = 8, ListFits = 16, ListFocused = 32;
 
     // KilnUiRow.row_flags
-    public const uint RowChevron = 1, RowSmallIcon = 2;
+    public const uint RowChevron = 1, RowSmallIcon = 2, RowCaption = 4;
 
     // KilnUiSlotLook.look (KILN_UI_SLOT_*, 0.2.0-dev.32.9)
     public const uint SlotHovered = 1u << 0, SlotPressed = 1u << 1, SlotFocused = 1u << 2, SlotSelected = 1u << 3, SlotDisabled = 1u << 4;
@@ -73,7 +74,9 @@ internal static unsafe class WidgetsNative
         public int Selected, First, Last, FirstFull, LastFull;
         public uint Count, Flags;
         public float Scroll, ScrollMax, RowHeight;
-        public fixed uint Reserved[6];
+        public uint* Captions;  // 0.2.0-dev.32.24: the caption rows, ascending (UiScrollList.SetCaptions)
+        public uint CaptionCount;
+        public fixed uint Reserved[3];
     }
 
     /// <summary>KilnUiRow, 120 bytes.</summary>
@@ -166,6 +169,26 @@ internal static unsafe class WidgetsNative
         public delegate* unmanaged[Cdecl]<Hint*, uint, float*, float*, void> HintBarSize;
     }
 
+    /// <summary>KilnUiSliderKnot: a place of a mapped slider's track (0..1) and the value it shows.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Knot
+    {
+        public float At, Value;
+    }
+
+    /// <summary>KILN_UI_SLIDER_KNOTS_MAX.</summary>
+    public const int KnotsMax = 64;
+
+    /// <summary>KilnUiWidgetsApi with the member added in 0.2.0-dev.32.24 (slider_map) after Table2's (null on an older
+    /// kiln.ui: <see cref="T3"/>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Table3
+    {
+        public Table2 V2;
+        public delegate* unmanaged[Cdecl]<NativeStr, NativeStr, float*, Knot*, uint, float, NativeStr, uint, NativeStr, uint> SliderMap;
+        public delegate* unmanaged[Cdecl]<void> ShowFocus;
+    }
+
     private static Lazy<nint> _table = new(() => (nint)Services.Get<Table>(Service, Version));
     public static Table* T => (Table*)Volatile.Read(ref _table).Value;
     public static bool Available => T != null;
@@ -177,6 +200,16 @@ internal static unsafe class WidgetsNative
         {
             var t = T;
             return t != null && t->Header.Size >= (uint)sizeof(Table2) ? (Table2*)t : null;
+        }
+    }
+
+    /// <summary>The table with slider_map, or null (no kiln.ui.widgets, or one older than 0.2.0-dev.32.24).</summary>
+    public static Table3* T3
+    {
+        get
+        {
+            var t = T;
+            return t != null && t->Header.Size >= (uint)sizeof(Table3) ? (Table3*)t : null;
         }
     }
 

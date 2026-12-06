@@ -208,6 +208,8 @@ internal sealed class PageKeys : IKilnPage
         if (id is null) return UiEngine.CaptureResult.Done;
         // the menu's key is never the wheel (it would close the menu while you scroll it): refused, keep waiting
         if (_captureMenu && MouseKeys.IsWheel(vk)) return UiEngine.CaptureResult.Pass;
+        if (KeyBindings.Find(id) is { WindowOnly: true } && (MouseKeys.IsButton(vk) || MouseKeys.IsWheel(vk)))
+            return MouseKeys.IsWheel(vk) ? UiEngine.CaptureResult.Pass : UiEngine.CaptureResult.Refused;
         switch (Capture.Take(vk, scan, mods, out var chord))
         {
             case CaptureStep.Cancel:

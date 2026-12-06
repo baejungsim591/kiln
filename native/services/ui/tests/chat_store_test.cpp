@@ -15,6 +15,73 @@ using kui::chat_store::parse;
 using kui::chat_store::Saver;
 using kui::chat_store::serialize;
 
+static kui::chat_sensitive::Names names_of(const std::string& prefix, const std::vector<std::string>& names) {
+    std::vector<uint8_t> w{static_cast<uint8_t>(prefix.size())};
+    w.insert(w.end(), prefix.begin(), prefix.end());
+    w.push_back(static_cast<uint8_t>(names.size()));
+    w.push_back(0);
+    for (const auto& n : names) {
+        w.push_back(static_cast<uint8_t>(n.size()));
+        w.insert(w.end(), n.begin(), n.end());
+    }
+    kui::chat_sensitive::Names out;
+    const bool ok = out.replace(w.data(), w.size());
+    assert(ok);
+    (void)ok;
+    return out;
+}
+
+// Review 12-06 (chat-extras-fix): a history write in flight when op 9 names a command never commits a line of it. The
+// writer commits (the rename) under the lock op 9 publishes under (Gate), with the lines filtered by the names current
+// then; a text filtered under older names is written again, never committed.
+static void sensitive_gate() {
+    using kui::chat_store::Gate;
+    Gate gate;
+    std::mutex mu;
+    std::condition_variable cv;
+    bool writing = false, release = false;
+    std::vector<std::string> temps, committed;
+    auto* saver = new Saver([&](const std::vector<std::string>& lines) {
+        gate.write(lines, [&](const std::string& text) {
+            std::unique_lock lock(mu);
+            writing = true;
+            cv.notify_all();
+            cv.wait(lock, [&] { return release; });
+            temps.push_back(text);
+            return true;
+        }, [&] {
+            committed.push_back(temps.back());
+            return true;
+        });
+    });
+    saver->request({"/home", "/setpin 1234"});
+    {
+        std::unique_lock lock(mu);
+        cv.wait(lock, [&] { return writing; });  // the snapshot with /setpin is being written
+    }
+    gate.publish(names_of("/", {"setpin"}));    // op 9 names it and returns, the write still in flight
+    {
+        std::lock_guard lock(mu);
+        release = true;
+    }
+    cv.notify_all();
+    saver->stop();
+    assert(committed.size() == 1);
+    assert(parse(committed[0]) == std::vector<std::string>{"/home"});
+    assert(temps.size() == 2 && temps[0].find("setpin") != std::string::npos);  // written to the temp file, never committed
+    assert(gate.names().line("/setpin 1") && !gate.names().line("/home"));
+    delete saver;
+
+    // names published before the write: filtered at once, one write
+    temps.clear();
+    committed.clear();
+    assert(gate.write({"/home", "/SetPin 9", "/\"setpin\" 1"}, [&](const std::string& text) { temps.push_back(text); return true; },
+                      [&] { committed.push_back(temps.back()); return true; }));
+    assert(temps.size() == 1 && committed.size() == 1 && parse(committed[0]) == std::vector<std::string>{"/home"});
+    // a temp file that could not be written commits nothing
+    assert(!gate.write({"/home"}, [](const std::string&) { return false; }, [] { assert(false); return true; }));
+}
+
 int main() {
     // Round trip, oldest first, UTF-8 kept.
     const std::vector<std::string> lines{"/help", "/say café", "/tp 1 2 3"};
@@ -76,5 +143,6 @@ int main() {
     // stop() with nothing ever requested starts no thread and returns.
     Saver idle([](const std::string&) { assert(false); });
     idle.stop();
+    sensitive_gate();
     std::puts("chat_store: all checks passed");
 }

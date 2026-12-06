@@ -261,7 +261,9 @@ inline ImGuiKey key_of(uint32_t k) {
         case KILN_UI_KEY_GAMEPAD_LT: return ImGuiKey_GamepadL2;  // fed down from a pull of 30 (input.cpp feed_pad)
         case KILN_UI_KEY_GAMEPAD_RT: return ImGuiKey_GamepadR2;
         case KILN_UI_KEY_GAMEPAD_B: return ImGuiKey_GamepadFaceRight;
-        default: return ImGuiKey_None;
+        default:  // the letters (0.2.0-dev.32.24): ImGuiKey_A..Z are contiguous
+            if (k >= KILN_UI_KEY_A && k <= KILN_UI_KEY_Z) return static_cast<ImGuiKey>(ImGuiKey_A + (k - KILN_UI_KEY_A));
+            return ImGuiKey_None;
     }
 }
 

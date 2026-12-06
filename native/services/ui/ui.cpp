@@ -446,6 +446,11 @@ bool dispatch_key(const KilnUiKey& key, bool mouse) {
     return keys_dispatch(key, mouse);  // subscribe_key gets keyboard keys only; mouse presses need KILN_UI_KEYS_MOUSE
 }
 
+void frame_owner_retired(KilnOwner owner) {
+    std::lock_guard<std::mutex> lk(g_sub_mu);
+    retire_owner_subs(g_frame_subs, owner);
+}
+
 }  // namespace kui
 
 // =====================================================================================================================
@@ -475,6 +480,7 @@ KilnResult KILN_CALL t_status(KilnUiStatus* out) {
 KilnResult KILN_CALL t_subscribe_frame(KilnOwner owner, KilnUiFrameFn fn, void* user, KilnHandle* out) {
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard<std::mutex> lk(g_sub_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     const KilnHandle h = next_handle();
     auto sub = std::make_shared<FrameSub>();
     sub->handle = h;
@@ -1027,6 +1033,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     } catch (...) {
     }
     gate_attach(api, owner);  // the Gate's client-owned kind localRender (gate_kind.cpp), before the game's UI goes in
+    owner_retire_attach(api, owner);  // bugs-1206: a revoked owner's kiln.ui and kiln.render registrations go (owner_retire.cpp)
     // the game's own UI (screens, menu entries, crafting): independent of the overlay's Vulkan hooks
     const bool game = game_install();
     render_install();  // kiln.render's camera (screen drawing works without it)

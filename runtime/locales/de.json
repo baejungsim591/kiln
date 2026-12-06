@@ -62,6 +62,40 @@
         "callback": "Verwenden",
         "commands": "Befehlsliste"
       }
+    },
+    "log": {
+      "key": "Chatprotokoll (im Chatfeld)",
+      "title": "Chatprotokoll",
+      "lines": {
+        "one": "{count} Zeile",
+        "other": "{count} Zeilen"
+      },
+      "matches": {
+        "one": "{count} Treffer",
+        "other": "{count} Treffer"
+      },
+      "copied": "Kopiert",
+      "search": "Suche",
+      "search_hint": "Tippen zum Suchen",
+      "none": "Noch keine Chatzeilen",
+      "no_match": "Keine passenden Zeilen",
+      "separator": "Anderer Server oder andere Welt",
+      "filter": {
+        "all": "Alle",
+        "players": "Spieler",
+        "server": "Server und Mods",
+        "mine": "Meine"
+      },
+      "clear": "Leeren",
+      "keys": "PageUp/PageDown: blättern · Hoch/Runter: wählen · Enter: in den Chat · Ctrl+C: kopieren · Tab: Filter · Esc: zurück",
+      "keys_pad": "Steuerkreuz: wählen · {page}: blättern · {pick}: in den Chat · {filter}: Filter · {back}: zurück",
+      "history": {
+        "clear": "Hoch/Runter-Verlauf leeren",
+        "ask": "Alle Zeilen vergessen, die Hoch und Runter zurückholen?",
+        "forget": "Vergessen",
+        "keep": "Behalten",
+        "cleared": "Chatverlauf geleert"
+      }
     }
   },
   "language": {
@@ -205,6 +239,7 @@
     },
     "help": {
       "turn_on": "Schalte sie im Kiln Launcher (Profile) ein und starte das Spiel dann neu.",
+      "emf_ini_off": "Die eigene Einstellungsdatei der Mod hat sie ausgeschaltet. Setze in config\\emf\\{id}.ini deines Profils enabled=1 und starte das Spiel dann neu. Oder schalte sie im Kiln Launcher (Profile) aus und wieder ein.",
       "kept": "Entferne sie im Kiln Launcher oder verschiebe den Ordner aus dem Mods-Ordner des Spiels, damit sie sicher nicht läuft.",
       "repair": "Repariere oder entferne sie im Kiln Launcher (Bibliothek) und starte das Spiel dann neu."
     },
@@ -465,6 +500,20 @@
     "open": "SET-Einstellungen und -Tools",
     "open_failed": "SET-Tools sind nicht verfügbar; prüfe den Engine-Status."
   },
+  "emf": {
+    "switch": {
+      "next": "Das Ein- oder Ausschalten wirkt ab dem nächsten Spielstart.",
+      "profile_off": "Im Profil ausgeschaltet: schalte sie im Kiln Launcher ein (Profile)",
+      "dependants": "Mods, die sie brauchen, stoppen, wenn sie aus ist: {mods}",
+      "saved_on": "Gespeichert: {mod} ist für den nächsten Spielstart eingeschaltet.",
+      "saved_off": "Gespeichert: {mod} ist für den nächsten Spielstart ausgeschaltet.",
+      "refused": "Nicht gespeichert: Kiln konnte {file} nicht ändern ({why})",
+      "why_link": "die Datei oder ihr Ordner ist eine Verknüpfung (Link oder Junction)",
+      "why_wide": "die Datei ist UTF-16; verwende stattdessen emf.set <mod> enabled 0|1",
+      "why_busy": "die Einstellungsdatei wird gerade verwendet; versuche es erneut",
+      "why_large": "sie ist keine normale Datei unter 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "WORAUF SIE WARTET",
@@ -580,7 +629,8 @@
     "unbind": "Lösen",
     "toast": {
       "wheel_menu": "Die Taste des Kiln-Menüs kann nicht auf dem Mausrad liegen ({key}): Sie würde das Menü schließen, während du darin scrollst",
-      "pad_menu": "Die Taste des Kiln-Menüs kann keine Controller-Taste sein ({key}): Das Menü öffnet sich über die Tastatur oder eine Maustaste"
+      "pad_menu": "Die Taste des Kiln-Menüs kann keine Controller-Taste sein ({key}): Das Menü öffnet sich über die Tastatur oder eine Maustaste",
+      "chat_log_mouse": "Die Taste des Chatprotokolls kann nicht auf der Maus liegen ({key}): Es öffnet sich über eine Taste oder eine Controller-Taste"
     }
   },
   "network": {

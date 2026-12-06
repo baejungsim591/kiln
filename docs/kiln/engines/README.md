@@ -49,7 +49,8 @@ The same rule for every engine:
 2. **The engine's own folder** (`greeneye/`, `mods/`) is read too when the profile has no `mods.<engine>` list (the
    launcher does not manage that engine, so what you installed by hand keeps working), when the profile has
    `"dropins": true`, or when there is no profile at all.
-3. Play-once **no-mods** and an invalid profile load nothing.
+3. Play-once **no-mods** and an invalid profile load nothing. In a no-mods start Kiln's own data writers still restore
+   clean game data (kiln-eml and kiln-shroudforge, restore-only: no mod of any engine runs; [client.md](../client.md#boot-and-side)).
 4. A mod listed in the profile wins over a folder with the same id.
 
 ## When the other loader is installed too

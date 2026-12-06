@@ -3,7 +3,8 @@
  *
  * The core reads it once, early in kiln_boot, from (in this order):
  *   1. play-once mode=profile: the profile file the proxy passed (KilnBootInfo.play_once_profile);
- *   2. play-once mode=no-mods: no profile, no mods of any kind (mode NO_MODS);
+ *   2. play-once mode=no-mods: no profile, no mods of any kind (mode NO_MODS); Kiln's own data writers (kiln-eml,
+ *      kiln-shroudforge) still restore clean game data, restore-only;
  *   3. <game>/kiln/profile.json (written by the Kiln Launcher; schema/profile.schema.json);
  *   4. none: the legacy layout (kiln/mods, kiln/plugins, emf/mods), mode LEGACY.
  * A profile.json that exists but cannot be read or validated gives mode INVALID: no mods load, kiln.log says why.
@@ -28,7 +29,8 @@ enum {
     KILN_PROFILE_LEGACY = 0,  /* no profile.json: today's folders (kiln/mods etc.); counts are the drop-in folders' */
     KILN_PROFILE_ACTIVE = 1,  /* kiln/profile.json */
     KILN_PROFILE_ONCE = 2,    /* play-once mode=profile: a profile for this launch only */
-    KILN_PROFILE_NO_MODS = 3, /* play-once mode=no-mods: every count is 0 */
+    KILN_PROFILE_NO_MODS = 3, /* play-once mode=no-mods: every count is 0; no mods, Kiln's own data writers still
+                               * restore clean data (docs/kiln/profiles.md) */
     KILN_PROFILE_INVALID = 4, /* profile.json unreadable or invalid: every count is 0, json() holds the error text */
 };
 

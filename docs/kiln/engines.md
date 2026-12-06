@@ -14,7 +14,7 @@ this order; the first match wins. Texts match as ASCII or UTF-16LE, case ignored
 |---|---|
 | `kiln` | export `KilnProxyInfo`, text `KilnProxy/<abi>`, UTF-16 `\kiln\kiln-core.dll` |
 | `emf` | exports `emf_loader_identity` / `emf_loader_play_once`, text `EMF-LOADER-7d3c9f` (before ShroudForge: EMF 0.4+ also exports `ShroudforgeSetDinput8Provider`) |
-| `shroudforge` | `shroudforge/shroudforge-runtime.dll`, `shroudforge/config/modloader-config.json`, export `ShroudforgeSetDinput8Provider`, text `shroudforge` |
+| `shroudforge` | `shroudforge/shroudforge-runtime.dll`, `shroudforge/config/modloader-config.json`, exports `ShroudforgeSetDinput8Provider`, `ShroudforgeStop`, `shroudforge_create`, `KfcRuntimeInitialize` (the word `shroudforge` alone is no marker: DLL mods name it too) |
 | `eml` | `EML_LOG_FILE_PATH` |
 | `set` | `shrouded_engine_tweaks` |
 | `enshwick` | `enshwick` |
@@ -334,7 +334,12 @@ engines' mods") and 5.8.
 - **Library.** `engines::builtin_loaders` registers `engine_mods::import_engine_mod` for every engine kind: `eml`,
   `shroudforge`, `set`, `greeneye`, `flame`, `shroudtopia`, `enshwick`, `shroudlink` and `ember`
   (`engine_mods::IMPORTED`). The item goes to `library/<kind>/<id>/<version>+<hash8>/` with its kdh1, like a Kiln
-  mod. A lone Greeneye or Shroudtopia DLL gets the `mod.json` its loader needs, a lone Flame DLL a `flame.json`. A
+  mod. Logs (`*.log`, at any depth) are left out of the copy and so of its kdh1 (0.2.0-dev.32.24): a mod that writes its
+  log beside its DLL (Item Skill Descriptions' `item-skill-text.log`) rewrites it as new output (`library::own_output`),
+  not as an imported file changed, so Share and packs take the entry. Settings (`.ini`, `.json`, `.cfg`, ...), DLLs and
+  manifests still count. A folder that holds a log therefore gets another kdh1 than older Kiln gave it; entries already
+  in the Library keep theirs. Pack, modpack and server-pack installs keep the logs (`library::import_exact`): the kdh1
+  their pack names counted them. A lone Greeneye or Shroudtopia DLL gets the `mod.json` its loader needs, a lone Flame DLL a `flame.json`. A
   lone Enshwick or shroudlink DLL is wrapped into a folder with nothing generated: their manifests are compiled into
   the DLL. Each import checks what its plugin needs in the committed copy: an Enshwick `pack.toml` or mod DLL, a
   shroudlink mod DLL, exactly one library in an Ember folder (kiln-ember refuses more). An Enshwick mod may not take

@@ -293,7 +293,7 @@ mod tests {
         let r = |installer: String| InstallReceipt {
             format: 1, install_id: "x".into(), installed: "2026-11-15T00:00:00Z".into(), updated: None, installer: Some(installer),
             runtime: kiln_manage::install::ReceiptRuntime { version: "0.2.0-dev+1".into(), sha256: None, components: vec![], deselected: None },
-            side: RunSide::Client, platform: None, game: None, files: vec![], replaced: vec![],
+            side: RunSide::Client, platform: None, game: None, files: vec![], replaced: vec![], emf_content: None,
         };
         assert_eq!(installer_name("0.2.0-dev", Some(3)), "kiln-launcher 0.2.0-dev beta 3");
         assert_eq!(installer_name("0.2.0-dev", None), "kiln-launcher 0.2.0-dev");

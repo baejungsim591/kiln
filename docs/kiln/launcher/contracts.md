@@ -610,7 +610,8 @@ What the proxy does, in this order:
 4. Invalid (bad mode, missing created/nonce, bad created): `IGNORED_INVALID`.
 5. `now - created > 600 s` or `created - now > 60 s`: `IGNORED_EXPIRED`.
 6. Apply: `vanilla` loads nothing (no chain, no core); `no-mods` loads no chain entry and boots the core with
-   `KILN_PLAY_ONCE_NO_MODS` (Kiln and its own services run; no managed, native, EMF, plugin or chained mod);
+   `KILN_PLAY_ONCE_NO_MODS` (Kiln and its own services run; no managed, native, EMF, plugin or chained mod; Kiln's own
+   data writers kiln-eml and kiln-shroudforge still restore clean game data, restore-only, since 0.2.0-dev.32.24);
    `profile` boots with `KILN_PLAY_ONCE_PROFILE` and `play_once_profile` = the absolute profile path, and reads
    `kiln/chain/once.ini` instead of chain.ini `[profile]` (and, when `once.ini` has them, instead of `[chain]` and
    `[late]`, see 5.3).

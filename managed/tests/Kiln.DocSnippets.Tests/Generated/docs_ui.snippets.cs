@@ -2,9 +2,9 @@
 // tools/docs-site/snippets.json and run python3 -I tools/docs-site/snippets.py
 #pragma warning disable CS1591
 
-namespace DocSnippets.docs_ui_26
+namespace DocSnippets.docs_ui_27
 {
-    using static DocSnippets.docs_ui_26.Stubs;
+    using static DocSnippets.docs_ui_27.Stubs;
     internal static class Stubs
     {
         public static void OnWandKey(KeyPress p) { }
@@ -16,7 +16,7 @@ namespace DocSnippets.docs_ui_26
     {
         public async Task Run()
         {
-#line 1611 "docs/kiln/ui.md"
+#line 1633 "docs/kiln/ui.md"
 if (!ToolInput.Available) return;
 var session = ToolInput.Begin(new ToolInputOptions
 {
@@ -37,9 +37,9 @@ if (!session.Ok) Warn(session.Reason);
     }
 }
 
-namespace DocSnippets.docs_ui_30
+namespace DocSnippets.docs_ui_31
 {
-    using static DocSnippets.docs_ui_30.Stubs;
+    using static DocSnippets.docs_ui_31.Stubs;
     internal static class Stubs
     {
         public static void BurnLetter() { }
@@ -49,7 +49,7 @@ namespace DocSnippets.docs_ui_30
     {
         public async Task Run()
         {
-#line 2567 "docs/kiln/ui.md"
+#line 2589 "docs/kiln/ui.md"
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 try
 {
@@ -69,9 +69,9 @@ catch (KilnUnavailableException e)
     }
 }
 
-namespace DocSnippets.docs_ui_31
+namespace DocSnippets.docs_ui_32
 {
-    using static DocSnippets.docs_ui_31.Stubs;
+    using static DocSnippets.docs_ui_32.Stubs;
     internal static class Stubs
     {
         public static EntityId villager => default!;
@@ -81,7 +81,7 @@ namespace DocSnippets.docs_ui_31
     {
         public async Task Run()
         {
-#line 2640 "docs/kiln/ui.md"
+#line 2662 "docs/kiln/ui.md"
 try
 {
     var result = await Ui.OpenEntityScreen(villager, EntityScreenKind.NpcCrafting);
@@ -97,9 +97,9 @@ catch (KilnUnavailableException e)
     }
 }
 
-namespace DocSnippets.docs_ui_32
+namespace DocSnippets.docs_ui_33
 {
-    using static DocSnippets.docs_ui_32.Stubs;
+    using static DocSnippets.docs_ui_33.Stubs;
     internal static class Stubs
     {
         public static EntityId[] CraftingSurvivors() => System.Array.Empty<EntityId>();
@@ -110,7 +110,7 @@ namespace DocSnippets.docs_ui_32
     {
         public async Task Run()
         {
-#line 2876 "docs/kiln/ui.md"
+#line 2898 "docs/kiln/ui.md"
 // One entry per survivor; picking one shows that survivor's crafting screen, in the same session.
 EntityId[] survivors = CraftingSurvivors();   // the mod's own list: 1 to 10
 var entries = survivors.Select(s => new EntityScreenNavEntry(SurvivorName(s))).ToArray();  // a string or a UiText.Of(...)

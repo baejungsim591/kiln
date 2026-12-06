@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // kiln.ui.widgets' pure rules (widgets_state.h), no ImGui and no game: the ABI's sizes and offsets, the states a widget
 // draws (error, disabled, focus), hover and press timing and the gesture bits, the slider's numbers (snapping, steps,
-// fractions, safe formats, its value text, typed values), the owner's mouse-wheel rule, the search field's clear rules,
+// fractions, safe formats, its value text, typed values, slider_map's track), the owner's mouse-wheel rule, the search field's clear rules,
 // choice movement, button widths, badge colours, the hint glyphs per device and pad family, and the input snapshot.
 #include <cmath>
 #include <cstddef>
@@ -35,7 +35,10 @@ static void abi() {
     // added in 0.2.0-dev.32.9, after v1's 27 (a caller checks header.size first)
     CHECK(offsetof(KilnUiWidgetsApi, item_slot_look) == sizeof(KilnServiceHeader) + 27 * sizeof(void*));
     CHECK(offsetof(KilnUiWidgetsApi, hint_bar_size) == sizeof(KilnServiceHeader) + 28 * sizeof(void*));
-    CHECK(sizeof(KilnUiWidgetsApi) == sizeof(KilnServiceHeader) + 29 * sizeof(void*));
+    CHECK(offsetof(KilnUiWidgetsApi, slider_map) == sizeof(KilnServiceHeader) + 29 * sizeof(void*));  // 0.2.0-dev.32.24
+    CHECK(offsetof(KilnUiWidgetsApi, show_focus) == sizeof(KilnServiceHeader) + 30 * sizeof(void*));
+    CHECK(sizeof(KilnUiWidgetsApi) == sizeof(KilnServiceHeader) + 31 * sizeof(void*));
+    CHECK(sizeof(KilnUiSliderKnot) == 8 && offsetof(KilnUiSliderKnot, value) == 4);
     CHECK(sizeof(KilnUiSlotLook) == 72 && offsetof(KilnUiSlotLook, x0) == 8 && offsetof(KilnUiSlotLook, image) == 24 &&
           offsetof(KilnUiSlotLook, rarity_rgba) == 32 && offsetof(KilnUiSlotLook, corner) == 40 && offsetof(KilnUiSlotLook, reserved) == 56);
     // the records other lanes fill or read (B2's lists, D1's input snapshot)
@@ -297,11 +300,58 @@ static void input() {
     CHECK(ws::resolve_glyphs(KILN_UI_PAD_GLYPHS_AUTO, 0) == KILN_UI_PAD_GLYPHS_XBOX);
 }
 
+// slider_map's track: a log-like mapping 1 / 10 / 100 / 1000 at thirds, and a piecewise one with a flat run
+static void slider_map() {
+    const KilnUiSliderKnot logk[] = {{0, 1}, {1.0f / 3, 10}, {2.0f / 3, 100}, {1, 1000}};
+    CHECK(ws::map_ok(logk, 4));
+    const ws::SliderMap m{logk, 4};
+    CHECK(near(ws::map_fraction(m, 1), 0) && near(ws::map_fraction(m, 10), 1.0f / 3) && near(ws::map_fraction(m, 1000), 1));
+    CHECK(near(ws::map_fraction(m, 55), 0.5f));  // half way between 10 and 100: the middle of the track
+    CHECK(near(ws::map_fraction(m, -5), 0) && near(ws::map_fraction(m, 5000), 1) && ws::map_fraction(m, NAN) == 0);
+    CHECK(near(ws::map_value(m, 0.5f), 55) && near(ws::map_value(m, 0), 1) && near(ws::map_value(m, 1), 1000));
+    CHECK(ws::map_value(m, NAN) == 1 && ws::map_value(m, -1) == 1 && ws::map_value(m, 7) == 1000);
+    for (float f = 0; f <= 1.0f; f += 0.05f) CHECK(near(ws::map_fraction(m, ws::map_value(m, f)), f, 1e-3f));
+    // a key press: 1 % of the track, snapped; at least one step when 1 % is less than a step; nothing past an end
+    CHECK(near(ws::map_step_by(m, 10, 1, 1, 1000, 0), ws::map_value(m, 1.0f / 3 + 0.01f), 1e-3f));
+    CHECK(ws::map_step_by(m, 1, 1, 1, 1000, 1) == 2);      // 1 % of the first third is 0.27: one whole step instead
+    CHECK(ws::map_step_by(m, 1, -1, 1, 1000, 1) == 1);     // the low end holds
+    CHECK(ws::map_step_by(m, 1000, 10, 1, 1000, 1) == 1000);
+    CHECK(ws::map_step_by(m, 500, 10, 1, 1000, 1) > 500);  // ten (LT / RT): 10 % of the track
+    CHECK(ws::map_step_by(m, 40, 0, 1, 1000, 5) == 41);    // no press: the value on the grid (1 + n * 5)
+    // a piecewise track with a flat part: its values are kept, the value's place is where the flat part starts
+    const KilnUiSliderKnot flat[] = {{0, 0}, {0.5f, 50}, {0.75f, 50}, {1, 60}};
+    CHECK(ws::map_ok(flat, 4));
+    const ws::SliderMap f{flat, 4};
+    CHECK(near(ws::map_fraction(f, 50), 0.5f) && near(ws::map_value(f, 0.6f), 50) && near(ws::map_value(f, 0.875f), 55));
+    // A right press must leave a flat piece even without a numerical step.
+    CHECK(ws::map_step_by(f, 50, 1, 0, 60, 0) > 50);
+    const KilnUiSliderKnot flat_ends[] = {{0, 0}, {0.25f, 0}, {0.75f, 50}, {1, 50}};
+    const ws::SliderMap ends{flat_ends, 4};
+    CHECK(ws::map_step_by(ends, 0, 1, 0, 50, 0) > 0);
+    CHECK(near(ws::map_fraction(ends, 50), 0.75f));
+    CHECK(ws::map_step_by(ends, 50, -1, 0, 50, 0) < 50);
+    const float largest = std::numeric_limits<float>::max();
+    const KilnUiSliderKnot wide[] = {{0, -largest}, {1, largest}};
+    const ws::SliderMap range{wide, 2};
+    CHECK(ws::map_ok(wide, 2));
+    CHECK(ws::map_value(range, 0.5f) == 0);
+    CHECK(near(ws::map_fraction(range, 0), 0.5f));
+    const KilnUiSliderKnot positive[] = {{0, 0}, {1, largest}};
+    const ws::SliderMap positive_range{positive, 2};
+    CHECK(ws::map_step_by(positive_range, largest, 1, 0, largest, largest) == largest);
+    // not a mapping: too few, not from 0 to 1, a step back, the last value not above the first, not finite
+    const KilnUiSliderKnot one[] = {{0, 0}}, short_[] = {{0, 0}, {0.9f, 1}}, back[] = {{0, 0}, {0.6f, 5}, {0.5f, 6}, {1, 9}},
+                           down[] = {{0, 5}, {0.5f, 4}, {1, 9}}, same[] = {{0, 5}, {1, 5}}, inf[] = {{0, 0}, {1, INFINITY}};
+    CHECK(!ws::map_ok(one, 1) && !ws::map_ok(short_, 2) && !ws::map_ok(back, 4) && !ws::map_ok(down, 3) && !ws::map_ok(same, 2));
+    CHECK(!ws::map_ok(inf, 2) && !ws::map_ok(nullptr, 2) && !ws::map_ok(logk, KILN_UI_SLIDER_KNOTS_MAX + 1));
+}
+
 int main() {
     abi();
     states();
     timing();
     slider();
+    slider_map();
     wheel();
     search_and_choices();
     hints();

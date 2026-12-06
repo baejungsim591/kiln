@@ -29,7 +29,7 @@ inline bool can_apply_editor_snapshot(
     uint32_t live_field, uint32_t live_revision, std::string_view live_text,
     uint32_t live_cursor, uint32_t expected_field, uint32_t expected_revision,
     std::string_view expected_text, bool focused, bool editing,
-    bool user_edited, bool composing) {
+    bool user_edited, bool composing, bool whole_line = false) {
     if (!focused || !editing || user_edited || composing ||
         live_field != expected_field || live_revision != expected_revision ||
         live_text != expected_text || !valid(expected_text))
@@ -37,7 +37,8 @@ inline bool can_apply_editor_snapshot(
     uint32_t codepoints = 0;
     for (const unsigned char c : expected_text)
         if ((c & 0xc0u) != 0x80u) ++codepoints;
-    return live_cursor == codepoints;
+    // A log-panel accept replaces the whole draft, including with a cursor in its middle. Completion still needs its end.
+    return whole_line ? live_cursor <= codepoints : live_cursor == codepoints;
 }
 
 } // namespace kui::chat_completion_text

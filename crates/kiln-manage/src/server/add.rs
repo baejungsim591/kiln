@@ -301,7 +301,7 @@ fn plan_pack(dirs: &DataDirs, server: &Path, zip: &Path, format: u32, running: b
             // ones only that server runs
             let manifest = crate::modpack::verify(zip, None)?;
             let staging = dirs.root.join("modpacks").join("staging").join(crate::hash::hex(&crate::util::random_bytes::<6>()?));
-            let imported = crate::modpack::extract(zip, &manifest, &staging).and_then(|paths| library::import(dirs, &paths, progress));
+            let imported = crate::modpack::extract(zip, &manifest, &staging).and_then(|paths| library::import_exact(dirs, &paths, progress));
             let _ = std::fs::remove_dir_all(&staging);
             imported?;
             let refs = manifest.mods.iter().map(|m| LibraryRef { kind: m.kind, id: m.id.clone(), version: m.version.clone(), hash: m.hash.clone() }).collect();

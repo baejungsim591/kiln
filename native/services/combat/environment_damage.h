@@ -14,6 +14,7 @@ void tick();
 void world_closed();
 void shutdown();
 KilnResult release(KilnOwner);
+void close_owner(KilnOwner);  // bugs-1206: admission only, any thread, never waits (Subscriptions::close_owner)
 KilnResult KILN_CALL subscribe(KilnOwner, KilnEnvironmentDamageFn, void *, KilnHandle *);
 KilnResult KILN_CALL unsubscribe(KilnOwner, KilnHandle);
 KilnResult KILN_CALL status(uint32_t *);

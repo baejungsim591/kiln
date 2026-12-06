@@ -18,6 +18,10 @@ g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/compat_ticks_test.cpp" -o "
 "$out/compat_ticks_test"
 "$out/abi_test"
 g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/bundled_lua_test.cpp" -o "$out/bundled_lua_test"
+# a profile entry's switch over mod.json's "enabled": false (src/mod_switch.h; Beastmaster, Nexus 412)
+g++ -std=c++20 -Wall -Wextra -I"$here/../src" "$here/mod_switch_test.cpp" -o "$out/mod_switch_test"
+"$out/mod_switch_test"
+python3 -I "$here/mod_switch_settings_test.py" "$here/../src" "$out"
 # world_setting_set's value check (Kiln 0.2.0-dev.32: no range for mods, only what kiln.settings can take)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/../src" -I"$here/../../../core/abi" "$here/ws_value_test.cpp" -o "$out/ws_value_test"
 "$out/ws_value_test"
@@ -81,6 +85,12 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
     -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \
     "$here/terrain_test.cpp" "$here/../src/api_terrain.cpp" -o "$out/terrain_test"
 "$out/terrain_test"
+# v34 ground_at (kiln#142 G1): EMF's ground search on kiln.queries rays/water and kiln.build loading, the model and the
+# production adapter on fake services.
+g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
+    -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \
+    "$here/ground_test.cpp" "$here/../src/api_v40.cpp" "$here/../src/api_ground.cpp" "$here/../src/ground_model.cpp" -o "$out/ground_test"
+"$out/ground_test"
 # v34 cursor/clicks and v35 fog/game-map snapshots on native map services.
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -pthread \
     -I"$here/host" -I"$here/../include" -I"$here/../src" -I"$here/../../../core/abi" -I"$here/../../../services/players" \

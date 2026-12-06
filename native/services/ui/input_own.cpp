@@ -249,11 +249,23 @@ KilnResult own_subscribe(KilnOwner owner, uint32_t sources, KilnUiOwnedFn fn, vo
     sub->fn = fn;
     sub->user = user;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_subs.push_back(std::move(sub));
     recount_locked();
     return KILN_OK;
+}
+
+void own_owner_retired(KilnOwner owner) {
+    std::vector<KilnHandle> gone;
+    {
+        std::lock_guard lk(g_mu);
+        for (const auto& s : g_subs)
+            if (s->owner == owner) gone.push_back(s->handle);
+        if (retire_owner_subs(g_subs, owner)) recount_locked();
+    }
+    for (KilnHandle h : gone) g_table.disown(h);  // its presses are nobody's: their releases stay kept from the game
 }
 
 KilnResult own_unsubscribe(KilnHandle h) {

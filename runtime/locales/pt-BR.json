@@ -62,6 +62,40 @@
         "callback": "Usar",
         "commands": "Lista de comandos"
       }
+    },
+    "log": {
+      "key": "Registro do chat (no campo de chat)",
+      "title": "Registro do chat",
+      "lines": {
+        "one": "{count} linha",
+        "other": "{count} linhas"
+      },
+      "matches": {
+        "one": "{count} resultado",
+        "other": "{count} resultados"
+      },
+      "copied": "Copiado",
+      "search": "Buscar",
+      "search_hint": "Digite para buscar",
+      "none": "Ainda não há linhas de chat",
+      "no_match": "Nenhuma linha corresponde",
+      "separator": "Outro servidor ou mundo",
+      "filter": {
+        "all": "Tudo",
+        "players": "Jogadores",
+        "server": "Servidor e mods",
+        "mine": "Minhas"
+      },
+      "clear": "Limpar",
+      "keys": "PageUp/PageDown: página · Cima/Baixo: escolher · Enter: pôr no chat · Ctrl+C: copiar · Tab: filtro · Esc: voltar",
+      "keys_pad": "Direcional: escolher · {page}: página · {pick}: pôr no chat · {filter}: filtro · {back}: voltar",
+      "history": {
+        "clear": "Limpar histórico de Cima/Baixo",
+        "ask": "Esquecer todas as linhas que Cima e Baixo trazem de volta?",
+        "forget": "Esquecer",
+        "keep": "Manter",
+        "cleared": "Histórico do chat limpo"
+      }
     }
   },
   "language": {
@@ -205,6 +239,7 @@
     },
     "help": {
       "turn_on": "Ative-o no Kiln Launcher (Perfis) e inicie o jogo de novo.",
+      "emf_ini_off": "O próprio arquivo de configurações do mod o desativou. Defina enabled=1 em config\\emf\\{id}.ini do seu perfil e inicie o jogo de novo. Ou desative-o e ative-o de novo no Kiln Launcher (Perfis).",
       "kept": "Remova-o no Kiln Launcher, ou tire essa pasta da pasta mods do jogo, para ter certeza de que ele não roda.",
       "repair": "Repare ou remova-o no Kiln Launcher (Biblioteca) e inicie o jogo de novo."
     },
@@ -463,6 +498,20 @@
     "open": "Configurações e ferramentas do SET",
     "open_failed": "As ferramentas do SET estão indisponíveis; confira o estado da engine."
   },
+  "emf": {
+    "switch": {
+      "next": "Ativar ou desativar vale no próximo início do jogo.",
+      "profile_off": "Desativado no perfil: ative-o no Kiln Launcher (Perfis)",
+      "dependants": "Os mods que precisam dele param quando ele está desativado: {mods}",
+      "saved_on": "Salvo: {mod} está configurado como ativado para o próximo início do jogo.",
+      "saved_off": "Salvo: {mod} está configurado como desativado para o próximo início do jogo.",
+      "refused": "Não salvo: o Kiln não conseguiu alterar {file} ({why})",
+      "why_link": "o arquivo ou a pasta dele é um link ou uma junção",
+      "why_wide": "o arquivo está em UTF-16; use emf.set <mod> enabled 0|1 em vez disso",
+      "why_busy": "o arquivo de configurações está ocupado; tente novamente",
+      "why_large": "não é um arquivo comum com menos de 1 MB"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "O QUE ELE ESPERA",
@@ -578,7 +627,8 @@
     "unbind": "Desatribuir",
     "toast": {
       "wheel_menu": "A tecla do menu do Kiln não pode ficar na roda ({key}): ela fecharia o menu enquanto você rola",
-      "pad_menu": "A tecla do menu do Kiln não pode ser um botão do controle ({key}): o menu é aberto pelo teclado ou por um botão do mouse"
+      "pad_menu": "A tecla do menu do Kiln não pode ser um botão do controle ({key}): o menu é aberto pelo teclado ou por um botão do mouse",
+      "chat_log_mouse": "A tecla do registro do chat não pode ficar no mouse ({key}): ele abre com uma tecla ou um botão do controle"
     }
   },
   "network": {

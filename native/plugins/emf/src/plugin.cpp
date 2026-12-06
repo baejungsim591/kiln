@@ -15,6 +15,7 @@
 
 #include "emf_internal.h"
 #include "../../../core/src/boot_with_chain.h"
+#include "../../../core/src/emf_loader.h"
 #include "mod_cost.h"
 #include "nlohmann/json.hpp"
 #include "slow_parts.h"
@@ -130,7 +131,7 @@ void KILN_CALL on_world_event(const KilnWorldEvent* e, void*) {
     if (!e || e->kind >= KILN_WORLD_KINDS) return;
     if (e->event == KILN_WORLD_STARTED) {
         net_world_started(static_cast<uint8_t>(e->kind));
-        if (e->kind == KILN_WORLD_SERVER) { components_world_started(); terrain_world_started(); orders_world_started(); paths_world_started(); }
+        if (e->kind == KILN_WORLD_SERVER) { components_world_started(); terrain_world_started(); orders_world_started(); paths_world_started(); ground_world_started(); }
         windows_world_started(static_cast<uint8_t>(e->kind));
         return;
     }
@@ -140,6 +141,7 @@ void KILN_CALL on_world_event(const KilnWorldEvent* e, void*) {
         terrain_world_stopping();
         orders_world_stopping();
         paths_world_stopping();
+        ground_world_stopping();
         villagers_world_stopping();
         buffs_world_stopping();
         environment_hits_world_stopping();
@@ -172,6 +174,9 @@ void KILN_CALL on_ready(void*) {
     // 1. Kiln always hosts EMF mods, even if an outside loader put EMF in the process.
     wchar_t refused[2]{};
     const bool emf_loader_present = (GetEnvironmentVariableW(kEmfChainNotice, refused, 2) == 1 && refused[0] == L'1') || !emf_in_process().empty();
+    // EMF's own loader running next to Kiln all the same (kiln-core found it and said so in kiln.log, compat.cpp
+    // note_emf_loader): its own notice, the mods stay hosted here
+    const bool emf_loader_running = GetEnvironmentVariableW(kiln::emf_loader::kRunningVar, nullptr, 0) > 0;
 
     // services (in-core and DLL services are all published by now)
     S.build = service<KilnBuildApi>(KILN_BUILD_SERVICE, 1);
@@ -189,7 +194,8 @@ void KILN_CALL on_ready(void*) {
     S.combat = service<KilnCombatApi>(KILN_COMBAT_SERVICE, 1);
     S.ui = service<KilnUiApi>(KILN_UI_SERVICE, 1);
     S.progression = service<KilnProgressionApi>(KILN_PROGRESSION_SERVICE, 1);
-    if (emf_loader_present) core_note("EMF's own loader is not needed: Kiln runs EMF mods itself");
+    if (emf_loader_running) screen_note(kiln::emf_loader::kRunningText);  // kiln.log has kiln-core's line already
+    else if (emf_loader_present) core_note("EMF's own loader is not needed: Kiln runs EMF mods itself");
     logf(KILN_LOG_INFO,
          "kiln-emf %s (EmfApi v%u, %zu bytes) on %s; services: world %d, items %d, content %d, spawn %d, chat %d, players %d, "
          "saves %d, settings %d, combat %d, client %d, ui %d, profile %d, progression %d; config %s, status %s",
@@ -235,6 +241,7 @@ void KILN_CALL on_unload(void*) {
     terrain_world_stopping();
     orders_shutdown();
     paths_shutdown();
+    ground_shutdown();
     villagers_shutdown();
     net_shutdown();
     events_shutdown();

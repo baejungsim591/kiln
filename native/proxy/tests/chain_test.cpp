@@ -24,6 +24,67 @@ int main(int argc, char** argv) {
     Late late{};
     g_late = &late;
     g_late_count = 1;
+    // Classification-only PE fixtures: never load these bytes. Match kiln-manage's ShroudForge rules even when a
+    // helper or runtime is renamed in a chain file, and leave a DLL mod that merely mentions ShroudForge alone.
+    {
+        const auto file = root / L"sf-marker.dll";
+        auto fixture = [&](std::initializer_list<const char*> exports, const std::string& text = {}) {
+            std::vector<unsigned char> bytes(0x400, 0);
+            auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(bytes.data());
+            dos->e_magic = IMAGE_DOS_SIGNATURE;
+            dos->e_lfanew = 0x80;
+            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(bytes.data() + 0x80);
+            nt->Signature = IMAGE_NT_SIGNATURE;
+            nt->FileHeader.Machine = IMAGE_FILE_MACHINE_AMD64;
+            nt->FileHeader.Characteristics = IMAGE_FILE_DLL;
+            nt->FileHeader.SizeOfOptionalHeader = sizeof(IMAGE_OPTIONAL_HEADER64);
+            nt->OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+            nt->OptionalHeader.SizeOfHeaders = static_cast<DWORD>(bytes.size());
+            nt->OptionalHeader.NumberOfRvaAndSizes = IMAGE_NUMBEROF_DIRECTORY_ENTRIES;
+            nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT] = {0x200, 0x100};
+            auto* ed = reinterpret_cast<IMAGE_EXPORT_DIRECTORY*>(bytes.data() + 0x200);
+            ed->NumberOfNames = static_cast<DWORD>(exports.size());
+            ed->AddressOfNames = 0x240;
+            DWORD i = 0, at = 0x260;
+            for (const char* name : exports) {
+                memcpy(bytes.data() + 0x240 + 4 * i++, &at, sizeof(at));
+                const auto len = strlen(name) + 1;
+                memcpy(bytes.data() + at, name, len);
+                at += static_cast<DWORD>(len);
+            }
+            bytes.insert(bytes.end(), text.begin(), text.end());
+            std::ofstream out(file, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        };
+        for (const char* name : {"ShroudforgeSetDinput8Provider", "ShroudforgeStop", "shroudforge_create", "KfcRuntimeInitialize"}) {
+            fixture({name});
+            CHECK(classify(file.c_str()) == kShroudForge);
+            for (uint32_t source : {KILN_CHAIN_SOURCE_CHAIN, KILN_CHAIN_SOURCE_PROFILE, KILN_CHAIN_SOURCE_EMF}) {
+                g_count = 0;
+                chain_one(source, root.c_str(), L"sf-marker.dll", kAccept, nullptr);
+                CHECK(g_count == 1 && g_chain[0].status == KILN_CHAIN_REFUSED);
+                CHECK(g_chain[0].detail == KILN_CHAIN_REFUSED_SHROUDFORGE);
+                CHECK(!g_chain[0].module);
+            }
+            g_count = 0;
+        }
+        for (const char* text : {"shroudforge/config/modloader-config.json", "shroudforge/shroudforge-runtime.dll"}) {
+            fixture({"DirectInput8Create"}, text);
+            CHECK(classify(file.c_str()) == kShroudForge);
+            std::string wide;
+            for (const char* p = text; *p; ++p) { wide += static_cast<char>(toupper(*p)); wide += '\0'; }
+            fixture({"DirectInput8Create"}, wide);
+            CHECK(classify(file.c_str()) == kShroudForge);
+        }
+        fixture({"DirectInput8Create"}, "use the ShroudForge package; Loot Rarity Leveler loaded (ShroudForge)");
+        CHECK(classify(file.c_str()) == kAccept);
+        fixture({"DirectInput8Create"}, "ShroudforgeSetDinput8Provider ShroudforgeStop shroudforge_create KfcRuntimeInitialize");
+        CHECK(classify(file.c_str()) == kAccept);  // export names in text are not exports
+        fixture({"MiniDumpWriteDump"}, "EML_LOG_FILE_PATH shroudforge mods/eml-r.json");
+        CHECK(classify(file.c_str()) == kAccept);  // EML-R is not ShroudForge's loader
+        fixture({"emf_loader_identity", "ShroudforgeSetDinput8Provider"}, "shroudforge/config/modloader-config.json");
+        CHECK(classify(file.c_str()) == kEmf);
+    }
     // Identity is by exports, not file name or chain slot. Cover every chain source and the second install slot.
     for (uint32_t source : {KILN_CHAIN_SOURCE_CHAIN, KILN_CHAIN_SOURCE_PROFILE, KILN_CHAIN_SOURCE_EMF}) {
         const auto name = L"renamed-addon-" + std::to_wstring(source) + L"-2.dll";
@@ -31,10 +92,10 @@ int main(int argc, char** argv) {
         fs::copy_file(fs::absolute(argv[2]), file, fs::copy_options::overwrite_existing);
         late = {nullptr, file.c_str(), canonical(file.c_str()), false};
         const uint32_t at = g_count;
-        chain_one(source, root.c_str(), name.c_str(), kAccept, false);
+        chain_one(source, root.c_str(), name.c_str(), kAccept, nullptr);
         CHECK(g_chain[at].status == KILN_CHAIN_LOADED);
         CHECK(g_chain[at].module != nullptr && late.used);
-        chain_one(source, root.c_str(), name.c_str(), kAccept, false);
+        chain_one(source, root.c_str(), name.c_str(), kAccept, nullptr);
         CHECK(g_chain[at + 1].status == KILN_CHAIN_DUPLICATE);
         CHECK(g_chain[at + 1].module == g_chain[at].module);
     }
@@ -43,11 +104,11 @@ int main(int argc, char** argv) {
     fs::copy_file(fs::absolute(argv[3]), plain, fs::copy_options::overwrite_existing);
     late = {nullptr, plain.c_str(), canonical(plain.c_str()), false};
     const uint32_t at = g_count;
-    chain_one(KILN_CHAIN_SOURCE_CHAIN, root.c_str(), L"plain.dll", kAccept, false);
+    chain_one(KILN_CHAIN_SOURCE_CHAIN, root.c_str(), L"plain.dll", kAccept, nullptr);
     CHECK(g_chain[at].status == KILN_CHAIN_LATE && !g_chain[at].module);
     CHECK(late.used);
     // Do not override play-once no-mods or a corrupt profile's skip decision.
-    chain_one(KILN_CHAIN_SOURCE_PROFILE, root.c_str(), L"plain.dll", kAccept, true);
+    chain_one(KILN_CHAIN_SOURCE_PROFILE, root.c_str(), L"plain.dll", kAccept, L"play-once no-mods");
     CHECK(g_chain[g_count - 1].status == KILN_CHAIN_SKIPPED);
     // Issue 23: a chain.ini put in kiln\chain\ is not read. proxy.log says where it belongs, and only while
     // kiln\chain.ini does not exist.
@@ -60,7 +121,7 @@ int main(int argc, char** argv) {
         auto start = [&] {
             open_log();
             g_count = 0;  // load_chain sizes g_chain and g_canon for one start: earlier entries must not be counted in
-            load_chain(false, false);
+            load_chain(false, nullptr, true);
             CloseHandle(g_log);
             g_log = INVALID_HANDLE_VALUE;
             std::ifstream in(game / L"kiln" / L"logs" / L"proxy.log", std::ios::binary);
@@ -105,7 +166,7 @@ int main(int argc, char** argv) {
         std::ofstream(file, std::ios::binary) << "[Chain]\r\n\"ghost-a.dll\"\r\nghost-b.dll ; not here\r\n";
         open_log();
             g_count = 0;  // load_chain sizes g_chain and g_canon for one start: earlier entries must not be counted in
-            load_chain(false, false);
+            load_chain(false, nullptr, true);
         CloseHandle(g_log);
         g_log = INVALID_HANDLE_VALUE;
         std::ifstream in(game / L"kiln" / L"logs" / L"proxy.log", std::ios::binary);
@@ -125,7 +186,7 @@ int main(int argc, char** argv) {
         auto start = [&] {
             open_log();
             g_count = 0;  // load_chain sizes g_chain and g_canon for one start: earlier entries must not be counted in
-            load_chain(false, false);
+            load_chain(false, nullptr, true);
             CloseHandle(g_log);
             g_log = INVALID_HANDLE_VALUE;
             std::ifstream in(game / L"kiln" / L"logs" / L"proxy.log", std::ios::binary);
@@ -213,7 +274,7 @@ int main(int argc, char** argv) {
                                << (emf ? "" : "..\\") << "kiln-chain-swap-control.dll\n";
             open_log();
             g_count = 0;
-            load_chain(false, false);
+            load_chain(false, nullptr, true);
             CloseHandle(g_log);
             g_log = INVALID_HANDLE_VALUE;
             std::ifstream in(game / L"kiln" / L"logs" / L"proxy.log", std::ios::binary);

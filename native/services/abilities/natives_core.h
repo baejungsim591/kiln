@@ -225,6 +225,9 @@ inline bool gate_enter(OwnerGate& g) {
 }
 inline void gate_leave(OwnerGate& g) { g.inflight.fetch_sub(1, std::memory_order_seq_cst); }
 
+// add_kiln_native's answer for an owner the core revoked (bugs-1206): its register calls answer KILN_ERR_REVOKED.
+inline constexpr int kRevokedOwner = -2;
+
 // Closes the gate and waits until no call is inside or `budget` is spent; yield() between looks (never a lock).
 // True: quiet. now() and yield() are the caller's clock and yield (tests pass fakes).
 template <class Now, class Yield>

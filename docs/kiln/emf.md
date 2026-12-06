@@ -22,12 +22,15 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    mod finds a Lua mod only by its folder in `emf/mods`, so activation copies each enabled one to
    `<game>/emf/mods/<id>/` with Kiln's marker, with or without EMF's own loader, and the profile names that copy (a
    folder of the same mod you put there yourself is used as it is). EMF's DLL mods still run from the Library.
-   Kiln bundles EMF's unmodified Lua 1.43.0 host. `kiln-emf` uses it when an enabled Lua script needs a host and
-   no `lua` mod was selected by the profile or allowed drop-ins. An explicit Lua install or disable wins, and
-   `Play without mods` does not run the host. Kiln hosts the mods itself, without chaining EMF's loader.
+   Kiln bundles EMF's unmodified Lua 1.43.0 host from EMF 0.6.23, built for the game's 2026-12-02 update (EMF
+   0.6.22's host refuses `world:get`/`world:template` there: "has N bytes in the game"). `kiln-emf` uses it when an
+   enabled Lua script needs a host and no `lua` mod was selected by the profile or allowed drop-ins.
+   An explicit Lua install or disable wins, and `Play without mods` does not run the host. Kiln hosts the mods
+   itself, without chaining EMF's loader.
    For a different host version, add the built `game/emf/mods/lua` folder with both `lua.dll` and
    `mod.json`, not the DLL alone (which Kiln sees as `0.0.0`).
-3. Switch it on. Most shipped EMF mods start switched off. Edit `<configDir>/emf/<id>.ini`:
+3. Switch it on. Most shipped EMF mods start switched off in `emf/mods` (a profile entry is switched in the launcher). Edit
+   `<configDir>/emf/<id>.ini`:
    ```ini
    [big_stacks]
    enabled=1
@@ -36,7 +39,14 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
    ```
    `configDir` is `<game>/kiln/config`, or the active profile's `configDir`. kiln-emf creates the file at the first
    start, with every setting at its `mod.json` default. If EMF ran in this folder before, the first start takes the
-   values from EMF's own `<game>/emf/config/<id>.ini`.
+   values from EMF's own `<game>/emf/config/<id>.ini`. For a profile entry, only the other settings are imported:
+   the game-wide mirror's `enabled` switch is not that profile's own choice. Kiln reads EMF's file as UTF-8, or as
+   the UTF-16 EMF saves once a value is not plain ASCII; Kiln's own files stay UTF-8.
+   A mod in `<game>/emf/mods` (not a profile entry) that was switched in EMF's own loader since Kiln last wrote its
+   file: at the next Kiln start, `enabled` is taken from EMF's `<game>/emf/config/<id>.ini` once, when that file is
+   newer than Kiln's and was written by EMF (Windows' `\r\n` line ends or UTF-16, which Kiln never writes). Only a valid
+   boolean switch is imported. Kiln saves `kiln_imported_switch=1` alongside that switch in its own ini, so later EMF
+   changes cannot import again, even after a restart. The other settings keep Kiln's values.
 4. Start the server or the game. `kiln/logs/kiln.log` has one line per mod. Each mod logs under `[emf:<id>]`, for
    example `[emf:big_stacks] big_stacks 1.0.0 (big_stacks\, legacy): loaded in 1.4 ms`. Every mod's status is also in
    `kiln/state/emf.json`.
@@ -55,8 +65,11 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   `emf.settings <mod>` (below). A mod that marks a setting `live` sees the change at once.
 
 ### Which mods load
-- **Switch:** `enabled` in the ini decides. Without a value, `mod.json`'s `"enabled"` decides (default on). A
-  profile entry with `enabled: false` is always off.
+- **Switch:** `enabled` in the ini decides. Without a value, `mod.json`'s `"enabled"` decides (default on) for a mod
+  in `emf/mods`. A profile entry is switched by the launcher: with `enabled: false` it is always off, and without an
+  ini value it is on even when its `mod.json` says `"enabled": false`. kiln-emf never writes `enabled=0` into a profile
+  entry's ini for it (older builds did at the first start, so the mod stayed off after the launcher switched it on;
+  such a file needs `enabled=1`).
 - **API version:** `"emf": N` above 49 is refused ("needs EMF API vN"). Older API prefixes are accepted; individual mods remain subject to the compatibility limits below.
 - **Side:** `"side": "client"` mods do nothing on a dedicated server, so the server skips them (clock). Everything
   else loads everywhere, as in EMF.
@@ -76,6 +89,26 @@ Evidence, design and the mapping of each function: [docs/re/emf-compat.md](../re
   `script`).
 - **Faults:** a mod whose `emf_mod_load` returns false or faults is marked `failed`. Its DLL stays loaded: Kiln never
   unloads an EMF mod.
+- **Switching on in the launcher:** when a profile's EMF entry goes from off to on, or is added switched on (the profile
+  page, Add mods, Found's "Add it", a mod pack: every one saves the profile), the launcher also sets `enabled=1` in that
+  profile's `config/emf/<id>.ini` (`<id>`: the mod.json's) if kiln-emf would read its `enabled` there as off. Only that
+  value changes; comments, other keys and sections, line endings and a byte order mark stay. No file: nothing is written
+  (kiln-emf seeds `enabled=1` for a profile entry). Switching off writes nothing, and a save that leaves an entry on
+  leaves its ini alone. The latest switch wins: an `enabled=0` the player set in the ini is replaced when they switch the
+  entry on. A linked or junctioned folder or file is left as it is (the launcher's log says so). In game, a mod that is on
+  in the profile but off by its ini says so on its row (Mods > EMF) and names the file.
+  (`crates/kiln-manage/src/emf_content.rs` `switched_on`.)
+- **Switching in game** (since 0.2.0-dev.32.24): EMF's console and its Mods tab are EMF's own and do not run under Kiln.
+  The Kiln menu's Mods page (Insert) has an **Enable mod** / **Disable mod** button for each EMF mod. It sets `enabled`
+  in `<configDir>/emf/<id>.ini` for the next start, with the reading rules above. Only that value changes: a missing
+  key goes under the section header, a missing section at the end, and a missing file is made with the section. Links,
+  junctions, UTF-16 and files over 1 MB are refused. For a UTF-16 ini, use `emf.set <mod> enabled 0|1` instead. A drop-in
+  and a profile entry that is on can be switched. A profile entry switched off in the launcher stays off, so its button
+  is disabled and points to the launcher's Profiles page. Switching off a mod others need (`lua`) names the mods that
+  stop with it. The menu and kiln-emf share a persistent `<ini>.lock` sidecar across each read/edit/rename. A busy file
+  waits up to two seconds, then the pane says "Not saved"; kiln-emf logs a failed save and retries on its next save.
+  Unrelated native settings saves preserve the latest file switch, even after an earlier `emf.set <mod> enabled`:
+  only an explicit switch operation overrides it. (`managed/services/Kiln.Ui/EmfSwitch.cs`.)
 
 <a id="mods-built-for-emf-063-to-0611"></a>
 
@@ -216,7 +249,8 @@ service, without replacing managed combat events. Directional door state, queued
 Door sidecar startup/matching differences keep the three slots partial. Environment **before-hit rules** are still refused; environment observations are carried. See the
 [worker contract and enemy-order damage integration](emf-parity.md#hits-on-kiln-v31). Host tests only.
 
-Not yet: `ground_at`, `canvas_set` and `canvas_draw`. A mod that calls one of those gets
+Not yet: `canvas_set` and `canvas_draw` (`ground_at` is carried since 0.2.0-dev.32.24, partial: the shroud there is
+answered unknown). A mod that calls one of those gets
 EMF's documented "not available" answer, as on a game build EMF does not know: the rest of the mod runs. `kiln.log`
 says once per mod and function `emf: <mod> called <fn>, not supported (not available on Kiln yet)`, and
 `kiln/state/emf.json` lists the calls under `unsupported`. A loaded mod's `reason` and its Mods-page row
@@ -249,8 +283,10 @@ What that means for EMF's own mods of 0.6.8, read from their source (not seen wi
     ...". Orders with `damage` now carry a per-hit bonus (0 adds no rule); see the remaining order/move differences in
     [emf-parity.md](emf-parity.md#v28-to-v40-emf-063-to-068).
 - **teleports**: 0.2.0-dev.32.23 carries its map-action registration and Shift-left hold through `kiln.map.actions`
-  and Kiln.Map (the player also needs this Kiln bridge, not EMF alone). Ground lookup is still unavailable, so its map
-  teleport cannot complete a landing search yet; its commands work as before. Host tests only, no joined-client check.
+  and Kiln.Map (the player also needs this Kiln bridge, not EMF alone). Since 0.2.0-dev.32.24 `ground_at` finds the
+  ground (and a lake's surface) under the spot, so "Teleport here" and `/tp.mark` land instead of stopping at "the
+  ground cannot be read here". The shroud there is answered unknown: by its source, Teleports' own check after the landing (the
+  player's EnvironmentSensor) sends a player who lands in deadly shroud back. Host tests only, no joined-client check.
 
 ### When EMF itself is installed
 Since **0.2.0-dev.32.23**, Kiln never chains EMF's own loader or `emf_core.dll`. It identifies a loader by its
@@ -267,6 +303,21 @@ shows one note: **"EMF's own loader is not needed: Kiln runs EMF mods itself"**.
   restores Kiln's loader and preserves EMF's file in a backup.
 - kiln-emf no longer steps aside when it detects EMF. Do not arrange for another tool to inject EMF's core alongside
   Kiln: that is outside Kiln's hosting path and can still install competing hooks or load mods twice.
+- Since **0.2.0-dev.32.24**, if EMF's own loader runs in the game anyway (EMF's `dinput8.dll` put back with Kiln's
+  loader in its own chain, or an older Kiln loader left behind), Kiln finds it by its exports under any file name.
+  `kiln.log` gets one warning and the game shows one note: **"EMF's own loader is running next to Kiln. Press Repair
+  in the Kiln launcher to fix this."** `kiln/state/eml.json` names the loader's file as `emfLoader`. Kiln's EML layer
+  and kiln-emf keep running.
+- Since **0.2.0-dev.32.24**, Install and Repair also switch off EMF's own EML content building when the game has an
+  `emf\` folder: `[content] mode=off` in `emf\emf_core.ini` (the file is created with just that when it is missing).
+  Only that one value changes; other lines, comments, line endings and the encoding stay. The install receipt records
+  what was there before (the value, no `mode`, or no file), and a later Repair keeps that first record. Uninstall puts
+  it back while the value is still Kiln's `off`; a value you changed since stays as you set it. Section/key case,
+  padded section names and duplicate keys follow Windows' profile lookup: only the first matching section and its
+  first key count. Links and Windows junctions in the EMF directory or settings file are left alone, including on
+  uninstall. ANSI values that are not UTF-8 carry their original bytes in the receipt; if you change such a file to
+  UTF-16 afterwards, uninstall leaves it alone rather than guessing its old code page. Older launchers can read the
+  receipt, but cannot restore this setting, and an older launcher's Repair loses the optional record.
 
 This fixes kiln#187's tick loss caused by EMF's foreign trampoline. It does not fill missing API functions: see
 [the parity report](emf-parity.md). A foreign hook's entry jump alone cannot prove that its trampoline reaches

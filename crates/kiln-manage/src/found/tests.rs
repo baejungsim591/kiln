@@ -91,7 +91,7 @@ fn stale_eml_r_config_preserves_a_shroudforge_proxy() {
     let g = game(&t.0, true);
     put(&g.path, crate::shroudforge::RUNTIME_DLL, b"runtime");
     put(&g.path, "mods/eml-r.json", br#"{"schema":1,"mods":[]}"#);
-    put(&g.path, "dbghelp.dll", &build_test_dll(&["MiniDumpWriteDump", "ShroudforgeSetDinput8Provider"], b"EML_LOG_FILE_PATH shroudforge"));
+    put(&g.path, "dbghelp.dll", &build_test_dll(&["MiniDumpWriteDump", "ShroudforgeSetDinput8Provider"], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json"));
     let (loaders, _) = own_loaders(&g.path);
     assert_eq!(loaders.len(), 1);
     assert_eq!(loaders[0].engine, Engine::ShroudForge);

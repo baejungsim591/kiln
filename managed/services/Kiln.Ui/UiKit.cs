@@ -46,7 +46,7 @@ namespace Kiln;
 [ClientOnly]
 [RenderThread]
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
-public sealed class UiKit
+public sealed partial class UiKit
 {
     private UiDraw? _ui;
     private (float X, float Y)? _pointerWas;

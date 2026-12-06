@@ -165,6 +165,13 @@ bool owner_alive(KilnOwner o) {
     std::lock_guard l(g_owner_mutex);
     return o && g_owner_names.count(o) && !g_retired.count(o);
 }
+KilnOwner owner_find(std::string_view id) {  // registry.cpp's: the newest live owner with exactly this id
+    std::lock_guard l(g_owner_mutex);
+    KilnOwner best = 0;
+    for (const auto& [o, name] : g_owner_names)
+        if (o > best && name == id && !g_retired.count(o)) best = o;
+    return best;
+}
 void owner_revoke(KilnOwner o) {
     std::vector<Observer> obs;
     {

@@ -2,6 +2,7 @@
 // kiln.assets: the portable half of reading a mod's files from its own folder (contained.cpp is the Windows half).
 // Pure C++ with the file system behind callbacks, so the host test (tests/test_scan.cpp) runs it on real folders.
 #pragma once
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -16,9 +17,19 @@
 
 namespace ka {
 
-// A file's identity (volume serial number, file index): the same file under any name, a link's target included.
-using FileId = std::tuple<uint32_t, uint32_t, uint32_t>;
+// A file's identity: the full volume serial and 128-bit file id (ReFS), or a tagged legacy 64-bit index.
+// The same file under any name, a link's target included. The two formats cannot accidentally match.
+struct FileId {
+    uint64_t volume, high, low;
+    bool legacy = false;
+    auto operator<=>(const FileId&) const = default;
+};
 using FileIds = std::set<FileId>;
+
+// Prefer FileIdInfo unless unsupported (Win32 errors 1, 50, 87, 120, 124) or its id is all zero.
+// Other failures are not a reason to change identity formats: no identity, so callers fail closed.
+std::optional<FileId> choose_file_id(const std::optional<FileId>& id, int error,
+                                    const std::function<std::optional<FileId>()>& legacy);
 
 // The identities of the cooked files of the mods of a load order, and whether every cooked folder was scanned whole.
 struct CookedIds {
@@ -67,6 +78,19 @@ AliasVerdict alias_verdict(bool named_cooked, bool in_cooked_ids, bool ids_compl
 // below it are there. Folder mods follow links; package content passes follow_links=false. false with `why` otherwise.
 bool names_plain(const std::filesystem::path& base, const std::filesystem::path& rel, const AttrFn& attr, std::string* why,
                  bool follow_links = true);
+
+// Where a folder really is (links and junctions resolved, as GetFinalPathNameByHandleW says); empty when it cannot be told.
+using FinalFn = std::function<std::wstring(const std::filesystem::path&)>;
+
+// Whether final path `file` lies below final path `root`: ASCII case-insensitive, on a '\' boundary. Empty: never.
+bool final_inside(const std::wstring& root, const std::wstring& file);
+
+// The final-path half of the containment check, for package content only (follow_links=false): the final paths of `base`
+// (the assets folder) and of its mod folder are told, and `base` must lie inside the mod's; `root` is then base's final
+// path, which every opened file must lie below. A folder mod (follow_links) is not asked at all: true, `root` left empty,
+// `final_of` never called. On SMB a traverse-only ancestor can deny that lookup although the mod's files are readable,
+// and a folder mod's links may lead anywhere anyway.
+bool package_root(const std::filesystem::path& base, const FinalFn& final_of, bool follow_links, std::wstring* root, std::string* why);
 
 // Whether a manifest path below the assets folder is in the mod's own assets/cooked ("cooked/..." in any case).
 bool named_in_cooked(const std::filesystem::path& rel);

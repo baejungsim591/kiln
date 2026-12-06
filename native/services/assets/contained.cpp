@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <cstring>
 #include <optional>
 
 #include "assets.h"
@@ -21,15 +22,23 @@ std::wstring final_path(HANDLE h) {
     return out;
 }
 
-bool inside(const std::wstring& root, const std::wstring& file) {
-    if (root.empty() || file.size() <= root.size() || _wcsnicmp(root.c_str(), file.c_str(), root.size()) != 0) return false;
-    return root.back() == L'\\' || file[root.size()] == L'\\';
-}
-
 bool id_of(HANDLE h, FileId* id) {
-    BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(h, &info)) return false;
-    *id = {info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow};
+    FILE_ID_INFO info{};
+    static_assert(sizeof(info) == 24 && offsetof(FILE_ID_INFO, FileId) == 8);  // kiln-game-value: not a game value: the Windows SDK's FILE_ID_INFO layout (winbase.h)
+    const bool ok = GetFileInformationByHandleEx(h, FileIdInfo, &info, sizeof(info)) != 0;
+    const int error = ok ? 0 : static_cast<int>(GetLastError());
+    FileId full{info.VolumeSerialNumber, 0, 0};
+    // FILE_ID_128 is a byte array, not an aligned pair of integers. Windows x64 is little-endian.
+    std::memcpy(&full.low, info.FileId.Identifier, sizeof(full.low));
+    std::memcpy(&full.high, info.FileId.Identifier + sizeof(full.low), sizeof(full.high));
+    const auto chosen = choose_file_id(ok ? std::optional<FileId>(full) : std::nullopt, error, [&]() -> std::optional<FileId> {
+        BY_HANDLE_FILE_INFORMATION legacy{};
+        if (!GetFileInformationByHandle(h, &legacy)) return std::nullopt;
+        return FileId{legacy.dwVolumeSerialNumber, 0,
+                      (uint64_t{legacy.nFileIndexHigh} << 32) | legacy.nFileIndexLow, true};
+    });
+    if (!chosen) return false;
+    *id = *chosen;
     return true;
 }
 
@@ -101,24 +110,17 @@ bool read_contained(const std::filesystem::path& base, const std::filesystem::pa
     }
     // 1. By name: everything exists; package content additionally refuses links/junctions (scan.cpp).
     if (!names_plain(base, rel, name_kind, why, follow_links)) return false;
-    // 2. Package content also checks final-handle containment. Folder-mod links may point outside the mod.
-    const std::wstring root = final_path_of(base), mod = final_path_of(base.parent_path());
-    if (root.empty() || mod.empty()) {
-        *why = "cannot open " + narrow(base.wstring());
-        return false;
-    }
-    if (!follow_links && !inside(mod, root)) {
-        *why = "the mod's assets folder is a link or a junction: a mod's assets are read from its own folder only";
-        return false;
-    }
+    // 2. Package content also checks final-handle containment (scan.cpp). A folder mod's final paths are never asked: its
+    //    links may point outside the mod, and on SMB a traverse-only ancestor can deny the lookup of a readable file.
+    std::wstring root;
+    if (!package_root(base, final_path_of, follow_links, &root, why)) return false;
     HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         *why = "cannot open " + narrow(file.wstring());
         return false;
     }
-    const std::wstring opened = final_path(h);
     BY_HANDLE_FILE_INFORMATION info{};
-    if ((!follow_links && !inside(root, opened)) || !GetFileInformationByHandle(h, &info) ||
+    if ((!follow_links && !final_inside(root, final_path(h))) || !GetFileInformationByHandle(h, &info) ||
         (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (!follow_links && (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))) {
         CloseHandle(h);
         *why = narrow(rel.generic_wstring()) + " is not a file of the mod's own assets folder";
@@ -128,8 +130,13 @@ bool read_contained(const std::filesystem::path& base, const std::filesystem::pa
     //    name for a cook's output (a link to a file, which Wine cannot show; a hard link). When the cooked folders were
     //    not all scanned, a file outside its own assets/cooked cannot be shown to be no such name (scan.cpp)
     if (cooked_ids) {
-        const AliasVerdict v = alias_verdict(named_in_cooked(rel), cooked_ids->ids.count({info.dwVolumeSerialNumber, info.nFileIndexHigh,
-                                                                                          info.nFileIndexLow}) != 0,
+        FileId id{};
+        if (!id_of(h, &id)) {
+            CloseHandle(h);
+            *why = "cannot read the identity of " + narrow(file.wstring());
+            return false;
+        }
+        const AliasVerdict v = alias_verdict(named_in_cooked(rel), cooked_ids->ids.count(id) != 0,
                                              cooked_ids->complete, policy);
         if (v == AliasVerdict::Alias || v == AliasVerdict::Unproven) {
             CloseHandle(h);

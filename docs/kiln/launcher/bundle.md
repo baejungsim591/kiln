@@ -65,7 +65,7 @@ as it is; otherwise it downloads from `builds.dotnet.microsoft.com` and checks t
 (what deploy-server.sh, client.sh and stage.sh copy).
 
 ### EMF's Lua host
-`tools/package/stage-emf-lua.py` checks the SHA-256 of upstream's EMF 0.6.22 release ZIP and stages only the Lua
+`tools/package/stage-emf-lua.py` checks the SHA-256 of upstream's EMF 0.6.23 release ZIP and stages only the Lua
 1.43.0 DLL, its manifest and licenses. The ZIP is cached under `.cache/emf-lua/`; set `KILN_EMF_LUA_ARCHIVE` to use
 a local copy with the same hash. The pin is verified before release signing. The host is not a game drop-in and does
 not install EMF's own loader or any script mod.

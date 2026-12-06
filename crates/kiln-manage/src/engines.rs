@@ -231,9 +231,13 @@ pub const ENGINES: &[EngineInfo] = &[
     // EML-R's proxy names its config or runtime and can also contain the broader ShroudForge and EML texts.
     EngineInfo { engine: Engine::EmlR, word: "eml-r", name: "Enshrouded Mod Loader - Revamped", proxies: &["dbghelp.dll"],
         exports: &[], texts: &["eml-r.json", "eml_r.dll"], what: "a DLL and Lua mod loader" },
+    // ShroudForge's own files (its source, 1.0.0 to 1.8.0): dinput8.dll, winmm.dll and both runtimes by their exports,
+    // dbghelp.dll (and dinput8.dll before its export) by the paths mod-loader-bridge reads. The word alone is no marker:
+    // DLL mods name ShroudForge too (Loot Rarity Leveler's standalone dinput8.dll was refused as its loader).
     EngineInfo { engine: Engine::ShroudForge, word: "shroudforge", name: "ShroudForge",
-        proxies: &["dinput8.dll", "dbghelp.dll", "winmm.dll"], exports: &["ShroudforgeSetDinput8Provider"],
-        texts: &["shroudforge"], what: "a Lua mod loader" },
+        proxies: &["dinput8.dll", "dbghelp.dll", "winmm.dll"],
+        exports: &["ShroudforgeSetDinput8Provider", "ShroudforgeStop", "shroudforge_create", "KfcRuntimeInitialize"],
+        texts: &crate::pe::SHROUDFORGE_MARKERS, what: "a Lua mod loader" },
     EngineInfo { engine: Engine::Eml, word: "eml", name: "EML (Enshrouded Mod Loader)", proxies: &["dbghelp.dll", "dinput8.dll"],
         exports: &[], texts: &["eml_log_file_path"], what: "a data mod loader" },
     EngineInfo { engine: Engine::Set, word: "set", name: "Shrouded Engine Tweaks", proxies: &["powrprof.dll"],
@@ -1249,7 +1253,16 @@ mod tests {
         let d8 = "DirectInput8Create";
         assert_eq!(kind_of(&[d8, "emf_loader_identity"], b""), ProxyKind::Emf);
         assert_eq!(kind_of(&[d8], b"..EMF-LOADER-7d3c9f.."), ProxyKind::Emf);
-        assert_eq!(kind_of(&[d8], b"x shroudforge\\config"), ProxyKind::ShroudForge);
+        // ShroudForge's own files as its source builds them: its dbghelp.dll and dinput8.dll (kfc-parser's proxies with
+        // mod-loader-bridge) name its config and runtime, its dinput8.dll, winmm.dll and runtimes export their functions
+        let sf_dbghelp = b"EML_LOG_FILE_PATH\0shroudforge/config/modloader-config.json\0shroudforge/shroudforge-runtime.dll";
+        assert_eq!(kind_of(&["MiniDumpWriteDump"], sf_dbghelp), ProxyKind::ShroudForge);
+        assert_eq!(kind_of(&[d8, "ShroudforgeSetDinput8Provider"], b""), ProxyKind::ShroudForge);
+        assert_eq!(kind_of(&["timeGetTime", "ShroudforgeStop"], b"shroudforge.log"), ProxyKind::ShroudForge);
+        assert_eq!(kind_of(&["shroudforge_create"], b""), ProxyKind::ShroudForge);
+        assert_eq!(kind_of(&["KfcRuntimeInitialize"], b""), ProxyKind::ShroudForge);
+        // a DLL mod that only names ShroudForge (Loot Rarity Leveler's standalone dinput8.dll) is no ShroudForge file
+        assert_eq!(kind_of(&[d8], b"use the ShroudForge package\0ShroudForge settings\0loaded (ShroudForge)"), ProxyKind::Unknown);
         assert_eq!(kind_of(&["MiniDumpWriteDump"], b"EML_LOG_FILE_PATH"), ProxyKind::Eml);
         assert_eq!(kind_of(&["MiniDumpWriteDump"], &utf16("mods\\eml_r\\EML_R.DLL")), ProxyKind::EmlR);
         assert_eq!(kind_of(&["PowerGetActiveScheme"], b"shrouded_engine_tweaks\\plugins"), ProxyKind::Set);
@@ -1291,7 +1304,7 @@ mod tests {
     #[test]
     fn priority_follows_the_table() {
         // ShroudForge's DLLs carry EML's text too: ShroudForge wins
-        assert_eq!(kind_of(&[], b"EML_LOG_FILE_PATH shroudforge"), ProxyKind::ShroudForge);
+        assert_eq!(kind_of(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json"), ProxyKind::ShroudForge);
         // a loader that reads dinput8-chain.ini is still itself
         assert_eq!(kind_of(&[], b"dinput8-chain.ini greeneye"), ProxyKind::Greeneye);
         // UTF-16 texts count, case ignored
@@ -1319,7 +1332,7 @@ mod tests {
         assert_eq!((class.kind, class.modified.as_deref()), (ProxyKind::Eml, Some(x.what().as_str())));
         assert_eq!(crate::pe::classify_bytes(&build_test_dll(&["MiniDumpWriteDump"], stock)).modified, None);
         // ShroudForge's loader carries EML's text and may name runtime files of its own: it is ShroudForge's, not modified EML
-        let sf = crate::pe::classify_bytes(&build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge mod-loader-runtime\\src\\native\\x.rs"));
+        let sf = crate::pe::classify_bytes(&build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json mod-loader-runtime\\src\\native\\x.rs"));
         assert_eq!((sf.kind, sf.modified), (ProxyKind::ShroudForge, None));
 
         // the Library: never "not needed" (Unknown: the import leaves it out with its reason), and its folder is no EML mod

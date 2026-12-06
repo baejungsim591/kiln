@@ -10,8 +10,12 @@
  * Publishers. A publisher binds one stable namespace (1 to 64 bytes of [A-Za-z0-9_.:-]) to its owner with bind_owner;
  * a managed mod is bound to its mod id by Kiln.Markers. Keys follow the same grammar. A record is identified by
  * (source, publisher generation, namespace, key): a remote publisher with the same namespace cannot overwrite a local
- * record. release_owner is mandatory before a native publisher unloads (core owner_revoke does not notify this
- * service); Kiln.Markers calls it when a mod retires.
+ * record. release_owner is mandatory before a native publisher unloads; Kiln.Markers calls it when a mod retires. Since
+ * 0.2.0-dev.32.24 (bugs-1206) the service also sees core owner_revoke (kiln.hooks' owner cleanup: a mod unloading, a
+ * plugin whose start failed, a stopped Greeneye generation): on the revoking thread, without waiting, the owner's
+ * subscriptions take no new call, and its records, anchor references and namespace go as on release_owner (which may
+ * still be called, before or after, and still waits for a running callback); from then on the owner's bind_owner and
+ * subscribe answer KILN_ERR_REVOKED.
  *
  * Results (Kiln's one error rule). KILN_ERR_INVALID_ARGUMENT: a bad ABI size, identifier, UTF-8 text, coordinate,
  * icon or world kind (a KilnMarkerResult the call writes then holds the reason in words). KILN_ERR_WRONG_THREAD: a
@@ -24,8 +28,11 @@
  * smaller than its v1 prefix is KILN_ERR_INVALID_ARGUMENT, a larger one is accepted. Optional tails are checked
  * field by field against size (Spec v1 prefix: 96 bytes; Peer v1 prefix: 40 bytes).
  *
- * Limits (policy, not engine limits): 128 records per namespace and source, 512 local and 512 received records, 1024
- * on a client in all; at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
+ * Limits (policy, not engine limits): no count limit on local records (since 0.2.0-dev.32.24; 128 per namespace, 512
+ * local and 1024 on a client in all before); 512 received records and 128 of one namespace (what kiln:markers v1
+ * carries). Sent (send): 128 per mod per player, 512 per player in total (limits of the marker link; per player since
+ * 0.2.0-dev.32.24, 128 per namespace across all players before): each player's view (the broadcast, which counts for
+ * every player and later joins, with that player's layer over it) stays within them, else FULL for that call; at most 64 accepted changes of one publisher (256 of all) wait for the next client step's
  * dispatch, the next one is FULL; 64 distinct namespaces per process. Text is interned in a process-lifetime arena:
  * 4 MiB in all and 256 KiB of new text per namespace; the same text again costs nothing, and nothing is given back on
  * removal (FULL when exhausted). Nothing is ever evicted.
@@ -254,7 +261,8 @@ typedef struct KilnMarkersApi {
 
     /* bind_owner: KILN_OK (also again with the same namespace); KILN_ERR_INVALID_ARGUMENT: owner 0, a namespace
      *   outside the grammar, this owner bound to another namespace, or the namespace bound to another live owner;
-     *   KILN_ERR_BUFFER_TOO_SMALL: 64 distinct namespaces were bound in this process and this one is new.
+     *   KILN_ERR_BUFFER_TOO_SMALL: 64 distinct namespaces were bound in this process and this one is new;
+     *   KILN_ERR_REVOKED (since 0.2.0-dev.32.24, bugs-1206): the core revoked the owner (see Publishers above).
      * release_owner: clears the owner's local and sent records (one CLEARED per nonempty scope, cause OWNER_RETIRED,
      *   dispatched at the next step), releases its anchor references, removes its subscriptions (waits for one of
      *   their callbacks running on another thread) and frees the namespace. KILN_OK also when nothing was bound. */
@@ -295,7 +303,8 @@ typedef struct KilnMarkersApi {
      * delivered before the stop returns, on the stopping thread: do not call game code then. No callback runs under a
      * lock of the service. A callback that faults is unsubscribed. Catalog changes: once when it becomes ready; not
      * replayed for a later subscriber (read catalog_count first).
-     * unsubscribe: from outside the callback it waits for a running one; from inside it returns at once. */
+     * unsubscribe: from outside the callback it waits for a running one; from inside it returns at once.
+     * subscribe answers KILN_ERR_REVOKED (since 0.2.0-dev.32.24, bugs-1206) once the core revoked `owner`. */
     KilnResult(KILN_CALL* subscribe)(KilnOwner owner, KilnMarkerChangedFn changed, KilnMarkerVisibilityFn visibility,
                                      KilnMarkerCatalogFn catalog, void* user, KilnHandle* out);
     KilnResult(KILN_CALL* unsubscribe)(KilnHandle handle);

@@ -51,7 +51,7 @@ The first rule that applies decides:
 
 | Rule | Backend | Reason code |
 |---|---|---|
-| A safe idle known at boot (the image cannot be parsed, an unverified build declined by the player or refused by policy verified-only), an invalid profile, play-once no-mods, kiln.json `"plugins": false` | none | idle class: `SAFE_IDLE`, `PROFILE_INVALID`, `NO_MODS`, `PLUGINS_OFF` |
+| A safe idle known at boot (the image cannot be parsed, an unverified build declined by the player or refused by policy verified-only), an invalid profile, play-once no-mods, kiln.json `"plugins": false` | none | idle class: `SAFE_IDLE`, `PROFILE_INVALID`, `NO_MODS`, `PLUGINS_OFF` (in a no-mods start kiln-shroudforge still calls ShroudForge's restore-only entry once, which puts the clean game data back only over output it proves its own and runs nothing else: [shroudforge-compat.md](../shroudforge-compat.md#510-play-once-without-mods-puts-the-clean-game-data-back-020-dev3224)) |
 | kiln.json `"shroudforge": {"backend": ...}` that is not `"hosted"`, `"installed"` or `"kiln"` | none | `SETTING_INVALID` |
 | `"backend": "hosted"` or `"installed"`; without it the older `"useInstalled": true` (installed); with neither, hosted | hosted / installed | `SETTING`, `USE_INSTALLED`, `HOSTED_DEFAULT` |
 | ... and `KILN_SHROUDFORGE_RUNTIME` is set (1 to 15 characters): `installed` is installed, any other value hosted, as kiln-shroudforge reads it | hosted / installed | `ENV_RUNTIME` |

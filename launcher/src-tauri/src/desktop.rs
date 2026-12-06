@@ -13,8 +13,12 @@
 //!   Settings, Appearance, "Kiln Launcher in the app menu" removes it and remembers that): `kiln-launcher.desktop` in
 //!   `$XDG_DATA_HOME/applications` (`Exec` and `TryExec` the AppImage's path, rewritten when the AppImage moved; menus
 //!   hide the entry while that file is gone) and `kiln-launcher.png` / `.svg` in `$XDG_DATA_HOME/icons/hicolor`. It
-//!   also registers the two package extensions in the user MIME database, never a system folder, and never replaces a `kiln-launcher.desktop` it did not write
-//!   unless the player turns the switch on (the [`MARK`] line tells them apart).
+//!   also registers the two package types (`.kiln` mods, `.kilnpack` modpacks): their shared-mime-info XML in
+//!   `$XDG_DATA_HOME/mime/packages`, their file icons in `hicolor/<size>/mimetypes` ([`FILE_TYPES`]) and Kiln's entry as
+//!   their default in `$XDG_CONFIG_HOME/mimeapps.list` unless the player chose another program ([`defaults`]). Never a
+//!   system folder, and never replaces a `kiln-launcher.desktop` it did not write unless the player turns the switch on
+//!   (the [`MARK`] line tells them apart). The deb ships the same XML, icons and `MimeType=`/`%f` entry
+//!   (tauri.conf.json `bundle.linux.deb`, linux/kiln-launcher.desktop.hbs).
 //! - An AppImage integrator (Gear Lever, AppImageLauncher, appimaged) adds its own entry: then Kiln writes none and
 //!   removes its own marked one, so the menu shows Kiln once (kiln#156). [`Integration::find`] knows it from
 //!   `DESKTOPINTEGRATION` in the environment or from another visible entry in the XDG applications folders whose `Exec`
@@ -46,6 +50,41 @@ pub const ICONS: &[(u32, &[u8])] = &[
 ];
 /// branding/logo/app-icon.svg
 pub const SCALABLE: &[u8] = include_bytes!("../icons/icon.svg");
+
+/// A package type's file icons (branding/filetypes; read by file name only, so new art under the same names needs no
+/// code change): hicolor `mimetypes` icons named after the shared-mime-info type (`application/vnd.kiln.mod+zip` -> `application-vnd.kiln.mod+zip`), the name file managers look up.
+pub struct FileType {
+    pub mime: &'static str,
+    pub pngs: &'static [(u32, &'static [u8])],
+    pub svg: &'static [u8],
+}
+
+impl FileType {
+    pub fn icon_name(&self) -> String {
+        self.mime.replace('/', "-")
+    }
+}
+
+macro_rules! file_icons {
+    ($name:literal) => {
+        &[
+            (16, include_bytes!(concat!("../icons/filetypes/", $name, "-16.png"))),
+            (24, include_bytes!(concat!("../icons/filetypes/", $name, "-24.png"))),
+            (32, include_bytes!(concat!("../icons/filetypes/", $name, "-32.png"))),
+            (48, include_bytes!(concat!("../icons/filetypes/", $name, "-48.png"))),
+            (64, include_bytes!(concat!("../icons/filetypes/", $name, "-64.png"))),
+            (128, include_bytes!(concat!("../icons/filetypes/", $name, "-128.png"))),
+            (256, include_bytes!(concat!("../icons/filetypes/", $name, "-256.png"))),
+            (512, include_bytes!(concat!("../icons/filetypes/", $name, "-512.png"))),
+        ]
+    };
+}
+
+/// `.kiln` (a Kiln mod) and `.kilnpack` (a Crucible modpack): linux/io.frostdev.kiln.packages.xml.
+pub const FILE_TYPES: &[FileType] = &[
+    FileType { mime: kiln_manage::mod_package::MIME, pngs: file_icons!("kiln-mod"), svg: include_bytes!("../icons/filetypes/kiln-mod.svg") },
+    FileType { mime: "application/vnd.kiln.pack+zip", pngs: file_icons!("kiln-pack"), svg: include_bytes!("../icons/filetypes/kiln-pack.svg") },
+];
 
 /// Windows: the AppUserModelID Tauri's installer gives the Start menu and desktop shortcuts (the bundle identifier).
 pub const WINDOWS_APP_ID: &str = "io.frostdev.kiln.launcher";
@@ -80,6 +119,8 @@ pub fn set_app_id() {
 pub struct Places {
     pub home: PathBuf,
     pub data_home: PathBuf,
+    /// `$XDG_CONFIG_HOME`: mimeapps.list, the player's default programs per file type.
+    pub config_home: PathBuf,
 }
 
 impl Places {
@@ -90,7 +131,11 @@ impl Places {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .unwrap_or_else(|| home.join(".local/share"));
-        Places { home, data_home }
+        let config_home = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"));
+        Places { home, data_home, config_home }
     }
     pub fn desktop_file(&self) -> PathBuf {
         self.data_home.join("applications").join(DESKTOP_ID)
@@ -103,6 +148,11 @@ impl Places {
         let h = self.hicolor();
         let mut v: Vec<_> = ICONS.iter().map(|(s, b)| (h.join(format!("{s}x{s}/apps/{APP_ID}.png")), *b)).collect();
         v.push((h.join(format!("scalable/apps/{APP_ID}.svg")), SCALABLE));
+        for t in FILE_TYPES {
+            let name = t.icon_name();
+            v.extend(t.pngs.iter().map(|(s, b)| (h.join(format!("{s}x{s}/mimetypes/{name}.png")), *b)));
+            v.push((h.join(format!("scalable/mimetypes/{name}.svg")), t.svg));
+        }
         v
     }
     /// Only a data folder in the user's home folder (never /usr/share or another system folder, also not with an odd
@@ -113,6 +163,13 @@ impl Places {
         let dotted = d.components().any(|c| matches!(c, std::path::Component::ParentDir));
         if !home.is_absolute() || home.parent().is_none() || !d.is_absolute() || dotted || !d.starts_with(&home) {
             return Err(Error::new(ErrorCode::Refused, format!("{} is not in your home folder: Kiln writes no app menu entry there.", d.display())));
+        }
+        // Check from HOME, not data_home: data_home itself may be a link. Preflight every
+        // destination before any write or removal, including the cache tools' output folders.
+        for path in [self.desktop_file(), self.data_home.join("mime/packages/io.frostdev.kiln.packages.xml"), self.hicolor().join("icon-theme.cache")]
+            .into_iter().chain(self.icons().into_iter().map(|(path, _)| path))
+        {
+            kiln_manage::engine_mods::refuse_symlink_path(&self.home, &path)?;
         }
         Ok(())
     }
@@ -192,10 +249,27 @@ pub enum Done {
 
 const PACKAGE_TYPES: &[u8] = include_bytes!("../linux/io.frostdev.kiln.packages.xml");
 
+fn database_command(tool: &str, dir: &Path) -> std::process::Command {
+    // Resolve the name using the cleaned PATH as well as cleaning the child's environment.
+    // Looking it up with util::which first can select a binary inside the AppImage.
+    let mut command = kiln_manage::hostenv::command(tool);
+    command.current_dir(dir).stdin(std::process::Stdio::null());
+    command
+}
+
 fn refresh_database(tool: &str, dir: &Path) {
-    if let Some(exe) = kiln_manage::util::which(tool) {
-        let _ = kiln_manage::hostenv::command(exe).arg(dir).output();
-    }
+    let _ = database_command(tool, dir).arg(dir).output();
+}
+
+/// An XML that defines Kiln's package types: this launcher's or an older one's (up to 0.2.0-dev.32.23 it had no
+/// comments and no fallback icon), replaced by the current one.
+fn is_our_types(b: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(b) else { return false };
+    let current = std::str::from_utf8(PACKAGE_TYPES).expect("embedded XML");
+    let lines = |s: &str| s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let legacy = current.lines().filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
+    // A matching MIME name is not ownership: a player may have customized the definition.
+    lines(text) == lines(current) || lines(text) == lines(&legacy)
 }
 
 // The desktop file says which types we open; shared-mime-info maps their filename extensions to those types.
@@ -204,9 +278,10 @@ fn package_types(p: &Places, install: bool) -> Result<bool> {
     let path = dir.join("packages/io.frostdev.kiln.packages.xml");
     kiln_manage::engine_mods::refuse_symlink_path(&p.data_home, &path)?;
     match std::fs::read(&path) {
-        Ok(b) if !install && b == PACKAGE_TYPES => std::fs::remove_file(&path)?,
+        Ok(b) if install && b == PACKAGE_TYPES => return Ok(false),
+        Ok(b) if is_our_types(&b) => if install { replace_file(&path, PACKAGE_TYPES)? } else { std::fs::remove_file(&path)? },
         Err(e) if install && e.kind() == std::io::ErrorKind::NotFound => replace_file(&path, PACKAGE_TYPES)?,
-        _ => return Ok(false), // already present, removed, or not ours
+        _ => return Ok(false), // removed, or not ours
     }
     refresh_database("update-mime-database", &dir);
     Ok(true)
@@ -220,7 +295,7 @@ pub fn install(p: &Places, appimage: &Path, replace: bool) -> Result<Done> {
     if before == Found::Foreign && !replace {
         return Ok(Done::Foreign);
     }
-    let icons_changed = icons(p)? | package_types(p, true)?;
+    let icons_changed = icons(p)? | package_types(p, true)? | defaults(p, true);
     Ok(match before {
         Found::Ours(t) if t == text => if icons_changed { Done::Updated } else { Done::Nothing },
         Found::Ours(_) => {
@@ -251,26 +326,27 @@ fn icons(p: &Places) -> Result<bool> {
     Ok(changed)
 }
 
-/// Removes Kiln's entry and its icons. Someone else's entry stays, and so do icons that are not Kiln's bytes (unless
-/// Kiln's entry was there: then the icons at its paths are Kiln's, maybe an older version's). True: something went.
+/// Removes Kiln's entry and unchanged icons. A player's replacement icon stays, even if our entry is still there.
+/// True: something went.
 pub fn remove(p: &Places) -> Result<bool> {
     p.check()?;
     let ours = matches!(found(p), Found::Ours(_));
     let mut removed = package_types(p, false)?;
+    removed |= defaults(p, false);
     if ours {
         let f = p.desktop_file();
         std::fs::remove_file(&f).map_err(kiln_manage::util::io_at(&f, "removing"))?;
         refresh_database("update-desktop-database", &p.data_home.join("applications"));
         removed = true;
     }
-    let known: Vec<&[u8]> = ICONS.iter().map(|(_, b)| *b).chain([SCALABLE]).collect();
-    for (path, _) in p.icons() {
-        let Ok(m) = std::fs::symlink_metadata(&path) else { continue };
+    let all = p.icons();
+    for (path, bytes) in all.iter() {
+        let Ok(m) = std::fs::symlink_metadata(path) else { continue };
         if !m.is_file() {
             continue;
         }
-        if ours || std::fs::read(&path).is_ok_and(|b| known.contains(&b.as_slice())) {
-            std::fs::remove_file(&path).map_err(kiln_manage::util::io_at(&path, "removing"))?;
+        if std::fs::read(path).is_ok_and(|b| b == *bytes) {
+            std::fs::remove_file(path).map_err(kiln_manage::util::io_at(path, "removing"))?;
             removed = true;
         }
     }
@@ -295,11 +371,147 @@ fn icon_cache(hicolor: &Path) {
     if let Ok(f) = std::fs::File::open(hicolor) {
         let _ = f.set_modified(std::time::SystemTime::now());
     }
-    if hicolor.join("icon-theme.cache").is_file()
-        && let Some(tool) = kiln_manage::util::which("gtk-update-icon-cache")
-    {
-        let _ = kiln_manage::hostenv::command(tool).args(["-q", "-t", "-f"]).arg(hicolor)
+    if hicolor.join("icon-theme.cache").is_file() {
+        let _ = database_command("gtk-update-icon-cache", hicolor).args(["-q", "-t", "-f"]).arg(hicolor)
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    }
+}
+
+// ---------------------------------------------------------------- default program for the package types
+
+const DEFAULTS_GROUP: &str = "[Default Applications]";
+const DEFAULT_MARK: &str = "# X-Kiln-Package-Default=";
+
+/// mimeapps.list's text with Kiln's entry as the default for each package type that has none (`add`), or without the
+/// lines that name Kiln's entry alone (`!add`). A type the player gave another program stays theirs, whatever the
+/// program. None: nothing to change.
+pub fn defaults_text(text: &str, add: bool) -> Option<String> {
+    defaults_text_reserved(text, add, &[])
+}
+
+fn defaults_text_reserved(text: &str, add: bool, reserved: &[&str]) -> Option<String> {
+    let ours = |v: &str| v.trim().trim_end_matches(';') == DESKTOP_ID;
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut group = String::new();
+    let (mut start, mut end) = (None, None); // the group's header line, the index after its last line
+    let mut present: Vec<&str> = Vec::new();
+    let mut drop: Vec<usize> = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let t = l.trim();
+        if t.starts_with('[') {
+            group = t.to_owned();
+            if group == DEFAULTS_GROUP && start.is_none() {
+                start = Some(i);
+            }
+            continue;
+        }
+        if group != DEFAULTS_GROUP {
+            continue;
+        }
+        if !t.is_empty() {
+            end = Some(i + 1);
+        }
+        let Some((k, v)) = t.split_once('=') else { continue };
+        if let Some(ft) = FILE_TYPES.iter().find(|f| f.mime == k.trim()) {
+            present.push(ft.mime);
+            if !add && i > 0 && lines[i - 1] == format!("{DEFAULT_MARK}{}", ft.mime) {
+                drop.push(i - 1);
+                if ours(v) { drop.push(i); }
+            }
+        }
+    }
+    if !add {
+        if drop.is_empty() {
+            return None;
+        }
+        for i in drop.into_iter().rev() {
+            lines.remove(i);
+        }
+    } else {
+        let missing: Vec<String> = FILE_TYPES.iter().filter(|f| !present.contains(&f.mime) && !reserved.contains(&f.mime))
+            .flat_map(|f| [format!("{DEFAULT_MARK}{}", f.mime), format!("{}={DESKTOP_ID};", f.mime)]).collect();
+        if missing.is_empty() {
+            return None;
+        }
+        match (start, end) {
+            (Some(s), e) => {
+                let at = e.unwrap_or(s + 1);
+                lines.splice(at..at, missing);
+            }
+            (None, _) => {
+                if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.push(DEFAULTS_GROUP.to_owned());
+                lines.extend(missing);
+            }
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    Some(out)
+}
+
+/// Every other mimeapps.list location in the MIME Apps specification. Conservatively preserve
+/// a choice in any of them, including desktop-specific and legacy user files.
+fn default_sources(p: &Places) -> Vec<PathBuf> {
+    let desktops: Vec<_> = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':')
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .map(str::to_ascii_lowercase).collect();
+    let mut dirs = vec![p.config_home.clone()];
+    let config_dirs = std::env::var_os("XDG_CONFIG_DIRS").filter(|v| !v.is_empty()).unwrap_or_else(|| "/etc/xdg".into());
+    dirs.extend(std::env::split_paths(&config_dirs).filter(|d| d.is_absolute()));
+    dirs.extend(Integration::dirs_for(&p.data_home, std::env::var_os("XDG_DATA_DIRS").as_deref()));
+    dirs.into_iter().flat_map(|d| {
+        desktops.iter().map(|desktop| d.join(format!("{desktop}-mimeapps.list")))
+            .chain([d.join("mimeapps.list")]).collect::<Vec<_>>()
+    }).filter(|f| *f != p.config_home.join("mimeapps.list")).collect()
+}
+
+fn reserved_defaults(sources: &[PathBuf]) -> Vec<&'static str> {
+    let mut reserved = Vec::new();
+    for source in sources {
+        let Some(text) = read_small(source) else { continue };
+        let mut group = "";
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') { group = line; }
+            if group != DEFAULTS_GROUP { continue; }
+            if let Some((key, value)) = line.split_once('=')
+                && !value.trim().trim_matches(';').is_empty()
+                && let Some(ft) = FILE_TYPES.iter().find(|ft| ft.mime == key.trim())
+                && !reserved.contains(&ft.mime)
+            { reserved.push(ft.mime); }
+        }
+    }
+    reserved
+}
+
+/// Kiln's entry as the default program for `.kiln` and `.kilnpack` (`add`), or that default taken back. Only in a
+/// config folder inside the home folder, and never through a linked mimeapps.list (a dotfiles manager's): left as it
+/// is. True: the file changed.
+fn defaults(p: &Places, add: bool) -> bool {
+    let home = kiln_manage::util::clean(&p.home);
+    let c = kiln_manage::util::clean(&p.config_home);
+    if !c.is_absolute() || !c.starts_with(&home) || c == home || c.components().any(|x| matches!(x, std::path::Component::ParentDir)) {
+        return false;
+    }
+    let f = c.join("mimeapps.list");
+    if kiln_manage::engine_mods::refuse_symlink_path(&home, &f).is_err() {
+        return false;
+    }
+    let text = match std::fs::symlink_metadata(&f) {
+        Ok(m) if !m.is_file() || m.len() > 1024 * 1024 => return false,
+        Ok(_) => match std::fs::read_to_string(&f) {
+            Ok(t) => t,
+            Err(_) => return false,
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return false,
+    };
+    let reserved = if add { reserved_defaults(&default_sources(p)) } else { Vec::new() };
+    match defaults_text_reserved(&text, add, &reserved) {
+        Some(new) => replace_file(&f, new.as_bytes()).is_ok(),
+        None => false,
     }
 }
 
@@ -506,6 +718,8 @@ pub fn apply(p: &Places, integration: &Integration, appimage: &Path, replace: bo
     package_types(p, true)?;
     let removed = matches!(found(p), Found::Ours(_));
     if removed {
+        // the integrator's entry opens the files now (its MimeType line); a default naming Kiln's gone entry goes
+        defaults(p, false);
         let f = p.desktop_file();
         std::fs::remove_file(&f).map_err(kiln_manage::util::io_at(&f, "removing"))?;
         refresh_database("update-desktop-database", &p.data_home.join("applications"));
@@ -631,7 +845,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("kiln-desktop-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let p = Places { home: root.clone(), data_home: root.join(".local/share") };
+        let p = Places { home: root.clone(), data_home: root.join(".local/share"), config_home: root.join(".config") };
         assert!(p.check().is_ok());
         (root, p)
     }
@@ -688,6 +902,24 @@ mod tests {
             assert_eq!(png_size(&std::fs::read(&f).unwrap()), Some((s, s)), "{}", f.display());
         }
         assert!(std::fs::read(p.data_home.join("icons/hicolor/scalable/apps/kiln-launcher.svg")).unwrap().starts_with(b"<svg"));
+        // the package types' own file icons, under the names file managers look up
+        for name in ["application-vnd.kiln.mod+zip", "application-vnd.kiln.pack+zip"] {
+            for s in [16, 24, 32, 48, 64, 128, 256, 512] {
+                let f = p.data_home.join(format!("icons/hicolor/{s}x{s}/mimetypes/{name}.png"));
+                assert_eq!(png_size(&std::fs::read(&f).unwrap()), Some((s, s)), "{}", f.display());
+            }
+            assert!(std::fs::read(p.data_home.join(format!("icons/hicolor/scalable/mimetypes/{name}.svg"))).unwrap().starts_with(b"<svg"));
+        }
+        // Kiln's entry opens them (no default was set before)
+        let defaults = std::fs::read_to_string(p.config_home.join("mimeapps.list")).unwrap();
+        assert_eq!(defaults, "[Default Applications]\n# X-Kiln-Package-Default=application/vnd.kiln.mod+zip\napplication/vnd.kiln.mod+zip=kiln-launcher.desktop;\n# X-Kiln-Package-Default=application/vnd.kiln.pack+zip\napplication/vnd.kiln.pack+zip=kiln-launcher.desktop;\n");
+        // shared-mime-info's own compiler accepts the XML and maps both extensions (where it is installed)
+        if kiln_manage::util::which("update-mime-database").is_some() {
+            let globs = std::fs::read_to_string(p.data_home.join("mime/globs2")).unwrap();
+            assert!(globs.contains("application/vnd.kiln.mod+zip:*.kiln\n") && globs.contains("application/vnd.kiln.pack+zip:*.kilnpack\n"), "{globs}");
+            let icons = std::fs::read_to_string(p.data_home.join("mime/generic-icons")).unwrap();
+            assert!(icons.contains("application/vnd.kiln.mod+zip:package-x-generic"), "{icons}");
+        }
         assert_eq!(info_at(&p, a, true, None), DesktopInfo { on: true, installed: true, foreign: false, file: p.desktop_file().display().to_string(), integrator: None });
         // a second start: nothing to write
         assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
@@ -702,6 +934,159 @@ mod tests {
         // Only the entry and the desktop database tool's persistent caches, never staging files.
         let left: Vec<_> = std::fs::read_dir(p.data_home.join("applications")).unwrap().flatten().map(|e| e.file_name()).filter(|f| f != "mimeinfo.cache" && f != "intent.cache").collect();
         assert_eq!(left, vec![std::ffi::OsString::from(DESKTOP_ID)]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)] // Unix paths and the Linux desktop (an AppImage, XDG folders): no such paths on Windows
+    #[test]
+    fn an_older_launchers_package_types_are_brought_up_to_date_and_icons_follow_new_bytes() {
+        let (root, p) = places("types-update");
+        let a = Path::new("/home/player/Kiln.AppImage");
+        // 0.2.0-dev.32.23's XML: no comment, no fallback icon
+        let old = std::str::from_utf8(PACKAGE_TYPES).unwrap().lines()
+            .filter(|l| !l.contains("<comment>") && !l.contains("<generic-icon ")).collect::<Vec<_>>().join("\n");
+        let xml = p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml");
+        write(&xml, &old);
+        assert_eq!(install(&p, a, false).unwrap(), Done::Written);
+        assert_eq!(std::fs::read(&xml).unwrap(), PACKAGE_TYPES);
+        assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
+        // an older icon (another version's drawing) is replaced: the start after an update shows the new one
+        let icon = p.data_home.join("icons/hicolor/48x48/mimetypes/application-vnd.kiln.pack+zip.png");
+        std::fs::write(&icon, b"older drawing").unwrap();
+        assert_eq!(install(&p, a, false).unwrap(), Done::Updated);
+        assert_eq!(std::fs::read(&icon).unwrap(), FILE_TYPES[1].pngs[3].1);
+        // someone else's XML under that name is never touched
+        std::fs::write(&xml, "<mime-info/>").unwrap();
+        assert_eq!(install(&p, a, false).unwrap(), Done::Nothing);
+        remove(&p).unwrap();
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), "<mime-info/>");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn kiln_becomes_the_default_only_where_the_player_chose_nothing() {
+        // nothing yet: the group is made
+        assert_eq!(defaults_text("", true).unwrap(), "[Default Applications]\n# X-Kiln-Package-Default=application/vnd.kiln.mod+zip\napplication/vnd.kiln.mod+zip=kiln-launcher.desktop;\n# X-Kiln-Package-Default=application/vnd.kiln.pack+zip\napplication/vnd.kiln.pack+zip=kiln-launcher.desktop;\n");
+        // into the existing group, before the next one; other lines and groups stay
+        let list = "[Added Associations]\nimage/png=feh.desktop;\n\n[Default Applications]\ntext/plain=nvim.desktop;\n\n[Removed Associations]\n";
+        let added = defaults_text(list, true).unwrap();
+        assert_eq!(added, "[Added Associations]\nimage/png=feh.desktop;\n\n[Default Applications]\ntext/plain=nvim.desktop;\n# X-Kiln-Package-Default=application/vnd.kiln.mod+zip\napplication/vnd.kiln.mod+zip=kiln-launcher.desktop;\n# X-Kiln-Package-Default=application/vnd.kiln.pack+zip\napplication/vnd.kiln.pack+zip=kiln-launcher.desktop;\n\n[Removed Associations]\n");
+        assert_eq!(defaults_text(&added, true), None, "idempotent");
+        // a type the player gave another program stays theirs; only the other one is added
+        let theirs = "[Default Applications]\napplication/vnd.kiln.mod+zip=org.gnome.FileRoller.desktop;\n";
+        assert_eq!(defaults_text(theirs, true).unwrap(), "[Default Applications]\napplication/vnd.kiln.mod+zip=org.gnome.FileRoller.desktop;\n# X-Kiln-Package-Default=application/vnd.kiln.pack+zip\napplication/vnd.kiln.pack+zip=kiln-launcher.desktop;\n");
+        // the same key in another group is not a default
+        assert!(defaults_text("[Added Associations]\napplication/vnd.kiln.mod+zip=x.desktop;\n", true).unwrap().contains("[Default Applications]\n# X-Kiln-Package-Default=application/vnd.kiln.mod+zip\napplication/vnd.kiln.mod+zip=kiln-launcher.desktop;"));
+        // removing takes Kiln's lines only
+        assert_eq!(defaults_text(&added, false).unwrap(), list);
+        assert_eq!(defaults_text(theirs, false), None);
+        assert_eq!(defaults_text("", false), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registration_never_follows_linked_data_folders() {
+        use std::os::unix::fs::symlink;
+        for part in [".local/share", ".local/share/icons", ".local/share/applications", ".local/share/mime"] {
+            let (root, p) = places(&format!("linked-{}", part.replace('/', "-")));
+            let outside = root.join("outside-xdg");
+            std::fs::create_dir_all(&outside).unwrap();
+            let link = root.join(part);
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(&outside, &link).unwrap();
+            assert!(install(&p, Path::new("/apps/Kiln.AppImage"), false).is_err(), "followed {part}");
+            assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "wrote through {part}");
+            assert!(remove(&p).is_err(), "removal followed {part}");
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn removal_preserves_resources_and_defaults_it_did_not_add() {
+        let (root, p) = places("foreign-resources");
+        let xml = p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml");
+        let foreign = "<mime-info><mime-type type=\"application/vnd.kiln.mod+zip\"><comment>Custom player definition</comment></mime-type></mime-info>";
+        write(&xml, foreign);
+        let list = format!("[Default Applications]\n{}={DESKTOP_ID};\n", FILE_TYPES[0].mime);
+        write(&p.config_home.join("mimeapps.list"), &list);
+        install(&p, Path::new("/apps/Kiln.AppImage"), false).unwrap();
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), foreign);
+        let icon = p.icons()[0].0.clone();
+        std::fs::write(&icon, b"player replacement").unwrap();
+        remove(&p).unwrap();
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), foreign);
+        assert_eq!(std::fs::read(&icon).unwrap(), b"player replacement");
+        assert_eq!(std::fs::read_to_string(p.config_home.join("mimeapps.list")).unwrap(), list);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_tools_are_resolved_in_the_host_path_and_fail_nonfatally() {
+        use std::os::unix::fs::PermissionsExt;
+        const CHILD: &str = "KILN_TEST_DESKTOP_CACHE";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = PathBuf::from(root);
+            refresh_database("kiln-cache-test", &root);
+            assert_eq!(std::fs::read_to_string(root.join("tool-used")).unwrap(), "host\n");
+            refresh_database("kiln-cache-test-does-not-exist", &root);
+            return;
+        }
+        let (root, _) = places("cache-host");
+        let image = root.join("image");
+        for (bin, output) in [(image.join("usr/bin"), "image"), (root.join("host-bin"), "host")] {
+            let tool = bin.join("kiln-cache-test");
+            write(&tool, &format!("#!/bin/sh\nprintf '{output}\\n' > \"$1/tool-used\"\nexit 1\n"));
+            std::fs::set_permissions(tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "desktop::tests::cache_tools_are_resolved_in_the_host_path_and_fail_nonfatally", "--nocapture"])
+            .env(CHILD, &root).env("APPDIR", &image)
+            .env("PATH", std::env::join_paths([image.join("usr/bin"), root.join("host-bin")]).unwrap())
+            .output().unwrap();
+        assert!(result.status.success(), "{}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn desktop_specific_and_system_default_sources_are_preserved() {
+        let (root, _) = places("default-sources");
+        let sources: Vec<_> = ["kde-mimeapps.list", "etc/xdg/mimeapps.list", "usr/share/applications/mimeapps.list"]
+            .map(|s| root.join(s)).into();
+        for source in &sources {
+            write(source, &format!("[Default Applications]\n{}=archive.desktop;\n", FILE_TYPES[0].mime));
+            let reserved = reserved_defaults(std::slice::from_ref(source));
+            assert_eq!(reserved, [FILE_TYPES[0].mime]);
+            let changed = defaults_text_reserved("", true, &reserved).unwrap();
+            assert!(!changed.contains(FILE_TYPES[0].mime));
+            assert_eq!(defaults_text_reserved(&changed, true, &reserved), None);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_default_from_the_legacy_xdg_location_is_not_overridden() {
+        let (root, p) = places("inherited-default");
+        write(&p.data_home.join("applications/mimeapps.list"), &format!("[Default Applications]\n{}=archive.desktop;\n", FILE_TYPES[0].mime));
+        defaults(&p, true);
+        let text = std::fs::read_to_string(p.config_home.join("mimeapps.list")).unwrap();
+        assert!(!text.contains(FILE_TYPES[0].mime), "overrode the legacy user default: {text}");
+        assert_eq!(defaults_text(&format!("[Default Applications]\n{}={DESKTOP_ID};\n", FILE_TYPES[0].mime), false), None, "a preexisting user choice of Kiln is not ours to remove");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn defaults_are_never_written_through_a_link_or_outside_home() {
+        let (root, p) = places("defaults-link");
+        let real = root.join("dotfiles/mimeapps.list");
+        write(&real, "[Default Applications]\n");
+        std::fs::create_dir_all(&p.config_home).unwrap();
+        std::os::unix::fs::symlink(&real, p.config_home.join("mimeapps.list")).unwrap();
+        assert!(!defaults(&p, true));
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "[Default Applications]\n");
+        let outside = Places { config_home: PathBuf::from("/etc/xdg"), ..p.clone() };
+        assert!(!defaults(&outside, true));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -743,6 +1128,8 @@ mod tests {
         for (f, _) in p.icons() {
             assert!(!f.exists(), "{}", f.display());
         }
+        assert!(!p.data_home.join("mime/packages/io.frostdev.kiln.packages.xml").exists());
+        assert_eq!(std::fs::read_to_string(p.config_home.join("mimeapps.list")).unwrap(), "[Default Applications]\n");
         assert!(other.is_file());
         assert!(!remove(&p).unwrap(), "nothing left to remove");
         // without Kiln's entry, only icons with Kiln's bytes go
@@ -762,13 +1149,13 @@ mod tests {
         for (home, d) in [("/home/p", "/usr/share"), ("/home/p", "/usr/local/share"), ("/home/p", "/etc"), ("/home/p", "/"),
             ("/home/p", "relative/share"), ("/home/p", "/home/p/../../usr/share"), ("/home/p", "/home/other/.local/share"),
             ("/", "/usr/share"), ("", "/usr/share"), ("relative", "relative/.local/share")] {
-            let p = Places { home: PathBuf::from(home), data_home: PathBuf::from(d) };
+            let p = Places { home: PathBuf::from(home), data_home: PathBuf::from(d), config_home: PathBuf::from(home).join(".config") };
             assert!(p.check().is_err(), "{home} {d}");
             assert!(install(&p, Path::new("/home/p/K.AppImage"), true).is_err(), "{d}");
             assert!(remove(&p).is_err(), "{d}");
         }
         for (home, d) in [("/home/p", "/home/p/.local/share"), ("/var/home/p", "/var/home/p/.local/share"), ("/home/deck", "/home/deck/xdg")] {
-            assert!(Places { home: PathBuf::from(home), data_home: PathBuf::from(d) }.check().is_ok(), "{home} {d}");
+            assert!(Places { home: PathBuf::from(home), data_home: PathBuf::from(d), config_home: PathBuf::from(home).join(".config") }.check().is_ok(), "{home} {d}");
         }
     }
 
@@ -962,6 +1349,120 @@ mod tests {
         assert_eq!(conf["mainBinaryName"], APP_ID);
         // the NSIS shortcuts' AppUserModelID is the identifier
         assert_eq!(conf["identifier"], WINDOWS_APP_ID);
+    }
+
+    /// The deb (and rpm) ship what the AppImage registers at its start: the XML, every file icon, and an entry that
+    /// takes the file (`%f`) for both types. Tauri's own entry had no field code, so a double-click started the
+    /// launcher without the file; the AppImage's embedded entry (what Gear Lever and AppImageLauncher copy) uses the
+    /// same template.
+    #[test]
+    fn the_packages_ship_the_types_icons_and_an_entry_that_takes_the_file() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let assoc = conf["bundle"]["fileAssociations"].as_array().unwrap();
+        let mimes: Vec<&str> = assoc.iter().map(|a| a["mimeType"].as_str().unwrap()).collect();
+        assert_eq!(mimes, FILE_TYPES.iter().map(|t| t.mime).collect::<Vec<_>>());
+        let xml = std::str::from_utf8(PACKAGE_TYPES).unwrap();
+        for (a, comment) in assoc.iter().zip(["Kiln mod", "Crucible modpack"]) {
+            let ext = a["ext"][0].as_str().unwrap();
+            let mime = a["mimeType"].as_str().unwrap();
+            assert_eq!(a["description"], comment, "the Windows file type's name");
+            let block = xml.split("<mime-type ").find(|b| b.starts_with(&format!("type=\"{mime}\""))).unwrap();
+            for want in [format!("<glob pattern=\"*.{ext}\"/>"), format!("<comment>{comment}</comment>"), "<sub-class-of type=\"application/zip\"/>".into(), "<generic-icon name=\"package-x-generic\"/>".into()] {
+                assert!(block.contains(&want), "{want} in {block}");
+            }
+        }
+        for pkg in ["deb", "rpm"] {
+            let files = conf["bundle"]["linux"][pkg]["files"].as_object().unwrap();
+            assert_eq!(files["/usr/share/mime/packages/io.frostdev.kiln.packages.xml"], "linux/io.frostdev.kiln.packages.xml");
+            for t in FILE_TYPES {
+                let name = t.icon_name();
+                for (s, bytes) in t.pngs {
+                    let src = files[&format!("/usr/share/icons/hicolor/{s}x{s}/mimetypes/{name}.png")].as_str().unwrap_or_else(|| panic!("{pkg} {name} {s}"));
+                    assert_eq!(std::fs::read(dir.join(src)).unwrap(), *bytes, "{src}");
+                }
+                let svg = files[&format!("/usr/share/icons/hicolor/scalable/mimetypes/{name}.svg")].as_str().unwrap();
+                assert_eq!(std::fs::read(dir.join(svg)).unwrap(), t.svg);
+            }
+            assert_eq!(conf["bundle"]["linux"][pkg]["desktopTemplate"], "linux/kiln-launcher.desktop.hbs");
+        }
+        // the template as Tauri fills it ({{#if}} blocks kept, as with the values the deb has)
+        let tpl = std::fs::read_to_string(dir.join("linux/kiln-launcher.desktop.hbs")).unwrap();
+        let mut text = String::new();
+        for l in tpl.lines().filter(|l| !l.starts_with("{{#if") && !l.starts_with("{{/if")) {
+            text += &l.replace("{{categories}}", "Game;").replace("{{comment}}", "Mods for Enshrouded").replace("{{exec}}", APP_ID).replace("{{icon}}", APP_ID)
+                .replace("{{name}}", "Kiln Launcher").replace("{{mime_type}}", &mimes.join(";"));
+            text.push('\n');
+        }
+        assert!(!text.contains("{{"), "{text}");
+        for line in ["Exec=kiln-launcher %f", "StartupWMClass=kiln-launcher", "Icon=kiln-launcher", "Type=Application",
+            "MimeType=application/vnd.kiln.mod+zip;application/vnd.kiln.pack+zip;"] {
+            assert!(text.lines().any(|l| l == line), "{line} missing in\n{text}");
+        }
+        if let Some(v) = kiln_manage::util::which("desktop-file-validate") {
+            let f = std::env::temp_dir().join(format!("kiln-launcher-deb-{}.desktop", std::process::id()));
+            std::fs::write(&f, &text).unwrap();
+            let out = std::process::Command::new(v).arg(&f).output().unwrap();
+            let _ = std::fs::remove_file(&f);
+            assert!(out.status.success() && out.stdout.is_empty(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        }
+    }
+
+    /// The Windows installer (nsis/hooks.nsh over Tauri's own association): each package type's ProgID (Tauri's: the
+    /// association's name) gets its own installed .ico, the extension lists that ProgID, Explorer is told after
+    /// install and uninstall, and the player's own choice (UserChoice) is never written.
+    #[test]
+    fn the_installer_gives_each_package_type_its_own_icon() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["bundle"]["windows"]["nsis"]["installerHooks"], "nsis/hooks.nsh");
+        let hooks = std::fs::read_to_string(dir.join("nsis/hooks.nsh")).unwrap();
+        let define = |name: &str| -> String {
+            let l = hooks.lines().find(|l| l.starts_with(&format!("!define {name} "))).unwrap_or_else(|| panic!("{name}"));
+            l.split_once(' ').unwrap().1.split_once(' ').unwrap().1.trim_matches('"').to_owned()
+        };
+        let body = |m: &str| -> String {
+            let start = hooks.find(&format!("!macro {m}")).unwrap_or_else(|| panic!("{m}"));
+            hooks[start..].split("!macroend").next().unwrap().to_owned()
+        };
+        assert_eq!(define("KILN_FILETYPE_ICONS"), "${__FILEDIR__}/../icons/filetypes");
+        let post = body("NSIS_HOOK_POSTINSTALL");
+        let un = body("NSIS_HOOK_POSTUNINSTALL");
+        for (a, (progid, ico)) in conf["bundle"]["fileAssociations"].as_array().unwrap().iter().zip([("KILN_MOD_PROGID", "kiln-mod.ico"), ("KILN_PACK_PROGID", "kiln-pack.ico")]) {
+            let ext = a["ext"][0].as_str().unwrap();
+            // Tauri's APP_ASSOCIATE names the ProgID after the association
+            assert_eq!(define(progid), a["name"].as_str().unwrap());
+            assert!(post.contains(&format!("File \"${{KILN_FILETYPE_ICONS}}/{ico}\"")));
+            assert!(un.contains(&format!("Delete \"$INSTDIR\\filetypes\\{ico}\"")));
+            let register = body("APP_ASSOCIATE ");
+            assert!(register.contains(&format!("StrCpy $R3 \"$\\\"$INSTDIR\\filetypes\\{ico}$\\\",0\"")));
+            assert!(register.contains(a["mimeType"].as_str().unwrap()));
+            assert!(register.contains("WriteRegStr SHCTX \"Software\\Classes\\${FILECLASS}\\DefaultIcon\" \"\" \"$R3\""));
+            assert!(hooks.contains("!macroundef APP_ASSOCIATE") && hooks.contains("!macroundef APP_UNASSOCIATE"));
+            assert!(["kiln", "kilnpack"].contains(&ext));
+            // Registry transitions (updates, foreign choices and legacy backups) are exercised by
+            // nsis/test_associations.py; makensis compiles the real macro expansions separately.
+            // the icon it installs: a real .ico with every size Explorer asks for, small (PNG entries)
+            let bytes = std::fs::read(dir.join("icons/filetypes").join(ico)).unwrap();
+            assert_eq!(&bytes[..4], &[0, 0, 1, 0]);
+            let n = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+            let mut sizes = vec![];
+            for i in 0..n {
+                let e = &bytes[6 + i * 16..22 + i * 16];
+                let (len, off) = (u32::from_le_bytes(e[8..12].try_into().unwrap()) as usize, u32::from_le_bytes(e[12..16].try_into().unwrap()) as usize);
+                let s = match e[0] { 0 => 256, w => w as u32 };
+                assert_eq!(png_size(&bytes[off..off + len]), Some((s, s)), "{ico} entry {i}");
+                sizes.push(s);
+            }
+            assert_eq!(sizes, vec![16, 24, 32, 48, 64, 128, 256], "{ico}");
+            assert!(bytes.len() < 64 * 1024, "{ico}: {} bytes", bytes.len());
+        }
+        for m in [&post, &un] {
+            assert!(m.contains("!insertmacro KILN_ASSOC_CHANGED"), "{m}");
+        }
+        assert!(body("KILN_ASSOC_CHANGED").contains("shell32::SHChangeNotify(i 0x08000000, i 0x1000"));
+        assert!(!hooks.contains("UserChoice\""), "never the player's own choice");
+        assert!(!hooks.lines().any(|l| l.contains("WriteReg") && l.contains("UserChoice")));
     }
 
     /// icon.ico, the Windows exe's and installer's icon: every size Windows asks for.

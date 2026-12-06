@@ -532,7 +532,9 @@ bool export_flags(const unsigned char* b, size_t n, unsigned* flags) {
         if (!name || !memchr(name, 0, left < 1024 ? left : 1024)) return false;
         if (!strcmp(name, "KilnProxyInfo") || !strcmp(name, "kiln_boot")) *flags |= 1;
         if (!strcmp(name, "emf_loader_identity") || !strcmp(name, "emf_loader_play_once") || !strcmp(name, "emf_core_start")) *flags |= 2;
-        if (!strcmp(name, "ShroudforgeSetDinput8Provider")) *flags |= 4;
+        // Keep every ShroudForge file out of the chain, including renamed helpers and runtimes (engines::ENGINES).
+        if (!strcmp(name, "ShroudforgeSetDinput8Provider") || !strcmp(name, "ShroudforgeStop") ||
+            !strcmp(name, "shroudforge_create") || !strcmp(name, "KfcRuntimeInitialize")) *flags |= 4;
         if (!strcmp(name, "shroudlink_shutdown")) *flags |= 8;
         if (!strcmp(name, "DirectInput8Create")) *flags |= 16;
     }
@@ -609,7 +611,10 @@ uint32_t classify(const wchar_t* path, bool* gated_addon = nullptr) {
             else if ((flags & 1) || contains(b, n, kCore, sizeof kCore - sizeof(wchar_t)) || marker(b, n, "KilnProxy/"))
                 result = kKiln;
             else if ((flags & 2) || marker(b, n, "EMF-LOADER-7d3c9f")) result = kEmf;
-            else if ((flags & 4) || marker(b, n, "shroudforge")) result = kShroudForge;
+            // ShroudForge's own files (kiln-manage pe.rs SHROUDFORGE_MARKERS): their exports or the paths its bridge reads,
+            // never the word alone (Loot Rarity Leveler's dinput8.dll names ShroudForge and is a DLL mod)
+            else if ((flags & 4) || marker(b, n, "shroudforge/config/modloader-config.json")
+                     || marker(b, n, "shroudforge/shroudforge-runtime.dll")) result = kShroudForge;
             else result = kAccept;
         }
     }

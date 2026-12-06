@@ -278,6 +278,42 @@ int main() {
     check(retired.get() == KILN_OK, "owner retirement completes after its worker");
     check(draining.close() == KILN_OK && draining.add(8, &plus_one, nullptr, &token) == KILN_ERR_UNAVAILABLE,
           "closed service cannot admit a racing subscription");
+    // bugs-1206 (owner-retire-p1): the owner-retiring observer's close_owner never waits for the owner's running callback
+    // (it may wait for the revoking thread), yet no callback of that owner starts after it returned; retire drains later.
+    {
+        Callbacks closing;
+        Blocking held;
+        KilnHandle mine = 0, theirs = 0;
+        int mine_runs = 0, their_runs = 0;
+        closing.add(9, &blocked, &held, &mine);
+        std::thread running([&] {
+            KilnInlineHitChange value{};
+            closing.run(facts, value, &guarded);
+        });
+        {
+            std::unique_lock lock(held.mu);
+            held.cv.wait(lock, [&] { return held.entered; });
+        }
+        auto closed = std::async(std::launch::async, [&] { closing.close_owner(9); });
+        check(closed.wait_for(std::chrono::seconds(5)) == std::future_status::ready,
+              "close_owner returns while the owner's callback is still running (it never waits)");
+        {
+            std::lock_guard lock(held.mu);
+            held.release = true;
+            held.cv.notify_all();
+        }
+        running.join();
+        Callbacks admission;
+        admission.add(11, &count_hit, &mine_runs, &mine);
+        admission.add(12, &count_hit, &their_runs, &theirs);
+        admission.close_owner(11);
+        KilnInlineHitChange value{};
+        admission.run(facts, value, &guarded);
+        check(mine_runs == 0 && their_runs == 1, "a closed owner's callback starts no more; another owner's still runs");
+        check(admission.add(11, &count_hit, &mine_runs, &later) == KILN_ERR_REVOKED, "a closed owner's later add is refused");
+        check(admission.retire(11) == KILN_OK && admission.remove(11, mine) == KILN_ERR_NOT_FOUND && admission.any(),
+              "retire after close_owner drains and removes the owner's entries, the other owner's stay");
+    }
     Once once;
     int candidate = 0;
     check(!once.should_fire(&candidate, 1, 7, 0, false), "non-handling part keeps the callback available");
