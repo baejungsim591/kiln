@@ -83,6 +83,12 @@ Path(sys.argv[2]).write_text(registration + "\n" + source[start:end])
 start = source.index("enum SlotKind")
 end = source.index("\nstd::unordered_map<uint32_t, int> g_slot_of", start)
 Path(sys.argv[3]).write_text(source[start:end])
+# bugs-1206: register_sync, take_off, release_owner and the owner-retiring observer
+start = source.index("KilnResult KILN_CALL t_native_register_sync(")
+retire = source[start:source.index("\nKilnResult KILN_CALL t_native_unregister(", start)]
+start = source.index("KilnResult release_owner(KilnOwner owner, int64_t wait_ns)")
+retire += "\n" + source[start:source.index("// since 0.2.0-dev.29 (see the table)\nKilnResult KILN_CALL t_native_attach(", start)]
+Path(sys.argv[2]).with_name("retire_under_test.h").write_text(retire)
 PYCODE
 g++ "${flags[@]}" -I"$out" "$here/registration_test.cpp" -o "$out/registration_test"
 "$out/registration_test"

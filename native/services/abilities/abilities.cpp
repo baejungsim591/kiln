@@ -48,6 +48,7 @@
 #include "services/kiln_types.h"
 #include "services/kiln_world.h"
 #include "verify.h"
+#include "../owner_retire.h"
 
 using namespace kab;
 
@@ -2501,6 +2502,7 @@ KilnResult KILN_CALL t_native_register_sync(KilnOwner owner, KilnStr name, uint3
     if (out_refusal) *out_refusal = KILN_NATIVE_REFUSED_NONE;
     if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;
     if (!g_have_natives) return KILN_ERR_UNAVAILABLE;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     const std::string_view n(name.ptr ? name.ptr : "", name.ptr ? name.len : 0);
     if (!fn || argc > 31 || !valid_native_name(n) || n.rfind("kiln.", 0) == 0) return KILN_ERR_INVALID_ARGUMENT;
     std::string why;
@@ -2592,8 +2594,7 @@ void KILN_CALL t_call_original(KilnNativeCall* c) {
 // inside after that keeps the owner's bindings and sets alive: the retirement is deferred, reported, and finished in a
 // later Pre when the gate is quiet (free_retired). On the tick thread in Pre or Post no impact_simulation slice runs,
 // so the wait ends at once there; the bound covers a caller that is not, and a call that never returns.
-KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
-    if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;  // never beside a running step, never from a call
+KilnResult release_owner(KilnOwner owner, int64_t wait_ns) {
     OwnerGate* gate = nullptr;
     {
         std::lock_guard lock(g_mu);
@@ -2613,7 +2614,7 @@ KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
         for (uint32_t h : touched) publish_set(h);
     }
     if (!gate) return KILN_OK;
-    if (gate_close_and_wait(*gate, kRetireWaitNs, now_ns, [] { SwitchToThread(); })) return KILN_OK;
+    if (gate_close_and_wait(*gate, wait_ns, now_ns, [] { SwitchToThread(); })) return KILN_OK;
     std::lock_guard lock(g_mu);
     g_deferred_owners.push_back(Deferred<KilnOwner>{gate, owner, g_step.load()});
     c_retire_deferred.fetch_add(1, std::memory_order_relaxed);
@@ -2621,6 +2622,27 @@ KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
          "take no new call; what they use stays until the calls leave (checked each Pre)",
          static_cast<unsigned long long>(owner), gate->inflight.load());
     return KILN_OK;
+}
+
+KilnResult KILN_CALL t_release_owner(KilnOwner owner) {
+    if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;  // never beside a running step, never from a call
+    return release_owner(owner, kRetireWaitNs);
+}
+
+// bugs-1206 (services/owner_retire.h): the core revoked `owner`: its gate closes at once (no new call enters its natives
+// or attachments, whatever thread this is), then release_owner's own path runs on the tick thread outside a native call
+// (at once there, else from a posted task) without waiting: a call still inside defers the rest to a quiet Pre.
+// Its later register_sync and attach answer KILN_ERR_REVOKED.
+void owner_retired(KilnOwner owner) {
+    if (on_tick() && t_slot < 0) release_owner(owner, 0);
+}
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    {
+        std::lock_guard lock(g_mu);
+        if (OwnerGate* gate = owner ? g_gates.find(owner) : nullptr) gate->closed.store(true, std::memory_order_seq_cst);
+    }
+    kiln::retire::on_tick<&owner_retired>(g_api, g_owner, owner, t_slot < 0);
 }
 
 // since 0.2.0-dev.29 (see the table)
@@ -2631,6 +2653,7 @@ KilnResult KILN_CALL t_native_attach(KilnOwner owner, uint32_t hash, const KilnN
     if (out) *out = 0;
     if (!on_tick() || t_slot >= 0) return KILN_ERR_WRONG_THREAD;
     if (!g_have_natives) return KILN_ERR_UNAVAILABLE;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (!fn || !out || stage < KILN_NATIVE_BEFORE || stage > KILN_NATIVE_AFTER ||
         (filter && (filter->size < sizeof(KilnNativeFilter) || filter->reserved != 0)))
         return KILN_ERR_INVALID_ARGUMENT;
@@ -3596,6 +3619,8 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
 
     KilnHandle h = 0;
     if (api->subscribe_tick(owner, KILN_TICK_PRE, &on_pre, nullptr, &h) != KILN_OK) return KILN_ERR_UNAVAILABLE;
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        logw("kiln.abilities: kiln.hooks has no owner cleanup: a revoked owner's natives stay until release_owner");
     iw::init(api, owner, &program_is_vanilla);  // the impact pool watch (inbox 116): read-only
     api->subscribe_world(owner, &on_world, nullptr, &h);
     logi("kiln.abilities: natives %s, programs %s, instances %s, attributes %s, sequences %s",

@@ -52,7 +52,51 @@ bool push_event(const KilnAbilityEvent&) { return event_room; }
 std::atomic<uint32_t> g_inflight{0};
 std::vector<const AttachSet*> g_retired;
 #include "registration_under_test.h"
+// bugs-1206: the core revokes an owner (retire_under_test.h: register_sync, take_off, release_owner, the observer)
+bool on_tick() { return true; }
+thread_local int t_slot = -1;
+const KilnApi* g_api = nullptr;
+KilnOwner g_owner = 1;
+int64_t now_ns() { return 0; }
+constexpr int64_t kRetireWaitNs = 0;
+void SwitchToThread() {}
+std::atomic<uint64_t> c_retire_deferred{0};
+std::vector<Attachment> g_attachments;
+void publish_set(uint32_t) {}
+void start_watchdog() {}
+void retry_waiting() {}
+#include "../../owner_retire.h"
+#include "retire_under_test.h"
+void owner_retire_test() {
+    static KilnApi api{};
+    api.on_tick_thread = [] { return true; };
+    g_api = &api;
+    g_have_natives = true;
+    const KilnNativeWrapFn fn = [](KilnNativeCall*, void*) {};
+    uint32_t hash = 0, refusal = 0;
+    assert(t_native_register_sync(9, KilnStr{"test.Retired", 12}, 0, fn, nullptr, &hash, &refusal) == KILN_OK);
+    Slot& slot = g_slots[g_slot_of.at(hash)];
+    OwnerGate* gate = slot.sync.load()->gate;
+    Attachment mine, other;
+    mine.owner = 9, mine.gate = gate, other.owner = 10, other.gate = g_gates.of(10);
+    g_attachments = {mine, other};
+    owner_retiring(9, nullptr);
+    assert(!gate_enter(*gate));                          // no call enters its natives or attachments any more
+    assert(slot.kind.load() == SLOT_DEAD && slot.sync.load() == nullptr);
+    assert(g_attachments.size() == 1 && g_attachments[0].owner == 10);
+    assert(t_native_register_sync(9, KilnStr{"test.Again", 10}, 0, fn, nullptr, &hash, &refusal) == KILN_ERR_REVOKED);
+    // a call of the owner still inside: nothing waits, the rest finishes in a quiet Pre (free_retired)
+    assert(t_native_register_sync(11, KilnStr{"test.Busy", 9}, 0, fn, nullptr, &hash, &refusal) == KILN_OK);
+    OwnerGate* busy = g_slots[g_slot_of.at(hash)].sync.load()->gate;
+    assert(gate_enter(*busy));
+    owner_retiring(11, nullptr);
+    assert(g_deferred_owners.size() == 1 && g_slots[g_slot_of.at(hash)].kind.load() == SLOT_DEAD);
+    gate_leave(*busy);
+    free_retired();
+    assert(g_deferred_owners.empty());
+}
 int main() {
+    owner_retire_test();
     // A thunk has loaded a binding but has not entered its owner's gate yet.
     auto* binding = new SyncBinding{nullptr, nullptr, g_gates.of(77), "test.Native"};
     g_retired_bindings.push_back(binding);
