@@ -38,6 +38,8 @@ struct Fake {
     signer: Signer,
     s: Mutex<State>,
     requests: Mutex<Vec<String>>,
+    /// A network for the timing test: each CDN download waits this long, then its bytes at this rate (bytes/s).
+    net: Mutex<Option<(std::time::Duration, u64)>>,
 }
 
 fn json(status: u16, v: Value) -> Result<Response> {
@@ -64,7 +66,7 @@ fn body_bytes(b: Body) -> Vec<u8> {
 
 impl Fake {
     fn new() -> Fake {
-        Fake { signer: Signer::new(3), s: Mutex::new(State::default()), requests: Mutex::new(Vec::new()) }
+        Fake { signer: Signer::new(3), s: Mutex::new(State::default()), requests: Mutex::new(Vec::new()), net: Mutex::new(None) }
     }
 
     fn files_of(index: &Value) -> Vec<(String, String, u64)> {
@@ -318,6 +320,9 @@ impl Transport for Fake {
         if r.status == 200 {
             if r.body.len() as u64 > max {
                 return Err(Error::new(ErrorCode::Refused, "too large"));
+            }
+            if let Some((wait, rate)) = *self.net.lock().unwrap() {
+                std::thread::sleep(wait + std::time::Duration::from_secs_f64(r.body.len() as f64 / rate.max(1) as f64));
             }
             sink.write_all(&r.body)?;
         }
@@ -1264,4 +1269,369 @@ fn updating_your_own_profile_waits_for_the_game_and_keeps_its_copy_on_disk_first
     let kept = at(up.backup.join(crate::profile::META)).expect("the copy of meta.json is flushed");
     let saved = at(a.profile(&pid).join(crate::profile::META)).expect("the profile is written durably");
     assert!(kept < saved, "{events:?}");
+}
+
+// ================================================================================================= timing
+
+// ================================================================================================= update without the game
+
+/// A client install this data folder knows (copy mode: no prefix needed), for activations.
+fn client_game(t: &Tmp, dirs: &DataDirs) -> GameInstall {
+    use crate::game::{GameKind, PathMode, Platform};
+    let game = t.0.join("game");
+    std::fs::create_dir_all(game.join("kiln")).unwrap();
+    std::fs::write(game.join("enshrouded.exe"), b"MZ").unwrap();
+    let g = GameInstall {
+        id: "g-upd".into(), kind: GameKind::Client, path: game, exe: "enshrouded.exe".into(), app_id: crate::CLIENT_APP_ID,
+        library: None, platform: Platform::Proton, prefix: None, build_id: None, exe_sha256: None, steam_flavor: None,
+        path_mode: PathMode::Copy, source: "manual".into(),
+    };
+    crate::game::write_record(dirs, &g, None).unwrap();
+    g
+}
+
+/// The mod archives fetched from the CDN so far (not the layer's, not the overrides').
+fn mod_downloads(fake: &Fake) -> Vec<String> {
+    fake.sent().into_iter().filter(|r| r.starts_with("GET cdn.crucible.test/f/")).collect()
+}
+
+/// A friend with version 1 (alpha, beta) loaded in a game, and the creator's version 2 that adds gamma (and `more`).
+fn loaded_friend<'a>(t: &Tmp, fake: &'a Fake, ep: &'a Endpoints, more: &[&str]) -> (DataDirs, Crucible<'a>, String, GameInstall, String) {
+    let (a, pid) = creator(t);
+    let ca = Crucible::new(ep, fake, "0.2.0-dev").with_session(Some(KEY.into()));
+    let r1 = share(&a, &ca, &ShareRequest { profile: pid.clone(), ..Default::default() }, None, &mut NoProgress).unwrap();
+    let b = DataDirs::at(t.0.join("friend"));
+    let cb = Crucible::new(ep, fake, "0.2.0-dev");
+    let ir = install(&b, &cb, None, &InstallRequest { target: r1.version.id.clone(), consent: true, play: Some(false), ..Default::default() }, None, false, &mut NoProgress).unwrap();
+    let g = client_game(t, &b);
+    crate::profile::activate(&b, &ir.profile.id, &g).unwrap();
+    let mut ids = vec!["gamma"];
+    ids.extend_from_slice(more);
+    add_mods(&a, &pid, &t.0, &ids);
+    let r2 = share(&a, &ca, &ShareRequest { profile: pid, ..Default::default() }, None, &mut NoProgress).unwrap();
+    (b, cb, ir.profile.id, g, r2.version.id)
+}
+
+fn game_profile(g: &GameInstall) -> String {
+    std::fs::read_to_string(g.path.join("kiln").join("profile.json")).unwrap()
+}
+
+/// (owner 12-06) Update with the game closed: the screen downloads no mod, Update downloads only the new one (the
+/// others come from the Library, never copied or imported again), the profile is written into the game it is loaded
+/// on, and Play finds nothing left to do.
+#[test]
+fn an_update_downloads_only_what_changed_and_leaves_play_nothing_to_do() {
+    let t = tmp("upnow");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let (b, cb, pid, g, vid) = loaded_friend(&t, &fake, &ep, &[]);
+    assert!(!game_profile(&g).contains("gamma"));
+    let before = mod_downloads(&fake).len();
+    let plan = update_plan(&b, &cb, &pid, &mut NoProgress).unwrap();
+    assert_eq!(mod_downloads(&fake).len(), before, "the update screen downloads no mod");
+    assert_eq!(plan.plan.mods.added.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["gamma"]);
+    assert!(plan.download > 0 && plan.download < 10_000, "only gamma's archive: {}", plan.download);
+    assert!(!root(&b).join("packs").join(format!("{vid}.plan.{}", pack::EXTENSION)).exists(), "the plan's pack is not kept");
+
+    let mut stages = Stages::default();
+    let done = update_now(&b, &cb, &UpdateRequest { profile: pid.clone(), version_id: vid.clone(), consent: true, ..Default::default() }, &mut |_| Ok(false), &mut stages).unwrap();
+    let got = mod_downloads(&fake);
+    assert_eq!(got.len(), before + 1, "only gamma downloaded: {got:?}");
+    let u = done.updated.as_ref().expect("updated");
+    assert!(done.waiting.is_none());
+    assert_eq!(u.instance.version, "1.0.1");
+    assert_eq!(u.imported.iter().filter(|r| !r.id.starts_with("pack.")).map(|r| r.id.as_str()).collect::<Vec<_>>(), ["gamma"], "alpha and beta are not imported again");
+    assert!(u.profile.mods.kiln.iter().any(|m| m.id == "gamma"));
+    assert_eq!((done.activated.len(), done.not_activated.len()), (1, 0), "{:?}", done.not_activated);
+    assert!(done.downloaded > 0);
+    assert_eq!(stages.0, ["download", "check", "import", "apply", "game"]);
+    // the game folder has the new version now; Play has nothing to write again
+    assert!(game_profile(&g).contains("gamma"));
+    assert!(crate::profile::refresh_active(&b, &g).unwrap().is_none());
+    assert!(pack::queued(&b).unwrap().is_empty());
+    assert!(!root(&b).join("packs").join(format!("{vid}.update.{}", pack::EXTENSION)).exists(), "the thin pack is not kept");
+    assert!(updates(&b, &cb).unwrap().is_empty());
+    // undo still brings version 1 back
+    let back = pack::undo(&b, &pid).unwrap();
+    assert!(!back.mods.kiln.iter().any(|m| m.id == "gamma"));
+}
+
+#[derive(Default)]
+struct Stages(Vec<String>);
+impl Progress for Stages {
+    fn report(&mut self, _: Option<f32>, _: &str) {}
+    fn stage(&mut self, id: &str) {
+        if self.0.last().map(String::as_str) != Some(id) {
+            self.0.push(id.to_string());
+        }
+    }
+}
+
+/// (owner 12-06) Update while the game runs with the profile: only the safe part (the new mod downloaded and checked
+/// into the Library); the profile, its instance and the game folder stay as they are, and the update waits. The next
+/// Play applies it without downloading anything; while the game still runs it is refused.
+#[test]
+fn an_update_while_the_game_runs_waits_and_the_next_play_applies_it() {
+    let t = tmp("upqueue");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let (b, cb, pid, g, vid) = loaded_friend(&t, &fake, &ep, &[]);
+    let game_file = game_profile(&g);
+    let profile_before = crate::profile::get(&b, &pid).unwrap();
+    let gid = g.id.clone();
+    let mut runs = |x: &GameInstall| Ok(x.id == gid);
+    let mut stages = Stages::default();
+    let done = update_now(&b, &cb, &UpdateRequest { profile: pid.clone(), version_id: vid.clone(), consent: true, ..Default::default() }, &mut runs, &mut stages).unwrap();
+    assert!(done.updated.is_none());
+    let w = done.waiting.as_ref().expect("waiting");
+    assert_eq!((w.game.as_str(), w.version.as_str()), ("g-upd", "1.0.1"));
+    assert!(w.imported.iter().any(|r| r.id == "gamma"), "{:?}", w.imported);
+    assert!(done.activated.is_empty());
+    assert_eq!(stages.0, ["download", "check", "import"]);
+    // nothing the game holds changed
+    assert_eq!(game_profile(&g), game_file);
+    assert_eq!(crate::profile::get(&b, &pid).unwrap().mods, profile_before.mods);
+    assert_eq!(pack::instance(&b, &pid).unwrap().unwrap().version, "1.0.0");
+    let q = pack::queued(&b).unwrap();
+    assert_eq!(q.len(), 1);
+    assert_eq!((q[0].0.as_str(), q[0].1.version.as_str(), q[0].1.version_id.as_deref()), (pid.as_str(), "1.0.1", Some(vid.as_str())));
+
+    // Play while it still runs: refused, still waiting
+    let e = pack::apply_queued(&b, &pid, &mut runs, &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::GameRunning);
+    assert_eq!(pack::queued(&b).unwrap().len(), 1);
+    // the game closed: Play applies it from the Library, nothing downloaded
+    let sent = fake.sent().len();
+    let applied = pack::apply_queued(&b, &pid, &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(fake.sent().len(), sent, "nothing downloaded at Play");
+    assert_eq!(applied.updated.as_ref().unwrap().instance.version, "1.0.1");
+    assert_eq!(applied.activated.len(), 1);
+    assert!(game_profile(&g).contains("gamma"));
+    assert!(pack::queued(&b).unwrap().is_empty());
+    assert!(!root(&b).join("packs").join(format!("{vid}.update.{}", pack::EXTENSION)).exists(), "the thin pack goes once applied");
+}
+
+/// A download that fails part way (one of several at once is corrupted) leaves the version the player had, loaded and
+/// usable; a second try downloads only what is still missing.
+#[test]
+fn a_failed_update_download_leaves_the_old_version() {
+    let t = tmp("upfail");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let (b, cb, pid, g, vid) = loaded_friend(&t, &fake, &ep, &["delta", "epsilon", "zeta", "eta"]);
+    let game_file = game_profile(&g);
+    let sha = cb.index(&vid).unwrap().0.mods.iter().find(|m| m.id == "epsilon").unwrap().file.clone().unwrap().sha256;
+    fake.s.lock().unwrap().tamper = Some(sha);
+    let e = update_now(&b, &cb, &UpdateRequest { profile: pid.clone(), version_id: vid.clone(), consent: true, ..Default::default() }, &mut |_| Ok(false), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::HashMismatch, "{e:?}");
+    assert!(e.message.contains("didn't download correctly"), "{}", e.message);
+    assert_eq!(pack::instance(&b, &pid).unwrap().unwrap().version, "1.0.0");
+    assert!(!crate::profile::get(&b, &pid).unwrap().mods.kiln.iter().any(|m| m.id == "gamma"));
+    assert_eq!(game_profile(&g), game_file);
+    assert!(crate::profile::refresh_active(&b, &g).unwrap().is_none(), "the old version still plays as it was");
+    assert!(pack::queued(&b).unwrap().is_empty());
+    // fixed: the next try finishes
+    fake.s.lock().unwrap().tamper = None;
+    let done = update_now(&b, &cb, &UpdateRequest { profile: pid.clone(), version_id: vid, consent: true, ..Default::default() }, &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(done.updated.unwrap().instance.version, "1.0.1");
+}
+
+/// A .kilnpack file of a newer version, updated from the launcher with the game closed and while it runs.
+#[test]
+fn a_newer_pack_file_updates_now_or_waits_for_the_game() {
+    let t = tmp("upfile");
+    let (a, pid) = creator(&t);
+    let built1 = pack::build(&a, &pack::BuildRequest { profile: pid.clone(), version: "1.0.0".into(), ..Default::default() }, &t.0.join("out1"), &mut NoProgress).unwrap();
+    let f = DataDirs::at(t.0.join("friend"));
+    let fi = pack::install(&f, None, &pack::InstallRequest { source: ModpackSource::Path { path: built1.file.clone(), sha256: None }, consent: true, allow_http: false,
+        name: None, optional: BTreeMap::new(), activate: None }, &mut NoProgress).unwrap();
+    let g = client_game(&t, &f);
+    crate::profile::activate(&f, &fi.profile.id, &g).unwrap();
+    add_mods(&a, &pid, &t.0, &["gamma"]);
+    let built2 = pack::build(&a, &pack::BuildRequest { profile: pid.clone(), version: "1.1.0".into(), ..Default::default() }, &t.0.join("out2"), &mut NoProgress).unwrap();
+    let preview = pack::inspect(&f, &built2.file, None).unwrap();
+    assert_eq!((preview.instance.as_deref(), preview.installed.as_deref(), preview.installed_version), (Some(fi.profile.id.as_str()), Some("1.0.0"), false));
+    let req = pack::UpdateRequest { profile: fi.profile.id.clone(), source: ModpackSource::Path { path: built2.file.clone(), sha256: None }, consent: true,
+        allow_http: false, optional: BTreeMap::new(), resolve: BTreeMap::new(), all: None, drop: Vec::new() };
+    // while the game runs: gamma into the Library, the update waits (the file stays where the player has it)
+    let w = pack::update_now(&f, &req, &mut |_| Ok(true), &mut NoProgress).unwrap();
+    assert_eq!(w.waiting.as_ref().unwrap().version, "1.1.0");
+    assert!(!game_profile(&g).contains("gamma"));
+    assert_eq!(pack::queued(&f).unwrap().len(), 1);
+    let applied = pack::apply_queued(&f, &fi.profile.id, &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(applied.updated.unwrap().instance.version, "1.1.0");
+    assert!(game_profile(&g).contains("gamma"));
+    assert!(built2.file.exists(), "the player's own file is never removed");
+    // undo, then the update with the game closed: done at once, written into the game
+    pack::undo(&f, &fi.profile.id).unwrap();
+    let done = pack::update_now(&f, &req, &mut |_| Ok(false), &mut NoProgress).unwrap();
+    assert_eq!(done.updated.as_ref().unwrap().instance.version, "1.1.0");
+    assert!(done.updated.unwrap().imported.iter().all(|r| r.id != "alpha" && r.id != "beta"), "unchanged mods are not imported again");
+    assert_eq!(done.activated.len(), 1);
+    assert!(crate::profile::refresh_active(&f, &g).unwrap().is_none());
+}
+
+
+/// A mod shaped like a real one: `files` files of `bytes` in all (incompressible, like models and textures), a
+/// kiln.mod.json, its first file the entry DLL. `salt` changes every byte (a new build of the mod).
+fn shaped_mod(root: &Path, id: &str, version: &str, files: usize, bytes: u64, salt: u64) -> PathBuf {
+    let d = root.join(format!("shaped/{id}-{version}"));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("assets/models")).unwrap();
+    std::fs::write(d.join("kiln.mod.json"), format!(r#"{{ "id": "{id}", "version": "{version}", "apiVersion": "0.2", "entryAssembly": "M.dll", "side": "both" }}"#)).unwrap();
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15 ^ salt ^ id.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
+    let each = (bytes / files.max(1) as u64).max(1);
+    for i in 0..files {
+        let name = if i == 0 { "M.dll".to_string() } else { format!("assets/models/part-{i:04}.glb") };
+        let mut b = Vec::with_capacity(each as usize);
+        while (b.len() as u64) < each {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            b.extend_from_slice(&x.to_le_bytes());
+        }
+        b.truncate(each as usize);
+        std::fs::write(d.join(name), b).unwrap();
+    }
+    d
+}
+
+/// The mods of a big pack: our own mods' shapes (dressed-to-kill, kindred-flame, shaper, storage-terminal, kilnwarden,
+/// large-watering-can as their 32.24 .kiln files hold them: files, unpacked bytes) and content mods of the size players'
+/// packs carry (models, textures, music), 18 mods, about 118 MB in 880 files.
+const SHAPES: &[(&str, usize, u64)] = &[
+    ("dressed-to-kill", 11, 1_914_782), ("kiln-kindred-flame", 5, 253_909), ("kiln-shaper", 12, 2_649_230),
+    ("kiln-storage-terminal", 30, 4_013_348), ("kilnwarden", 29, 6_571_348), ("large-watering-can", 4, 90_160),
+    ("emberwood-models", 120, 24_000_000), ("isle-textures", 200, 30_000_000), ("fauna-pack", 60, 12_000_000),
+    ("castle-kit", 80, 16_000_000), ("music-pack", 15, 18_000_000), ("ui-icons", 300, 3_000_000),
+    ("tweaks-a", 3, 20_000), ("tweaks-b", 3, 20_000), ("tweaks-c", 3, 20_000), ("tweaks-d", 3, 20_000), ("tweaks-e", 3, 20_000), ("tweaks-f", 3, 20_000),
+];
+
+fn shaped_profile(dirs: &DataDirs, pid: &str, root: &Path, mods: &[(&str, &str, usize, u64, u64)]) {
+    let paths: Vec<PathBuf> = mods.iter().map(|(id, v, n, b, salt)| shaped_mod(root, id, v, *n, *b, *salt)).collect();
+    let r = crate::library::import(dirs, &paths, &mut NoProgress).unwrap();
+    let mut p = crate::profile::get(dirs, pid).unwrap();
+    p.mods.kiln.clear();
+    for (id, v, ..) in mods {
+        let lr = r.imported.iter().chain(&r.existing).find(|l| l.id == *id && l.version == *v).unwrap();
+        p.mods.kiln.push(crate::profile::ProfileMod { id: lr.id.clone(), version: lr.version.clone(), hash: lr.hash.clone(), enabled: true });
+    }
+    crate::profile::save(dirs, &p).unwrap();
+}
+
+/// Progress that keeps when each step began (the timing test's "where the time goes").
+struct Clock {
+    t0: std::time::Instant,
+    steps: Vec<(f64, String)>,
+}
+impl Clock {
+    fn new() -> Clock {
+        Clock { t0: std::time::Instant::now(), steps: Vec::new() }
+    }
+    fn ms(&self) -> f64 {
+        self.t0.elapsed().as_secs_f64() * 1000.0
+    }
+    fn print(&self, what: &str) {
+        eprintln!("TIMING {what}: {:.0} ms", self.ms());
+        // each distinct step once, with the time it began (a download's per-mod lines folded into one)
+        let mut last = String::new();
+        for (at, m) in &self.steps {
+            let key: String = m.split_whitespace().take(1).collect();
+            if key != last {
+                eprintln!("TIMING   {at:>8.0} ms  {m}");
+                last = key;
+            }
+        }
+    }
+}
+impl Progress for Clock {
+    fn report(&mut self, _: Option<f32>, message: &str) {
+        let at = self.ms();
+        self.steps.push((at, message.to_string()));
+    }
+    fn stage(&mut self, id: &str) {
+        let at = self.ms();
+        self.steps.push((at, format!("[stage {id}]")));
+    }
+}
+
+/// Where an update of a big pack spends its time (owner 12-06: "crucible pack updates need to be quicker"). Not a gate:
+/// `cargo test -p kiln-manage --features full --lib crucible::tests::timing -- --ignored --nocapture`, numbers in
+/// /mnt/Dongus/kiln-wave/dev32/out/crucible-update/FINDINGS.md. A friend has version 1 of an 18-mod, ~118 MB pack; the
+/// creator's version 2 updates two mods, adds one and removes one. Downloads over a modelled network: 60 ms a request,
+/// 30 MB/s a connection.
+#[test]
+#[ignore]
+fn timing_an_update_of_a_big_pack() {
+    let t = tmp("timing");
+    let fake = Fake::new();
+    let ep = endpoints(&fake.signer.key);
+    let a = DataDirs::at(t.0.join("creator"));
+    let pid = crate::profile::create(&a, "Big pack", None).unwrap().id;
+    let v1: Vec<(&str, &str, usize, u64, u64)> = SHAPES.iter().map(|(id, n, b)| (*id, "1.0.0", *n, *b, 0)).collect();
+    shaped_profile(&a, &pid, &t.0, &v1);
+    let ca = Crucible::new(&ep, &fake, "0.2.0-dev").with_session(Some(KEY.into()));
+    share(&a, &ca, &ShareRequest { profile: pid.clone(), ..Default::default() }, None, &mut NoProgress).unwrap();
+    // the friend installs version 1 (Crucible), a second friend from the .kilnpack file
+    let b = DataDirs::at(t.0.join("friend"));
+    let cb = Crucible::new(&ep, &fake, "0.2.0-dev");
+    *fake.net.lock().unwrap() = Some((std::time::Duration::from_millis(60), 30_000_000));
+    let code = fake.s.lock().unwrap().packs.values().next().unwrap().0.clone();
+    let (p, _) = preview(&b, &cb, &code, None).unwrap();
+    let mut c = Clock::new();
+    let ir = install(&b, &cb, None, &InstallRequest { target: p.version.id.clone(), consent: true, ..Default::default() }, None, false, &mut c).unwrap();
+    c.print("install v1 from Crucible (reference)");
+    let f = DataDirs::at(t.0.join("filefriend"));
+    let built1 = pack::build(&a, &pack::BuildRequest { profile: pid.clone(), version: "1.0.0".into(), ..Default::default() }, &t.0.join("out1"), &mut NoProgress).unwrap();
+    let fi = pack::install(&f, None, &pack::InstallRequest { source: ModpackSource::Path { path: built1.file.clone(), sha256: None }, consent: true, allow_http: false, name: None, optional: BTreeMap::new(), activate: None }, &mut NoProgress).unwrap();
+
+    // version 2: storage-terminal and kilnwarden rebuilt, a new mod, tweaks-f gone
+    let mut v2: Vec<(&str, &str, usize, u64, u64)> = v1.iter().filter(|m| m.0 != "tweaks-f").cloned().collect();
+    for m in v2.iter_mut().filter(|m| m.0 == "kiln-storage-terminal" || m.0 == "kilnwarden") {
+        m.1 = "1.1.0";
+        m.4 = 7;
+    }
+    v2.push(("kiln-new-thing", "1.0.0", 6, 800_000, 0));
+    shaped_profile(&a, &pid, &t.0, &v2);
+    *fake.net.lock().unwrap() = None;
+    share(&a, &ca, &ShareRequest { profile: pid.clone(), ..Default::default() }, None, &mut NoProgress).unwrap();
+    *fake.net.lock().unwrap() = Some((std::time::Duration::from_millis(60), 30_000_000));
+
+    let total = std::time::Instant::now();
+    let c = Clock::new();
+    let ups = updates(&b, &cb).unwrap();
+    assert_eq!(ups.len(), 1);
+    c.print("check for updates");
+    let mut c = Clock::new();
+    let plan = update_plan(&b, &cb, &ir.profile.id, &mut c).unwrap();
+    c.print("open the update screen (update_plan)");
+    assert_eq!(plan.plan.mods.updated.len(), 2);
+    let mut c = Clock::new();
+    let done = update(&b, &cb, &UpdateRequest { profile: ir.profile.id.clone(), version_id: plan.version_id.clone(), consent: true, ..Default::default() }, &mut c).unwrap();
+    c.print("press Update (update)");
+    assert_eq!(done.instance.version, "1.0.1");
+    eprintln!("TIMING Crucible update, screen + Update: {:.0} ms", total.elapsed().as_secs_f64() * 1000.0);
+
+    // the same version 2 as a .kilnpack file dropped on the launcher
+    let built2 = pack::build(&a, &pack::BuildRequest { profile: pid.clone(), version: "1.0.1".into(), ..Default::default() }, &t.0.join("out2"), &mut NoProgress).unwrap();
+    let total = std::time::Instant::now();
+    let c = Clock::new();
+    let fp = pack::plan_update(&f, &fi.profile.id, &built2.file, None, &BTreeMap::new()).unwrap();
+    c.print("file: the update plan");
+    assert_eq!(fp.mods.updated.len(), 2);
+    let mut c = Clock::new();
+    let fd = pack::update(&f, &pack::UpdateRequest { profile: fi.profile.id.clone(), source: ModpackSource::Path { path: built2.file.clone(), sha256: None }, consent: true,
+        allow_http: false, optional: BTreeMap::new(), resolve: BTreeMap::new(), all: None, drop: Vec::new() }, &mut c).unwrap();
+    c.print("file: the update");
+    assert_eq!(fd.instance.version, "1.0.1");
+    eprintln!("TIMING file update, plan + update: {:.0} ms", total.elapsed().as_secs_f64() * 1000.0);
+    let cache: u64 = walk_size(&b.root.join("crucible/packs"));
+    eprintln!("TIMING assembled packs kept in <data>/crucible/packs: {} MB", cache / 1_000_000);
+}
+
+fn walk_size(p: &Path) -> u64 {
+    std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| {
+        let m = e.metadata().unwrap();
+        if m.is_dir() { walk_size(&e.path()) } else { m.len() }
+    }).sum()
 }
