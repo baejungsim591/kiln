@@ -110,6 +110,11 @@ pub struct Outcome {
     /// (phase `aside`). More than one: each patches the game files; `reason` says to keep one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub loaders: Vec<String>,
+    /// kiln-eml: EMF's own loader running next to Kiln (0.2.0-dev.32.25): its file, as kiln-core found it in this process
+    /// and said in kiln.log. It may build the game's mod data too; Repair in the Kiln launcher fixes that. kiln-eml runs
+    /// all the same.
+    #[serde(rename = "emfLoader", skip_serializing_if = "Option::is_none")]
+    pub emf_loader: Option<String>,
     pub mods: Vec<Entry>,
     // kiln-eml: only in the state file of a run that is going on (`phase: running`): what it is doing (progress.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -137,6 +142,7 @@ impl Outcome {
             sf_displaced: Vec::new(),
             generation: None,
             loaders: Vec::new(),
+            emf_loader: None,
             stale_backup: false,
             recovery: None,
             mods,

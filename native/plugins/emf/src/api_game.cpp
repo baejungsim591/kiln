@@ -1363,6 +1363,11 @@ void api_notify(const char* fmt, ...) {
 // mod's note: it is one long sentence, shown once per session.
 void core_note(std::string_view text) {
     logf(KILN_LOG_INFO, "[note] %.*s", static_cast<int>(text.size()), text.data());
+    screen_note(text);
+}
+
+// core_note's on-screen part alone: for a sentence kiln.log has from kiln-core already. Any thread.
+void screen_note(std::string_view text) {
     if (!S.ui) return;
     std::lock_guard lock(g_hud_mutex);
     g_notes.push_back({std::string(text), 0});
