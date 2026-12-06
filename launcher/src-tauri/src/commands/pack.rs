@@ -74,7 +74,59 @@ pub async fn pack_update(app: AppHandle, request: pack::UpdateRequest) -> Result
     }
     local(&request.source)?;
     let d = blocking(dirs).await?;
-    Ok(spawn_task(&app, "pack_update", "Updating a pack".into(), move |p| to_value(pack::update(&d, &request, p)?)))
+    // the launcher's Update (never a start): with the game closed the update and the profile written into the game;
+    // while the game runs with the profile, the new mods into the Library and the update queued for the next Play
+    Ok(spawn_task(&app, "pack_update", "Updating a pack".into(), move |p| {
+        let r = pack::update_now(&d, &request, &mut game_runs, p)?;
+        log_outcome(&request.profile, &r);
+        to_value(r)
+    }))
+}
+
+/// Whether a game's process runs (the update's "the game holds the profile" check).
+pub(crate) fn game_runs(g: &kiln_manage::game::GameInstall) -> Result<bool, Error> {
+    Ok(kiln_manage::proc::find_game(g)?.is_some())
+}
+
+/// The launcher log's line for an update.
+pub(crate) fn log_outcome(pid: &str, r: &pack::UpdateOutcome) {
+    let line = match (&r.updated, &r.waiting) {
+        (Some(u), _) => format!("profile {pid} updated to {} {} in {} ms ({} bytes downloaded, {} new in the Library, written into {} game(s){})",
+            u.instance.name, u.instance.version, r.took_ms, r.downloaded, u.imported.len(), r.activated.len(),
+            if r.not_activated.is_empty() { String::new() } else { format!("; not now: {}", r.not_activated.join("; ")) }),
+        (None, Some(w)) => format!("profile {pid}: {} staged in {} ms while {} runs ({} new in the Library); applied at the next Play", w.version, r.took_ms, w.game, w.imported.len()),
+        (None, None) => format!("profile {pid}: nothing updated"),
+    };
+    super::app::launcher_log("pack", &line);
+    for a in &r.activated {
+        super::profile::log_notes(a);
+    }
+}
+
+/// The updates that wait for the game to close (asked while it ran): (profile id, what waits).
+#[tauri::command]
+pub async fn pack_queued() -> Result<Vec<(String, pack::Queued)>, Error> {
+    blocking(|| pack::queued(&dirs()?)).await
+}
+
+/// Applies the updates waiting for the profiles loaded on this game (Play's first step when there are any; a task,
+/// result `UpdateOutcome[]`): from the Library and the pinned pack file, nothing downloaded, then the profile written
+/// into the game. Refused while the game runs.
+#[tauri::command]
+pub async fn pack_apply_queued(app: AppHandle, game_id: String) -> Result<TaskId, Error> {
+    let d = blocking(dirs).await?;
+    Ok(spawn_task(&app, "pack_apply_queued", "Applying a pack update".into(), move |p| {
+        let mut out = Vec::new();
+        for (pid, _) in pack::queued(&d)? {
+            if !pack::games_of(&d, &pid)?.iter().any(|g| g.id == game_id) {
+                continue;
+            }
+            let r = pack::apply_queued(&d, &pid, &mut game_runs, p)?;
+            log_outcome(&pid, &r);
+            out.push(r);
+        }
+        to_value(out)
+    }))
 }
 
 #[tauri::command]

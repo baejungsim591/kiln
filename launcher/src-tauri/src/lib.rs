@@ -399,6 +399,8 @@ pub fn run() {
             commands::pack::pack_lacking,
             commands::pack::pack_update_plan,
             commands::pack::pack_update,
+            commands::pack::pack_queued,
+            commands::pack::pack_apply_queued,
             commands::pack::pack_undo,
             commands::pack::pack_uninstall,
             commands::pack::pack_build,
