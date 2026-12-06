@@ -317,8 +317,8 @@ void v40_checks(EmfWorld* w) {
     double mx = 7, mz = 9;
     check(!A->map_cursor(&mx, &mz) && mx == 7 && mz == 9 && !A->on_map_click([](const EmfMapClick*, void*) { ++g_v40_callbacks; }, nullptr) &&
               !A->map_action("probe", "Probe", 0, [](EmfWorld*, const EmfMapDone*, void*) { ++g_v40_callbacks; }, nullptr) &&
-              !A->ground_at(w, 0, 0, [](EmfWorld*, const EmfGround*, void*) { ++g_v40_callbacks; }, nullptr),
-          "map: map_cursor, on_map_click, map_action, ground_at answer false");
+              !A->ground_at(w, -1, -1, [](EmfWorld*, const EmfGround*, void*) { ++g_v40_callbacks; }, nullptr),
+          "map: map_cursor, on_map_click, map_action answer false; ground_at refuses a spot outside the world");
     EmfPlayerView view{};
     view.size = sizeof view;
     float explored = 4;

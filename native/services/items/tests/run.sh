@@ -112,7 +112,10 @@ else
 fi
 echo "== build_sources_sigdb_test.py"
 if [[ -n ${KILN_CLIENT_EXE:-} && -n ${KILN_SERVER_EXE:-} ]]; then
-  python3 -I "$here/build_sources_sigdb_test.py" --client "$KILN_CLIENT_EXE" --server "$KILN_SERVER_EXE" || fail=1
+  # GitHub #189: KILN_CLIENT_NEW_EXE / KILN_SERVER_NEW_EXE add a client or server of the 12-01 game update on (their two
+  # building layouts captured: the cursor query's material +0x78, the build menu's 0xa20-byte groups)
+  python3 -I "$here/build_sources_sigdb_test.py" --client "$KILN_CLIENT_EXE" --server "$KILN_SERVER_EXE" \
+    ${KILN_CLIENT_NEW_EXE:+--client-new "$KILN_CLIENT_NEW_EXE"} ${KILN_SERVER_NEW_EXE:+--server-new "$KILN_SERVER_NEW_EXE"} || fail=1
 else
   echo "SKIP build sources signatures: supply KILN_CLIENT_EXE and KILN_SERVER_EXE static copies"
 fi

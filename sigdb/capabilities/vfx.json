@@ -13,12 +13,12 @@
       "writes": [
         {
           "what": "blocks' VFX registered",
-          "at": "native/services/vfx/boot.cpp:909"
+          "at": "native/services/vfx/boot.cpp:910"
         }
       ],
       "evidence": [
-        "native/services/vfx/boot.cpp:909",
-        "native/services/vfx/boot.cpp:1739"
+        "native/services/vfx/boot.cpp:910",
+        "native/services/vfx/boot.cpp:1740"
       ],
       "confidence": "guess",
       "note": "blocks' VFX registered into the game's VFX resources at boot"
@@ -106,8 +106,8 @@
         ]
       },
       "evidence": [
-        "native/services/vfx/boot.cpp:908",
-        "native/services/vfx/boot.cpp:1738",
+        "native/services/vfx/boot.cpp:909",
+        "native/services/vfx/boot.cpp:1739",
         "native/services/vfx/game.cpp:586-588"
       ],
       "confidence": "guess",

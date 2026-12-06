@@ -261,6 +261,68 @@ int main() {
         G.fill_items_ok = true;
     }
 
+    // ---- 0.2.0-dev.32.24: a recipe fill's guards (KILN_STATION_FILL_IF_SELECTED, KILN_STATION_FILL_IF_USE_ALL), read from
+    // the FactoryStation bytes of the fill's own program (run_fill) and of plan: a refusal moves nothing and calls no game
+    // function; a guard that passes goes on to the recipe (this fixture has no recipe registry: NO_RECIPE says it got there) ----
+    {
+        reset();
+        G.fs_use_all = 0x0f; G.fs_next = 0x20; G.fs_next_sel = 0x24;  // stopped (0x10) = use_all + 1, as the game's layout
+        constexpr uint32_t SELECTED = 0x5568cc2b, OLD = 0x0d1c7a11;
+        CHECK((t_fill_flags() & (KILN_STATION_FILL_IF_SELECTED | KILN_STATION_FILL_IF_USE_ALL)) ==
+              (KILN_STATION_FILL_IF_SELECTED | KILN_STATION_FILL_IF_USE_ALL));
+        auto recipe_fill = [&](uint32_t recipe, uint32_t flags) {
+            fixture::calls.clear(); fixture::commits = fixture::rollbacks = 0;
+            Req q{}; q.r.size = sizeof q.r; q.r.action = KILN_STATION_FILL; q.r.flags = flags; q.r.station = STATION;
+            q.r.crafts = 2; q.r.recipe = recipe; q.r.player = PLAYER;
+            q.r.choices[0].category = recipe ? 0xee5ae93f : 0;  // Busy Hands' alternative: choices never take part in a guard
+            CHECK(request_valid(q.r));
+            KilnStationResult res = result_for(q);
+            run_fill(run, q, &res);
+            KilnStationPlan p{}; p.size = sizeof p;
+            CHECK(t_plan(&q.r, &p) == KILN_OK && p.status == res.status && std::strcmp(p.message, res.message) == 0);
+            CHECK(fixture::calls.empty() && fixture::commits == 0 && unchanged());
+            return res;
+        };
+        auto refused = [](const KilnStationResult& r, const char* why) {
+            return r.status == KILN_STATION_REFUSED && r.game_error == 0 && std::strstr(r.message, why) != nullptr;
+        };
+        auto passed = [](const KilnStationResult& r) {
+            return r.status == KILN_STATION_NO_RECIPE && std::strstr(r.message, "registry") != nullptr;
+        };
+        const uint32_t S = KILN_STATION_FILL_IF_SELECTED, U = KILN_STATION_FILL_IF_USE_ALL;
+        wr(fs, G.fs_next, SELECTED); fs[G.fs_use_all] = 1;
+        CHECK(passed(recipe_fill(SELECTED, S | U)));  // the normal pass: still selected, the switch on
+        CHECK(passed(recipe_fill(OLD, 0)));           // no guard: the old meaning (any recipe; the workshop decides)
+        CHECK(passed(recipe_fill(0, S | U)));         // recipe 0 is the selected one
+        // the player selected another recipe between the mod's read and the fill
+        CHECK(refused(recipe_fill(OLD, S), "the station's recipe changed: 0x5568cc2b is selected now, not 0x0d1c7a11"));
+        CHECK(refused(recipe_fill(OLD, S | U), "recipe changed"));
+        CHECK(passed(recipe_fill(OLD, U)));  // IF_USE_ALL alone does not compare recipes
+        wr(fs, G.fs_next, uint32_t{0});      // ... or cleared it
+        CHECK(refused(recipe_fill(OLD, S), "none is selected now, not 0x0d1c7a11"));
+        // the station's "use all ingredient options" went off
+        wr(fs, G.fs_next, SELECTED); fs[G.fs_use_all] = 0;
+        CHECK(refused(recipe_fill(SELECTED, U), "use all ingredient options is off"));
+        CHECK(refused(recipe_fill(SELECTED, S | U), "use all ingredient options is off"));
+        CHECK(refused(recipe_fill(0, U), "use all ingredient options is off"));
+        CHECK(passed(recipe_fill(SELECTED, S)));
+        // a dry run is refused the same way
+        CHECK(refused(recipe_fill(SELECTED, U | KILN_STATION_DRY_RUN), "use all ingredient options is off"));
+        // an item fill takes neither guard; the item-only build (no resolved recipe stack) names neither
+        {
+            KilnStationRequest r = request(2, S);
+            uint64_t ticket = 0;
+            CHECK(!request_valid(r) && t_submit(10, &r, nullptr, nullptr, &ticket) == KILN_ERR_INVALID_ARGUMENT && ticket == 0);
+            KilnStationPlan p{}; p.size = sizeof p;
+            CHECK(t_plan(&r, &p) == KILN_ERR_INVALID_ARGUMENT);
+            G.stack_layout.ok = false;
+            CHECK((t_fill_flags() & KILN_STATION_FILL_ITEM) && !(t_fill_flags() & (S | U)));
+            G.stack_layout.ok = true;
+        }
+        std::memset(fs, 0, sizeof fs); fs[kFsState] = 1;
+        G.fs_use_all = G.fs_next = G.fs_next_sel = 0;
+    }
+
     // ---- the bag and the Magic chest cover it: the game's own call alone, as the press would have run it ----
     reset();
     KilnStationResult res = fill(4);

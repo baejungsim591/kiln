@@ -24,7 +24,7 @@
 // and since 0.2.0-dev.31.13: the seven v32 buff functions (api_buffs.cpp, fill_buffs), v35 player_view (api_view.cpp,
 // fill_view), the six v33 marker functions (api_markers.cpp, fill_markers) and the six v39/v40 order functions
 // (api_orders.cpp, fill_orders). fill_map (api_map.cpp) replaces the cursor/click and fog/map snapshot fallbacks;
-// map_action, ground_at and canvases remain unavailable. Since
+// canvases remain unavailable (map_action: api_actions.cpp; ground_at: api_ground.cpp, kiln#142). Since
 // 0.2.0-dev.32.17: v28 on_player (api_players.cpp, fill_players) and v29 item_name and game_language (api_text.cpp,
 // fill_text).
 //
@@ -133,8 +133,8 @@ bool api_world_to_screen(double x, double y, double z, float* px, float* py) {
     return true;
 }
 
-// v34: fill_map replaces map_cursor and on_map_click in the complete table. Map actions need a native registry;
-// ground_at needs playable-area limits and shroud facts not exposed by the current native query table.
+// v34: fill_map replaces map_cursor and on_map_click in the complete table, fill_actions map_action and fill_ground
+// ground_at (api_ground.cpp: kiln.queries rays and water, kiln.build loading; the shroud is answered unknown).
 // ---------------------------------------------------------------------------------------------- v34 -------------
 bool api_map_cursor(double*, double*) {
     KEMF_NOT_YET("map_cursor");

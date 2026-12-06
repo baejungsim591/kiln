@@ -1012,9 +1012,11 @@ void player_deletes_over_the_link() {
     kmk_test::end("link.player_deletes: the game's Remove of a received marker removes it for that player only and tells its publisher");
 }
 
-// A delete the server cannot keep (its publisher at 128 sent markers: the suppression would be a 129th definition) is
+// A delete the server cannot keep (its publisher's change queue is full: 64 changes wait for the next server step) is
 // refused cleanly: no event for the publisher, the marker goes to that player again under a new wire id, the link stays
-// up. A MAP_DELETE on a link whose WELCOME did not accept MapDelete is a bad message (three suspend that link).
+// up. (A delete is never refused for a count: it hides a record, the view gets smaller. Until 0.2.0-dev.32.24 a publisher
+// at 128 sent markers in all refused it.) A MAP_DELETE on a link whose WELCOME did not accept MapDelete is a bad message
+// (three suspend that link).
 void player_delete_refused_at_the_limits() {
     kmk_test::begin();
     World w;
@@ -1024,28 +1026,29 @@ void player_delete_refused_at_the_limits() {
     w.net.join(&p, 0x81, 101);
     w.net.join(&u, 0x83, 103);
     w.net.settle();
-    std::vector<Spec> specs;
-    specs.reserve(kPerPublisherSent);
-    for (uint32_t i = 0; i < kPerPublisherSent; ++i) specs.emplace_back("m" + std::to_string(i), "Chest", KILN_MARKER_MAP, kCamp);
-    for (size_t i = 0; i < specs.size(); ++i) {
-        CHECK_EQ(w.send(0, specs[i]).committed, 1u);
-        if (i % 30 == 0) w.net.step();  // the step takes the queued notes (64 per publisher may wait)
-    }
+    Spec m0("m0", "Chest", KILN_MARKER_MAP, kCamp);
+    CHECK_EQ(w.send(0, m0).committed, 1u);
     w.net.settle();
-    CHECK_EQ(w.srv.server->definitions(), kPerPublisherSent);
     CHECK(p.row("m0") != nullptr);
     const uint64_t old_id = p.row("m0") ? p.row("m0")->wire_id : 0;
     const size_t server_before = w.srv.changes[0].size();
+    // 64 changes wait for the next server step: the publisher's queue is full when the delete arrives
+    std::vector<Spec> specs;
+    specs.reserve(64);
+    for (uint32_t i = 1; i <= 64; ++i) specs.emplace_back("m" + std::to_string(i), "Chest", KILN_MARKER_MAP, kCamp);
+    for (Spec& sp : specs) CHECK_EQ(w.send(0, sp).committed, 1u);
     const uint32_t defs_before = w.srv.server->definitions();
+    CHECK_EQ(defs_before, 65u);
     CHECK(player_removes(p, "m0", 101));
     CHECK(!p.row("m0"));
     w.net.settle();
-    CHECK_EQ(w.srv.changes[0].size(), server_before);  // nothing for the publisher
+    CHECK_EQ(w.srv.changes[0].size(), server_before + 64);  // the 64 sends; nothing for the delete
+    CHECK_EQ(w.srv.count(0, KILN_MARKER_REMOVED), size_t{0});
     CHECK_EQ(w.srv.server->definitions(), defs_before);  // no suppression stored
     const ClientRow* again = p.row("m0");
     CHECK(again && again->wire_id != old_id);  // the player sees it again, under a new wire id
     Server::LinkInfo li;
-    CHECK(w.srv.server->link_info(0x81, &li) && !li.suspended && li.view == kPerPublisherSent);
+    CHECK(w.srv.server->link_info(0x81, &li) && !li.suspended && li.view == 65u);
     CHECK(p.receiver->info().phase == Receiver::Phase::Linked);
 
     // u's link never accepted MapDelete: a crafted MAP_DELETE (u's own tuple) is bad, the third suspends the link
@@ -1064,7 +1067,7 @@ void player_delete_refused_at_the_limits() {
     for (int i = 0; i < 3; ++i) w.srv.inbox[0].push(0x83, w.net.conns[1].sgen, wire::kMapDelete, bytes.data(), bytes.size());
     w.net.settle();
     CHECK(w.srv.server->link_info(0x83, &li) && li.suspended);
-    CHECK_EQ(w.srv.changes[0].size(), server_before);
+    CHECK_EQ(w.srv.changes[0].size(), server_before + 64);
     CHECK(w.srv.server->link_info(0x81, &li) && !li.suspended);
     kmk_test::end("link.player_delete_limits: a delete over the publisher's limit is refused cleanly (shown again); MAP_DELETE without the capability is bad");
 }
@@ -1224,6 +1227,187 @@ void limits() {
     w.net.settle(80);
     CHECK_EQ(p.received().size(), size_t{384});
     kmk_test::end("link.limits_and_release_owner");
+}
+
+// No Kiln limit on the server's sent markers in all (1024 until 0.2.0-dev.32.24): nine publishers send 128 each, to
+// three players (384 a player, under what kiln:markers v1 carries to one): 1152 definitions, every one accepted and seen.
+void server_holds_more_than_1024() {
+    kmk_test::begin();
+    World w;
+    Proc* players[3] = {&w.client(), &w.client(), &w.client()};
+    for (int i = 0; i < 3; ++i) w.net.join(players[i], 0x81 + i, 101 + i);
+    w.net.settle();
+    for (KilnOwner o = 10; o < 19; ++o) {
+        const std::string ns = "pub" + std::to_string(o);
+        CHECK_EQ(w.srv.store.bind(o, KilnStr{ns.data(), ns.size()}), KILN_OK);
+        const KilnEntity to = 101 + (o - 10) % 3;
+        for (int i = 0; i < 128; ++i) {
+            Spec s("d" + std::to_string(i), "t");
+            KilnMarkerResult rr = res();
+            CHECK_EQ(w.srv.server->send(o, to, &s, &rr), KILN_OK);
+            CHECK_EQ(rr.status, KILN_MARKER_ACCEPTED);
+            if (i % 30 == 0) w.net.step();
+        }
+        w.net.step();
+    }
+    CHECK_EQ(w.srv.server->definitions(), 1152u);
+    w.net.settle(400);
+    for (Proc* p : players) CHECK_EQ(p->received().size(), size_t{384});
+    kmk_test::end("link.server_holds_more_than_1024: no limit on sent markers in all");
+}
+
+// Owner option B (emf-142, 0.2.0-dev.32.24): 128 sent markers per mod PER PLAYER (each player's view of the mod: its
+// broadcast with that player's own layer over it), not across all players; 512 a player in total. A broadcast counts
+// for every player (also later joiners); a per-player send over the limit is refused for that player only.
+void per_player_limits() {
+    kmk_test::begin();
+    World w;
+    Proc* players[3] = {&w.client(), &w.client(), &w.client()};
+    for (int i = 0; i < 3; ++i) w.net.join(players[i], 0x81 + i, 101 + i);
+    w.net.settle();
+    auto send = [&](KilnOwner o, KilnEntity to, const std::string& key) {
+        Spec s(key, "t");
+        KilnMarkerResult r = res();
+        CHECK_EQ(w.srv.server->send(o, to, &s, &r), KILN_OK);
+        return r;
+    };
+    // one mod: 128 to A, 128 to B, 128 to C, all accepted (384 definitions of one mod)
+    for (KilnEntity to = 101; to <= 103; ++to) {
+        for (int i = 0; i < 128; ++i) {
+            const KilnMarkerResult r = send(5, to, "a" + std::to_string(i));
+            CHECK_EQ(r.status, KILN_MARKER_ACCEPTED);
+            if (i % 30 == 0) w.net.step();  // the step takes the queued notes (64 per publisher may wait)
+        }
+        w.net.step();
+    }
+    CHECK_EQ(w.srv.server->definitions(), 384u);
+    // a 129th to A: refused (Full) for A only, nothing stored, no event
+    const size_t notes = w.srv.changes[0].size();
+    KilnMarkerResult r = send(5, 101, "a128");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0 && reason_starts(r, "Full: a recipient"));
+    w.net.step();
+    CHECK_EQ(w.srv.changes[0].size(), notes);
+    CHECK_EQ(w.srv.server->definitions(), 384u);
+    // B and C: an update in place is fine, and so is a new key once one went
+    r = send(5, 102, "a5");
+    CHECK_EQ(r.status, KILN_MARKER_ACCEPTED);
+    r = w.unsend(103, "a0");
+    CHECK_EQ(r.committed, 1u);
+    r = send(5, 103, "c-new");
+    CHECK_EQ(r.status, KILN_MARKER_ACCEPTED);
+    // a broadcast of that mod would be a 129th for every player: refused whole
+    r = send(5, 0, "b0");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0);
+    w.net.settle(200);
+    for (Proc* p : players) CHECK_EQ(p->received().size(), size_t{128});
+    Server::LinkInfo li;
+    for (uint32_t peer = 0x81; peer <= 0x83; ++peer) CHECK(w.srv.server->link_info(peer, &li) && li.refused == 0 && li.view == 128);
+    kmk_test::end("link.per_player_limits: 128 per mod to each of three players, a 129th refused for that player only");
+}
+
+// A broadcast and per-player sends of one mod, counted per recipient; suppress, unsend and clear keep each view within it.
+void broadcast_and_targeted_per_recipient() {
+    kmk_test::begin();
+    World w;
+    Proc& a = w.client();
+    Proc& b = w.client();
+    w.net.join(&a, 0x81, 101);
+    w.net.join(&b, 0x82, 102);
+    w.net.settle();
+    auto send = [&](KilnEntity to, const std::string& key) {
+        Spec s(key, "t");
+        return w.send(to, s);
+    };
+    // 128 broadcast at most (a later joiner sees them all)
+    for (int i = 0; i < 100; ++i) {
+        CHECK_EQ(send(0, "b" + std::to_string(i)).status, KILN_MARKER_ACCEPTED);
+        if (i % 30 == 0) w.net.step();
+    }
+    w.net.step();
+    // A: 28 of its own on top, the 29th refused; B the same, independently
+    for (KilnEntity to = 101; to <= 102; ++to) {
+        for (int i = 0; i < 28; ++i) CHECK_EQ(send(to, "p" + std::to_string(i)).status, KILN_MARKER_ACCEPTED);
+        w.net.step();
+    }
+    KilnMarkerResult r = send(101, "p28");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0);
+    // an override of a broadcast key takes no room
+    CHECK_EQ(send(101, "b3").status, KILN_MARKER_ACCEPTED);
+    // a new broadcast would be a 129th for A and B: refused
+    r = send(0, "b100");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0 && reason_starts(r, "Full: a recipient"));
+    w.net.step();
+    // A hides one broadcast marker: room for one more of its own
+    CHECK_EQ(w.suppress(101, "b7").status, KILN_MARKER_ACCEPTED);
+    CHECK_EQ(send(101, "p28").status, KILN_MARKER_ACCEPTED);
+    // taking the hiding back would show a 129th: refused, nothing changes
+    r = w.unsend(101, "b7");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0);
+    w.net.settle(200);
+    CHECK_EQ(a.received().size(), size_t{128});
+    CHECK_EQ(b.received().size(), size_t{128});
+    CHECK(a.row("b7") == nullptr && a.row("p28") != nullptr);
+    // B drops its own: the broadcast can grow for everyone up to A's room (none), so still refused; A clears: then it fits
+    CHECK_EQ(w.clear(102).committed, 1u);
+    r = send(0, "b100");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0);
+    CHECK_EQ(w.clear(101).committed, 1u);
+    w.net.step();
+    for (int i = 100; i < 128; ++i) CHECK_EQ(send(0, "b" + std::to_string(i)).status, KILN_MARKER_ACCEPTED);
+    r = send(0, "b128");
+    CHECK(r.status == KILN_MARKER_FULL && r.committed == 0 && reason_starts(r, "Full: 'author' broadcasts 128"));
+    w.net.settle(200);
+    CHECK_EQ(a.received().size(), size_t{128});
+    CHECK_EQ(b.received().size(), size_t{128});
+    Server::LinkInfo li;
+    CHECK(w.srv.server->link_info(0x81, &li) && li.refused == 0);
+    CHECK(w.srv.server->link_info(0x82, &li) && li.refused == 0);
+    kmk_test::end("link.broadcast_and_targeted_per_recipient: a broadcast counts for every player; suppress/unsend/clear stay within 128");
+}
+
+// A player who joins late gets one snapshot within the limits: 4 mods broadcast 128 each (512), others sent per player
+// to the earlier players do not reach it; it is never refused.
+void late_join_snapshot_within_limits() {
+    kmk_test::begin();
+    World w;
+    Proc& a = w.client();
+    w.net.join(&a, 0x81, 101);
+    w.net.settle();
+    for (KilnOwner o = 20; o < 24; ++o) {
+        const std::string ns = "pub" + std::to_string(o);
+        CHECK_EQ(w.srv.store.bind(o, KilnStr{ns.data(), ns.size()}), KILN_OK);
+        for (int i = 0; i < 128; ++i) {
+            Spec s("k" + std::to_string(i), "t");
+            KilnMarkerResult rr = res();
+            CHECK_EQ(w.srv.server->send(o, 0, &s, &rr), KILN_OK);
+            CHECK_EQ(rr.status, KILN_MARKER_ACCEPTED);
+            if (i % 30 == 0) w.net.step();
+        }
+        w.net.step();
+    }
+    // A sees 512: a per-player marker on top is refused; an override in place is fine
+    {
+        Spec s("extra", "t");
+        KilnMarkerResult rr = res();
+        CHECK_EQ(w.srv.server->send(20, 101, &s, &rr), KILN_OK);
+        CHECK(rr.status == KILN_MARKER_FULL && rr.committed == 0);
+        Spec o("k1", "A's own");
+        rr = res();
+        CHECK_EQ(w.srv.server->send(20, 101, &o, &rr), KILN_OK);
+        CHECK_EQ(rr.status, KILN_MARKER_ACCEPTED);
+    }
+    w.net.settle(200);
+    CHECK_EQ(a.received().size(), size_t{512});
+    Proc& late = w.client();
+    w.net.join(&late, 0x82, 102);
+    w.net.settle(200);
+    CHECK_EQ(late.received().size(), size_t{512});
+    const ClientRow* k1 = late.row("k1");
+    CHECK(k1 != nullptr);
+    Server::LinkInfo li;
+    CHECK(w.srv.server->link_info(0x82, &li) && li.refused == 0 && li.view == 512 && li.effective == 512);
+    CHECK(late.receiver->info().phase == Receiver::Phase::Linked);
+    kmk_test::end("link.late_join_snapshot_within_limits");
 }
 
 void error_rule() {
@@ -1766,6 +1950,10 @@ int main(int argc, char** argv) {
     fuzz_wire_and_roles();
     respawn_keeps_target_layer();
     limits();
+    server_holds_more_than_1024();
+    per_player_limits();
+    broadcast_and_targeted_per_recipient();
+    late_join_snapshot_within_limits();
     error_rule();
     native_tooltip_per_player();
     player_deletes_over_the_link();

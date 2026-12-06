@@ -62,6 +62,17 @@ inline bool item_request_valid(const KilnStationRequest& r) {
     return player_ok(r.player);
 }
 
+// 0.2.0-dev.32.24: a recipe fill's execution-time guards (KILN_STATION_FILL_IF_SELECTED, KILN_STATION_FILL_IF_USE_ALL).
+constexpr uint32_t kFillGuards = KILN_STATION_FILL_IF_SELECTED | KILN_STATION_FILL_IF_USE_ALL;
+enum class FillGuard { Pass, NotSelected, UseAllOff };
+// What the guards say about a fill of `asked` (the request's recipe, 0 = the selected one) on a station whose selected
+// recipe and "use all ingredient options" switch are read in the fill's own transaction. IF_SELECTED first.
+inline FillGuard fill_guard(uint32_t flags, uint32_t asked, uint32_t selected, bool use_all) {
+    if ((flags & KILN_STATION_FILL_IF_SELECTED) && asked != 0 && asked != selected) return FillGuard::NotSelected;
+    if ((flags & KILN_STATION_FILL_IF_USE_ALL) && !use_all) return FillGuard::UseAllOff;
+    return FillGuard::Pass;
+}
+
 inline bool request_valid(const KilnStationRequest& r) {
     if (r.size < KILN_STATION_REQUEST_V1 || r.size > sizeof(KilnStationRequest) || r.station == 0) return false;
     if (r.size != KILN_STATION_REQUEST_V1 && r.size < sizeof(KilnStationRequest)) return false;
@@ -71,7 +82,7 @@ inline bool request_valid(const KilnStationRequest& r) {
         if (c.reserved[0] || c.reserved[1] || c.reserved[2]) return false;
     constexpr uint32_t all = KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_NO_WATER |
                              KILN_STATION_AFTER_CRAFT | KILN_STATION_KEEP_STOPPED | KILN_STATION_ALLOW_LOCKED |
-                             KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM;
+                             KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM | kFillGuards;
     if (r.flags & ~all) return false;
     // `item` (reserved[0] before 0.2.0-dev.31.16) is read only by an item fill: anything else names none
     const bool item_fill = r.action == KILN_STATION_FILL && (r.flags & KILN_STATION_FILL_ITEM);
@@ -79,10 +90,10 @@ inline bool request_valid(const KilnStationRequest& r) {
     switch (r.action) {
     case KILN_STATION_FILL: {
         constexpr uint32_t ok = KILN_STATION_FILL_ADD | KILN_STATION_FILL_EXACT | KILN_STATION_DRY_RUN | KILN_STATION_NO_WATER |
-                                KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM;
+                                KILN_STATION_FILL_NO_OUTPUTS | KILN_STATION_FILL_LINKED | KILN_STATION_FILL_ITEM | kFillGuards;
         if (r.flags & ~ok) return false;
         if ((r.flags & KILN_STATION_FILL_LINKED) && r.player == 0) return false;  // linked sources are a player's
-        if (item_fill) return item_request_valid(r);
+        if (item_fill) return !(r.flags & kFillGuards) && item_request_valid(r);  // an item fill has no recipe to guard
         if (r.crafts < 1 || r.crafts > kMaxCrafts) return false;
         if (r.keep_count > KILN_STATIONS_MAX_KEEP || (r.keep_count && !r.keep)) return false;
         if (any_choice(r.choices) && r.recipe == 0) return false;  // choices name a recipe's categories

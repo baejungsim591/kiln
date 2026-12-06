@@ -175,6 +175,55 @@ public sealed class LastServerMissingTests : IDisposable
         Assert.Equal(["altar-cleanup", "combat_tweaks"], LastServer.Lacking(required, [], player).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Only_this_clients_profile_skips_count_as_missing(bool thisProcess)
+    {
+        var required = Advertised(Game("server"));
+        var player = Game("player");
+        NetEngine.TestServerRole = false;
+        Write(Path.Combine(player, "kiln", "state", "shroudforge.json"), JsonSerializer.Serialize(new
+        {
+            pid = Environment.ProcessId + (thisProcess ? 0 : 1), side = "client",
+            profileOff = new[] { new { path = Path.Combine(player, "mods", "combat_tweaks"), skipped = true } },
+        }));
+        Assert.Equal(thisProcess ? ["combat_tweaks"] : Array.Empty<string>(), LastServer.Lacking(required, [], player));
+    }
+
+    [Fact]
+    public void The_minute_recompute_picks_up_a_late_profile_skip_without_changing_the_vanilla_gate()
+    {
+        var game = Game("host");
+        Advertised(game);
+        NetAdvertise.Tick();  // settle the current mod-list signature
+        Settle();
+        Assert.Contains(NetAdvertise.Required, r => r.Id == "combat_tweaks");
+        Assert.Empty(NetAdvertise.KilnClientMods);
+        Assert.Empty(NetAdvertise.StatedModClients);
+        Write(Path.Combine(game, "kiln", "state", "shroudforge.json"), JsonSerializer.Serialize(new
+        {
+            pid = Environment.ProcessId, side = "server",
+            profileOff = new[] { new { path = Path.Combine(game, "mods", "combat_tweaks"), skipped = true } },
+        }));
+        NetAdvertise.Tick();  // no managed mod changed, so the cached advert still stands within the minute
+        Settle();
+        Assert.Contains(NetAdvertise.Required, r => r.Id == "combat_tweaks");
+        typeof(NetAdvertise).GetField("_lastFull", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, Environment.TickCount64 - 60_000);
+        NetAdvertise.Tick();
+        Settle();
+        Assert.Equal(Engines.Where(id => id != "combat_tweaks"), NetAdvertise.Required.Select(r => r.Id).Order(StringComparer.Ordinal));
+        Assert.Empty(NetAdvertise.KilnClientMods);
+        Assert.Empty(NetAdvertise.StatedModClients);
+        var modpack = new NetModpack("https://example.org/pack.zip", new string('a', 64));
+        var props = NetAdvertise.Properties(new NetworkConfig { Modpack = modpack }, 0, out var truncated);
+        var advert = NetAdvertise.Parse(props, null);
+        Assert.False(truncated);
+        Assert.Equal(modpack, advert.Modpack);
+        Assert.DoesNotContain(advert.Required, r => r.Id == "combat_tweaks");
+        Assert.Empty(LastServer.Lacking(advert.Required, [], Game("player")));
+    }
+
     // The same id twice in the player's mods folder, one copy switched off: only the copy that runs counts.
     [Fact]
     public void A_switched_off_copy_does_not_stand_in_for_the_running_one()

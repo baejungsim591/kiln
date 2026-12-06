@@ -974,7 +974,7 @@ pub fn save(dirs: &DataDirs, profile: &Profile) -> Result<Profile> {
     save_pause(&dirs.root);
     let mut p = profile.clone();
     p.generation = next_generation(p.generation)?;
-    p.created = stored.created;
+    p.created = stored.created.clone();
     p.updated = now_rfc3339();
     // the newest few mod sets only (the launcher trims too; an older or another one may not)
     let extra = p.mod_sets.len().saturating_sub(MOD_SETS_KEPT);
@@ -983,6 +983,11 @@ pub fn save(dirs: &DataDirs, profile: &Profile) -> Result<Profile> {
     let mut text = serde_json::to_string_pretty(&p)?;
     text.push('\n');
     crate::durable::replace(&meta_path(dirs, &p.id), text.as_bytes())?;
+    // an EMF entry switched on here (every way the launcher switches one on saves the profile): its own ini's enabled=0,
+    // which kiln-emf would keep it off by, becomes enabled=1 (emf_content::switched_on; owner pick A, 12-06)
+    for line in crate::emf_content::switched_on(dirs, &stored, &p) {
+        crate::logs::launcher_event(dirs, "profile", &line);
+    }
     Ok(p)
 }
 

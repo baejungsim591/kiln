@@ -43,11 +43,16 @@
 
 namespace kmk {
 
-// Limits (policy, chapter 04 §4.5)
-constexpr uint32_t kServerDefinitions = 1024;   // stored definitions (B and P, suppressions included)
-constexpr uint32_t kBroadcastRecords = 512;
-constexpr uint32_t kPerPublisherSent = 128;     // per publisher, B and every P together
-constexpr uint32_t kPeerEffective = 512;        // each link's effective records
+// Limits (chapter 04 §4.5). No limit on the stored definitions in all since 0.2.0-dev.32.24 (1024 before; kiln#142, the
+// owner's rule: no Kiln-side limits). What one receiver can be sent stays what kiln:markers v1 carries: a snapshot holds
+// at most 512 records (wire.h kSnapshotRecords, checked by every deployed receiver), so a link's view and the broadcast
+// stay at 512; every deployed receiver also refuses a view with more than 128 records of one namespace (store.h
+// kReceivedPerNamespace), so each view holds at most 128 of one publisher (its broadcast with that player's layer over
+// it; also the broadcast alone, for players who join later). Since 0.2.0-dev.32.24 that is per player, not across all
+// players (emf-142, owner option B). Raising those is a protocol question.
+constexpr uint32_t kBroadcastRecords = 512;     // = wire::kSnapshotRecords: every link sees the whole broadcast
+constexpr uint32_t kPerPublisherSent = 128;     // per publisher per view (receivers' 128 per namespace); also its broadcast
+constexpr uint32_t kPeerEffective = 512;        // each link's effective records (= wire::kSnapshotRecords)
 constexpr uint32_t kPeerFollowed = 64;          // each link's effective followed records (also the broadcast's)
 constexpr uint32_t kServerFollowAnchors = 128;  // distinct followed incarnations
 constexpr uint32_t kBridgePeers = 32;           // registered server-role peers
@@ -188,6 +193,7 @@ private:
     bool compatible(const Link& l, const Spec1& s) const;
     const Spec1* effective(const Pub& p, const Link& l, const std::string& key) const;
     const Spec1* effective_identity(const Pub& p, uint64_t identity, const std::string& key) const;
+    uint32_t pub_view(const Pub& p, uint64_t identity) const;
     void recount(Link& l);
     void count_follow(const Spec1* before, const Spec1* after);
     void drop_targets(Link& l, uint32_t cause);

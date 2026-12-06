@@ -35,6 +35,25 @@ internal static class ChatPadHints
         return KilnText.T("chat.choice.keys_pad", ("pick", pick), ("back", back));
     }
 
+    /// <summary>The chat log panel's key hint (#44 S4.2): the controller's buttons when it was used last (D-pad chooses, the
+    /// shoulders page, the south face button puts the line in the field, the west one the next filter, the east one steps
+    /// back), else the keys.</summary>
+    internal static string Log(in UiWidgetInput input) =>
+        Log(input, input.Device == UiInputDevice.Gamepad && UiNative.ChatPadEnabled());
+
+    internal static string Log(in UiWidgetInput input, bool padEnabled)
+    {
+        if (input.Device != UiInputDevice.Gamepad || !padEnabled) return KilnText.T("chat.log.keys");
+        var (_, back) = Buttons(input.Glyphs);
+        var (pick, filter, page) = input.Glyphs switch
+        {
+            UiGlyphFamily.PlayStation => ("Cross", "Square", "L1/R1"),
+            UiGlyphFamily.Switch => ("B", "Y", "L/R"),
+            _ => ("A", "X", "LB/RB"),
+        };
+        return KilnText.T("chat.log.keys_pad", ("page", page), ("pick", pick), ("filter", filter), ("back", back));
+    }
+
     // The native switch is authoritative (including environment overrides); older native code fails closed.
     internal static string Completion(in UiWidgetInput input, bool padEnabled)
     {

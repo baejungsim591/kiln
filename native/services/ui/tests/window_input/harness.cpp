@@ -108,6 +108,17 @@ bool dispatch_key(const KilnUiKey& k, bool mouse) {
     const bool subscribers = keys_dispatch(k, mouse);
     return subscribers || (k.down && k.vk == g_consume_vk && (g_consume_mods == ~0u || k.mods == g_consume_mods));
 }
+// bugs-1206: owner_retire.cpp's other lists (ui.cpp, game.cpp, render.cpp, wheel.cpp, outline.cpp are not linked here):
+// what the owner-retiring observer asked of them
+std::vector<std::string> g_retired;
+void frame_owner_retired(KilnOwner o) { g_retired.push_back("frame " + std::to_string(o)); }
+void game_owner_retired(KilnOwner o) { g_retired.push_back("game " + std::to_string(o)); }
+void render_owner_retired(KilnOwner o) { g_retired.push_back("render " + std::to_string(o)); }
+void wheel_owner_retired(KilnOwner o) { g_retired.push_back("wheel " + std::to_string(o)); }
+KilnResult KILN_CALL outline_clear(KilnOwner o) {
+    g_retired.push_back("outline " + std::to_string(o));
+    return KILN_OK;
+}
 }  // namespace kui
 
 namespace {
@@ -2865,6 +2876,82 @@ void owned_input_without_hook() {
     kui::own_unsubscribe(bp.handle);
 }
 
+// bugs-1206: a revoked owner's subscriptions go with it at once (owner_retire.cpp: kiln.hooks' owner-retiring observer,
+// on the revoking thread, never waiting), its later ones are refused, and another owner's stay.
+void owner_retirement() {
+    fresh();
+    constexpr KilnOwner dead = 901, live = 902;
+    Got feed_dead, feed_live;
+    KeyLog keys_dead, keys_live;
+    PointerLog ptr_dead, ptr_live;  // never take (no press has these modifiers)
+    ptr_dead.take_mods = ptr_live.take_mods = 0x8000;
+    OwnLog own_dead;
+    own_dead.take = {'B'};
+    KilnHandle fd = 0, fl = 0, kd = 0, kl = 0, pd = 0, pl = 0;
+    check(kui::input_feed_subscribe(dead, &collect, &feed_dead, &fd) == KILN_OK &&
+              kui::input_feed_subscribe(live, &collect, &feed_live, &fl) == KILN_OK &&
+              kui::keys_subscribe(dead, &key_collect, &keys_dead, KILN_UI_KEYS_MOUSE, &kd) == KILN_OK &&
+              kui::keys_subscribe(live, &key_collect, &keys_live, KILN_UI_KEYS_MOUSE, &kl) == KILN_OK &&
+              kui::input_pointer_subscribe(dead, &pointer_collect, &ptr_dead, &pd) == KILN_OK &&
+              kui::input_pointer_subscribe(live, &pointer_collect, &ptr_live, &pl) == KILN_OK &&
+              kui::own_subscribe(dead, KILN_UI_OWN_KEYS, &own_collect, &own_dead, &own_dead.handle) == KILN_OK,
+          "retire: two owners subscribe to window input, keys and pointer presses; one owns B");
+    const auto play = [] {
+        send(WM_INPUT, RIM_INPUT, raw_key(0x30, RI_KEY_MAKE, 'B'));
+        send(WM_KEYDOWN, 'B', key_l(0x30, false, false));
+        send(WM_INPUT, RIM_INPUT, raw_key(0x30, RI_KEY_BREAK, 'B'));
+        send(WM_KEYUP, 'B', key_l(0x30, false, true));
+        send(WM_INPUT, RIM_INPUT, raw_key(0x22, RI_KEY_MAKE, 'G'));  // nobody owns G: the key subscribers get it
+        send(WM_KEYDOWN, 'G', key_l(0x22, false, false));
+        send(WM_INPUT, RIM_INPUT, raw_key(0x22, RI_KEY_BREAK, 'G'));
+        send(WM_KEYUP, 'G', key_l(0x22, false, true));
+        send(WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 40));
+        send(WM_RBUTTONUP, 0, MAKELPARAM(30, 40));
+    };
+    Run r = run(play, nullptr);
+    check(!feed_dead.lines.empty() && !keys_dead.lines.empty() && !ptr_dead.asked.empty() && !own_dead.lines.empty() &&
+              game_key_lines(r, WM_KEYDOWN, 'B') == 0,
+          "retire: before the revoke the owner gets all of them, and owns B (%zu/%zu/%zu/%zu)", feed_dead.lines.size(),
+          keys_dead.lines.size(), ptr_dead.asked.size(), own_dead.lines.size());
+    feed_dead.lines.clear(), feed_live.lines.clear(), keys_dead.lines.clear(), keys_live.lines.clear();
+    ptr_dead.asked.clear(), ptr_live.asked.clear(), own_dead.lines.clear();
+
+    kui::g_retired.clear();
+    kui::owner_retiring(dead, nullptr);  // as kiln.hooks calls it when the core revokes the owner
+    check(kui::g_retired == std::vector<std::string>{"frame 901", "game 901", "render 901", "wheel 901", "outline 901"},
+          "retire: the observer also drops its frame callbacks, game-UI subscriptions and menu entries, render-frame "
+          "demand, wheel and outlines:%s", join(kui::g_retired).c_str());
+    r = run(play, nullptr);
+    check(feed_dead.lines.empty() && keys_dead.lines.empty() && ptr_dead.asked.empty() && own_dead.lines.empty(),
+          "retire: after the revoke nothing reaches the revoked owner (%zu/%zu/%zu/%zu)", feed_dead.lines.size(),
+          keys_dead.lines.size(), ptr_dead.asked.size(), own_dead.lines.size());
+    check(game_key_lines(r, WM_KEYDOWN, 'B') == 1 && !feed_live.lines.empty() && !keys_live.lines.empty() && !ptr_live.asked.empty(),
+          "retire: B is nobody's (the game gets it); the other owner still gets everything:%s", game_text(r).c_str());
+    KilnHandle again[4] = {};
+    OwnLog other;
+    check(kui::input_feed_subscribe(dead, &collect, &feed_dead, &again[0]) == KILN_ERR_REVOKED &&
+              kui::keys_subscribe(dead, &key_collect, &keys_dead, 0, &again[1]) == KILN_ERR_REVOKED &&
+              kui::input_pointer_subscribe(dead, &pointer_collect, &ptr_dead, &again[2]) == KILN_ERR_REVOKED &&
+              kui::own_subscribe(dead, KILN_UI_OWN_KEYS, &own_collect, &other, &again[3]) == KILN_ERR_REVOKED &&
+              !again[0] && !again[1] && !again[2] && !again[3],
+          "retire: what the revoked owner asks for afterwards is refused (KILN_ERR_REVOKED)");
+    // (without the observer these succeed: never leave them pointing at this frame's logs)
+    if (again[0]) kui::input_feed_unsubscribe(again[0]);
+    if (again[1]) kui::keys_unsubscribe(again[1]);
+    if (again[2]) kui::input_pointer_unsubscribe(again[2]);
+    if (again[3]) kui::own_unsubscribe(again[3]);
+    check(kui::input_feed_unsubscribe(fd) == KILN_ERR_NOT_FOUND && kui::keys_unsubscribe(kd) == KILN_ERR_NOT_FOUND &&
+              kui::input_pointer_unsubscribe(pd) == KILN_ERR_NOT_FOUND && kui::own_unsubscribe(own_dead.handle) == KILN_ERR_NOT_FOUND,
+          "retire: its handles are gone (a late unsubscribe: not found)");
+    kui::g_retired.clear();
+    kui::owner_retiring(dead, nullptr);
+    kui::owner_retiring(0, nullptr);
+    check(kui::g_retired.empty(), "retire: told again, or owner 0: nothing more");
+    check(kui::input_feed_unsubscribe(fl) == KILN_OK && kui::keys_unsubscribe(kl) == KILN_OK &&
+              kui::input_pointer_unsubscribe(pl) == KILN_OK,
+          "retire: the other owner unsubscribes as usual");
+}
+
 int main(int argc, char** argv) {
     if (!patch_import("GetRawInputData", reinterpret_cast<void*>(&fake_raw), reinterpret_cast<void**>(&g_real_raw))) {
         std::printf("FAIL this exe imports no GetRawInputData to stand in for\n");
@@ -2943,6 +3030,7 @@ int main(int argc, char** argv) {
     pointer_presses();
     late_client();
     owned_input();
+    owner_retirement();
     synthetic_escape();
     pad_back_in_menu();
     owned_key_game_saw();

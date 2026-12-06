@@ -58,11 +58,17 @@ KilnResult keys_subscribe(KilnOwner owner, KilnUiKeyFn fn, void* user, uint32_t 
     sub->user = user;
     sub->flags = flags;
     std::lock_guard lk(g_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_subs.push_back(std::move(sub));
     count_mouse_locked();
     return KILN_OK;
+}
+
+void keys_owner_retired(KilnOwner owner) {
+    std::lock_guard lk(g_mu);
+    if (retire_owner_subs(g_subs, owner)) count_mouse_locked();
 }
 
 KilnResult keys_unsubscribe(KilnHandle h) {

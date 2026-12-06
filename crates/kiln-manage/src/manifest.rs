@@ -259,8 +259,10 @@ impl KilnBuild {
         Some(KilnBuild { version: version.to_string(), created, api: None })
     }
 
-    /// KilnBuild.IsNewerThan: by the semantic version, then by the commit time when both have one, else by the day in the
-    /// build part. Two builds of one day without a time can't be told apart: not newer.
+    /// KilnBuild.IsNewerThan: by the semantic version. Two builds of one numbered release (`is_numbered_release`) are the same
+    /// Kiln whatever their commit times: a release's runtime and SDK may come from different commits (32.23: a launcher-only
+    /// fix and a resumed build). Two builds of one working version (`0.2.0-dev`) order by the commit time when both have one,
+    /// else by the day in the build part; two of one day without a time can't be told apart: not newer.
     pub fn is_newer_than(&self, other: &KilnBuild) -> bool {
         let (a, ad) = split_build(&self.version);
         let (b, bd) = split_build(&other.version);
@@ -269,6 +271,9 @@ impl KilnBuild {
             std::cmp::Ordering::Greater => return true,
             std::cmp::Ordering::Less => return false,
             std::cmp::Ordering::Equal => {}
+        }
+        if is_numbered_release(&a) {
+            return false;
         }
         if let (Some(x), Some(y)) = (&self.created, &other.created) {
             return x > y;
@@ -288,6 +293,13 @@ fn is_utc_time(s: &str) -> bool {
             19 => c == b'Z',
             _ => c.is_ascii_digit(),
         })
+}
+
+/// A numbered release's version (tools/release/version.sh: `X.Y.Z`, `X.Y.Z-dev.N`, quick fix `X.Y.Z-dev.N.M`): no pre-release
+/// part, or one that ends in a number. VERSION's working version (`0.2.0-dev`, what local builds stamp) and `0.0.0-unknown`
+/// are not. Same rule as KilnBuild.cs IsNumberedRelease.
+fn is_numbered_release(v: &SemVersion) -> bool {
+    v.pre.last().is_none_or(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
 }
 
 /// "0.2.0-dev+20261106.0f0a3f6" -> (0.2.0-dev, "20261106")
@@ -1505,6 +1517,80 @@ mod tests {
         assert!(!b("0.2.0-dev+20261201.0f0a3f6", Some("2026-12-01T00:00:00Z")).is_newer_than(&b("0.3.0", None)));
         assert!(KilnBuild::from_parts("not a version", None).is_none());
         assert_eq!(b("0.2.0", Some("yesterday")).created, None);
+    }
+
+    /// The same cases as Kiln.Host.Tests' NewerRuntimeTests.A_numbered_release_is_one_build_whatever_its_commit_times. 32.23's
+    /// runtime was built at 8fdcec3 (06:59Z) and its SDK at 2fc1f50 (07:55Z): every mod built with that SDK was named as
+    /// needing a newer Kiln on the 32.23 runtime.
+    #[test]
+    fn a_numbered_release_is_one_build_whatever_its_commit_times() {
+        let runtime = b("0.2.0-dev.32.23+20261206.8fdcec3", Some("2026-12-06T06:59:00Z"));
+        let sdk = b("0.2.0-dev.32.23+20261206.2fc1f50", Some("2026-12-06T07:55:00Z"));
+        assert!(!sdk.is_newer_than(&runtime));
+        assert!(!runtime.is_newer_than(&sdk));
+        assert!(!b("0.2.0-dev.32.23+20261207.2fc1f50", None).is_newer_than(&b("0.2.0-dev.32.23+20261206.8fdcec3", None)));
+        assert!(!b("0.3.0+20270102.2fc1f50", Some("2027-01-02T00:00:00Z")).is_newer_than(&b("0.3.0+20270101.8fdcec3", Some("2027-01-01T00:00:00Z"))));
+        // the release number still orders: a later release, a quick fix
+        assert!(b("0.2.0-dev.32.24+20261206.1111111", Some("2026-12-06T01:00:00Z")).is_newer_than(&runtime));
+        assert!(b("0.2.0-dev.32.23.1+20261206.1111111", Some("2026-12-06T01:00:00Z")).is_newer_than(&runtime));
+        // a dev build of a working version (VERSION's 0.2.0-dev, 0.0.0-unknown) still orders by its time, then its day
+        assert!(b("0.0.0-unknown+20261107.0f0a3f6", None).is_newer_than(&b("0.0.0-unknown+20261106.0f0a3f6", None)));
+    }
+
+    /// Keep these cases in sync with NewerRuntimeTests.Build_stamp_version_shapes_and_metadata.
+    #[test]
+    fn build_stamp_version_shapes_and_metadata() {
+        for (version, numbered) in [
+            ("0.2.0", true),
+            ("0.2.0-dev.32", true),
+            ("0.2.0-dev.32.23", true),
+            ("0.2.0-dev.32.23.1", true),
+            ("0.2.0-1", true),
+            ("0.2.0-0", true),
+            ("0.2.0-beta.1", true),
+            ("0.2.0-dev.local.20261206.123456", true),
+            ("0.2.0-dev.999999999999999999999999999999", true),
+            (" V0.2-dev.32.23 \t", true),
+            ("0.2.0-dev", false),
+            ("0.0.0-unknown", false),
+            ("0.2.0-dev.local", false),
+            ("0.2.0-beta1", false),
+            ("0.2.0-dev.32.23-test", false),
+        ] {
+            // Metadata is not the release identity (including beta update IDs). The stamp parser only validates the core.
+            for suffix in ["", "+20261206.old", "+beta.1", "+arbitrary.metadata", "+", "+20261206.old+extra"] {
+                for created in [Some(" 2026-12-06T10:00:00Z\n"), None, Some("yesterday")] {
+                    let old = b(&format!("{version}{suffix}"), created);
+                    let newer = b(&format!("{version}+20261207.new"), Some("2026-12-07T10:00:00Z"));
+                    let can_order = old.created.is_some() || suffix.starts_with("+20261206.");
+                    assert_eq!(newer.is_newer_than(&old), !numbered && can_order, "{version}{suffix}: {created:?}");
+                    assert!(!old.is_newer_than(&newer), "{version}{suffix}: {created:?}");
+                }
+            }
+            assert_eq!(b(version, Some(" 2026-12-06T10:00:00Z\n")).created.as_deref(), Some("2026-12-06T10:00:00Z"));
+        }
+        for version in ["0.2.0-dev.01", "0.2.0-01", "0.2.0-dev.32.00", "0.2.0-dev.32.", "0.2.0-dev.١"] {
+            assert!(KilnBuild::from_parts(version, None).is_none(), "{version}");
+        }
+    }
+
+    #[test]
+    fn invalid_created_times_use_the_day_in_both_implementations() {
+        let old = b("0.2.0-dev+20261106.10a0d37", Some("2026-11-06T10:54:02Z"));
+        for created in [
+            None,
+            Some(""),
+            Some("yesterday"),
+            Some("2026-12-06T10:00:00+00:00"),
+            Some("2026-12-06T10:00:00.000Z"),
+            Some("٢026-12-06T10:00:00Z"),
+            Some("2026-12-06T10:00:0٠Z"),
+        ] {
+            let same_day = b("0.2.0-dev+20261106.new", created);
+            assert!(!same_day.is_newer_than(&old), "{created:?}");
+            assert_eq!(same_day.created, None, "{created:?}");
+            assert!(b("0.2.0-dev+20261107.new", created).is_newer_than(&old), "{created:?}");
+        }
     }
 
     fn example(name: &str) -> String {

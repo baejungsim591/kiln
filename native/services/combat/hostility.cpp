@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "hostility_core.h"
+#include "../owner_retire.h"
 #include "kiln_api.h"
 #include "services/kiln_abilities.h"
 #include "services/kiln_combat_hostility.h"
@@ -267,6 +268,7 @@ void KILN_CALL on_player(const KilnPlayerEvent* e, void*) {
 // A call that changes nothing publishes nothing (a mod may re-apply its groups every few steps).
 KilnResult KILN_CALL t_set_group(KilnOwner owner, KilnEntity player, uint32_t group) {
     if (!tick_ok()) return KILN_ERR_WRONG_THREAD;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (!is_player(player) || group > kMaxGroup) return KILN_ERR_INVALID_ARGUMENT;
     if (g_reg.group_of(owner, player) == group) return KILN_OK;
     if (g_reg.set_group(owner, player, group) != Registry::Ok) return KILN_ERR_INVALID_ARGUMENT;
@@ -275,6 +277,7 @@ KilnResult KILN_CALL t_set_group(KilnOwner owner, KilnEntity player, uint32_t gr
 }
 KilnResult KILN_CALL t_set_hostile(KilnOwner owner, uint32_t a, uint32_t b, bool hostile) {
     if (!tick_ok()) return KILN_ERR_WRONG_THREAD;
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retiring)
     if (a < 1 || a > kMaxGroup || b < 1 || b > kMaxGroup) return KILN_ERR_INVALID_ARGUMENT;
     if (g_reg.has_pair(owner, a, b) == hostile) return KILN_OK;
     if (g_reg.set_hostile(owner, a, b, hostile) != Registry::Ok) return KILN_ERR_INVALID_ARGUMENT;
@@ -285,6 +288,12 @@ KilnResult KILN_CALL t_clear_owner(KilnOwner owner) {
     if (!tick_ok()) return KILN_ERR_WRONG_THREAD;
     if (g_reg.clear_owner(owner)) publish();
     return KILN_OK;
+}
+// bugs-1206 (services/owner_retire.h): a revoked owner's groups and pairs go as on clear_owner, on the tick thread
+void owner_retired(KilnOwner owner) { t_clear_owner(owner); }
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    kiln::retire::on_tick<&owner_retired>(g_api, g_owner, owner);
 }
 bool KILN_CALL t_is_hostile(KilnEntity a, KilnEntity b) {
     if (!is_player(a) || !is_player(b)) return false;
@@ -406,6 +415,7 @@ void boot(const KilnApi* api, KilnOwner owner) {
     KilnHandle wh = 0;
     if (api->size >= offsetof(KilnApi, subscribe_world) + sizeof(void*) && api->subscribe_world)
         api->subscribe_world(owner, &on_world, nullptr, &wh);
+    if (!kiln::retire::attach(api, owner, &owner_retiring)) LOGW("kiln.hooks has no owner cleanup: a revoked owner's groups stay");
     api->register_service(owner, KilnStr{KILN_COMBAT_HOSTILITY_SERVICE, std::strlen(KILN_COMBAT_HOSTILITY_SERVICE)}, &kTable);
 }
 

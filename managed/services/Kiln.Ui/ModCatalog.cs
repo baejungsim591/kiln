@@ -72,6 +72,8 @@ internal sealed record CatalogMod
     // a kiln-backend start's ShroudForge row: the interpreter's part truth for the page
     /// <summary>ShroudForge mods of a start Kiln's interpreter has (SfiCatalog): what the page draws beyond the state.</summary>
     public SfiRow? Sfi { get; init; }
+    /// <summary>EMF mods: what the Mods page's switch needs (EmfSwitch.cs); null when kiln-emf names no config folder.</summary>
+    public EmfFacts? Emf { get; init; }
 
     /// <summary>Loaded and running, with a problem the mod reported and handled itself (a ShroudForge mod's
     /// <c>write-failed</c>: its last change did not apply). Drawn in the attention colour, never as failed.</summary>
@@ -926,6 +928,7 @@ internal static class ModCatalog
             word = Headline(d);
             (health, note) = EngineNote(kind, d, word);
             var aside = Bool(d, "steppedAside") == true;
+            var emf = kind == "emf" ? EmfOf(b, d) : null;
             foreach (var line in ModLines(d))
             {
                 reported.Add(line.Id);
@@ -971,6 +974,13 @@ internal static class ModCatalog
                     reason = string.IsNullOrEmpty(reason) ? KilnText.T("catalog.shroudtopia.not_active") : char.ToUpperInvariant(reason[0]) + reason[1..] + ".";
                     help = KilnText.T("catalog.shroudtopia.not_active_help", ("name", line.Name ?? line.Id));
                 }
+                // kiln-emf kept a profile entry that is on off by the mod's own ini (<configDir>\emf\<id>.ini enabled=0; older
+                // kiln-emf builds wrote that 0 themselves, Beastmaster 12-06): the launcher's switch is on already, so the help
+                // names that file, or switching it off and on in the launcher, which writes enabled=1 there
+                else if (kind == "emf" && state == ModRunState.Disabled && line.Reason == "switched off (enabled=0)" &&
+                         b.Profile.Of("emf").Any(e => e.Enabled && (string.Equals(e.Id, line.Id, StringComparison.OrdinalIgnoreCase) ||
+                             (line.Folder is { } ef && (SamePath(e.Path, ef) || SamePath(b.FolderOf(e), ef))))))
+                    help = KilnText.T("catalog.help.emf_ini_off", ("id", line.Id));
                 else if (state == ModRunState.Failed)
                     help = KilnText.T("catalog.engine_mods.failed_help", ("engine", EngineName(kind)));
                 var (mname, mversion) = line.Name is null ? Manifest(line.Folder) : (line.Name, null);
@@ -978,7 +988,7 @@ internal static class ModCatalog
                 {
                     Engine = kind, Id = line.Id, Name = mname ?? line.Id, Version = line.Version ?? mversion ?? "", State = state,
                     Word = line.State ?? "", Reason = reason, Help = help, Folder = line.Folder, Side = line.Side ?? "",
-                    Source = line.Source ?? "",
+                    Source = line.Source ?? "", Emf = emf?.GetValueOrDefault(line.Id),
                 });
             }
         }
@@ -1016,6 +1026,29 @@ internal static class ModCatalog
                 ? KilnText.T("catalog.engine_mods.note_old", ("engine", EngineName(kind)))
                 : KilnText.T("catalog.engine_mods.note_not_run", ("engine", EngineName(kind))));
         if (!b.Engines.ContainsKey(kind)) b.Engine(kind, word, health, note, f.Current);
+    }
+
+    // kiln-emf's emf.json per mod id: its config folder (configDir, 0.2.0-dev.32.24 and later), the mod's switch at this
+    // start, its required dependencies, and whether the launcher's profile has it off (an entry kiln-emf took from the
+    // profile, matched as the help above matches it); null without configDir
+    private static Dictionary<string, EmfFacts>? EmfOf(Builder b, JsonElement d)
+    {
+        if (Str(d, "configDir") is not { } config || !d.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array) return null;
+        var r = new Dictionary<string, EmfFacts>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in mods.EnumerateArray())
+        {
+            if (Str(m, "id") is not { } id || r.ContainsKey(id)) continue;
+            var needs = new List<string>();
+            if (m.TryGetProperty("depends", out var deps) && deps.ValueKind == JsonValueKind.Array)
+                foreach (var x in deps.EnumerateArray())
+                    if (Str(x, "id") is { } need && Bool(x, "optional") != true) needs.Add(need);
+            var (folder, pid) = (Str(m, "folder"), Str(m, "profileId") ?? id);
+            var off = Str(m, "origin") == "profile" && b.Profile.Of("emf").Any(e => !e.Enabled &&
+                (string.Equals(e.Id, pid, StringComparison.OrdinalIgnoreCase) || string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase) ||
+                 (folder is not null && (SamePath(e.Path, folder) || SamePath(b.FolderOf(e), folder)))));
+            r[id] = new EmfFacts(config, Bool(m, "enabled") ?? true, off, needs);
+        }
+        return r;
     }
 
     /// <summary>The engine's overall state as a short sentence, when it matters.</summary>

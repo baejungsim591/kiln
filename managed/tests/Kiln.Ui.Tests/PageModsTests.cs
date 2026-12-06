@@ -513,6 +513,57 @@ public sealed class DetailTests
         Assert.Equal(ModPrimaryAction.Installation, For(m, switchOn: null).Primary);
     }
 
+    private static EmfFacts Emf(bool enabled = true, bool offInProfile = false, params string[] needs) => new("/cfg", enabled, offInProfile, needs);
+
+    /// <summary>An EMF mod's switch (12-06, Nexus 301: EMF's own Mods tab is gone under Kiln): ShroudForge's Enable / Disable,
+    /// saved in kiln-emf's ini for the next start. A drop-in of emf/mods and a profile entry that is on get the working
+    /// switch; one the launcher's profile has off shows it disabled and says where to turn it on.</summary>
+    [Fact]
+    public void AnEmfModsMainActionIsItsSwitch()
+    {
+        var next = ("Switching it on or off takes effect at the next game start.", UiTone.Neutral);
+        var drop = Fixture.Mod("emf", "loose", "Loose", ModRunState.Disabled) with { Emf = Emf(false) };
+        var d = For(drop, switchOn: false);
+        Assert.Equal((ModPrimaryAction.Enable, "Enable mod", false), (d.Primary, d.PrimaryLabel, d.PrimaryDisabled));
+        Assert.True(d.InstallationAction);
+        Assert.Equal([next], d.SwitchNotes);
+
+        var on = Fixture.Mod("emf", "kill_counter", "Kill Counter") with { Emf = Emf(true, false, "lua") };
+        d = For(on, switchOn: true);
+        Assert.Equal((ModPrimaryAction.Disable, "Disable mod", false), (d.Primary, d.PrimaryLabel, d.PrimaryDisabled));
+        Assert.Equal([next], d.SwitchNotes);
+
+        var off = Fixture.Mod("emf", "bounty", "Bounty", ModRunState.Disabled) with { Emf = Emf(false, true) };
+        d = For(off, switchOn: false);
+        Assert.Equal((ModPrimaryAction.Enable, "Enable mod", true), (d.Primary, d.PrimaryLabel, d.PrimaryDisabled));
+        Assert.Equal([("Switched off in the profile: turn it on in the Kiln launcher (Profiles)", UiTone.Warn)], d.SwitchNotes);
+
+        // its ini not read yet, or a kiln-emf that names no config folder: the installation, no switch
+        Assert.Equal(ModPrimaryAction.Installation, For(drop, switchOn: null).Primary);
+        Assert.Equal(ModPrimaryAction.Installation, For(drop with { Emf = null }, switchOn: false).Primary);
+        Assert.Empty(For(drop with { Emf = null }, switchOn: false).SwitchNotes);
+        Assert.Equal(ModPrimaryAction.Installation, For(drop with { Id = "../loose" }, switchOn: false).Primary);
+    }
+
+    /// <summary>EMF's Lua host and other mods that mods need: one line names the mods that stop with it (switched on, needing
+    /// it directly or through another), not a question.</summary>
+    [Fact]
+    public void SwitchingOffEmfsLuaHostNamesTheModsThatStopWithIt()
+    {
+        var lua = Fixture.Mod("emf", "lua", "Lua") with { Emf = Emf() };
+        var kc = Fixture.Mod("emf", "kill_counter", "Kill Counter") with { Emf = Emf(true, false, "lua") };
+        var surge = Fixture.Mod("emf", "infested_elixir_wells", "Shroudsurge") with { Emf = Emf(true, false, "LUA") };
+        var extras = Fixture.Mod("emf", "kc_extras", "Kill Counter Extras") with { Emf = Emf(true, false, "kill_counter") };
+        var bounty = Fixture.Mod("emf", "bounty", "Bounty", ModRunState.Disabled) with { Emf = Emf(false, false, "lua") };
+        var kiln = Fixture.Mod("kiln", "lua-tools", "Lua Tools", deps: [new ModDependency("lua", "*", false)]);
+        var snap = Fixture.Snap(lua, kc, surge, extras, bounty, kiln);
+        var d = For(lua, snap: snap, switchOn: true);
+        Assert.Equal(2, d.SwitchNotes.Count);
+        Assert.Equal(("Mods that need it stop when it is off: Kill Counter, Shroudsurge, Kill Counter Extras", UiTone.Warn), d.SwitchNotes[1]);
+        Assert.Equal(d.SwitchNotes, For(lua, snap: snap, switchOn: false).SwitchNotes);  // said while it is off too
+        Assert.Single(For(surge, snap: snap, switchOn: true).SwitchNotes);  // nothing needs it
+    }
+
     [Fact]
     public void AModsOwnMenuEntryIsItsMainAction()
     {

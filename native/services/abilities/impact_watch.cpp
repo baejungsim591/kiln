@@ -513,9 +513,9 @@ void log_orphans(uint32_t kind, const World& w, const Scan& c, const char* why) 
             "kiln.abilities: impact pool (server world): new instances since the last line: %llu looked at in the step after their "
             "creation (%llu more not sampled, %llu ended before Kiln looked); at that first look %u had their impact entity gone, %u "
             "had an impact entity that already ran another instance, and %u of the rest had no ImpactInitialized yet. One step "
-            "later %u were looked at again (%u had ended): %u had an impact entity running another instance (the game initialized "
-            "the entity again, so this instance is orphaned; %u of them had had no ImpactInitialized), %u had their impact entity "
-            "gone without being ended", static_cast<unsigned long long>(w.looked), static_cast<unsigned long long>(w.unsampled),
+            "later %u were looked at again (%u had ended): %u had an impact entity running another instance (the impact entity is "
+            "running another instance, so this instance is orphaned; %u of them had had no ImpactInitialized), %u had their impact "
+            "entity gone without being ended", static_cast<unsigned long long>(w.looked), static_cast<unsigned long long>(w.unsampled),
             static_cast<unsigned long long>(w.ended_unseen), gone, replaced, w.unmarked, again + w.second_ended, w.second_ended, reinit,
             w.reinit_unmarked, vanished);
         for (const auto* pc : {&w.reinit_by, &w.vanished_by}) {

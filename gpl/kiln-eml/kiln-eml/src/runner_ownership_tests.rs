@@ -13,10 +13,10 @@ const ARCHIVES: [&str; 2] = ["enshrouded.kfc", "enshrouded.kfc_resources"];
 
 /// A game folder with a valid KFC pair (version "fixture") and kiln-eml's type cache, and an EML mod outside it whose
 /// Lua creates content (`lua`): a run publishes for real.
-struct Game { root: Utf8PathBuf, cfg: RunConfig, vanilla: Vec<Vec<u8>> }
+pub(crate) struct Game { pub(crate) root: Utf8PathBuf, pub(crate) cfg: RunConfig, pub(crate) vanilla: Vec<Vec<u8>> }
 
 impl Game {
-    fn new(tag: &str, lua: &str) -> Self {
+    pub(crate) fn new(tag: &str, lua: &str) -> Self {
         let root = Utf8PathBuf::from_path_buf(std::env::temp_dir()).unwrap()
             .join(format!("kiln-eml-owner-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -37,14 +37,14 @@ impl Game {
         let cfg = RunConfig { game_dir: game.clone(), file_name: Some("enshrouded".into()), cache_dir: game.join("kiln/eml/cache"), patch: true, ..Default::default() };
         Self { root, cfg, vanilla }
     }
-    fn game(&self) -> &Utf8Path { &self.cfg.game_dir }
+    pub(crate) fn game(&self) -> &Utf8Path { &self.cfg.game_dir }
     fn with_mod(&self) -> Outcome {
         let candidates = vec![crate::discover::Candidate { path: self.root.join("mods/a"), source: "test".into(), enabled: true }];
         let (mods, entries) = crate::discover::resolve(&candidates);
         run(&self.cfg, mods, entries)
     }
     fn without_mods(&self) -> Outcome { run(&self.cfg, Vec::new(), Vec::new()) }
-    fn archives(&self) -> Vec<Vec<u8>> { ARCHIVES.iter().map(|n| std::fs::read(self.game().join(n)).unwrap()).collect() }
+    pub(crate) fn archives(&self) -> Vec<Vec<u8>> { ARCHIVES.iter().map(|n| std::fs::read(self.game().join(n)).unwrap()).collect() }
     fn receipt(&self) -> Utf8PathBuf { self.game().join("kiln/eml/ownership/enshrouded.json") }
     /// The state an earlier kiln-eml (no receipts) left after a patch run: its output, sealed backups and change cache.
     fn as_released_before_receipts(&self) {
@@ -56,7 +56,7 @@ impl Game {
         std::fs::write(path, serde_json::to_vec(&cache).unwrap()).unwrap();
     }
     /// The same archives and backups, but nothing that proves who wrote them: another loader built on the shared backup.
-    fn as_written_by_another_loader(&self) {
+    pub(crate) fn as_written_by_another_loader(&self) {
         std::fs::remove_file(self.receipt()).unwrap();
         std::fs::remove_file(self.cfg.cache_dir.join("files.json")).unwrap();
     }
@@ -139,10 +139,10 @@ fn an_unbound_stage_record_keeps_its_folder_and_reports_a_reason_code() {
     }
 }
 
-const CONTENT: &str = r#"game.assets.create_content(buffer.wrap("kiln fixture content"))"#;
+pub(crate) const CONTENT: &str = r#"game.assets.create_content(buffer.wrap("kiln fixture content"))"#;
 
 /// A real EML publication: archives patched, backups sealed, receipt and change cache written.
-fn published(tag: &str, lua: &str) -> Game {
+pub(crate) fn published(tag: &str, lua: &str) -> Game {
     let g = Game::new(tag, lua);
     let out = g.with_mod();
     assert_eq!((out.phase, out.error.as_deref()), (Phase::Done, None), "{out:?}");

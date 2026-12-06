@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cwctype>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace kvx_generated {
@@ -84,6 +86,17 @@ inline bool path_inside(std::wstring_view root, std::wstring_view path) {
             (i + 2 == path.size() || path[i + 2] == L'\\' || path[i + 2] == L'/'))
             return false;
     return true;
+}
+
+// The final path a mod's files must lie below (path_inside), asked only for package content. A folder mod is never asked
+// (`final_of` is not called; empty: nothing to check against): its links may lead outside the mod, and on SMB a traverse-only
+// ancestor can deny the lookup although its files are readable. nullopt: package content whose folder cannot be told.
+template <class FinalOf>
+std::optional<std::wstring> containment_root(bool package, FinalOf&& final_of) {
+    if (!package) return std::wstring();
+    std::wstring root = final_of();
+    if (root.empty()) return std::nullopt;
+    return root;
 }
 
 }  // namespace kvx_generated

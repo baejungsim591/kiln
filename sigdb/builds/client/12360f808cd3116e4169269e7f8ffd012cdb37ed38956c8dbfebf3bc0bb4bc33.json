@@ -19,7 +19,7 @@
   },
   "declared": {
     "symbols": 1908,
-    "constants": 1987,
+    "constants": 1989,
     "features": 426
   },
   "features": {
@@ -1757,6 +1757,8 @@
     "build/bzs.bases_data": "0x10",
     "build/bzs.dynamic": "0x60",
     "build/bzs.nobuild": "0x38",
+    "build/client.row_group_stride": "0xa20",
+    "build/cursor.material": "0x78",
     "build/cursor.no_build_kinds": "0xff",
     "build/grid.interface": "0x28",
     "build/item.material_id": "0x458",
@@ -3977,7 +3979,9 @@
         "build/CursorStockRet": "static",
         "build/StockCount": "static"
       },
-      "constants": {},
+      "constants": {
+        "build/cursor.material": "static"
+      },
       "features": {
         "crafting.build_sources": "static"
       }
@@ -4040,7 +4044,9 @@
         "build/client.NoContainerKey": "static",
         "build/client.StockRowsRet": "static"
       },
-      "constants": {},
+      "constants": {
+        "build/client.row_group_stride": "static"
+      },
       "features": {
         "crafting.build_ui": "static"
       }

@@ -212,7 +212,32 @@ The client side of `Click` and `Log` in Caps (lane chat-click-native; code `nati
   lines) in the game's memory only: nothing is written to a file or `kiln.log`, and it ends with the game. A separator
   marks a change of server or world; a player's line keeps its speaker's name and whether it was the player's own, a join
   or leave notice the text the game drew, a Kiln line its rich pieces. EMF's protocol lines (which kiln-emf takes out)
-  never get there. The scrollback panel reads it (PageUp in the chat, slice S4.2).
+  never get there. The chat log panel reads it (below).
+- **The chat log panel** (slice S4.2, 0.2.0-dev.32.24; `managed/services/Kiln.Ui/ChatLogPanel.cs`, the player's side in
+  [chat-history.md](../chat-history.md#chat-log-panel)). It opens while the game's chat field has typing focus (HUD chat
+  or the Social tab) on the Kiln key binding `kiln.chat.log` (category Kiln, default `PageUp`, `Consume` false so the
+  key stays the game's in play; the Keys page rebinds it to any key, a place-based key such as `Backquote`, a `Key223`
+  code, a chord, or a controller `Pad:` chord; the mouse and wheel are refused because the chat field gets no mouse
+  keys). kiln.ui's chat key router (`native/services/ui/chat_keys.h`) owns the panel's open state and queues its own
+  `Log*` actions, separate from completion's and history's, so a key right after the binding already goes to the panel.
+  The binding is matched by virtual key or by scan code (the sink now passes the scan code). The chat completion slot
+  gained ops 6 (set the binding: code and mods, 0 turns it off), 7 (take one panel action, with the field's snapshot,
+  without taking completion's actions), 8 (close) and 9 (put a whole line in the field, any text, with the same
+  revision and draft checks as op 3). While open the router takes Up/Down, PageUp/PageDown, Enter, Esc, Backspace,
+  Tab/Shift+Tab, Ctrl+C and printable characters (AltGr too); other keys are swallowed except Alt chords; the binding
+  closes it unless it is one of those keys. A pad binding is a `Pad:` chord; with the panel open the D-pad chooses,
+  LB/RB page, A puts the line in the field, X cycles filters, B steps back. An open Ctrl+R search and a line's choices
+  list take their own keys first; completion stands aside while the panel is open. Losing focus, an IME composition,
+  or changing server or world closes the panel and retires its queued actions and pending field replacement.
+  The panel reads the log through `ChatLogNative` (ops 6 and 7 of the `chat_lines` slot), every 250 ms while open, and
+  draws a rich line's pieces from its RichLine (`ChatLinesCodec`) with their colours, bold, italic (drawn upright),
+  underline, strike, hover text and click action; a click runs through `ChatLineActions.Activate` only while the line is
+  from the current server link and its kept action still matches the logged one. Search is case-insensitive over the
+  line as shown (name included); filters: Players (spoken lines), Server and mods (everything else), Mine (own lines).
+  Enter puts the message (without the speaker's name), cut to 256 UTF-8 bytes on one line; Ctrl+C copies the line as
+  shown. Clear empties the log (`chat_lines` op 7) and does not touch the game's chat. It needs the chat log (`chatLog`)
+  and Tab completion (`chatCompletion`, the router's slot) on. Client only, no protocol change: vanilla, EMF and Kiln
+  servers and offline worlds all work. No chat text is logged.
 - **Switches** (kiln.json `"ui"`, read at start; the environment wins): `"chatClicks": false` or `KILN_CHAT_CLICKS=0`
   (clickable lines off), `"chatLog": false` or `KILN_CHAT_LOG=0` (no chat log), `"chatLogLines": N` (200-10000 lines,
   default 2000). Sigdb features `chat.ui.click`, `chat.ui.log` and `chat.ui.lognames` (the names and drawn notices; without
@@ -346,6 +371,42 @@ Commands.Register("time", ctx =>
   `/component`, `/quests`, `/kick` ...) among them, goes on to the game untouched, as before.
 - Handlers run on the tick thread in their mod's context (Scheduler, `await`, services attribute work to that mod).
 
+### Sensitive commands (since 0.2.0-dev.32.24)
+A command that takes a password, a PIN or another secret should say so. Players' Kiln clients then keep no line of it:
+not in the Up/Down chat history (not even until the game quits), not in its file, and not in the chat log or its panel
+([chat-history.md](../chat-history.md#what-is-kept)).
+
+```csharp
+Commands.Register("login", ctx => Accounts.Login(ctx.Source.Player, ctx.Arg(0)), usage: "<password>", aliases: ["signin"])
+    .Sensitive();
+
+public sealed class VaultCommands
+{
+    [Command("vault open", Sensitive = true)]   // on any method of a command: the whole command
+    public string Open(int pin) => Vaults.Open(pin);
+}
+```
+- `CommandRegistration.Sensitive()` marks the command (all its subcommands and aliases) and returns the registration;
+  `[Command(..., Sensitive = true)]` does the same for a `RegisterAll` command. `CommandInfo.Sensitive` reads it
+  (`Commands.Find("signin")!.Sensitive`). It changes nothing on the server: the command runs, replies and logs as before.
+- How the client learns it: with its [command list](#command-browser-kilncommands) the server sends kiln:commands
+  message 3, the names and aliases of the sensitive commands **this player may use** (an admin command's name never
+  reaches a guest). kiln:chat (version 1) is not changed. A client asks for the list once when it joins a Kiln server.
+- Older clients drop message 3 unread and read the list as before. An older server (or one without Kiln) sends none,
+  so only the client's built-in list applies: `/login`, `/password`, `/register` and `/auth`, matched in any case, on
+  every server (`native/services/ui/chat_sensitive.h`).
+- How a line is matched: the way Kiln.Commands itself reads it. After the server's prefix, the first word is read like
+  the command parser reads it, so quotes and backslashes count (`/"login" x` and `/log\in x` are `/login`), any
+  whitespace ends the word, and names and aliases match in any case. The chat history and the chat log use this same
+  rule.
+- Limits: at most 512 names of at most 48 UTF-8 bytes with no spaces or control characters; others are left out.
+- More than 512 names: the server sends the first 512 (sorted) and sets message 3's **overflow flag**. A client that
+  sees it treats **every** line after the server's prefix as sensitive for that server link, so none of them is kept.
+  The built-in list works as before. The flag counts only the names this player may use.
+- The client's own Up/Down history also drops any line with a word that looks like a secret
+  ([chat-history.md](../chat-history.md#what-is-kept)); `Sensitive()` covers the chat log too, and commands named
+  otherwise (`/pin`, `/setadminpw`).
+
 ## Tab completion in the game's chat (kiln:chat)
 The client's Tab completion ([chat-history.md](../chat-history.md#tab-completion), GitHub issue 44, pull request 73)
 asks the server for matches over Kiln's own network channel `kiln:chat` (version 1, `required: false`: vanilla
@@ -460,8 +521,11 @@ Since 0.2.0-dev.32.4 (no mod API change; the channel is optional).
 The Kiln menu's Commands section (PR #169, by bisdat; on the menu's rail while the game is in a world:
 [ui.md](../ui.md#commands-the-command-browser-since-020-dev324)) asks for an index on the separate, optional internal
 `kiln:commands` version `1` channel, with `maxMessageBytes: 64 * 1024`. It leaves `kiln:chat`
-unchanged. No index is sent at join, polled in the background or stored on disk. It asks only while the section is on
-screen: the menu shows Commands, or on an older kiln.ui the old page's Commands tab.
+unchanged. No index is polled in the background or stored on disk. It asks while the section is on screen (the menu
+shows Commands, or on an older kiln.ui the old page's Commands tab), and since 0.2.0-dev.32.24 once more when the client
+joins a server or world (a kiln.ui with the chat log): the chat's [usage hint](../chat-history.md#tab-completion) and
+the [sensitive commands](#sensitive-commands-since-020-dev3224) come from that answer. That first request retries once
+after five seconds and then waits for the section to open.
 
 Message bodies use the normal little-endian Kiln network codec; strings have a varint UTF-8 byte
 length. The message id is the channel message type, outside the body:
@@ -469,6 +533,9 @@ length. The message id is the channel message type, outside the body:
 ```text
 1 IndexRequest C->S: u32 id
 2 IndexReply   S->C: u32 id, u8 flags (1 = truncated), prefix (8 B), u16 count (512), Command[count]
+3 Sensitive    S->C: u32 id, u16 count (512; bit 15 = overflow), name (48 B)[count]   (since 0.2.0-dev.32.24,
+               sent just before its reply, only when the player may use a sensitive command; names: no spaces
+               or controls; overflow: more than 512, these are the first 512)
 Command: name (48 B), u8 aliases count (8) + aliases (48 B each), description (256 B),
          modId (64 B, grouping only), modName (64 B),
          u8 usage count (12) + usage lines without prefix (256 B each), u8 argument count (16) + arguments
@@ -494,6 +561,13 @@ once with a new id; after another five seconds it shows No answer and Retry. Onl
 awaited id and server link can supply a response. Disconnects and world-session changes discard the
 index, outstanding request and pending Use. Hosted games use a bounded local slot drained on the
 server tick for the actual local player, with the same permission and rate checks.
+
+Message 3 is additive within version 1: a client from before 0.2.0-dev.32.24 has no handler for it and drops it
+unread, and an older server never sends it (no names: the client's built-in list only). The client keeps message 3's
+names only when its id is the request it is waiting for, from the same server link, and only with the reply that
+follows; a stray one is ignored. The overflow flag (bit 15 of the count) keeps the layout. A reader that does not know
+the flag sees a count over 512 and rejects the whole message, so it never reads half of it. Only the frame padding of up
+to 3 zero bytes may follow the last name; any other trailing byte also rejects the message.
 
 The client checks `Network.Server.State` and
 `HasChannel("kiln:commands")` (the negotiated name/version table) before sending. Older/vanilla

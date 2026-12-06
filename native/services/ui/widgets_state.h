@@ -210,6 +210,68 @@ inline float at_fraction(float f, float lo, float hi, float step) {
     sane_range(lo, hi);
     return snap(lo + std::clamp(f, 0.0f, 1.0f) * (hi - lo), lo, hi, step);
 }
+// ---- slider_map: a non-linear track (0.2.0-dev.32.24) ----
+// The knots say which value each place of the track shows (KilnUiSliderKnot: at 0..1 and value, both increasing); between
+// two the slider is linear. n == 0: no mapping (the linear slider).
+struct SliderMap {
+    const KilnUiSliderKnot* k = nullptr;
+    uint32_t n = 0;
+};
+// 2..KILN_UI_SLIDER_KNOTS_MAX finite knots, `at` from 0 to 1 strictly increasing, `value` increasing (equal neighbours
+// allowed) and the last above the first.
+inline bool map_ok(const KilnUiSliderKnot* k, uint32_t n) {
+    if (!k || n < 2 || n > KILN_UI_SLIDER_KNOTS_MAX) return false;
+    if (k[0].at != 0.0f || k[n - 1].at != 1.0f || !(k[n - 1].value > k[0].value)) return false;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (!std::isfinite(k[i].at) || !std::isfinite(k[i].value)) return false;
+        if (i && (!(k[i].at > k[i - 1].at) || k[i].value < k[i - 1].value)) return false;
+    }
+    return true;
+}
+// The track's place (0..1) of value v: the first knot whose value reaches v, and the line between it and the one before.
+inline float map_fraction(const SliderMap& m, float v) {
+    if (!m.n) return 0.0f;
+    if (std::isnan(v) || v <= m.k[0].value) return 0.0f;
+    if (v > m.k[m.n - 1].value) return 1.0f;
+    for (uint32_t i = 1; i < m.n; ++i) {
+        const KilnUiSliderKnot a = m.k[i - 1], b = m.k[i];
+        if (v > b.value) continue;
+        const double span = static_cast<double>(b.value) - a.value;
+        return span > 0 ? static_cast<float>(a.at + (b.at - a.at) * ((static_cast<double>(v) - a.value) / span)) : a.at;
+    }
+    return 1.0f;
+}
+// The value at place f (0..1) of the track.
+inline float map_value(const SliderMap& m, float f) {
+    if (!m.n) return 0.0f;
+    if (!(f > 0.0f)) return m.k[0].value;  // NaN too
+    if (f >= 1.0f) return m.k[m.n - 1].value;
+    for (uint32_t i = 1; i < m.n; ++i) {
+        const KilnUiSliderKnot a = m.k[i - 1], b = m.k[i];
+        if (f > b.at) continue;
+        return static_cast<float>(a.value + (static_cast<double>(b.value) - a.value) * ((f - a.at) / (b.at - a.at)));
+    }
+    return m.k[m.n - 1].value;
+}
+// n presses of a key (or wheel notches) on a mapped slider: 1 % of the track each, snapped to the step, and at least one
+// step (or the least change the snap allows) so a press always moves a knob that is not at its end.
+inline float map_step_by(const SliderMap& m, float v, int n, float lo, float hi, float step) {
+    const float from = snap(v, lo, hi, step);
+    if (!n) return from;
+    float at = map_fraction(m, from);
+    // Inverting a flat piece normally chooses its start. A right press must start at its far edge instead, or every
+    // repeat maps back to the same value and the knob can never leave the plateau (especially with step == 0).
+    if (n > 0)
+        for (uint32_t i = 0; i < m.n; ++i)
+            if (m.k[i].value == from) at = m.k[i].at;
+    float to = snap(map_value(m, at + 0.01f * static_cast<float>(n)), lo, hi, step);
+    if (to == from && step > 0 && std::isfinite(step)) {
+        const double next = static_cast<double>(from) + (n > 0 ? step : -step);
+        to = snap(static_cast<float>(std::clamp(next, static_cast<double>(lo), static_cast<double>(hi))), lo, hi, step);
+    }
+    return to;
+}
+
 // A printf format with exactly one float conversion (%f %F %e %E %g %G %a %A; flags; a width and a precision of at most
 // two digits each; no '*', no length modifier) and any "%%", shorter than kFormatMax bytes, no NUL anywhere: the slider's
 // value text. Anything else is refused (a mod's format string never reaches snprintf unchecked: an invalid one ends the

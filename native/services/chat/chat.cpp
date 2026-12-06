@@ -44,6 +44,7 @@
 #include "kiln_api.h"
 #include "kiln_hook.hpp"
 #include "services/kiln_chat.h"
+#include "../owner_retire.h"
 
 namespace {
 
@@ -435,6 +436,9 @@ KilnResult KILN_CALL subscribe(KilnOwner owner, KilnChatReceiveFn fn, void* user
     s->fn = fn;
     s->user = user;
     std::lock_guard lock(g_subs_mutex);
+    // bugs-1206: under the list's lock, which the owner-retiring observer takes after its mark: a subscribe racing the
+    // revoke is refused here, or listed before the observer takes the lock and removed by it
+    if (kiln::retire::gone(owner)) return KILN_ERR_REVOKED;
     s->handle = g_next_handle++;
     g_subs.push_back(s);
     g_sub_count.store(static_cast<uint32_t>(g_subs.size()));
@@ -450,6 +454,15 @@ KilnResult KILN_CALL unsubscribe(KilnHandle handle) {
     g_subs.erase(it);
     g_sub_count.store(static_cast<uint32_t>(g_subs.size()));
     return KILN_OK;
+}
+
+// bugs-1206 (services/owner_retire.h): a revoked owner's subscribers go as on unsubscribe (any thread, the list's lock,
+// never waits): a delivery that took its copy of the list before skips them (live), none after has them.
+void KILN_CALL owner_retiring(KilnOwner owner, void*) {
+    kiln::retire::mark(owner);
+    std::lock_guard lock(g_subs_mutex);
+    std::erase_if(g_subs, [&](const std::shared_ptr<Sub>& s) { return s->owner == owner && (s->live.store(false), true); });
+    g_sub_count.store(static_cast<uint32_t>(g_subs.size()));
 }
 
 KilnResult KILN_CALL send_tagged(KilnEntity to, KilnStr text, uint32_t tag2, uint32_t* delivered) {
@@ -796,5 +809,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
          static_cast<unsigned long long>(receive - g_base), static_cast<unsigned long long>(add - g_base),
          static_cast<unsigned long long>(receive_call ? receive_call - g_base : 0), g_can_receive ? "on" : "off",
          g_can_send ? "on" : "off", g_can_players ? "on" : "off", C.n_tag2 >= 0 ? "read" : "not read (no chat/node.tag2)");
+    if (!kiln::retire::attach(api, owner, &owner_retiring))
+        logf(KILN_LOG_WARN, "chat: kiln.hooks has no owner cleanup: a revoked owner's subscribers stay until it unsubscribes");
     return api->register_service(owner, KilnStr{KILN_CHAT_SERVICE, sizeof(KILN_CHAT_SERVICE) - 1}, &kTable);
 }

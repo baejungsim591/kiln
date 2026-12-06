@@ -429,7 +429,7 @@ bool on_key(uint32_t vk, uint32_t scan, bool down, bool from_mouse = false, hold
     // The game's chat field keeps Up/Down while it has typing focus (chat history, GitHub issue 44); it only queues
     // them for the game's UI thread. Kiln's own keys and the key subscribers get every other transition.
     const ChatInputSink* chat = from_mouse ? nullptr : g_chat_sink.load(std::memory_order_acquire);
-    const bool consumed = (chat && chat->key(vk, k.mods, down, k.captured != 0)) || dispatch_key(k, from_mouse);
+    const bool consumed = (chat && chat->key(vk, k.mods, down, k.captured != 0, scan)) || dispatch_key(k, from_mouse);
     // an owner took a press of a key the game holds down (its WM_KEYDOWN reached the game before Kiln saw the press): the
     // stuck-press guard (kiln.ui.input), its release reaches the game
     if (down && consumed && !from_mouse && g_game_down[vk] && own_claimed() && own_hidden(vk, 0)) own_leak(vk, 0);
@@ -1111,7 +1111,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 // The router deduplicates raw/legacy twins of control keys.
                 if (!consumed && !cap) {
                     if (const ChatInputSink* chat = g_chat_sink.load(std::memory_order_acquire))
-                        consumed = chat->key(vk, current_mods(), true, false);
+                        consumed = chat->key(vk, current_mods(), true, false, (static_cast<uint32_t>(l) >> 16) & 0x1FF);
                     if (consumed) g_consumed[vk] = true;
                 }
             }
@@ -1143,7 +1143,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 // typed search query can leave that VK stuck as consumed.
                 // Releases pass through to Enshrouded, but for an owned key's.
                 if (const ChatInputSink* chat = g_chat_sink.load(std::memory_order_acquire))
-                    chat->key(vk, current_mods(), false, cap);
+                    chat->key(vk, current_mods(), false, cap, (static_cast<uint32_t>(l) >> 16) & 0x1FF);
                 g_consumed[vk] = false;
                 // its raw release was kept, or has not come yet (the claim still holds)
                 owned = g_up_kept[vk] || own_hidden(vk, 0);
@@ -2328,6 +2328,7 @@ KilnResult input_feed_subscribe(KilnOwner owner, KilnUiWindowInputFn fn, void* u
     sub->fn = fn;
     sub->user = user;
     std::lock_guard lk(g_feed_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_feed_subs.push_back(std::move(sub));
@@ -2360,6 +2361,16 @@ KilnResult input_feed_unsubscribe(KilnHandle h) {
     return KILN_OK;
 }
 
+void input_owner_retired(KilnOwner owner) {
+    {
+        std::lock_guard lk(g_feed_mu);
+        if (retire_owner_subs(g_feed_subs, owner))
+            g_feed_count.store(static_cast<uint32_t>(g_feed_subs.size()), std::memory_order_release);
+    }
+    std::lock_guard lk(g_ptr_mu);
+    if (retire_owner_subs(g_ptr_subs, owner)) g_ptr_count.store(static_cast<uint32_t>(g_ptr_subs.size()), std::memory_order_release);
+}
+
 KilnResult input_pointer_subscribe(KilnOwner owner, KilnUiPointerFn fn, void* user, KilnHandle* out) {
     if (!fn) return KILN_ERR_INVALID_ARGUMENT;
     auto sub = std::make_shared<PointerSub>();
@@ -2367,6 +2378,7 @@ KilnResult input_pointer_subscribe(KilnOwner owner, KilnUiPointerFn fn, void* us
     sub->fn = fn;
     sub->user = user;
     std::lock_guard lk(g_ptr_mu);
+    if (owner_gone(owner)) return KILN_ERR_REVOKED;  // bugs-1206 (owner_retire.cpp)
     sub->handle = next_handle();
     if (out) *out = sub->handle;
     g_ptr_subs.push_back(std::move(sub));

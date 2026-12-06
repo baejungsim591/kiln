@@ -3899,6 +3899,7 @@
       "crash": "Le dernier rapport de plantage écrit par Kiln",
       "launcher-log": "Le journal du launcher lui-même",
       "game-start": "Ce que le jeu a affiché quand le launcher l'a lancé",
+      "game-log": "La fin du journal du jeu lui-même au dernier lancement",
       "kiln-other": "Un des journaux de Kiln",
       "state": "Ce que Kiln a vu au dernier lancement",
       "profile": "Votre profil : quels mods sont activés",
@@ -3943,7 +3944,7 @@
     "copiedDetail": "Collez-le dans votre message. Le zip contient les détails.",
     "copyFailed": "Impossible de copier le résumé",
     "title": "Rapport d'assistance",
-    "hint": "Les mods ne se chargent pas ? Enregistrez un zip avec les journaux de Kiln, ses fichiers d'état, le profil et une liste du dossier du jeu. Votre nom, vos chemins et les adresses de serveurs sont remplacés ; les sauvegardes et les paramètres des mods n'y sont pas.",
+    "hint": "Les mods ne se chargent pas ? Enregistrez un zip avec les journaux de Kiln, ses fichiers d'état, la fin du journal du jeu lui-même, le profil et une liste du dossier du jeu. Votre nom, vos chemins et les adresses de serveurs sont remplacés ; les sauvegardes et les paramètres des mods n'y sont pas.",
     "save": "Enregistrer le rapport...",
     "copy": "Copier le résumé"
   },
@@ -4409,7 +4410,8 @@
       "changedAgain": "{name} a encore changé",
       "failed": "Impossible d'utiliser les fichiers modifiés de {name}",
       "title": "{name} a été modifié dans son dossier",
-      "detail": "Ses fichiers ne sont pas ceux que Kiln a importés, Kiln ne le charge donc pas en l'état. Utilisez les fichiers modifiés, ou remettez les anciens fichiers."
+      "detail": "Ses fichiers ne sont pas ceux que Kiln a importés, Kiln ne le charge donc pas en l'état. Utilisez les fichiers modifiés, ou remettez les anciens fichiers.",
+      "onlyLog": "Seul son fichier journal a changé : le mod le réécrit lui-même, c'est sans danger. « Utiliser les fichiers modifiés » règle cela."
     },
     "modFiles": {
       "filterName": "Mods",
@@ -5343,7 +5345,7 @@
           "info": "Remarque"
         },
         "zip": "Le zip du rapport",
-        "zipHint": "{size}, {count} fichiers : les journaux et fichiers d'état de Kiln, le profil, le journal du lanceur et des listes du dossier du jeu.",
+        "zipHint": "{size}, {count} fichiers : les journaux et fichiers d'état de Kiln, la fin du journal du jeu lui-même, le profil, le journal du lanceur et des listes du dossier du jeu.",
         "showFiles": "Afficher les fichiers",
         "hideFiles": "Masquer les fichiers",
         "who": "Qui voit le zip du rapport ?",

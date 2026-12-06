@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <mutex>
 #include <string_view>
+#include <unordered_set>
+#include <vector>
 
 #include "kiln_api.h"
 #include "overlay_mode.h"
@@ -48,6 +50,47 @@ struct CallbackLifetime {
 
 // The kiln.ui callback running on this thread (null outside one): unsubscribe does not wait from inside a callback.
 extern thread_local CallbackLifetime* t_callback;
+
+// ---- owner_retire.cpp (bugs-1206): what an owner registered with kiln.ui and kiln.render goes when it is revoked ----
+// kiln-ui's owner-retiring observer (kiln.hooks subscribe_owner_retiring: the path every Kiln service takes for a revoked
+// owner, whether a mod unloading, a plugin whose start failed or a stopped Greeneye generation). It runs on the revoking
+// thread and never waits: a call already running ends on its own and none starts after (each dispatch checks `active`
+// under the subscription's gate; game-UI snapshots check owner_gone before each call). From then on what the owner asks
+// for is refused (KILN_ERR_REVOKED): each subscribe asks owner_gone under its list's mutex, and the observer marks it gone before
+// it takes those mutexes, so a subscribe that races the revoke is either refused or removed by it. Owners are never reused.
+void owner_retire_attach(const KilnApi* api, KilnOwner owner);  // plugin main, before the services are registered
+void KILN_CALL owner_retiring(KilnOwner retiring, void* user);   // the observer (the window-input harness calls it)
+struct GoneOwners {
+    std::mutex mu;
+    std::unordered_set<KilnOwner> owners;
+};
+inline GoneOwners& gone_owners() {
+    static GoneOwners g;
+    return g;
+}
+inline bool owner_gone(KilnOwner owner) {  // any thread; owner 0 never
+    if (!owner) return false;
+    GoneOwners& g = gone_owners();
+    std::lock_guard lk(g.mu);
+    return g.owners.count(owner) != 0;
+}
+// One subscription list's part: the owner's subscriptions switched off and dropped, not waited for (the caller holds the
+// list's mutex). A later unsubscribe of one of them answers KILN_ERR_NOT_FOUND.
+template <typename List>
+size_t retire_owner_subs(List& subs, KilnOwner owner) {
+    return std::erase_if(subs, [&](const auto& s) {
+        if (!owner || s->owner != owner) return false;
+        s->active.store(false, std::memory_order_release);
+        return true;
+    });
+}
+void frame_owner_retired(KilnOwner owner);   // ui.cpp: frame callbacks (subscribe_frame)
+void keys_owner_retired(KilnOwner owner);    // keys.cpp: key subscribers
+void input_owner_retired(KilnOwner owner);   // input.cpp: window-input and pointer-press subscribers
+void own_owner_retired(KilnOwner owner);     // input_own.cpp: owning subscribers (their presses are nobody's)
+void game_owner_retired(KilnOwner owner);    // game.cpp: screen, UI-tick and frame-tick subscribers, menu entries
+void render_owner_retired(KilnOwner owner);  // render.cpp: render-frame demand (kiln.render acquire)
+void wheel_owner_retired(KilnOwner owner);   // wheel.cpp: its open wheel closes (no callback)
 
 extern const KilnApi* g_api;
 extern KilnOwner g_owner;
@@ -134,6 +177,7 @@ extern std::atomic<uint32_t> g_hover_panels; // Kiln panels that take the mouse 
 // ---- chat_input_probe.cpp (GitHub issue 44: Up/Down history in the game's chat field) ----
 bool chat_input_probe_install();  // game_install: hooks the chat field when chat history (or a diagnostic) is on
 void chat_input_frame_end(uintptr_t sys10);  // game's UI thread, focus and native rectangle conversion
+void chat_input_log_reset();      // a server/world change retires the panel, its keys and pending field edits
 void chat_input_exit();           // on_unload: writes the history file still pending, stops its writer thread
 KilnResult chat_completion_io(KilnUiChatCompletion* io);  // internal managed snapshot/selection/replacement, NOT game call
 KilnResult chat_search_io(KilnUiChatSearch* io); // internal Ctrl+R search snapshot/mouse selection, NOT a game call
@@ -154,6 +198,11 @@ bool chat_rich_install();        // game_install: the two mid hooks in the chat 
 void chat_rich_after_frame();    // game's UI thread, after each UI frame: pins, crash guard, the style colours' read
 void chat_rich_exit();           // on_unload: the crash guard's marker goes
 KilnResult chat_lines_io(KilnUiChatLines* io);  // internal Kiln.Ui RichLine feed and Caps flags, NOT a game call
+// chat_lines ops past kiln_ui.h's 1-8 (GitHub #44 leftovers, 0.2.0-dev.32.24; Kiln.Ui only, like the rest of the slot, and
+// kept out of the public header as the completion slot's ops 6-9 are): 9 the server's sensitive commands, 10 the chat
+// history's state, 11 clear the chat history (chat_input_probe.cpp chat_history_io; Kiln.Ui ChatHistoryNative.cs).
+inline constexpr uint32_t kChatLinesSensitive = 9, kChatLinesHistory = 10, kChatLinesHistoryClear = 11;
+KilnResult chat_history_io(KilnUiChatLines* io);  // chat_lines ops 9-11 (chat_input_probe.cpp)
 
 // ---- chat_click.cpp (GitHub issue 44 phase 3: clickable Kiln lines in the game's chat; S3.1 geometry and hover) ----
 bool chat_click_install();                     // game_install, after chat_rich_install and chat_log_install
@@ -172,6 +221,8 @@ void chat_log_drawn(uint8_t type, uint32_t tag1, uint32_t tag2, uint64_t account
 void chat_log_session(uint32_t link);          // chat_lines reset: the server link changed (a separator)
 void chat_log_rich(uint32_t link, const uint8_t* body, size_t len);  // chat_lines put, a RichLine body that decoded
 KilnResult chat_log_io(KilnUiChatLines* io);   // chat_lines ops 6 (read) and 7 (clear)
+namespace chat_sensitive { class Names; }
+void chat_log_sensitive(const chat_sensitive::Names& names);  // chat_lines op 9: the server's sensitive commands (any thread)
 uint32_t chat_log_features();                  // KILN_UI_CHAT_FEATURE_LOG while the log is on
 uint32_t chat_log_changes();
 // While one lives on a thread, a line Kiln adds to the client's chat itself (ChatLogAdd from any caller) goes into the
@@ -188,7 +239,8 @@ struct ChatLogLocalLine {
 // Kiln's own key handling). Set by chat_input_probe_install while chat history or its diagnostic runs; null otherwise,
 // and in the input.cpp host harnesses, which do not link chat_input_probe.cpp.
 struct ChatInputSink {
-    bool (*key)(uint32_t vk, uint32_t mods, bool down, bool captured);  // a key transition; true keeps a press from the game
+    // a key transition (scan: its scan code, 0 none); true keeps a press from the game
+    bool (*key)(uint32_t vk, uint32_t mods, bool down, bool captured, uint32_t scan);
     bool (*text)(uint32_t ch);                                           // WM_CHAR / WM_UNICHAR; true drops a consumed Tab's character
     void (*ime)(bool composing);                                         // an IME composition started (true) or ended
     void (*blur)();                                                      // the window lost focus / the game was deactivated

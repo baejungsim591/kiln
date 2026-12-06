@@ -192,7 +192,7 @@ pub fn sf_own_loader(game: &Path) {
     put(
         game,
         "dbghelp.dll",
-        &build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge"),
+        &build_test_dll(&[], b"EML_LOG_FILE_PATH shroudforge/config/modloader-config.json"),
     );
 }
 

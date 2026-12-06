@@ -36,8 +36,16 @@ A line is never kept, not even until you quit, when it holds one of these words,
 `api_key` and `password123` count, and `keyboard` or `monkey` do not. A word written together with another
 (`myToken`) is not caught: type secrets with care.
 
-The file is plain JSON, oldest first. Delete it to forget your commands. It belongs to the game folder, not to a
-Steam account or a server: everyone who plays from this folder shares it.
+The file is plain JSON, oldest first. Delete it to forget your commands, or use **Clear Up/Down history** in the
+[chat log panel](#chat-log-panel) (since 0.2.0-dev.32.24). It belongs to the game folder, not to a Steam account or a
+server: everyone who plays from this folder shares it.
+
+**Commands that take a secret** (since 0.2.0-dev.32.24). Lines of these commands are never kept, neither in Up/Down
+(not even until you quit) nor in the [chat log](#chat-log-panel):
+- `/login`, `/password`, `/register` and `/auth`, on every server (Kiln's built-in list, in `kiln-ui.dll`);
+- every command the server's mods mark as taking a secret ([For mod authors](#for-mod-authors)). Kiln learns them from
+  the server's command list when you join a Kiln server, and lines already kept are dropped then. On a server without
+  Kiln, or with a Kiln from before 0.2.0-dev.32.24, only the built-in list applies.
 
 ## Ctrl+R reverse search (issue #44, Phase 1c)
 
@@ -57,6 +65,44 @@ for this session, and slash commands retained from earlier games are available t
   you manually edit the line. Alt+Tab, losing input focus, closing chat or starting an IME composition cancels search.
 - This uses the existing `ui.chatHistory` setting. It needs no server, new persistence, or public mod API. Query
   contents and matches are never logged.
+
+## Chat log panel
+Since 0.2.0-dev.32.24 (issue #44). With the chat field ready for typing (HUD chat or the Social tab), press **PageUp**
+to open the chat log: the chat lines of this game session, newest at the bottom, in a panel above the chat field. It works on every
+server (vanilla, EMF and Kiln) and in offline worlds, and changes nothing for the server or other players.
+
+- **Up** / **Down** choose a line; **PageUp** / **PageDown** move a page; the mouse wheel scrolls.
+- **Type** to search (upper and lower case are the same). The newest match is chosen first. What you typed in the chat
+  stays as it was.
+- **Tab** / **Shift+Tab** (or a click on a chip) switch the filter: **All**, **Players** (what players said),
+  **Server and mods** (server notices, joins and leaves, Kiln's and mods' lines), **Mine** (your own lines).
+- **Enter** puts the chosen line's text in the chat field (without the speaker's name) and closes the panel. It is not
+  sent: press Enter again to send it, or edit it first.
+- **Ctrl+C** copies the chosen line as shown.
+- **Esc** clears the search; with no search it closes the panel; another Esc closes the chat as usual.
+- **Clear** (top right) empties the chat log. The game's own chat is not touched.
+- **Clear Up/Down history** (beside Clear, shown while the [chat history](#switching-it-on) is on) forgets every line
+  Up and Down bring back, and Ctrl+R's too, and empties `chat-history.json`. It asks first: **Forget them** clears it,
+  **Keep** (or Esc, or B) leaves it as it was. The chat log itself is not touched.
+- Lines from mods keep their colours and styles. Pointing at a word shows its hover text, and clicking a clickable word
+  does what it does in the chat ([Clicking lines](#clicking-lines-from-the-server-020-dev3211)), as long as you are
+  still on that server.
+- A line saying "Another server or world" marks where you changed server or world.
+- While the panel is open, Tab completion's matches are hidden (Tab switches the filter instead). While a Ctrl+R search
+  is open, PageUp stays the search's. An open line's choices list keeps its navigation and pick keys.
+- Closing the chat, switching server or world, losing window focus, or starting an IME composition closes the panel.
+
+**Another key.** The panel's key is **Chat log (in the chat field)** in the Kiln menu's **Keys** page (group Kiln).
+You can choose a keyboard key or key combination, or a controller button combination (for example LB + X). An open
+Ctrl+R search and a line's choices list keep their keys first. The mouse can't be used: the chat field doesn't get
+mouse buttons. Outside the chat, the key stays the game's.
+
+**With a controller.** Once you bind a controller button to it: the D-pad chooses, LB / RB (L1 / R1) move a page,
+A (Cross) puts the line in the chat, X (Square) switches the filter, B (Circle) goes back. Searching needs a keyboard.
+
+**What is kept.** The last 2000 lines this game received (200-10000: `"chatLogLines"` in `kiln/kiln.json`'s `"ui"`),
+in memory only: nothing is saved to a file or written to `kiln.log`, and it is gone when you quit. It needs **Chat log**
+and **Chat completion** on (both on by default; launcher **Settings**, Kiln's settings, **In the game**).
 
 ## Offline worlds
 Since 0.2.0-dev.32.11 the game's own chat works in a world you play **offline** (single player with the session mode
@@ -133,7 +179,11 @@ and Enter (a controller: the D-pad and A); Esc (B) closes it, and so does typing
 Players on other clients (vanilla, other loaders) see the same lines as plain text, as before.
 
 ## For mod authors
-- There is no API: the history is the player's, and Kiln never reads or logs the text (kiln.log gets counts only).
+- The history is the player's, and Kiln never reads or logs the text (kiln.log gets counts only). The one API: a
+  command that takes a password, a PIN or another secret should be marked sensitive (`Commands.Register(...).Sensitive()`
+  or `[Command("login", Sensitive = true)]`, since 0.2.0-dev.32.24). Players' Kiln clients then keep no line of it in
+  Up/Down or in the chat log ([Commands that take a secret](#what-is-kept);
+  [services/chat.md](services/chat.md#sensitive-commands-since-020-dev3224)).
 - It does not see your mod's chat messages or replies, only what the player sends from these two fields.
 - Kiln hooks the game's text-field function and acts only on the HUD and Social chat calls (by return address). A
   mod that draws its own text field, or another loader that hooks the same function, is not touched.
@@ -181,6 +231,10 @@ testers). Off, Tab and the chat field are the game's own again.
   and the server neither runs it nor writes it anywhere.
 - On a game build Kiln has no definitions for yet, completion stays off on its own (kiln.log: `ui: chat completion
   unavailable: ...; history unaffected`).
+- **Usage hint** (since 0.2.0-dev.32.24). Under the matches, the chosen match's command shows how to type it (for
+  example `/zone create <name> [size]`) and what it does: the match the mouse points at, else the one Tab put in, else
+  the first. The words come from the same list as the [Command browser](#command-browser), asked once when you join a
+  Kiln server. A server without that list (no Kiln, or a Kiln from before 0.2.0-dev.32.4) shows no hint.
 
 How it works and what to check after a game update: [docs/re/chat-input.md](../re/chat-input.md). Definitions:
 `sigdb/symbols/client.d/chatui.json` (feature `chat.ui.input`; completion also `chat.ui.completion`). The server side of

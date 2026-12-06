@@ -144,6 +144,11 @@ internal static class ChatLineOverlay
 
     internal static void Draw(UiDraw ui)
     {
+        if (ChatLogPanel.IsOpen)
+        {
+            ChatActionPopup.PointerAway();  // the chat log panel covers the game's chat: its own lines take the clicks
+            return;
+        }
         var read = UiNativeChatLineRects.Read(Lines, out var surfaces, out _);
         if (read) ChatActionPopup.Track(Lines);  // the choices list follows its line as the log scrolls, and goes with it
         if (!read || Lines.Count == 0 || ui.Pointer is not { } p)

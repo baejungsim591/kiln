@@ -5564,8 +5564,88 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.33",
+      "version": "0.2.0-dev.32.24",
       "status": "next",
+      "title": "Fixes after 32.23",
+      "summary": "ShroudForge starts again after a game update, rented G-Portal servers can be read, no false \"needs a newer Kiln\" banner, DLL mods that mention ShroudForge install and load again, and linked mod folders work on Windows. .kiln files get their own icons. Item search by your language's names, by FujiGear. Mod API 0.2.48.",
+      "patch": true,
+      "features": [
+        {
+          "title": "Find items by the names you see",
+          "text": "The launcher's item pickers find items by their name in your language as well as in English (kiln#188, by FujiGear).",
+          "area": "servers",
+          "kind": "improved"
+        },
+        {
+          "title": "Creature changes for joining players",
+          "text": "Creature changes made by mods (faction, size, resistances, behaviour, calming) reach players who join a server again.",
+          "area": "content",
+          "kind": "fix"
+        },
+        {
+          "title": "ShroudForge after a game update",
+          "text": "ShroudForge no longer refuses its clean copy of the game data after a game update (\"enshrouded.kfc.bak was replaced\").",
+          "area": "compat",
+          "kind": "fix"
+        },
+        {
+          "title": "OptiScaler with ShroudForge",
+          "text": "Kiln no longer loads files from the game folder while it starts ShroudForge, so OptiScaler can stay there.",
+          "area": "compat",
+          "kind": "fix"
+        },
+        {
+          "title": "Switched-off mods not asked of joining players",
+          "text": "Mods switched off in your profile are no longer listed as mods that players joining you need.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
+          "title": "Rented servers that hide the server program",
+          "text": "Hosts like G-Portal that hide enshrouded_server.exe from FTP can be read once Kiln has started the server there.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
+          "title": "No false \"needs a newer Kiln\"",
+          "text": "Mods built with a release's SDK no longer ask for a newer Kiln on that same release.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "DLL mods that mention ShroudForge",
+          "text": "Loot Rarity Leveler, Endless Chests and Quiver & Spellbook DLLs are no longer mistaken for ShroudForge's own loader.",
+          "area": "compat",
+          "kind": "fix"
+        },
+        {
+          "title": "Linked mod folders on Windows",
+          "text": "Folder mods on network drives and Dev Drives (ReFS) are read correctly, and a mod's data folder can be renamed while Kiln checks it.",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": ".kiln file icons",
+          "text": "On Windows and Linux, .kiln and .kilnpack files show a Kiln mod or modpack icon and open in the launcher on a double-click.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": "Station fill guards",
+          "text": "Mods can make a station fill refuse when the station's selected recipe or its \"use all ingredient options\" switch changed before the fill runs.",
+          "area": "api"
+        },
+        {
+          "title": "Less stutter on busy servers",
+          "text": "When players are together, the server checks shared mod data once instead of once per player, and character mod values only re-send what changed. Servers also spend less time each tick re-reading the player list, crafting-stock clients and skill-tree owners.",
+          "area": "servers",
+          "kind": "improved"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0-dev.33",
+      "status": "planned",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [

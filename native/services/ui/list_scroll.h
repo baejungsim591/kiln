@@ -151,6 +151,36 @@ inline int32_t follow(int32_t selected, const Range& r) {
     return selected;
 }
 
+// Section captions (0.2.0-dev.32.24, KilnUiListState.captions): rows the selection steps over. `rows` ascending.
+struct Captions {
+    const uint32_t* rows = nullptr;
+    uint32_t n = 0;
+};
+inline bool is_caption(const Captions& c, int64_t row) {
+    if (!c.rows || !c.n || row < 0 || row > 0xffffffffll) return false;
+    uint32_t lo = 0, hi = c.n;  // binary search: the rows are ascending
+    while (lo < hi) {
+        const uint32_t mid = lo + (hi - lo) / 2;
+        if (c.rows[mid] < row) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < c.n && c.rows[lo] == row;
+}
+// The row a selection landing on `row` takes: `row` itself unless it is a caption; else the next row that is none going
+// `dir` (+1 down, -1 up), else the nearest one the other way; -1 when every row is a caption (or there are none).
+inline int32_t past_captions(const Captions& c, int32_t row, int dir, uint32_t count) {
+    if (row < 0 || count == 0) return row;
+    const int64_t n = std::min<int64_t>(count, 0x7fffffff);
+    if (row >= n) row = static_cast<int32_t>(n - 1);
+    if (!is_caption(c, row)) return row;
+    const int step = dir < 0 ? -1 : 1;
+    for (int64_t i = row + step; i >= 0 && i < n; i += step)
+        if (!is_caption(c, i)) return static_cast<int32_t>(i);
+    for (int64_t i = row - step; i >= 0 && i < n; i -= step)
+        if (!is_caption(c, i)) return static_cast<int32_t>(i);
+    return -1;
+}
+
 // A selection made valid for `count` rows: past the end, the last row; none stays none; no rows, none.
 inline int32_t clamp_selected(int32_t selected, uint32_t count) {
     if (count == 0 || selected < 0) return -1;

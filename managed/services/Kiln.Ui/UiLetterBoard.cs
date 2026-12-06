@@ -41,7 +41,12 @@ public enum UiLetterBoardResult
 ///         case UiLetterBoardResult.Cancelled: showBoard = false; break;
 ///     }
 /// </code>
-/// The board keeps its own copy of the text: nothing changes yours until you take <see cref="Text"/>.</summary>
+/// The board keeps its own copy of the text: nothing changes yours until you take <see cref="Text"/>.
+/// <para>B / Circle and Escape close the board first, never the window around it (since 0.2.0-dev.32.24): while a board
+/// is open (<see cref="IsOpen"/>), <see cref="UiDraw.KeyPressed(UiKey, bool, bool)"/> answers false for
+/// <see cref="UiKey.Escape"/> and <see cref="UiKey.GamepadB"/> everywhere else, in the frame the board cancels too, Escape
+/// does not close the <see cref="UiScreen"/> it is on, and Kiln's menu takes no Back for that press. The next press is the
+/// window's again.</para></summary>
 [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
 public sealed class UiLetterBoard
 {
@@ -82,6 +87,68 @@ public sealed class UiLetterBoard
     {
         Text = text;
         _focusFirst = true;
+        IsOpen = true;
+        Interlocked.CompareExchange(ref _escapeFor, null, this);  // an Escape for its last showing is not for this one
+    }
+
+    private volatile bool _isOpen;
+
+    /// <summary>The board is showing: <see cref="Open"/> was called or it was drawn, and it has not answered
+    /// <see cref="UiLetterBoardResult.Submitted"/> or <see cref="UiLetterBoardResult.Cancelled"/> (or been
+    /// <see cref="Close"/>d) since. While it is open and drawn each frame, it has Escape and B (see the class). Since
+    /// 0.2.0-dev.32.24.</summary>
+    [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    public bool IsOpen
+    {
+        get => _isOpen;
+        private set => _isOpen = value;
+    }
+
+    /// <summary>Closes the board without an answer (your window closed it another way): Escape and B are the window's
+    /// again from the next press. Since 0.2.0-dev.32.24.</summary>
+    [Experimental("KILNX033", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx033")]
+    public void Close()
+    {
+        IsOpen = false;
+        if (ReferenceEquals(_live, this)) Volatile.Write(ref _liveTick, 0);
+    }
+
+    // ---- Back: the board's before the window's (0.2.0-dev.32.24) ----
+    // The board drawn last (render thread), the overlay frame and the time it was drawn in, and the frame a board took Back in.
+    private static UiLetterBoard? _live;
+    private static ulong _liveFrame, _backFrame = ulong.MaxValue;
+    private static long _liveTick;
+
+    // how long a board not drawn any more still keeps Escape from the window thread (a mod that stopped drawing it unanswered)
+    private const long LiveMs = 500;
+
+    /// <summary>A board has this frame's Escape and B (render thread): one open board was drawn in this overlay frame or
+    /// the one before, or one cancelled in this frame. <see cref="UiDraw.KeyPressed(UiKey, bool, bool)"/> then answers false
+    /// for them to everyone but the board.</summary>
+    internal static bool HoldsBack(ulong frame) =>
+        _backFrame == frame || (_live is { IsOpen: true } && frame >= _liveFrame && frame - _liveFrame <= 1 && Volatile.Read(ref _liveTick) != 0);
+
+    /// <summary>Escape on the window thread (UiEngine.Key, before it closes the top screen): true when an open board was
+    /// drawn in the last half second, so the press is the board's (kiln.ui still hands it to Dear ImGui, where the board
+    /// reads it and cancels).</summary>
+    internal static bool KeyBack()
+    {
+        var tick = Volatile.Read(ref _liveTick);
+        if (tick == 0 || Volatile.Read(ref _live) is not { IsOpen: true } board || Environment.TickCount64 - tick >= LiveMs) return false;
+        Volatile.Write(ref _escapeFor, board);  // also taken by its next Draw, should Dear ImGui not have the press
+        return true;
+    }
+
+    // the board an Escape on the window thread was for (KeyBack), until its Draw takes it
+    private static UiLetterBoard? _escapeFor;
+
+    /// <summary>Forgets every board (tests).</summary>
+    internal static void ResetForTests()
+    {
+        Volatile.Write(ref _live, null);
+        Volatile.Write(ref _escapeFor, null);
+        Volatile.Write(ref _liveTick, 0);
+        (_liveFrame, _backFrame) = (0, ulong.MaxValue);
     }
 
     /// <summary>One of the board's keys (a letter types in the board's case, see <see cref="Capitals"/>) or a space.
@@ -121,6 +188,12 @@ public sealed class UiLetterBoard
         ArgumentNullException.ThrowIfNull(ui);
         var result = UiLetterBoardResult.None;
         bool typed = false, deleted = false, toggled = false;
+        var frame = ui.FrameNumber;
+        IsOpen = true;
+        _liveFrame = frame;
+        Volatile.Write(ref _live, this);
+        Volatile.Write(ref _liveTick, Math.Max(1, Environment.TickCount64));
+        UiWidgets.Note(frame, WidgetsNative.Active);  // the Kiln menu's Back waits while the board is up (UiWidgets.HeldBack)
         using var scope = ui.Id("kiln.letterboard");
 
         // the text: a keyboard types straight into it, and Enter there submits
@@ -173,7 +246,8 @@ public sealed class UiLetterBoard
             toggled = true;
         }
         if (ui.KeyPressed(UiKey.GamepadStart, claim: true)) submitted = true;
-        var cancelled = ui.KeyPressed(UiKey.GamepadB, claim: true) || ui.KeyPressed(UiKey.Escape);
+        var cancelled = ui.BoardKeyPressed(UiKey.GamepadB, claim: true) | ui.BoardKeyPressed(UiKey.Escape, claim: false) |
+                        ReferenceEquals(Interlocked.CompareExchange(ref _escapeFor, null, this), this);
 
         if (typed) UiGameLook.PlaySound(UiSound.TextEnter);
         if (deleted) UiGameLook.PlaySound(UiSound.TextDelete);
@@ -181,6 +255,12 @@ public sealed class UiLetterBoard
         if (typed || deleted) result = UiLetterBoardResult.Changed;
         if (submitted) result = UiLetterBoardResult.Submitted;
         if (cancelled) result = UiLetterBoardResult.Cancelled;  // never a submit the player tried to back out of
+        if (cancelled)
+        {
+            _backFrame = frame;  // this press is the board's: nobody else sees it this frame
+            UiWidgets.Note(frame, WidgetsNative.Cancelled);
+        }
+        if (result is UiLetterBoardResult.Submitted or UiLetterBoardResult.Cancelled) Close();
         return result;
     }
 
@@ -201,5 +281,15 @@ public sealed class UiLetterBoard
             end = next;
         }
         return s[..end];
+    }
+}
+
+public sealed unsafe partial class UiDraw
+{
+    /// <summary><see cref="KeyPressed(UiKey, bool, bool)"/> for the letter board itself: Escape and B while it holds them.</summary>
+    internal bool BoardKeyPressed(UiKey key, bool claim)
+    {
+        var t = T3;
+        return t != null && t->KeyPressed((uint)key, claim ? 2u : 0u) != 0;
     }
 }

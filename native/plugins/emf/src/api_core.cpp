@@ -602,6 +602,7 @@ void dispatch_after_step(EmfWorld* w, uint8_t kind) {
     orders_after_step(w, kind);  // v39/v40: orders and moves walked on, move callbacks, before on_tick
     villagers_after_step(w, kind);
     paths_after_step(w, kind);   // v37: native path results on the server world's Post
+    ground_after_step(w, kind);  // v34: ground_at searches on the server world's Post (kiln#142)
     events_after_step(w, kind);
     environment_hits_after_step(w,kind);
     players_after_step(w, kind);     // v28: after the relays handed the step's deaths and hits
@@ -645,6 +646,7 @@ const EmfApi* api_table() {
         fill_view(&g_table);        // v35 player_view (api_view.cpp)
         fill_actions(&g_table);
         fill_map(&g_table);         // v34 cursor/clicks, v35 fog/game markers (api_map.cpp)
+        fill_ground(&g_table);      // v34 ground_at (api_ground.cpp, kiln.queries + kiln.build)
         // every slot must be filled: a NULL would crash a mod that checks only api->size
         const auto* slots = reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(&g_table) + 8);
         const size_t n = (sizeof(EmfApi) - 8) / sizeof(void*);

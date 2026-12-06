@@ -14,19 +14,40 @@ void run();
 #include <cstring>
 #include <limits>
 #include <string_view>
+
+#include "services/kiln_profile.h"
 namespace kiln::early_plugins {
+// A DLL's file name against a lower-case one, as Windows compares them (ASCII case-insensitive).
+inline bool same_name(std::string_view name, std::string_view wanted) {
+    if (name.size() != wanted.size()) return false;
+    for (size_t i = 0; i < name.size(); ++i) {
+        char c = name[i];
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (c != wanted[i]) return false;
+    }
+    return true;
+}
 inline bool provider_before(std::string_view a, std::string_view b) {
-    const auto eml = [](std::string_view name) {
-        constexpr std::string_view wanted = "kiln-eml.dll";
-        if (name.size() != wanted.size()) return false;
-        for (size_t i = 0; i < name.size(); ++i) {
-            char c = name[i];
-            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-            if (c != wanted[i]) return false;
-        }
-        return true;
-    };
+    const auto eml = [](std::string_view name) { return same_name(name, "kiln-eml.dll"); };
     return eml(a) && !eml(b);
+}
+// Kiln's two game-data writers: kiln-eml.dll and kiln-shroudforge.dll.
+inline bool data_writer(std::string_view file_name) {
+    return same_name(file_name, "kiln-eml.dll") || same_name(file_name, "kiln-shroudforge.dll");
+}
+// Does this start load Kiln's own plugin `file_name` (kiln/plugins/kiln-*.dll) at the early step (`early`, this file's
+// run) or at the plugin step (api.cpp load_plugins)? From kiln.json "plugins" and kiln.profile's mode:
+//  - "plugins": false: none;
+//  - play-once no-mods ("Play once: Without mods"): no mod of any kind, and of Kiln's own plugins only its two game-data
+//    writers, at the early step. They run restore-only there: each puts back the clean game data that an earlier start
+//    with mods left in the game's files (kiln-eml: its no-EML-mods restore, with its ownership checks; kiln-shroudforge:
+//    ShroudForge's startup pass with every startup mod off). Every other plugin stays off;
+//  - an invalid profile: none at the early step; the plugin step loads them as before;
+//  - otherwise all of them.
+inline bool own_plugin_loads(bool plugins_on, uint32_t mode, std::string_view file_name, bool early) {
+    if (!plugins_on) return false;
+    if (mode == KILN_PROFILE_NO_MODS) return early && data_writer(file_name);
+    return !(early && mode == KILN_PROFILE_INVALID);
 }
 // Inspect the PE export directory, not arbitrary strings (including imports and debug data).
 inline bool exports_early(const uint8_t* bytes, size_t size) {

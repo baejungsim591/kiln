@@ -8,24 +8,35 @@ s = (src / "plugin.cpp").read_text()
 a = s.index('    // 1. ')
 b = s.index('    // services ', a)
 body = s[a:b]
+# the startup notice: EMF's own loader running (kiln-core's handoff), else the refusal or an outside EMF module
+n0 = s.index("    if (emf_loader_running)")
+notice = s[n0:s.index("\n", s.index("core_note(\"EMF's own loader is not needed", n0))]
 # Drive the startup decision with the proxy's actual results, rather than re-reading chain files.
 boot = (src / "../../../core/src/boot.cpp").read_text()
 record = next(line for line in boot.splitlines() if "SetEnvironmentVariableW(kEmfChainNotice" in line)
 test = r'''
 #include <cassert>
+#include <cwchar>
 #include <string>
 #include "boot_with_chain.h"
-static bool flag, present; static int hosted, notes;
+#include "emf_loader.h"
+static bool flag, running, present; static int hosted, notes, shown; static std::string on_screen;
 static void SetEnvironmentVariableW(const wchar_t*, const wchar_t* value) { flag = value != nullptr; }
-static int GetEnvironmentVariableW(const wchar_t*, wchar_t* out, int) { if (flag) *out = L'1'; return flag; }
-static std::string emf_in_process() { return present ? "already loaded" : ""; }
+// the proxy's refusal (kEmfChainNotice), or kiln-core's handoff that EMF's own loader runs (emf_loader.h kRunningVar)
+static int GetEnvironmentVariableW(const wchar_t* name, wchar_t* out, int n) {
+    const bool set = std::wcscmp(name, kEmfChainNotice) == 0 ? flag : running;
+    if (set && out && n > 0) *out = L'1';
+    return set;
+}
+static std::string emf_in_process() { return present || running ? "already loaded" : ""; }
 static void proxy(const KilnBootInfo& b) {
     const bool skipped_emf = skipped_emf_chain(b);
 ''' + record + r'''
 }
 static void core_note(const char*) { ++notes; }
+static void screen_note(const char* text) { ++shown; on_screen = text; }  // kiln.log has kiln-core's line already
 static void ready() {
-''' + body + s[s.index("    if (emf_loader_present)"):s.index("\n", s.index("    if (emf_loader_present)"))] + r'''
+''' + body + notice + r'''
     ++hosted;
 }
 int main() {
@@ -34,13 +45,18 @@ int main() {
     proxy(b); ready(); assert(notes == 1 && hosted == 1);
     b.chain_count = 0; proxy(b); ready(); assert(notes == 1 && hosted == 2); // parked copy after Repair
     present = true; ready(); assert(notes == 2 && hosted == 3); // an outside loader: still host mods
+    assert(shown == 0);
+    // EMF's own loader running next to Kiln (kiln-core found it): the owner's words on screen, not "not needed"; still host
+    running = true; ready(); assert(notes == 2 && shown == 1 && hosted == 4);
+    assert(on_screen == "EMF's own loader is running next to Kiln. Press Repair in the Kiln launcher to fix this.");
+    b.chain_count = 2; proxy(b); ready(); assert(notes == 2 && shown == 2 && hosted == 5); // refused entries too: one notice
 }
 '''
 f = out / "hosting_test.cpp"
 f.write_text(test)
 subprocess.run(["clang++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I" + str(src / "../../../core/src"), "-I" + str(src / "../../../core/abi"), str(f), "-o", str(out / "hosting_test")], check=True)
 subprocess.run([str(out / "hosting_test")], check=True)
-print("EMF host ownership and refusal notice: 3 checks passed")
+print("EMF host ownership, refusal notice and loader-running notice: 5 checks passed")
 
 # Exercise the actual status-row reason expression and unsupported-call bookkeeping.
 import re

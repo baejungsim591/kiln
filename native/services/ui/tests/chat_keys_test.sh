@@ -12,6 +12,7 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=address,undefine
 g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread \
     "$here/chat_keys_test.cpp" -o "$out/chat_keys_tsan_test"
 "$out/chat_keys_tsan_test"
+KILN_OUT="$KILN_OUT" python3 -I "$here/chat_scrollback_test.py"
 g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-sanitize-recover=all \
     "$here/pad_keys_test.cpp" -o "$out/pad_keys_test"
 "$out/pad_keys_test"

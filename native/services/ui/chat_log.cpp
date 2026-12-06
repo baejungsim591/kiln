@@ -151,8 +151,13 @@ void chat_log_drawn(uint8_t type, uint32_t tag1, uint32_t tag2, uint64_t account
 void chat_log_session(uint32_t link) {
     if (!g_on.load(std::memory_order_relaxed)) return;
     try {
-        std::lock_guard lk(g_mu);
-        g_store.session(link);
+        bool changed;
+        {
+            std::lock_guard lk(g_mu);
+            changed = g_store.link() != link;
+            g_store.session(link);
+        }
+        if (changed) chat_input_log_reset();
     } catch (...) {
     }
 }
@@ -164,6 +169,17 @@ void chat_log_rich(uint32_t link, const uint8_t* body, size_t len) {
     try {
         std::lock_guard lk(g_mu);
         g_store.rich(link, id, std::string_view(reinterpret_cast<const char*>(body), len));
+    } catch (...) {
+    }
+}
+
+// chat_lines op 9 (chat_input_probe.cpp's chat_history_io): the server's sensitive commands. A line that runs one, or one
+// of chat_sensitive.h's built-in list, is not kept, and the lines of them kept so far go. Any thread.
+void chat_log_sensitive(const chat_sensitive::Names& names) {
+    try {
+        std::lock_guard lk(g_mu);
+        g_store.sensitive_names(names);
+        g_pending.store(g_store.pending(), std::memory_order_relaxed);
     } catch (...) {
     }
 }

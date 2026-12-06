@@ -1096,6 +1096,22 @@ fn sf_dir(root: &Path, config: Option<&serde_json::Value>, key: &str) -> PathBuf
     }
 }
 
+/// Is a startup pass of ShroudForge on record in `root` for the archive `stem` (its state.json "assets": status applied,
+/// preparing or failed, of this target or of none named)? Read-only. kiln-eml's "Play once: Without mods" restore: game
+/// data that differs from the shared .kfc.bak pair and is not kiln-eml's own is then ShroudForge's output, which
+/// kiln-shroudforge puts back right after it (Kiln 0.2.0-dev.32.24).
+pub fn sf_pass_on_record(root: &Path, stem: &str) -> bool {
+    let config_path = root.join("shroudforge/config/modloader-config.json");
+    if checked_path(root, &config_path).is_err() { return false; }
+    let config = sf_config(root, &config_path).ok().flatten();
+    let state = sf_dir(root, config.as_ref(), "state").join("state.json");
+    let Ok(bytes) = bounded(root, &state) else { return false };
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return false };
+    let Some(assets) = value.get("assets") else { return false };
+    let ours = assets.get("target").and_then(|v| v.as_str()).is_none_or(|t| t == stem);
+    ours && matches!(assets.get("status").and_then(|v| v.as_str()), Some("applied" | "preparing" | "failed"))
+}
+
 fn sf_config(root: &Path, path: &Path) -> io::Result<Option<serde_json::Value>> {
     if !path.try_exists()? { return Ok(None); }
     Ok(serde_json::from_slice(&bounded(root, path)?).ok())

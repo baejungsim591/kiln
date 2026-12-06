@@ -32,6 +32,7 @@
 #include "log.h"
 #include "native_mods.h"
 #include "early_plugins.h"
+#include "emf_loader.h"
 #include "foreign_scan.h"
 #include "gates.h"
 #include "launch.h"
@@ -161,6 +162,7 @@ void log_proxy() {
     }
     const bool skipped_emf = skipped_emf_chain(b);
     SetEnvironmentVariableW(kEmfChainNotice, skipped_emf ? L"1" : nullptr);
+    compat::note_emf_loader();  // EMF's own loader running anyway: kiln.log, then kiln-emf's notice and kiln-eml's eml.json
 }
 
 // Steam's per-launch args or the direct command carry this nonce, never Steam's persisted launch options.
@@ -1073,6 +1075,7 @@ void boot() {
     boot_svc::stop_writer(&stop_state, nullptr);
     if (hooks) load_plugins();  // kiln/services/*.dll, then plugins (profile-aware), then on_ready
     else progress_state::step("plugins");
+    SetEnvironmentVariableW(emf_loader::kRunningVar, nullptr); // both consumers captured it; later mods/children need no handoff
     if (allow_mods) native_mods::plugins_ready();
     if (hooks) boot_svc::bound();  // every on_ready ran: the collectors are registered
     if (hooks) arm_unload();    // on_unload at the process's exit call
@@ -1143,6 +1146,10 @@ const KilnBootInfo& boot_info() { return g_boot_info; }
 extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_boot_with_chain(const KilnBootInfo* info, PrepareChainFn prepare) {
     if (kiln::g_booted) return KILN_OK;
     kiln::g_booted = true;
+    // All plugin callbacks see the handoff; neither a completed boot nor its failure fallback leaves it in children.
+    struct EmfHandoffReset {
+        ~EmfHandoffReset() { SetEnvironmentVariableW(kiln::emf_loader::kRunningVar, nullptr); }
+    } emf_handoff;
     kiln::g_prepare_chain = prepare;
     kiln::g_proxy_boot_info = info;
     kiln::take_boot_info(info);

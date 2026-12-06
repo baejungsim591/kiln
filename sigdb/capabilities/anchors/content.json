@@ -28,7 +28,7 @@
     "native/core/abi/services/kiln_registry_live.h:1-12": "/* SPDX-License-Identifier",
     "native/core/abi/services/kiln_registry_live.h:63": "#define KILN_REGISTRY_LIVE_SERVICE",
     "native/core/abi/services/kiln_registry_view.h:1-12": "/* SPDX-License-Identifier",
-    "native/core/src/api.cpp:355": "return register_published(owner, name, table, true",
+    "native/core/src/api.cpp:356": "return register_published(owner, name, table, true",
     "native/core/src/services/boot_service.cpp:1285-1286": "else if (!row_available",
     "native/core/src/services/boot_service.cpp:1412": "rows.push_back({\"mods.boot\",",
     "native/services/content/content.cpp:566-577": "e.id = fnv1a(guid, 16",

@@ -329,6 +329,8 @@ mod tests {
         let at = |id: &str| l.issues.iter().find(|i| i.id == id).unwrap();
         assert_eq!((at("antivirus-files-missing").action, at("antivirus-files-missing").label.as_deref()), (Some(KnownAction::Runtime), Some("Open Runtime")));
         assert!(at("proton-override").copy.as_deref().is_some_and(|c| c.starts_with("WINEDLLOVERRIDES=")));
+        // the live site's text: Repair (or Install) on the Runtime page, not the old reinstall steps
+        assert_eq!(at("files-changed").fix, "Another installer or a manual copy changed Kiln's files in the game folder. Press Repair (or Install) on the Runtime page of the Kiln Launcher to put them back. Your kiln folder with your mods, profiles and settings is kept.");
         // the OptiScaler entry is for Kiln up to 0.2.0-dev.29.17 only
         let mut new = report(&[("optiscaler", "x")], false);
         new.facts.kiln = Some("0.2.0-dev.29.18".into());

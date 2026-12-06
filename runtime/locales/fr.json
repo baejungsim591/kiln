@@ -62,6 +62,40 @@
         "callback": "Utiliser",
         "commands": "Liste des commandes"
       }
+    },
+    "log": {
+      "key": "Journal du chat (dans le champ de chat)",
+      "title": "Journal du chat",
+      "lines": {
+        "one": "{count} ligne",
+        "other": "{count} lignes"
+      },
+      "matches": {
+        "one": "{count} résultat",
+        "other": "{count} résultats"
+      },
+      "copied": "Copié",
+      "search": "Rechercher",
+      "search_hint": "Tapez pour rechercher",
+      "none": "Aucune ligne de chat pour l'instant",
+      "no_match": "Aucune ligne correspondante",
+      "separator": "Autre serveur ou autre monde",
+      "filter": {
+        "all": "Tout",
+        "players": "Joueurs",
+        "server": "Serveur et mods",
+        "mine": "Les miennes"
+      },
+      "clear": "Vider",
+      "keys": "PageUp/PageDown : page · Haut/Bas : choisir · Entrée : mettre dans le chat · Ctrl+C : copier · Tab : filtre · Échap : retour",
+      "keys_pad": "Croix directionnelle : choisir · {page} : page · {pick} : mettre dans le chat · {filter} : filtre · {back} : retour",
+      "history": {
+        "clear": "Effacer l'historique Haut/Bas",
+        "ask": "Oublier toutes les lignes que Haut et Bas font revenir ?",
+        "forget": "Les oublier",
+        "keep": "Garder",
+        "cleared": "Historique du chat effacé"
+      }
     }
   },
   "language": {
@@ -205,6 +239,7 @@
     },
     "help": {
       "turn_on": "Activez-le dans le lanceur Kiln (Profils), puis relancez le jeu.",
+      "emf_ini_off": "Son propre fichier de réglages l'a désactivé. Mettez enabled=1 dans config\\emf\\{id}.ini de votre profil, puis relancez le jeu. Ou désactivez-le puis réactivez-le dans le lanceur Kiln (Profils).",
       "kept": "Retirez-le dans le lanceur Kiln, ou sortez ce dossier du dossier mods du jeu, pour être sûr qu'il ne s'exécute pas.",
       "repair": "Réparez-le ou retirez-le dans le lanceur Kiln (Bibliothèque), puis relancez le jeu."
     },
@@ -463,6 +498,20 @@
     "open": "Paramètres et outils SET",
     "open_failed": "Les outils SET ne sont pas disponibles ; vérifiez l'état du moteur."
   },
+  "emf": {
+    "switch": {
+      "next": "L'activer ou le désactiver prend effet au prochain lancement du jeu.",
+      "profile_off": "Désactivé dans le profil : activez-le dans le lanceur Kiln (Profils)",
+      "dependants": "Les mods qui en ont besoin s'arrêtent quand il est désactivé : {mods}",
+      "saved_on": "Enregistré : {mod} sera activé au prochain lancement du jeu.",
+      "saved_off": "Enregistré : {mod} sera désactivé au prochain lancement du jeu.",
+      "refused": "Non enregistré : Kiln n'a pas pu modifier {file} ({why})",
+      "why_link": "le fichier ou son dossier est un lien ou une jonction",
+      "why_wide": "le fichier est en UTF-16 ; utilisez plutôt emf.set <mod> enabled 0|1",
+      "why_busy": "le fichier de paramètres est occupé ; réessayez",
+      "why_large": "ce n'est pas un fichier ordinaire de moins de 1 Mo"
+    }
+  },
   "shroudforge": {
     "labels": {
       "waits": "CE QU'IL ATTEND",
@@ -578,7 +627,8 @@
     "unbind": "Retirer",
     "toast": {
       "wheel_menu": "La touche du menu Kiln ne peut pas être sur la molette ({key}) : elle fermerait le menu pendant que vous le faites défiler",
-      "pad_menu": "La touche du menu Kiln ne peut pas être un bouton de manette ({key}) : le menu s'ouvre au clavier ou avec un bouton de la souris"
+      "pad_menu": "La touche du menu Kiln ne peut pas être un bouton de manette ({key}) : le menu s'ouvre au clavier ou avec un bouton de la souris",
+      "chat_log_mouse": "La touche du journal du chat ne peut pas être sur la souris ({key}) : il s'ouvre avec une touche ou un bouton de manette"
     }
   },
   "network": {

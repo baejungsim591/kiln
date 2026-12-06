@@ -106,6 +106,16 @@ template <class Facts, class Change, class Function> class Subscriptions {
         retired_.insert(owner);
         return drain(std::move(lock), [=](const Entry &e) { return e.owner == owner; }, false);
     }
+    // bugs-1206 (owner-retire-p1): the owner-retiring observer's half of retire, on any thread, also inside a callback:
+    // under the writers' lock (add's), the owner's entries take no new call (a run that already holds the list skips
+    // them) and its later add answers KILN_ERR_REVOKED. Never waits: a call already inside finishes by itself, and the
+    // entries stay listed (inactive) until retire, the drain, or close.
+    void close_owner(KilnOwner owner) {
+        std::lock_guard lock(writers_);
+        retired_.insert(owner);
+        for (const auto &e : *list_.load())
+            if (e->owner == owner) deactivate(*e);
+    }
     KilnResult close() {
         if (inside) return KILN_ERR_WRONG_THREAD;
         std::unique_lock lock(writers_);

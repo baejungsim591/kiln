@@ -161,6 +161,33 @@ fn status_of(id: &str, spec: &RentedSpec, layout: &Layout, pulled: PullReport) -
     })
 }
 
+/// The game folder proven by Kiln itself, for hosts whose login hides enshrouded_server.exe (G-Portal, 12-06): Kiln
+/// running inside a game process writes `kiln/state/boot.json` beside that process's own .exe only
+/// (native/core/src/common.cpp init_paths), with the side and the .exe's name. A server's start there proves the folder
+/// as the .exe would; a receipt does not (a rented install writes one without checking the folder), nor a client's start.
+fn server_started_here(s: &mut Session) -> Result<bool> {
+    #[derive(Deserialize)]
+    struct Exe {
+        name: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Boot {
+        side: crate::manifest::RunSide,
+        exe: Option<Exe>,
+    }
+    let bytes = match s.read(&RPath::new(crate::paths::game::BOOT_JSON)?, 1 << 20) {
+        Ok(Some(b)) => b,
+        Ok(None) => return Ok(false),
+        Err(e) if e.code == ErrorCode::Canceled => return Err(e),
+        // Missing, unreadable, not a plain file, or too large: none proves this is the game folder.
+        Err(_) => return Ok(false),
+    };
+    Ok(serde_json::from_slice::<Boot>(&bytes).is_ok_and(|b| {
+        b.side == crate::manifest::RunSide::Server
+            && b.exe.and_then(|e| e.name).is_none_or(|n| n.eq_ignore_ascii_case(crate::game::SERVER_EXE))
+    }))
+}
+
 /// Reads the server's Kiln and mods (a pull of the mirror).
 pub fn status(dirs: &DataDirs, id: &str, spec: &RentedSpec, secret: &Secret, progress: &mut dyn Progress) -> Result<RentedStatus> {
     status_at(dirs, id, spec, Layout::of(id)?, &mut open(spec, secret)?, progress)
@@ -173,8 +200,11 @@ pub fn status_at(dirs: &DataDirs, id: &str, spec: &RentedSpec, layout: Layout, s
         // from the optional mod folders. Do not download the server executable.
         let folder = if spec.dir.is_empty() { "(login folder)" } else { &spec.dir };
         let entries = s.list(&RPath::root())?.ok_or_else(|| Error::not_found(format!("Game folder {folder} was not found on the server.")))?;
-        if !entries.iter().any(|e| e.kind == super::transport::Kind::File && e.name.eq_ignore_ascii_case("enshrouded_server.exe")) {
-            return Err(Error::not_found(format!("Game folder {folder} does not contain enshrouded_server.exe. Check the folder in your host's file manager.")));
+        let exe = entries.iter().any(|e| e.kind == super::transport::Kind::File && e.name.eq_ignore_ascii_case(crate::game::SERVER_EXE));
+        if !exe && !server_started_here(s)? {
+            return Err(Error::not_found(format!(
+                "Game folder {folder} shows neither {} nor Kiln's record of a server start there ({}). Check the folder in your host's file manager.",
+                crate::game::SERVER_EXE, crate::paths::game::BOOT_JSON)));
         }
     }
     let pulled = here.ready(s, progress)?;

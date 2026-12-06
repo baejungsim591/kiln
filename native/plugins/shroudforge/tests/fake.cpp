@@ -26,7 +26,23 @@ static void timing(const char* operation, double dt = 0) {
 }
 #if TEST_bootstrap
 extern "C" __declspec(dllexport) void ShroudforgeStop() {}
-#elif TEST_runtime || TEST_runtime_feed || TEST_runtime_feed_partial
+#elif TEST_proxy
+// A proxy DLL in the game folder (OptiScaler as version.dll, ShroudForge's own loader as winmm.dll), copied there under
+// both names by run.py's game-proxies case. Loading it writes "proxy-loaded"; it exports what runtime_imports imports.
+extern "C" DWORD WINAPI proxy_version_size(LPCWSTR, LPDWORD) { return 0; }
+extern "C" DWORD WINAPI proxy_time() { return 0; }
+#pragma comment(linker, "/export:GetFileVersionInfoSizeW=proxy_version_size")
+#pragma comment(linker, "/export:timeGetTime=proxy_time")
+BOOL WINAPI DllMain(HINSTANCE, DWORD why, LPVOID) {
+    if (why == DLL_PROCESS_ATTACH) mark("proxy-loaded");
+    return TRUE;
+}
+#elif TEST_runtime || TEST_runtime_feed || TEST_runtime_feed_partial || TEST_runtime_imports
+#if TEST_runtime_imports
+// Imports version.dll and winmm.dll by name, as shroudforge-runtime.dll 1.8.2 does (the game imports neither).
+extern "C" __declspec(dllexport) void* sf_test_imports[] = {reinterpret_cast<void*>(&GetFileVersionInfoSizeW),
+                                                            reinterpret_cast<void*>(&timeGetTime)};
+#endif
 #if TEST_runtime_feed || TEST_runtime_feed_partial
 // The host key feed (the fork's kiln/abi/input_host.h): every call is written down. A call before begin, after end or
 // after shroudforge_destroy is written as "feed-out-of-turn <what>". runtime_feed_partial lacks one of the seven.
@@ -88,6 +104,20 @@ extern "C" __declspec(dllexport) void shroudforge_input_host_end() {
     feed_state = 2;
 }
 #endif
+#if TEST_runtime
+// The fork's kiln/abi/restore_clean.h (0.2.0-dev.32.24), "Play once: Without mods": its clean copy back over its own
+// last output, nothing else. The key-feed runtimes lack it, as an older runtime does. KILN_SF_RESTORE_CLEAN: its answer
+// (default 1, restored); KILN_SF_RESTORE_REASON: its words; KILN_SF_RESTORE_FAULT: it faults.
+extern "C" __declspec(dllexport) int32_t shroudforge_restore_clean(const wchar_t* root, char* reason, size_t size) {
+    mark(root && *root ? "restore-clean" : "bad-root");
+    char words[1024] = "";
+    GetEnvironmentVariableA("KILN_SF_RESTORE_REASON", words, sizeof words);
+    if (reason && size) std::snprintf(reason, size, "%s", words);
+    if (GetEnvironmentVariableW(L"KILN_SF_RESTORE_FAULT", nullptr, 0)) RaiseException(0xc0000005, 0, 0, nullptr);
+    wchar_t v[16] = L"";
+    return GetEnvironmentVariableW(L"KILN_SF_RESTORE_CLEAN", v, 16) ? _wtoi(v) : 1;
+}
+#endif
 // KILN_SF_FAIL_PREPARE: the startup preparation fails (a startup asset mod that cannot be applied).
 extern "C" __declspec(dllexport) bool shroudforge_prepare_startup(const wchar_t* root) {
     mark(root && *root ? "prepare" : "bad-root");
@@ -135,7 +165,13 @@ static KilnResult reserve(KilnStr reason) {
     mark(reason.ptr && reason.len ? "reserve" : "bad-reason");
     return GetEnvironmentVariableW(L"KILN_SF_DENY_RESERVATION", nullptr, 0) ? KILN_ERR_UNAVAILABLE : KILN_OK;
 }
-static KilnEmlApi table{{sizeof(KilnEmlApi), 2}, nullptr, nullptr, nullptr, reserve};
+// KILN_SF_EML_PHASE: what phase() answers (default 0, collecting: kiln-eml's run has not begun)
+static uint32_t phase() {
+    mark("eml-phase");
+    wchar_t v[16] = L"";
+    return GetEnvironmentVariableW(L"KILN_SF_EML_PHASE", v, 16) ? static_cast<uint32_t>(_wtoi(v)) : KILN_EML_COLLECTING;
+}
+static KilnEmlApi table{{sizeof(KilnEmlApi), 2}, nullptr, phase, nullptr, reserve};
 extern "C" __declspec(dllexport) const KilnEmlApi* kiln_eml_service(uint32_t version) {
     if (GetEnvironmentVariableW(L"KILN_SF_SHORT_EML_TABLE", nullptr, 0)) table.header.size = offsetof(KilnEmlApi, stand_aside);
     return version <= 2 ? &table : nullptr;

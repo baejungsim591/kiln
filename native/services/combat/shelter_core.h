@@ -26,6 +26,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "factions.h"
@@ -93,7 +94,7 @@ private:
 class Holds {
 public:
     static constexpr size_t kMax = 65536;  // KILN_SHELTER_MAX_HOLDS
-    enum class Add { Ok, NotPlayer, Full };
+    enum class Add { Ok, NotPlayer, Full, Retired };
     struct Claim {
         uint64_t hold = 0, owner = 0;
     };
@@ -127,6 +128,7 @@ public:
     Add add(uint64_t owner, uint32_t player, uint64_t* id) {
         if (!player_id(player)) return Add::NotPlayer;
         std::lock_guard l(mu_);
+        if (retired_.count(owner)) return Add::Retired;  // bugs-1206: checked under the lock retire_owner takes
         if (by_id_.size() >= kMax) return Add::Full;
         const uint64_t h = next_++;
         by_id_.emplace(h, Hold{owner, player});
@@ -146,6 +148,13 @@ public:
     // how many ended
     uint32_t release_owner(uint64_t owner) {
         return release_if([&](const Hold& h) { return h.owner == owner; });
+    }
+    // bugs-1206 (owner-retire-p1): the core revoked `owner`: its holds end and, in the same hold of the lock, its later
+    // add answers Retired, so a hold racing the revoke is refused or ended, never kept. How many ended. Never waits.
+    uint32_t retire_owner(uint64_t owner) {
+        std::lock_guard l(mu_);
+        retired_.insert(owner);
+        return release_if_locked([&](const Hold& h) { return h.owner == owner; });
     }
     uint32_t release_player(uint32_t player) {
         return release_if([&](const Hold& h) { return h.player == player; });
@@ -176,6 +185,10 @@ private:
     template <class F>
     uint32_t release_if(F&& pick) {
         std::lock_guard l(mu_);
+        return release_if_locked(pick);
+    }
+    template <class F>
+    uint32_t release_if_locked(F&& pick) {  // mu_ held
         uint32_t n = 0;
         for (auto it = by_id_.begin(); it != by_id_.end();) {
             if (!pick(it->second)) {
@@ -193,6 +206,7 @@ private:
     std::unordered_map<uint64_t, Hold> by_id_;
     std::array<uint32_t, kMaxPlayer + 1> refs_{};
     std::deque<uint64_t> ended_;  // claims that ended, not yet taken (mu_)
+    std::unordered_set<uint64_t> retired_;  // revoked owners (mu_; owners are never reused)
     Bits bits_;
 };
 

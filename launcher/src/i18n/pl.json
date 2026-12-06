@@ -4045,6 +4045,7 @@
       "crash": "Najnowszy raport o awarii zapisany przez Kiln",
       "launcher-log": "Własny log launchera",
       "game-start": "Co wypisała gra, gdy launcher ją uruchomił",
+      "game-log": "Koniec własnego logu gry z ostatniego uruchomienia",
       "kiln-other": "Jeden z logów Kiln",
       "state": "Co Kiln zobaczył przy ostatnim uruchomieniu",
       "profile": "Twój profil: które mody są włączone",
@@ -4091,7 +4092,7 @@
     "copiedDetail": "Wklej je do swojego posta. Szczegóły są w pliku zip.",
     "copyFailed": "Nie udało się skopiować podsumowania",
     "title": "Raport dla wsparcia",
-    "hint": "Mody się nie wczytują? Zapisz jeden plik zip z logami Kiln, jego plikami stanu, profilem i listą plików folderu gry. Twoja nazwa, ścieżki i adresy serwerów są zastępowane; zapisy i ustawienia modów nie trafiają do raportu.",
+    "hint": "Mody się nie wczytują? Zapisz jeden plik zip z logami Kiln, jego plikami stanu, końcówką własnego logu gry, profilem i listą plików folderu gry. Twoja nazwa, ścieżki i adresy serwerów są zastępowane; zapisy i ustawienia modów nie trafiają do raportu.",
     "save": "Zapisz raport...",
     "copy": "Kopiuj podsumowanie"
   },
@@ -4581,7 +4582,8 @@
       "changedAgain": "{name} znowu się zmienił",
       "failed": "Nie udało się użyć zmienionych plików {name}",
       "title": "{name} został zmieniony w swoim folderze",
-      "detail": "Jego pliki nie są tymi, które Kiln zaimportował, więc Kiln nie wczytuje go w takim stanie. Użyj zmienionych plików albo przywróć stare pliki."
+      "detail": "Jego pliki nie są tymi, które Kiln zaimportował, więc Kiln nie wczytuje go w takim stanie. Użyj zmienionych plików albo przywróć stare pliki.",
+      "onlyLog": "Zmienił się tylko jego plik logu: mod sam go nadpisuje, to bezpieczne. „Użyj zmienionych plików” to naprawi."
     },
     "modFiles": {
       "filterName": "Mody",
@@ -5561,7 +5563,7 @@
           "info": "Uwaga"
         },
         "zip": "Plik zip raportu",
-        "zipHint": "{size}, pliki: {count}: logi i pliki stanu Kiln, profil, log launchera i listy plików folderu gry.",
+        "zipHint": "{size}, pliki: {count}: logi i pliki stanu Kiln, koniec własnego logu gry, profil, log launchera i listy plików folderu gry.",
         "showFiles": "Pokaż pliki",
         "hideFiles": "Ukryj pliki",
         "who": "Kto widzi plik zip raportu?",

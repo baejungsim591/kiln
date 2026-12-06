@@ -940,6 +940,23 @@ fn legacy_run(tag: &str, kiln_json: Option<&str>, own_loader: bool, mode: PathMo
     out
 }
 
+/// A loader fixture's marker can change without changing the route. Keep its saved byte fingerprints in sync,
+/// independently of unrelated fields in the full legacy golden.
+#[cfg(unix)]
+#[test]
+fn own_loader_fixture_matches_the_legacy_golden() {
+    let t = tmp("golden-own-loader-fixture");
+    sf_own_loader(&t.0);
+    let tree = dump_tree(&t.0, &t.0);
+    let got = tree.iter().find(|line| line.starts_with("dbghelp.dll ")).unwrap();
+    let golden = include_str!("fixtures/sfi-routing/legacy.golden");
+    let want: Vec<_> = golden.lines().filter(|line| line.starts_with("dbghelp.dll ")).collect();
+    assert!(!want.is_empty(), "the golden must cover ShroudForge's own loader");
+    for line in want {
+        assert_eq!(got, line, "ShroudForge's loader fixture changed: update only its golden fingerprints");
+    }
+}
+
 /// Hosted, installed, the older useInstalled, an invalid backend, a held `kiln`, and `kiln` with ShroudForge's own
 /// loader in the game: main's route, the same bytes as main's code gave (tests/fixtures/sfi-routing/legacy.golden,
 /// written before the interpreter's route was added, with KILN_SFI_ROUTING_BLESS=1). The held `kiln` is a case only

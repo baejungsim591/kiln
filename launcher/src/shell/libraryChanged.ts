@@ -13,11 +13,11 @@ import { t } from "../i18n";
 export const changedFilesLabel = () => t("shell.libraryChanged.useChanged");
 
 /** The Library entry a refusal names as changed in its folder, with the mod's name; null for any other error. */
-export function libraryChangedOf(e: unknown): { entry: LibraryRef; name: string } | null {
+export function libraryChangedOf(e: unknown): { entry: LibraryRef; name: string; onlyLogs: boolean } | null {
   const k = toKilnError(e);
-  const d = k.detail as { libraryChanged?: LibraryRef; name?: string } | undefined;
+  const d = k.detail as { libraryChanged?: LibraryRef; name?: string; onlyLogs?: boolean } | undefined;
   if (k.code !== "hash_mismatch" || !d?.libraryChanged?.kind || !d.libraryChanged.id || !d.libraryChanged.hash) return null;
-  return { entry: d.libraryChanged, name: d.name ?? d.libraryChanged.id };
+  return { entry: d.libraryChanged, name: d.name ?? d.libraryChanged.id, onlyLogs: d.onlyLogs === true };
 }
 
 /** "Use the changed files": takes the entry over, then refreshes what shows the Library and the profiles. True when done
@@ -50,7 +50,8 @@ export function notifyLibraryChanged(qc: QueryClient, e: unknown, again?: () => 
   useToasts.getState().push({
     kind: "err",
     title: t("shell.libraryChanged.title", { name: c.name }),
-    detail: t("shell.libraryChanged.detail"),
+    // only the mod's own log is newer than its import (Item Skill Descriptions rewrites it at every start): say so first
+    detail: c.onlyLogs ? `${t("shell.libraryChanged.onlyLog")} ${t("shell.libraryChanged.detail")}` : t("shell.libraryChanged.detail"),
     actions: [{ label: changedFilesLabel(), onClick: () => { void takeOver(qc, c.entry, c.name, !!again).then((ok) => { if (ok) again?.(); }); } }],
   });
   return true;

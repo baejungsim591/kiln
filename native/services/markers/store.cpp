@@ -132,6 +132,7 @@ KilnResult Store::bind(KilnOwner owner, KilnStr ns) {
     if (!owner || !valid_identifier(ns.ptr, ns.len)) return KILN_ERR_INVALID_ARGUMENT;
     const std::string_view name(ns.ptr, ns.len);
     std::lock_guard g(mu_);
+    if (retired_.count(owner)) return KILN_ERR_REVOKED;  // bugs-1206: under the lock retire takes
     if (Binding* b = bound(owner)) return ledger_[b->ledger].ns == name ? KILN_OK : KILN_ERR_INVALID_ARGUMENT;
     uint32_t index = 0;
     for (; index < ledger_.size(); ++index)
@@ -154,6 +155,17 @@ KilnResult Store::bind(KilnOwner owner, KilnStr ns) {
 KilnResult Store::release(KilnOwner owner) {
     if (!owner) return KILN_ERR_INVALID_ARGUMENT;
     std::lock_guard g(mu_);
+    return release_locked(owner);
+}
+
+KilnResult Store::retire(KilnOwner owner) {
+    if (!owner) return KILN_ERR_INVALID_ARGUMENT;
+    std::lock_guard g(mu_);
+    retired_.insert(owner);
+    return release_locked(owner);
+}
+
+KilnResult Store::release_locked(KilnOwner owner) {
     Binding* b = bound(owner);
     if (!b) return KILN_OK;
     if (const uint32_t n = static_cast<uint32_t>(b->local.size())) {
@@ -269,13 +281,6 @@ KilnResult Store::set_local(KilnOwner owner, const KilnMarkerSpec* spec, KilnMar
     if (it != b->local.end() && it->second.same(rec)) return accepted(r, 0);  // identical: nothing to do, no event
     if (rec.follow && (it == b->local.end() || !it->second.follow) && local_follows_ >= kLocalFollows)
         return refuse(r, KILN_MARKER_FULL, "Full: %u local markers follow an entity (the most)", kLocalFollows);
-    if (it == b->local.end()) {
-        if (b->local.size() >= kPerNamespace)
-            return refuse(r, KILN_MARKER_FULL, "Full: namespace '%s' has %u local markers (the most)", ledger.ns.c_str(), kPerNamespace);
-        if (local_total_ >= kLocalRecords) return refuse(r, KILN_MARKER_FULL, "Full: the process has %u local markers (the most)", kLocalRecords);
-        if (local_total_ + received_total_ >= kClientRecords)
-            return refuse(r, KILN_MARKER_FULL, "Full: this client holds %u markers (local and received; the most)", kClientRecords);
-    }
     if (b->pending >= kPendingPerPublisher)
         return refuse(r, KILN_MARKER_FULL, "Full: %u changes of '%s' wait for the next client step", kPendingPerPublisher, ledger.ns.c_str());
     if (pending_[kRoleClient] >= kPendingPerRole)
@@ -573,9 +578,8 @@ bool Store::received_apply(uint64_t peer_generation, const std::vector<ReceivedR
         ++total;
     }
     if (total > kReceivedRecords) return fail("Full: more than 512 received markers");
-    if (local_total_ + total > kClientRecords) return fail("Full: more than 1024 markers on this client (local and received)");
     for (const auto& [ns, n] : per_ns)
-        if (n > kPerNamespace) return fail("Full: more than 128 received markers in one namespace");
+        if (n > kReceivedPerNamespace) return fail("Full: more than 128 received markers in one namespace");
     // text: what is new to the arena, per namespace and in all. A record whose new text would pass its namespace's budget
     // (256 KiB per link), the received budget (1 MiB per link) or the arena (4 MiB per process) is left out of this
     // transaction alone: an existing row keeps its last value, a new one is not added; everything else applies.

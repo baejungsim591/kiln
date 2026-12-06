@@ -55,6 +55,10 @@ struct Env {
     bool (*file_bytes)(uintptr_t a, uint8_t* out, size_t n) = nullptr;
     std::string (*symbol_at)(uintptr_t a) = nullptr;     // sigdb symbol name of an address ("" = none)
     std::string (*owner_name)(KilnOwner o) = nullptr;     // registry name of an owner
+    // False when the owner was revoked (bugs-1206): its installs are refused with KILN_ERR_REVOKED. Asked under the
+    // registry mutex, which revoke_owner takes too, so an install racing its owner's revoke either lands before the
+    // revoke_owner that follows the revoke (and goes with it) or is refused. Null: every owner counts as alive.
+    bool (*owner_alive)(KilnOwner o) = nullptr;
     uintptr_t image_lo = 0, image_hi = 0;                 // the exe's range: jumps ending outside it are "foreign"
     std::string game_dir;                                 // the game folder (UTF-8): Dest::path is relative to it
     void (*changed)() = nullptr;                          // links changed (mutex held: only arm a timer)

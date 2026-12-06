@@ -924,17 +924,21 @@ void mark_request(KilnEntity e, uint32_t comps) {
     g_marks_pending.store(true, std::memory_order_release);
 }
 
-// The marks program runs once per slice (archetype group), possibly in parallel: each slice takes a snapshot, marks
-// the entities it iterates and removes those; what no slice saw stays (dropped after ~4 s: no Faction, gone).
+// The marks programs run once per slice (archetype group), possibly in parallel: each slice takes a snapshot, marks
+// its component on the entities it iterates and clears only its bit; unseen requests stay until expiry or world end.
+// Requests come from the tick thread outside world jobs, not concurrently with these worker snapshots/completions.
 void mark_snapshot(std::unordered_map<KilnEntity, uint32_t>* out) {
     std::lock_guard lock(g_mark_mu);
     out->clear();
     for (auto& [e, m] : g_marks) (*out)[e] = m.comps;
 }
 
-void mark_done(const std::vector<KilnEntity>& done) {
+void mark_done(const std::vector<KilnEntity>& done, uint32_t bits) {
     std::lock_guard lock(g_mark_mu);
-    for (KilnEntity e : done) g_marks.erase(e);
+    for (KilnEntity e : done) {
+        auto it = g_marks.find(e);
+        if (it != g_marks.end() && !(it->second.comps &= ~bits)) g_marks.erase(it);
+    }
     g_marks_pending.store(!g_marks.empty(), std::memory_order_release);
 }
 
@@ -943,6 +947,12 @@ void marks_expire() {
     for (auto it = g_marks.begin(); it != g_marks.end();)
         it = g_step - it->second.step > 100 ? g_marks.erase(it) : std::next(it);
     g_marks_pending.store(!g_marks.empty(), std::memory_order_release);
+}
+
+void marks_clear() {
+    std::lock_guard lock(g_mark_mu);
+    g_marks.clear();
+    g_marks_pending.store(false, std::memory_order_release);
 }
 
 bool marks_pending() { return g_marks_pending.load(std::memory_order_acquire); }

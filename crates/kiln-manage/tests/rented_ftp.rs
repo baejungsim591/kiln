@@ -48,6 +48,11 @@ struct Rules {
     // For /gone, reject a data read either before or after the preliminary 150.
     reject_read: Option<bool>,
     refuse_passive: bool,
+    /// Reject this command on boot.json, or understate its size (a stale or misleading stat).
+    boot_refusal: Option<(&'static str, &'static str)>,
+    boot_size: Option<u64>,
+    /// Windows paths preserve their listed spelling but accept other letter case.
+    case_insensitive_paths: bool,
 }
 
 /// Faults set while the server runs (shared by every control connection).
@@ -63,6 +68,7 @@ struct Faults {
 
 #[derive(Default)]
 struct Seen {
+    commands: Vec<String>,
     stor: Vec<String>,
     refused: Vec<String>,
     /// Transfers answered 425 ([`Rules::drop_stor`]).
@@ -150,7 +156,19 @@ impl<'a> Conn<'a> {
     fn path(&self, arg: &str) -> PathBuf {
         let rel = arg.trim_start_matches('/');
         assert!(!rel.split('/').any(|s| s == ".."), "{arg}");
-        if rel.is_empty() { self.root.to_path_buf() } else { self.root.join(rel) }
+        if !self.rules.case_insensitive_paths {
+            return if rel.is_empty() { self.root.to_path_buf() } else { self.root.join(rel) };
+        }
+        let mut p = self.root.to_path_buf();
+        for name in rel.split('/').filter(|n| !n.is_empty()) {
+            let exact = p.join(name);
+            p = if exact.exists() { exact } else {
+                std::fs::read_dir(&p).into_iter().flatten().flatten()
+                    .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+                    .map(|e| e.path()).unwrap_or(exact)
+            };
+        }
+        p
     }
 
     /// The data connection the client opened after EPSV (taken whatever the answer to the command will be: one left
@@ -183,6 +201,11 @@ impl<'a> Conn<'a> {
     }
 
     fn handle(&mut self, cmd: &str, arg: &str) -> std::io::Result<bool> {
+        self.seen.lock().unwrap().commands.push(format!("{cmd} {arg}"));
+        if arg.ends_with("/boot.json") && let Some((op, reply)) = self.rules.boot_refusal && op == cmd {
+            if cmd == "RETR" { drop(self.take()?); }
+            return self.say(reply).map(|_| true);
+        }
         let p = self.path(arg);
         match cmd {
             "USER" => self.say("331 password")?,
@@ -212,14 +235,16 @@ impl<'a> Conn<'a> {
             "CWD" => if p.is_dir() { self.say("250 ok")? } else { self.missing(cmd, arg)? },
             "MLST" => {
                 if p.exists() {
-                    let l = mlsd_line(&p, arg);
+                    let l = if arg.ends_with("/boot.json") && let Some(size) = self.rules.boot_size {
+                        format!("type=file;size={size}; {arg}")
+                    } else { mlsd_line(&p, arg) };
                     self.say(&format!("250-Listing\r\n {l}\r\n250 End"))?
                 } else {
                     self.missing(cmd, arg)?
                 }
             }
             "SIZE" => match std::fs::metadata(&p) {
-                Ok(m) if m.is_file() => self.say(&format!("213 {}", m.len()))?,
+                Ok(m) if m.is_file() => self.say(&format!("213 {}", if arg.ends_with("/boot.json") { self.rules.boot_size.unwrap_or(m.len()) } else { m.len() }))?,
                 _ => self.missing(cmd, arg)?,
             },
             "MDTM" => self.say(self.rules.mdtm_reply.unwrap_or("502 unsupported"))?,
@@ -248,7 +273,8 @@ impl<'a> Conn<'a> {
                     let name = e.file_name().into_string().unwrap();
                     let l = if cmd == "MLSD" { mlsd_line(&e.path(), &name) } else {
                         let md = e.metadata()?;
-                        format!("{} 1 u g {} Jan 01 2026 {name}", if md.is_dir() { "drwxr-xr-x" } else { "-rw-r--r--" }, md.len())
+                        let kind = if md.is_symlink() { "lrwxrwxrwx" } else if md.is_dir() { "drwxr-xr-x" } else { "-rw-r--r--" };
+                        format!("{kind} 1 u g {} Jan 01 2026 {name}", md.len())
                     };
                     d.write_all(format!("{l}\r\n").as_bytes())?;
                 }
@@ -435,6 +461,160 @@ fn a_missing_game_folder_is_not_an_empty_server() {
 #[test]
 fn a_folder_without_the_server_executable_is_not_an_empty_server() {
     required_game_path_error("missing-exe", "/", "enshrouded_server.exe");
+}
+
+/// What Kiln running inside a game process writes beside itself (native/core/src/boot.cpp), `side` as given.
+fn boot_json(side: &str, exe: &str) -> Vec<u8> {
+    format!(r#"{{"format":1,"kiln":"0.2.0-dev.32.22","pid":4242,"written":"2026-12-06T13:40:00Z","side":"{side}",
+"exe":{{"name":"{exe}","sha256":"00","verified":true}},"hooks":true,"profile":{{"mode":"legacy"}}}}"#).into_bytes()
+}
+
+/// A G-Portal login (Mech, 12-06): the game folder lists Config, Kiln, Logs, mods, Savegame, shroudforge and
+/// _CommonRedist, but neither enshrouded_server.exe nor enshrouded_server.json.
+fn gportal_like(tag: &str, no_mlsd: bool) -> Host {
+    let h = Host::new(tag, Rules { missing_reply: Some("501 No such directory"), no_mlsd, case_insensitive_paths: true, ..Default::default() });
+    for f in ["enshrouded_server.exe", "enshrouded_server.json"] {
+        std::fs::remove_file(h.game().join(f)).unwrap();
+    }
+    for f in ["Config/enshrouded_server.json", "Logs/enshrouded_server.log", "Savegame/3ad85aea", "shroudforge/state.json", "_CommonRedist/x.txt"] {
+        put(&h.game(), f, b"{}");
+    }
+    put(&h.game(), "kiln/mods/auto-loot/kiln.mod.json", br#"{ "id": "auto-loot", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "A.dll" }"#);
+    put(&h.game(), "kiln/mods/auto-loot/A.dll", b"auto loot");
+    h
+}
+
+#[test]
+fn a_hidden_server_executable_is_proven_by_kilns_own_server_start_in_that_folder() {
+    for no_mlsd in [false, true] {
+        for (tag, exe) in [("named", Some("enshrouded_server.exe")), ("upper", Some("ENSHROUDED_SERVER.EXE")), ("legacy", None)] {
+            let h = gportal_like(&format!("gportal-{no_mlsd}-{tag}"), no_mlsd);
+            let mut boot: serde_json::Value = serde_json::from_slice(&boot_json("server", exe.unwrap_or("enshrouded_server.exe"))).unwrap();
+            if exe.is_none() { boot.as_object_mut().unwrap().remove("exe"); }
+            put(&h.game(), "kiln/state/boot.json", &serde_json::to_vec(&boot).unwrap());
+            if tag == "upper" { std::fs::rename(h.game().join("kiln"), h.game().join("Kiln")).unwrap(); }
+            let st = ops::status_at(&h.dirs, "gp", &spec(h.srv.port), h.layout.clone(), &mut session(h.srv.port), &mut NoProgress).unwrap();
+            assert!(st.mods.iter().any(|m| m.folder == "auto-loot"), "{:?}", st.mods);
+            assert!(st.last_boot.as_deref().is_some_and(|b| b.contains("0.2.0-dev.32.22")), "{:?}", st.last_boot);
+        }
+    }
+}
+
+#[test]
+fn a_visible_server_executable_does_not_probe_boot_json_before_recovery() {
+    for no_mlsd in [false, true] {
+        let h = Host::new(&format!("visible-exe-{no_mlsd}"), Rules { no_mlsd, boot_refusal: Some((if no_mlsd { "SIZE" } else { "MLST" }, "550 Permission denied")), ..Default::default() });
+        put(&h.game(), "mods/keep/config.json", b"remote");
+        put(&h.layout.root, "journal.json", br#"{"format":1,"plan":"interrupted","phase":"swap","staged":[],"done":[{"step":"deleted","path":"mods/keep/.disabled"}],"parked":[]}"#);
+        ops::status_at(&h.dirs, "gp", &spec(h.srv.port), h.layout.clone(), &mut session(h.srv.port), &mut NoProgress).unwrap();
+        assert!(h.game().join("mods/keep/.disabled").is_file(), "the visible exe permitted recovery");
+        let seen = h.srv.seen.lock().unwrap();
+        assert!(seen.commands.iter().any(|c| c == "STOR /mods/keep/.disabled"), "{:?}", seen.commands);
+        assert!(!seen.commands.iter().any(|c| c.ends_with("/boot.json") || c == "RETR /enshrouded_server.exe"), "no proof probe or exe download: {:?}", seen.commands);
+    }
+}
+
+#[test]
+fn a_small_file_can_reach_exactly_its_download_limit() {
+    for no_mlsd in [false, true] {
+        let h = Host::new(&format!("boot-at-limit-{no_mlsd}"), Rules { no_mlsd, ..Default::default() });
+        let mut boot = boot_json("server", "enshrouded_server.exe");
+        boot.resize(1 << 20, b' ');
+        put(&h.game(), "kiln/state/boot.json", &boot);
+        assert_eq!(session(h.srv.port).read(&RPath::new("kiln/state/boot.json").unwrap(), 1 << 20).unwrap(), Some(boot));
+    }
+}
+
+/// Rejection must precede recovery (which would write .disabled), plan discard and any mirror pull.
+fn assert_no_server_proof(h: &Host) {
+    put(&h.game(), "mods/keep/config.json", b"remote");
+    put(&h.layout.mirror(), "mods/keep/config.json", b"old");
+    put(&h.layout.plan(), "base/mods/keep/config.json", b"base");
+    let journal = br#"{"format":1,"plan":"interrupted","phase":"swap","staged":[],"done":[{"step":"deleted","path":"mods/keep/.disabled"}],"parked":[]}"#;
+    std::fs::write(h.layout.journal(), journal).unwrap();
+    let e = ops::status_at(&h.dirs, "gp", &spec(h.srv.port), h.layout.clone(), &mut session(h.srv.port), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound, "{}", e.message);
+    assert!(e.message.contains("enshrouded_server.exe") && e.message.contains("kiln/state/boot.json"), "{}", e.message);
+    assert_eq!(std::fs::read(h.layout.mirror().join("mods/keep/config.json")).unwrap(), b"old", "the mirror is untouched");
+    assert_eq!(std::fs::read(h.layout.plan().join("base/mods/keep/config.json")).unwrap(), b"base", "the plan is untouched");
+    assert_eq!(std::fs::read(h.layout.journal()).unwrap(), journal, "recovery has not run");
+    assert!(!h.game().join("mods/keep/.disabled").exists(), "recovery must not write to an unproven folder");
+    let seen = h.srv.seen.lock().unwrap();
+    assert!(seen.commands.iter().all(|c| !["STOR ", "APPE ", "MKD ", "RNFR ", "RNTO ", "DELE ", "RMD "].iter().any(|op| c.starts_with(op))), "{:?}", seen.commands);
+    assert!(!seen.commands.iter().any(|c| c.starts_with("RETR ") && !c.ends_with("/boot.json")), "no mirror files were pulled: {:?}", seen.commands);
+}
+
+#[test]
+fn a_folder_with_neither_the_executable_nor_kilns_server_start_is_still_refused() {
+    // a Kiln receipt or a client's start is no proof: the receipt's writer did not check the folder, a client is not a server
+    let cases = [
+        ("none", None),
+        ("receipt", None),
+        ("directory", None),
+        ("client", Some(boot_json("client", "enshrouded.exe"))),
+        ("wrong-exe", Some(boot_json("server", "enshrouded.exe"))),
+        ("wrong-side", Some(boot_json("both", "enshrouded_server.exe"))),
+        ("broken", Some(b"{ not json".to_vec())),
+        ("empty", Some(Vec::new())),
+        ("oversized", Some(vec![b' '; (1 << 20) + 1])),
+        ("deep", Some(format!(r#"{{"side":"server","exe":{{"name":{}0{}}}}}"#, "[".repeat(512), "]".repeat(512)).into_bytes())),
+    ];
+    for no_mlsd in [false, true] {
+        for (tag, boot) in &cases {
+            let h = gportal_like(&format!("wrong-{tag}-{no_mlsd}"), no_mlsd);
+            if *tag == "receipt" {
+                put(&h.game(), "kiln/.install.json", b"{\"format\":1}");
+            }
+            if let Some(b) = boot {
+                put(&h.game(), "kiln/state/boot.json", b);
+            }
+            if *tag == "directory" { std::fs::create_dir_all(h.game().join("kiln/state/boot.json")).unwrap(); }
+            assert_no_server_proof(&h);
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_boot_record_is_no_proof_not_a_different_error() {
+    for no_mlsd in [false, true] {
+        for (i, reply) in ["550 Permission denied", "501 Syntax error", "530 Login incorrect"].into_iter().enumerate() {
+            for op in [if no_mlsd { "SIZE" } else { "MLST" }, "RETR"] {
+                let h = Host::new(&format!("boot-read-error-{no_mlsd}-{i}-{op}"), Rules { no_mlsd, boot_refusal: Some((op, reply)), ..Default::default() });
+                std::fs::remove_file(h.game().join("enshrouded_server.exe")).unwrap();
+                put(&h.game(), "kiln/state/boot.json", &boot_json("server", "enshrouded_server.exe"));
+                assert_no_server_proof(&h);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_boot_record_that_outgrows_its_stat_is_no_proof() {
+    for no_mlsd in [false, true] {
+        let h = Host::new(&format!("boot-outgrows-stat-{no_mlsd}"), Rules { no_mlsd, boot_size: Some(32), ..Default::default() });
+        std::fs::remove_file(h.game().join("enshrouded_server.exe")).unwrap();
+        let mut boot = boot_json("server", "enshrouded_server.exe");
+        boot.resize((1 << 20) + 1, b' '); // valid JSON, too large despite the smaller MLST/SIZE
+        put(&h.game(), "kiln/state/boot.json", &boot);
+        assert_no_server_proof(&h);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn neither_a_linked_boot_record_nor_linked_parents_prove_the_game_folder() {
+    for no_mlsd in [false, true] {
+        for part in ["boot.json", "state", "kiln"] {
+            let h = gportal_like(&format!("boot-link-{no_mlsd}-{part}"), no_mlsd);
+            put(&h.game(), "kiln/state/boot.json", &boot_json("server", "enshrouded_server.exe"));
+            let link = h.game().join(match part { "kiln" => "kiln", "state" => "kiln/state", _ => "kiln/state/boot.json" });
+            let target = h.t.0.join("elsewhere");
+            std::fs::rename(&link, &target).unwrap();
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            if part == "kiln" { std::fs::rename(&link, h.game().join("Kiln")).unwrap(); }
+            assert_no_server_proof(&h);
+        }
+    }
 }
 
 #[test]

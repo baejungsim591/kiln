@@ -30,6 +30,7 @@
 //                 game's applyBuff / removeBuff, kiln.content texts (buffs_model.* without the game)
 //   api_view.cpp  v35 player_view through kiln.client and kiln.render
 //   api_map.cpp   v34 map cursor/clicks and v35 fog/map snapshots through native map services
+//   api_ground.cpp v34 ground_at on kiln.queries rays/water and kiln.build loading (ground_model.* without the game)
 //   v26_model.*   the v22-v26 logic without the game (host tests: tests/run.sh)
 //   seh.cpp       structured-exception guards around every call into a mod
 // Docs: docs/kiln/emf.md (users), docs/re/emf-compat.md (how each function maps onto Kiln).
@@ -326,6 +327,7 @@ void net_world_stopping(uint8_t kind);
 void net_world_started(uint8_t kind);
 void net_shutdown();
 void core_note(std::string_view text);  // api_game.cpp: a note of kiln-emf itself on the player's screen (any thread)
+void screen_note(std::string_view text);  // the same without its kiln.log line (kiln-core logged it)
 void portraits_on_ready();  // offline generation through the separate GPL kiln-eml component (drawing on a worker)
 // image_load("portrait:<key>"): true when the picture is not being drawn (any more). While it is, the thread that started the
 // drawing waits (for 120 s all calls together); any other thread gets false at once (image_load then returns a pending handle).
@@ -422,6 +424,13 @@ void fill_view(EmfApi* t);  // player_view; fill_map overrides the fog/map snaps
 void fill_actions(EmfApi* t); // native owner-scoped map actions
 void fill_map(EmfApi* t);   // after fill_v40 and fill_view: map_cursor, on_map_click, fog_at, map_markers
 void map_client_step();    // client Post, before mod callbacks: lazy fog copy
+// v34 ground_at (api_ground.cpp, ground_model.*; kiln#142): after fill_v40. The server world's Post walks the searches on
+// kiln.queries rays and kiln.build loading; a stopping server world answers what waits, shutdown drops it unanswered.
+void fill_ground(EmfApi* t);
+void ground_after_step(EmfWorld* w, uint8_t kind);
+void ground_world_stopping();
+void ground_world_started();
+void ground_shutdown();
 void map_world_stopping(uint8_t kind);
 void map_shutdown();
 void buffs_server_pre();                           // starts queued gives and removals (the server world's Pre)

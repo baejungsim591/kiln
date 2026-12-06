@@ -19,6 +19,15 @@ internal sealed record CommandIndexEntry(string Name, string[] Aliases, string D
     string[] Usage, CommandIndexArgument[] Arguments);
 internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix, CommandIndexEntry[] Commands)
 {
+    /// <summary>The names and aliases of the sensitive commands (CommandRegistration.Sensitive) this player may use, typed
+    /// after <see cref="Prefix"/>. Not part of message 2 (v1, unchanged): the server's Build fills it, message 3 carries it
+    /// to a remote client just before the reply. Empty from a server older than 0.2.0-dev.32.24.</summary>
+    internal string[] Sensitive { get; init; } = [];
+
+    /// <summary>The player may use more sensitive commands than <see cref="Sensitive"/> holds (512, message 3's bound):
+    /// the client treats every line after <see cref="Prefix"/> as sensitive (since the overflow flag, review 12-06).</summary>
+    internal bool SensitiveOverflow { get; init; }
+
     internal static void Encode(CommandIndexReply m, NetWriter w)
     {
         // Validate and measure before writing anything, including an oversized but otherwise valid index.
@@ -39,6 +48,45 @@ internal sealed record CommandIndexReply(uint Id, bool Truncated, string Prefix,
         for (var i = 0; i < count; i++) entries[i] = CommandIndexProtocol.Read(ref r);
         if (!r.End) throw new NetFormatException("command index trailing bytes");
         return new(id, flags != 0, prefix, entries);
+    }
+}
+
+/// <summary>kiln:commands message 3, server to client (since 0.2.0-dev.32.24, GitHub #44 leftovers): the sensitive commands of
+/// the reply <see cref="Id"/>, sent just before that reply (message 2), only when there is one: u32 id, u16 count (at most
+/// 512; bit 15 is the overflow flag), count x str name (1-48 bytes, no spaces or control characters). Additive within v1: a
+/// client from before it has no handler for message 3 and the engine drops it unread; an older server never sends it.
+/// <see cref="Overflow"/>: the player may use more than 512, these are the first 512 (sorted); the client then treats
+/// every command line after the server's prefix as sensitive. A reader without the flag sees a count over 512 and refuses
+/// the whole message.</summary>
+internal sealed record CommandIndexSensitive(uint Id, string[] Names, bool Overflow = false)
+{
+    internal const ushort MessageId = 3;
+    internal const int MaxNames = 512, MaxName = 48;
+    private const ushort OverflowBit = 0x8000;  // kiln-game-value: not a game value: kiln:commands message 3's overflow flag (Kiln's own wire format)
+
+    internal static bool Valid(string name) =>
+        name.Length > 0 && !name.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) && Encoding.UTF8.GetByteCount(name) <= MaxName;
+
+    internal static void Encode(CommandIndexSensitive m, NetWriter w)
+    {
+        if (m.Names.Length > MaxNames || !m.Names.All(Valid)) throw new NetFormatException("command sensitive names");
+        w.UInt32(m.Id).UInt16((ushort)(m.Names.Length | (m.Overflow ? OverflowBit : 0)));
+        foreach (var name in m.Names) w.String(name);
+    }
+
+    internal static CommandIndexSensitive Decode(ref NetReader r)
+    {
+        var id = r.UInt32();
+        var count = r.UInt16();
+        var names = new string[CommandIndexProtocol.Count(count & ~OverflowBit, MaxNames)];
+        for (var i = 0; i < names.Length; i++)
+        {
+            names[i] = CommandIndexProtocol.ReadText(ref r, MaxName);
+            if (!Valid(names[i])) throw new NetFormatException("command sensitive name");
+        }
+        // up to 3 zero bytes of the game transport's frame padding (kiln:chatlines' rule), nothing else
+        if (r.Remaining > 3 || r.Rest().IndexOfAnyExcept((byte)0) >= 0) throw new NetFormatException("command sensitive trailing bytes");
+        return new(id, names, (count & OverflowBit) != 0);
     }
 }
 

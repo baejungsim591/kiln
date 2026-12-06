@@ -324,7 +324,7 @@ internal static class PadKeys
 }
 
 /// <summary>One registered key binding (Forge: a KeyMapping).</summary>
-public sealed class KeyBinding : IDisposable
+public sealed partial class KeyBinding : IDisposable
 {
     internal KeyBinding(string id, KeyChord defaultKey, Action? onPress, string description, string category, ModContext? owner)
     {
@@ -397,7 +397,7 @@ public sealed class KeyBinding : IDisposable
 
 /// <summary>Key bindings: register, remap, persist (<c>&lt;configDir&gt;/keybinds.json</c>: kiln/config or the profile's configDir).</summary>
 [ClientOnly]
-public static class KeyBindings
+public static partial class KeyBindings
 {
     private static readonly object Lock = new();
     private static KeyBinding[] _all = [];
@@ -471,8 +471,10 @@ public static class KeyBindings
     private static bool Set(string id, KeyChord key, bool saveNow)
     {
         if (id == MenuId && (MouseKeys.IsWheel(key.VirtualKey) || key.IsPad)) return false;  // kiln.ui's menu key: keys and buttons
+        if (id == ChatLogKey.Id && ChatLogKey.Refused(key)) return false;  // the chat log's key: a key or a controller button
         Load();
         var b = Find(id);
+        if (b is { WindowOnly: true } && !WindowKeySupports(key)) return false;
         lock (Lock) _saved[id] = key.ToString();
         if (b != null) b.Key = key;
         if (id == MenuId) UiEngine.ApplyMenuKey(key);

@@ -31,7 +31,8 @@ internal static partial class NetAdvertise
 
     /// <summary>Other engines' mods in <paramref name="game"/>'s folders that players need, each by its kind and the id
     /// the server advertises it by: a server's required[], and what a joining client runs of them (LastServer.Lacking: a
-    /// copy switched off, ShroudForge's <c>enabled: false</c> or <c>targets</c> without "client", does not run there).
+    /// copy switched off, ShroudForge's <c>enabled: false</c> or <c>targets</c> without "client", or a folder the runtime
+    /// skips this start for the profile (<see cref="SkippedThisStart"/>), does not run there).
     /// <paramref name="kinds"/>: only these kinds (null: all).</summary>
     internal static List<Candidate> EngineMods(string game, IReadOnlySet<string>? kinds)
     {
@@ -45,15 +46,46 @@ internal static partial class NetAdvertise
             try { dirs = Directory.GetDirectories(root); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             Array.Sort(dirs, StringComparer.Ordinal);
+            var skipped = kind == "shroudforge" ? SkippedThisStart(game) : null;
             foreach (var dir in dirs)
             {
                 if (Path.GetFileName(dir).StartsWith('.') || (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                if (skipped != null && skipped.Contains(Path.GetFileName(dir))) continue;
                 if (EngineKindOf(kind, dir) is not true) continue;
                 var (id, version, name) = EngineIdentity(dir, kind);
                 if (id != null) list.Add(new Candidate(kind, id, version, name, dir));
             }
         }
         return list;
+    }
+
+    /// <summary>The ShroudForge folders (by folder name) the runtime skips this start because the profile has them off:
+    /// kiln-shroudforge's <c>profileOff</c> rows with <c>skipped: true</c> in <c>kiln/state/shroudforge.json</c>. A player's
+    /// own folder keeps ShroudForge's own switch on (Kiln never writes into it), so its extended.mod.json alone still reads
+    /// as running; up to 0.2.0-dev.32.23 such a folder was advertised as a mod players need. Only this process's file
+    /// counts (its <c>pid</c> and a file written since this process started): PIDs can be reused, and an earlier start's
+    /// rows say nothing about this one.</summary>
+    internal static HashSet<string>? SkippedThisStart(string game)
+    {
+        try
+        {
+            var file = Path.Combine(game, "kiln", "state", "shroudforge.json");
+            if (!File.Exists(file)) return null;
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            if (File.GetLastWriteTimeUtc(file) < process.StartTime.ToUniversalTime()) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("pid", out var pid) || !pid.TryGetInt64(out var p) ||
+                p != Environment.ProcessId || !r.TryGetProperty("profileOff", out var off) || off.ValueKind != JsonValueKind.Array) return null;
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in off.EnumerateArray())
+                if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("skipped", out var s) && s.ValueKind == JsonValueKind.True &&
+                    row.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String &&
+                    path.GetString()!.TrimEnd('\\', '/').Split('\\', '/')[^1] is { Length: > 0 } name)
+                    set.Add(name);
+            return set;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
     }
 
     // Match kiln-manage's shroudforge::mods_dir and the runtime's configured mods folder.

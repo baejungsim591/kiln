@@ -335,6 +335,10 @@ KilnResult patch_bytes(KilnOwner owner, uintptr_t addr, const void* bytes, size_
     KILN_GUARD("patch", KILN_ERR_INTERNAL, {
         std::vector<uint8_t> original(n), installed(n);
         std::lock_guard lock(g_mutex);
+        // A revoked owner patches nothing (bugs-1206). Under g_mutex, which revoke_owner takes for the patches: a patch
+        // racing its owner's revoke lands before the revoke_owner that follows the revoke (and is restored by it) or is
+        // refused.
+        if (!reg::owner_alive(owner)) return KILN_ERR_REVOKED;
         auto code_guard = code::registry().lock();
         if (protected_refusal("patch", owner, addr, n)) return KILN_ERR_UNAVAILABLE;
         if (!seh::copy(original.data(), reinterpret_cast<const void*>(addr), n)) return KILN_ERR_NOT_FOUND;
@@ -1038,6 +1042,7 @@ bool ensure_ready() {
     env.file_bytes = &env_file_bytes;
     env.symbol_at = &env_symbol_at;
     env.owner_name = &env_owner_name;
+    env.owner_alive = &reg::owner_alive;  // a revoked owner's installs are refused (bugs-1206)
     env.image_lo = image().base;
     env.image_hi = image().base + image().size;
     env.game_dir = u8(paths().game);

@@ -35,6 +35,7 @@ KilnHandle g_world_sub = 0;
 std::string env_owner_id(void*, KilnOwner o) { return o && reg::owner_alive(o) ? reg::owner_name(o) : std::string(); }
 KilnOwner env_owner_create(void*, std::string_view id) { return reg::owner_create(id); }
 void env_owner_revoke(void*, KilnOwner o) { reg::owner_revoke(o); }
+KilnOwner env_owner_named(void*, std::string_view id) { return reg::owner_find(id); }
 bool env_on_world_thread(void*, uint32_t kind) { return tick::on_world_thread(kind); }
 uint32_t env_side(void*) { return image().side; }
 bool env_has_world(void*, uint32_t kind) { return worldinfo::world(kind) != 0; }
@@ -164,6 +165,7 @@ bool init() {
     env.owner_id = &env_owner_id;
     env.owner_create = &env_owner_create;
     env.owner_revoke = &env_owner_revoke;
+    env.owner_named = &env_owner_named;
     env.on_world_thread = &env_on_world_thread;
     env.side = &env_side;
     env.has_world = &env_has_world;

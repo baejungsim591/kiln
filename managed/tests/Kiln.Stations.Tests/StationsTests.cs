@@ -128,6 +128,7 @@ public sealed unsafe class StationsTests : IDisposable
         public bool HasChests { get; set; } = true;
         public bool HasLinkedFills { get; set; } = true;  // GitHub #132
         public bool HasItemFills { get; set; } = true;    // GitHub #132, 0.2.0-dev.31.16: the per-ingredient transfer
+        public bool HasFillGuards { get; set; } = true;   // 0.2.0-dev.32.24: FILL_IF_SELECTED, FILL_IF_USE_ALL
         // base_stock_with_stations (0.2.0-dev.29.17): off unless a test sets it
         public bool HasStockWithStations { get; set; }
         public StationsNative.Stack[] StockWithStations = [];
@@ -380,6 +381,75 @@ public sealed unsafe class StationsTests : IDisposable
         Assert.Equal(8 + 21 * 8, StationsNative.TableV1);
         Assert.Equal(8 + 23 * 8, StationsNative.TableOutputs);
         Assert.Equal(1024, StationsNative.MaxCraftStock);
+    }
+
+    [Fact]
+    public void TheFillGuardsBecomeTheirFlags()
+    {
+        // 0.2.0-dev.32.24: OnlyIfSelected / OnlyIfUseAllOptions are the request's FILL_IF_SELECTED (0x400) / FILL_IF_USE_ALL
+        // (0x800), free bits of the flags (no struct change), never a collect's bits
+        Assert.Equal((0x400u, 0x800u), (StationsNative.FillIfSelected, StationsNative.FillIfUseAll));
+        Assert.Equal(0u, (StationsNative.CollectOutputs | StationsNative.CollectLeftovers | StationsNative.CollectToBase) &
+                         (StationsNative.FillIfSelected | StationsNative.FillIfUseAll));
+        Assert.Equal(0u, (StationsNative.FillAdd | StationsNative.FillExact | StationsNative.DryRun | StationsNative.NoWater |
+                          StationsNative.AfterCraft | StationsNative.KeepStopped | StationsNative.AllowLocked | StationsNative.FillNoOutputs |
+                          StationsNative.FillLinked | StationsNative.FillItem) & (StationsNative.FillIfSelected | StationsNative.FillIfUseAll));
+        var forge = new EntityId(3300);
+        var o = new FillOptions { Recipe = 0x1234, Choices = [new CategoryChoice(77, 1)] };
+        Assert.False(o.OnlyIfSelected || o.OnlyIfUseAllOptions);  // off by default: the old meaning
+        Assert.Equal(0u, StationsCore.FillRequest(forge, o).Request.Flags);
+        Assert.Equal(StationsNative.FillIfSelected, StationsCore.FillRequest(forge, o with { OnlyIfSelected = true }).Request.Flags);
+        Assert.Equal(StationsNative.FillIfUseAll, StationsCore.FillRequest(forge, o with { OnlyIfUseAllOptions = true }).Request.Flags);
+        var (r, _, _) = StationsCore.FillRequest(forge, o with { OnlyIfSelected = true, OnlyIfUseAllOptions = true, Exact = true });
+        Assert.Equal(StationsNative.FillIfSelected | StationsNative.FillIfUseAll | StationsNative.FillExact, r.Flags);
+        Assert.Equal((0x1234u, 77u, (byte)1), (r.RecipeId, r.C0.Category, r.C0.Index));
+        // the selected recipe (no Recipe) takes them too: IF_SELECTED always passes there, IF_USE_ALL still reads the switch
+        Assert.Equal(StationsNative.FillIfUseAll, StationsCore.FillRequest(forge, new FillOptions { OnlyIfUseAllOptions = true }).Request.Flags);
+        // an older kiln-items.dll (its fill_flags names neither; its submit would answer INVALID_ARGUMENT): refused here, by name
+        _fake.HasFillGuards = false;
+        var e = Assert.Throws<InvalidOperationException>(() => StationsCore.FillRequest(forge, o with { OnlyIfSelected = true }));
+        Assert.Contains("OnlyIfSelected", e.Message);
+        Assert.Throws<InvalidOperationException>(() => StationsCore.FillRequest(forge, o with { OnlyIfUseAllOptions = true }));
+        Assert.Equal(0u, StationsCore.FillRequest(forge, o).Request.Flags);  // a fill without them is unchanged there
+        _fake.HasFillGuards = true;
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void GuardSupportIsCheckedAfterThePublicCallsCapabilities(bool selected, bool useAll)
+    {
+        using var kiln = Kiln();
+        var station = new EntityId(3300);
+        var options = new FillOptions { Recipe = 0x1234, OnlyIfSelected = selected, OnlyIfUseAllOptions = useAll };
+        _fake.HasFillGuards = false;
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => { _ = Stations.Fill(station, options); }));
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => Stations.Plan(station, options)));
+
+        _fake.State = (true, false, true, true, "stations.fill is off");
+        var e = kiln.Run(() => Assert.Throws<KilnUnavailableException>(() => { _ = Stations.Fill(station, options); }));
+        Assert.Equal(Stations.FillCapability, e.Capability);
+        kiln.Run(() => Assert.Throws<InvalidOperationException>(() => Stations.Plan(station, options)));
+
+        _fake.State = (false, false, true, true, "stations.read is off");
+        e = kiln.Run(() => Assert.Throws<KilnUnavailableException>(() => Stations.Plan(station, options)));
+        Assert.Equal(Stations.ReadCapability, e.Capability);
+        Assert.Empty(_fake.Submitted);
+        Assert.Empty(_fake.Planned);
+    }
+
+    [Fact]
+    public void APlanCarriesTheGuardsAndTheirRefusal()
+    {
+        using var kiln = Kiln();
+        _fake.NextPlan = PlanWith(StationActionStatus.Refused, 0);
+        var why = "the station's recipe changed: 0x00005678 is selected now, not 0x00001234"u8;
+        fixed (byte* m = _fake.NextPlan.Message) why.CopyTo(new Span<byte>(m, 128));
+        var p = kiln.Run(() => Stations.Plan(new EntityId(3300), new FillOptions { Recipe = 0x1234, OnlyIfSelected = true }));
+        Assert.Equal(StationsNative.FillIfSelected, _fake.LastPlanned.Flags);
+        Assert.Equal(StationActionStatus.Refused, p.Status);
+        Assert.False(p.Ok);
+        Assert.Equal("the station's recipe changed: 0x00005678 is selected now, not 0x00001234", p.Reason);
     }
 
     [Fact]
@@ -1697,6 +1767,28 @@ public sealed class StationsSubmitTests : IDisposable
         Assert.Equal(StationAction.Fill, Assert.Single(changed).Action);
         // a second completion of the same key does nothing
         kiln.Run(() => StationsCore.Complete(key, StationsTests.NewResult(StationActionStatus.Done, "")));
+    }
+
+    [Fact]
+    public async Task AGuardedFillsRefusalIsItsResultWithTheReason()
+    {
+        // 0.2.0-dev.32.24: kiln.stations checks the guards in the fill's own transaction; a refusal is a result, not a throw
+        using var kiln = Kiln();
+        var changed = new List<StationChangedEvent>();
+        kiln.Run(() => Events.On<StationChangedEvent>(changed.Add));
+        var recipe = kiln.Run(() => Stations.Fill(new EntityId(3300), new FillOptions { Recipe = 0x1234, OnlyIfSelected = true }));
+        var useAll = kiln.Run(() => Stations.Fill(new EntityId(3300),
+            new FillOptions { Recipe = 0x1234, Choices = [new CategoryChoice(77, 1)], OnlyIfSelected = true, OnlyIfUseAllOptions = true }));
+        Assert.Equal(StationsNative.FillIfSelected, Fake.Submitted[0].Request.Flags);
+        Assert.Equal(StationsNative.FillIfSelected | StationsNative.FillIfUseAll, Fake.Submitted[1].Request.Flags);
+        kiln.Run(() => StationsCore.Complete(Fake.Submitted[0].Key, StationsTests.NewResult(StationActionStatus.Refused,
+            "the station's recipe changed: 0x00005678 is selected now, not 0x00001234")));
+        kiln.Run(() => StationsCore.Complete(Fake.Submitted[1].Key, StationsTests.NewResult(StationActionStatus.Refused,
+            "use all ingredient options is off on the station")));
+        var r1 = await recipe.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var r2 = await useAll.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.True(!r1.Ok && r1.Status == StationActionStatus.Refused && r1.Reason!.StartsWith("the station's recipe changed"));
+        Assert.True(!r2.Ok && r2.Status == StationActionStatus.Refused && r2.Reason == "use all ingredient options is off on the station");
     }
 
     [Fact]

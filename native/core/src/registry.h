@@ -38,6 +38,9 @@ KilnOwner owner_create_managed_host(std::string_view id);
 bool owner_managed_host(KilnOwner owner);
 std::string owner_name(KilnOwner owner);
 bool owner_alive(KilnOwner owner);
+// The newest live owner whose id is exactly `id`, 0: none (bugs-1206: kiln.gate's way to a mod's new instance that has not
+// called it yet, gate_service.cpp).
+KilnOwner owner_find(std::string_view id);
 void owner_revoke(KilnOwner owner);
 
 // What the managed host admitted an owner to (kiln.internal.owners, owners_internal.h): KILN_OWNER_GRANT_* bits kept

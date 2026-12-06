@@ -100,12 +100,12 @@
             "chatui/EditSetText",
             "chatui/TextInputState"
           ],
-          "at": "native/services/ui/chat_input_probe.cpp:1185"
+          "at": "native/services/ui/chat_input_probe.cpp:1331"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_input_probe.cpp:783",
-        "native/services/ui/chat_input_probe.cpp:1184-1185"
+        "native/services/ui/chat_input_probe.cpp:827",
+        "native/services/ui/chat_input_probe.cpp:1330-1331"
       ],
       "confidence": "guess",
       "note": "command completion writes the chat field's text"
@@ -146,7 +146,7 @@
         {
           "symbol": "chatui/TextInputProcess",
           "mode": "steer",
-          "at": "native/services/ui/chat_input_probe.cpp:1209"
+          "at": "native/services/ui/chat_input_probe.cpp:1355"
         }
       ],
       "writes": [
@@ -156,13 +156,13 @@
             "chatui/TextInputProcess",
             "chatui/EditSetText"
           ],
-          "at": "native/services/ui/chat_input_probe.cpp:1185"
+          "at": "native/services/ui/chat_input_probe.cpp:1331"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_input_probe.cpp:1167",
-        "native/services/ui/chat_input_probe.cpp:1178-1185",
-        "native/services/ui/chat_input_probe.cpp:1209"
+        "native/services/ui/chat_input_probe.cpp:1313",
+        "native/services/ui/chat_input_probe.cpp:1324-1331",
+        "native/services/ui/chat_input_probe.cpp:1355"
       ],
       "confidence": "guess",
       "note": "the chat input's text processing hooked (commands, completion)"
@@ -392,11 +392,11 @@
       "writes": [
         {
           "what": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook",
-          "at": "native/core/abi/services/kiln_ui.h:1636"
+          "at": "native/core/abi/services/kiln_ui.h:1644"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1636"
+        "native/core/abi/services/kiln_ui.h:1644"
       ],
       "confidence": "guess",
       "note": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook"
@@ -417,11 +417,11 @@
       "writes": [
         {
           "what": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives",
-          "at": "native/core/abi/services/kiln_ui.h:51"
+          "at": "native/core/abi/services/kiln_ui.h:55"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:51"
+        "native/core/abi/services/kiln_ui.h:55"
       ],
       "confidence": "guess",
       "note": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives. Not split from its game-UI hooks (12-01): those are rows already (ui.main_menu, ui.screens, ui.popups, ui.menu_page, ui.crafting, ...; each checks its own feature in native/services/ui/game.cpp:589-617), but the overlay left over still steers the game's input from hooks sigdb does not name (the window procedure kept from the game while Kiln captures, the SetCursorPos/ClipCursor import slots, SendInput: native/services/ui/input.cpp:5-30) beside the Vulkan present hook, so an overlay row of its own would be class 3 with site hooks, which a port never proves, and the rows reading through it would stay off"
@@ -824,7 +824,7 @@
         ]
       },
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1605"
+        "native/core/abi/services/kiln_ui.h:1613"
       ],
       "confidence": "guess",
       "note": "kiln.ui's UI tick after the game's UI frame (a callback point, no game writes of its own)"
@@ -915,14 +915,14 @@
         {
           "symbol": "render/client.CameraWritten",
           "mode": "observe",
-          "at": "native/services/ui/render.cpp:403"
+          "at": "native/services/ui/render.cpp:404"
         }
       ],
       "api": [
         "Render.WorldToScreen"
       ],
       "evidence": [
-        "native/services/ui/render.cpp:391-406"
+        "native/services/ui/render.cpp:392-407"
       ],
       "confidence": "checked",
       "note": "the game's camera read at render/client.CameraWritten for world-space drawing; the log line says read only"
@@ -1704,7 +1704,7 @@
       ],
       "evidence": [
         "managed/services/Kiln.Ui/UiCapabilities.cs:238",
-        "native/services/ui/render.cpp:352"
+        "native/services/ui/render.cpp:353"
       ],
       "confidence": "checked",
       "note": "images over four-cornered areas in Kiln's overlay (kiln.render v6 image_quad), WorldDraw.Image's planes in the world; the camera is render.camera's row"

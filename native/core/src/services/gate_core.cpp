@@ -645,16 +645,31 @@ struct Gate::Impl {
         auto it = order_index.find(mod);
         return it == order_index.end() ? SIZE_MAX : it->second;
     }
-    // a live owner of a mod (not revoked, still alive in the core), 0: none
+    // a live owner of a mod (not revoked, still alive in the core), 0: none. bugs-1206: when the Gate knows none, a live
+    // core owner under the core id of one of the mod's earlier owners is its new instance too, met here for the first
+    // time (a Greeneye generation that took over and never called the Gate: kiln-greeneye makes its owner "greeneye:<id>"
+    // before it revokes the one it replaces). Never another mod's owner: the same core id classifies to the same mod.
     KilnOwner live_owner_of(const std::string& mod) {
         std::vector<KilnOwner> cands;
+        std::vector<std::string> names;  // the mod's earlier owners' core ids (each once)
         {
             std::lock_guard l(omu);
-            for (auto& [id, o] : owners)
-                if (!o.revoked && o.mod == mod) cands.push_back(id);
+            for (auto& [id, o] : owners) {
+                if (o.mod != mod) continue;
+                if (!o.revoked) cands.push_back(id);
+                else if (env.owner_named && std::find(names.begin(), names.end(), o.core_id) == names.end())
+                    names.push_back(o.core_id);
+            }
         }
         for (KilnOwner c : cands)
             if (!env.owner_id(env.user, c).empty()) return c;
+        for (const std::string& name : names) {
+            const KilnOwner n = env.owner_named(env.user, name);
+            if (!n) continue;
+            std::lock_guard l(omu);
+            const OwnerRec* o = owner_locked(n);  // introduced now (as its first Gate call would)
+            if (o && !o->revoked && o->mod == mod) return n;
+        }
         return 0;
     }
 

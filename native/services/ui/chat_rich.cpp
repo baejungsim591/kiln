@@ -568,6 +568,9 @@ KilnResult chat_lines_io(KilnUiChatLines* io) {
         case KILN_UI_CHAT_LINES_LOG_READ:
         case KILN_UI_CHAT_LINES_LOG_CLEAR: return chat_log_io(io);
         case KILN_UI_CHAT_LINES_NAMES: return chat_colors_io(io);
+        case kChatLinesSensitive:
+        case kChatLinesHistory:
+        case kChatLinesHistoryClear: return chat_history_io(io);  // #44 leftovers (chat_input_probe.cpp)
         default:
             return KILN_ERR_INVALID_ARGUMENT;
     }

@@ -40,7 +40,11 @@
  *  - Key callbacks run on the window thread (the game's main thread) while the message is being handled.
  *  - Window-input callbacks (v5) run on the window thread too, inside the window procedure.
  *  - status, demand/capture/menu setters, key_name: any thread. Window drawing setters: frame callbacks only.
- * Native subscribers must unsubscribe before they unload. */
+ * Owner retirement cancels frame, key, window-input, pointer, screen, UI-tick and frame-tick subscriptions, removes menu
+ * entries, and closes the owner's wheel without calling it. These subscribe/add/open calls return KILN_ERR_REVOKED for
+ * a retired owner (owner 0 is never retired). Already-admitted callbacks may finish; retirement does not wait for them.
+ * This does not cover subscribe_pre_overlay, module-scoped demand/capture, or theme/font/image allocations.
+ * Native subscribers must unsubscribe before they revoke their owner and unload, to drain in-flight callbacks. */
 #ifndef KILN_UI_H
 #define KILN_UI_H
 #include "../kiln_api.h"
@@ -539,7 +543,11 @@ enum {
     KILN_UI_KEY_GAMEPAD_LT = 20,        /* left trigger pulled (from 30 of 255) */
     KILN_UI_KEY_GAMEPAD_RT = 21,        /* right trigger pulled */
     KILN_UI_KEY_GAMEPAD_B = 22,         /* face button right (Xbox B): Back, for a host that claims it (claim_back) */
-    KILN_UI_KEY_COUNT = 23,             /* 20 before 0.2.0-dev.32.2 */
+    /* 0.2.0-dev.32.24 (an older kiln-ui.dll answers false for these): the letters, by the key's place on the player's
+     * layout as Dear ImGui names it (ImGuiKey_A..Z); KILN_UI_KEY_A + 5 is F as KILN_UI_KEY_F is */
+    KILN_UI_KEY_A = 23,
+    KILN_UI_KEY_Z = 48,
+    KILN_UI_KEY_COUNT = 49,             /* 20 before 0.2.0-dev.32.2, 23 before 0.2.0-dev.32.24 */
 };
 
 /* key_pressed flags */

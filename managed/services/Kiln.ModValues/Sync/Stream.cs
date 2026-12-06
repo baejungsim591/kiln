@@ -27,7 +27,12 @@ internal static class ModValuesStream
 
     internal static void Start(Ledger ledger)
     {
+        ReleasePartitionCaches();
         _ledger = ledger;
+        // Cached partition rows belong to one world lifetime: a reload can keep the world's Guid, and a hosted server can
+        // stop while its client goes on (no further ServerTick would drop them).
+        Events.On<WorldLoadedEvent>(_ => ReleasePartitionCaches());
+        Events.On<ServerStoppingEvent>(_ => ReleasePartitionCaches());
         if (!Network.Available) return;
         // six types, this exact order, on both sides (chapter 05b section 4.4)
         _channel = Network.Channel(ModValuesWire.Channel, ModValuesWire.Version, required: false, maxMessageBytes: ModValuesWire.MaxMessageBytes)
@@ -37,6 +42,11 @@ internal static class ModValuesStream
             .RegisterJson(ModValuesWire.Info<ModValuesWire.Resync>(), (m, c) => OnFromClient(m, c.Sender), NetDirection.ToServer)
             .RegisterJson(ModValuesWire.Info<ModValuesWire.CarryOfferPart>(), (m, c) => OnFromClient(m, c.Sender), NetDirection.ToServer)
             .RegisterJson(ModValuesWire.Info<ModValuesWire.CarryResult>(), (m, _) => ModValuesClient.OnResult(m), NetDirection.ToClient);
+    }
+
+    internal static void ReleasePartitionCaches()
+    {
+        foreach (var session in Sessions.Values) session.S.ReleasePartitionCache();
     }
 
     internal static bool Send(NetPeer? peer, object m)
@@ -92,6 +102,7 @@ internal static class ModValuesStream
             if (!want.ContainsKey(k) || Sessions[k].S.World != world)
             {
                 if (k.Peer == LocalPeer) ToLocalClient.Enqueue(ClearLocal.Instance);
+                Sessions[k].S.ReleasePartitionCache();
                 Sessions.Remove(k);
             }
         var defs = ModValuesService.Registry.Version;
@@ -108,11 +119,7 @@ internal static class ModValuesStream
             ModValuesService.Log(LogLevel.Info, $"mod-values: stream for character {k.Item2} ({(local ? "this machine's player" : peer!.ToString())}), nonce {s.S.Nonce}");
             Out(s, s.S.Hello());
         }
-        foreach (var s in Sessions.Values)
-        {
-            var c = s.S.Character;
-            s.S.Pump(now, () => _ledger.Visible(c), m => Out(s, m));
-        }
+        foreach (var s in Sessions.Values) s.S.PumpLedger(now, _ledger, m => Out(s, m));
         while (ToLocalServer.TryDequeue(out var m)) OnFromClient(m, null);
         while (ToLocalClient.TryDequeue(out var m))
         {
