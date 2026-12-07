@@ -182,6 +182,9 @@ struct DropLayout {
 extern DropLayout DL;
 extern std::unordered_map<uint32_t, std::vector<uint8_t>> g_category_guid;  // input category id -> GUID bytes
 
+// Kiln's null item ("Missing mod item", Kiln_Unknown_Item; newcontent.cpp define_null_item): in every world's item registry and in
+// no list, so the registries' snapshot leaves it out too (Content.Items, the game-data items, a pack's or a selector's lookup).
+constexpr uint32_t kNullItemId = 0x851DDCEB;
 // Snapshot of the four registries (tick thread). false + *why when nothing usable.
 bool build_registries(uintptr_t world, std::string* why);
 // The loot rules (one entry) and the random loot tables, from resident resources (kiln.assets) and, for the rules, the loot

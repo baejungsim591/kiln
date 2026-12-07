@@ -953,8 +953,7 @@ const char* wname(uint32_t k) { return k == KILN_WORLD_CLIENT ? "client" : k == 
 // content (define_null_item), in every world's registry, and in no list: no name, GUID or id selector, no reference of a definition
 // and no catalog finds it, so neither the game nor Kiln ever creates one. Its id is FNV-1a of the GUID's 16 bytes in the game's order
 // (guid_parse); tests/itemfind_test.cpp pins the two together, and Kiln.Items' MissingItem.Id is the same number.
-constexpr char kNullItemGuid[] = "c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8";
-constexpr uint32_t kNullItemId = 0x851DDCEB;
+constexpr char kNullItemGuid[] = "c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8";  // kNullItemId (content.h) is FNV-1a of it
 constexpr char kNullItemName[] = "Kiln_Unknown_Item";
 bool g_no_answers = false;  // <kiln>/data/content/no-unknown-items: an unknown id is not answered (the item is still defined)
 // The null item's texts per language (define_null_item, read once): the per-id descriptions of its copies are built from them.
