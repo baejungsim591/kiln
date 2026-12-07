@@ -189,7 +189,7 @@ _window = Ui.Window("Panel", Draw, new UiWindowOptions { Width = 320, Height = 2
 `ClassicLook` either way (`ClassicLook = false` says "the game look, on purpose"), a `Theme`, or `Style = UiStyle.Kiln` (which
 ignore ClassicLook) counts as having chosen the look. Otherwise silence it as any rule: `#pragma warning disable KILN150`,
 `<NoWarn>$(NoWarn);KILN150</NoWarn>`, or `dotnet_diagnostic.KILN150.severity = none`. Options that come from a variable or a call
-are not looked into (only what is written in the `Ui.Window` / `Ui.Screen` call). There is no code fix: the choice between the two
+are not looked into (only what is written in the `Ui.Window` / `Ui.Screen` call), nor is a `Style` taken from a variable. There is no code fix: the choice between the two
 fixes is the author's.
 
 ## How it ships
