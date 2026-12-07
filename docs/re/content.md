@@ -467,6 +467,22 @@ Lane research-loot-rolls (12-07), the disassembly of `0x1ab520`, `0x16ccb0`, `0x
   scene gave 4 gear vanilla and 11 with every count doubled (`silver_noMultiplayerScaling` 1..1 gave 1, doubled 2..2 gave 2);
   every container read `availableSlotCount` 8. A lab-spawned entity rolled no items (its tags match no loot item without a scene
   node), so enemy item counts were never counted: only the doubled bytes on the creature and its drop container.
+- **Lab [rt] 2** (lane loot-registry, 12-07, f0d824be, a pack of storage edits from the start of a fresh world, 40 placed loot
+  containers around a bot, each opened once): `loot.slots.min` = `max` = 2 on `silver_noMultiplayerScaling` gave 2 gear on both
+  chests that were opened (vanilla 1; the entity's component read 02 02 at the opening); `{mul: 2, max: 8}` on the enemy corpse
+  containers put 2 and 8 in their components (read at the opening; the rolls stacked into 1 or 2 slots, never past 8); the registry's
+  own read-back gave `slotsCap` 8 on a silver chest, a wood chest and a goat corpse and 24 on a player chest
+  (`Prop_Decoration_T1_Storage_24`). **`RandomLoot.disableRandomLoot` set from the start on `LootChest_Random_wood` changed
+  nothing**: all six of that chest that were opened gave their 2 or 3 random items (the flag is read by the kill of a creature, not by
+  the fill). **Every player chest holds a `RandomLootSlotCount` of 1..4** (and no `RandomLoot`): the numbers exist and nothing
+  rolls them; 17 of the 24 templates whose slot count is not 8 or 4 are player chests; the other 7 are 5 dev cheat chests (24 to 104), a
+  test chest and a Vukah player template. 80 of the 312 hold no `RandomLoot`, 283 inventory templates (stations, villagers, feeders) hold no count.
+- **Kiln's side** (0.2.0-dev.32.28): `storage.loot.slots.min` and `.max` write the chest or container
+  template's `RandomLootSlotCount` (regmap/common/storage.json, the live back-end: the fill reads the entity's
+  component, taken from the template whenever it loads); `storage.loot.disabled` (`RandomLoot.disableRandomLoot`) is held as
+  unproven: the fill never reads it (the kill does, docs/re/creatures.md 6), and the lab confirmed it (Lab 2 above); `loot.slotsCap` on storage and creatures reads
+  `InventorySetup.availableSlotCount` (read-only; a creature template has none, so it reads null there). Kiln refuses nothing about a
+  minimum above the cap (mechanism, not policy); `kiln lint` KL409 points at an absolute minimum or floor above 8.
 
 ## 9. A client world's first steps, and item ids the client does not know (client 26430625) **[dump] [dis] [rt]**
 Evidence: minidumps, kiln.log and the game's log of the crashes.

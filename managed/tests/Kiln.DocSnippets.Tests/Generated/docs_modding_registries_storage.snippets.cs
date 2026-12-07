@@ -4,7 +4,7 @@
 
 namespace DocSnippets.docs_modding_registries_storage_1
 {
-#line 102 "docs/kiln/modding/registries/storage.md"
+#line 107 "docs/kiln/modding/registries/storage.md"
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]
 public sealed class ChestStock : Mod
 {
@@ -24,7 +24,7 @@ public sealed class ChestStock : Mod
 
 namespace DocSnippets.docs_modding_registries_storage_2
 {
-#line 122 "docs/kiln/modding/registries/storage.md"
+#line 127 "docs/kiln/modding/registries/storage.md"
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]
 public sealed class SilverChestTwo : Mod
 {

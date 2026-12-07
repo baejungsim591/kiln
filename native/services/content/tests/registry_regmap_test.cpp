@@ -690,7 +690,9 @@ int main(int argc, char** argv) {
             CHECK(one.mapping("movement", "slide.downhillFactor", &why) == Mapping::Unproven && why.find("no game code reads") != std::string::npos);
             CHECK(one.mapping("movement", "slope.steepFloor", &why) == Mapping::Unproven && why.find("no game code reads") != std::string::npos);
             // unproven: items.fuel.burnTime, the five perks.damage rows the game never reads from a perk (G11: the other nine traced),
-            // and the six movement rows no game code reads (five slide values, slope.steepFloor)
+            // the six movement rows no game code reads (five slide values, slope.steepFloor) and, loot-registry, storage.loot.disabled
+            // (the fill an opened container runs never reads the flag: the lab's openings with it set changed nothing)
+            CHECK(one.mapping("storage", "loot.disabled", &why) == Mapping::Unproven && why.find("does not read this flag") != std::string::npos);
             // 0.2.0-dev.32.2 (client-looks): on the client, also the unproven rows of the registries a player's own game owns (no
             // game code reads them: difficultyUi's durability and worldRefreshTime, ...)
             // 0.2.0-dev.32.2 (abilities costs): four cost kinds no entry on this game build carries, so the lab has nothing to round-trip;
@@ -708,8 +710,8 @@ int main(int argc, char** argv) {
                 const auto row = r->second.rows.find(f.path);
                 if (row != r->second.rows.end() && row->second.state == map::RowState::Unproven) ++local_unproven;
             }
-            CHECK(mapped == static_cast<int>(std::size(gen::kFields)) - 12 - kCostsUnprovenByData - local_unproven - unavailable &&
-                  unproven == 12 + kCostsUnprovenByData + local_unproven);
+            CHECK(mapped == static_cast<int>(std::size(gen::kFields)) - 13 - kCostsUnprovenByData - local_unproven - unavailable &&
+                  unproven == 13 + kCostsUnprovenByData + local_unproven);
             if (std::string(side) == "client") {
                 // review3 N4: row for row only where the client's layout of the registry's root type is the server's (a
                 // later client layout may differ legitimately: those rows are unproven); never ok where the server is not

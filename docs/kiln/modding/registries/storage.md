@@ -20,7 +20,7 @@ Applies: `now` = takes effect at the next use; `worldLoad` = takes effect when a
 
 Groups of fields:
 
-- `loot`: The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). A container without random loot (an ordinary chest, a station) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all of them) and rolls no random items at all when slots.min is above that.
+- `loot`: The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.
 - `loot.slots`: How many random loot rolls opening the container gives: a number from min to max.
 
 | Field | Type | Applies | Ops | Since | Mapping | Joined client | About |
@@ -28,9 +28,10 @@ Groups of fields:
 | `craftingStock` | bool | now | set | 0.1.0 | mapped | now | The container counts as its base's crafting stock (its linked storage): a station's fill and crafting from base storage take from it. The game's Magic chests and the refilling fruit plants a player plants are; ordinary chests are not. Only a container can be made crafting stock (an entry without an inventory is refused). A change in the start's edits (a data pack) is made in the templates: every placed container of the entry follows from that start, also those in a saved world; one made crafting stock starts with area deposits off and areaDeposit turns them on; false takes any container out, the game's own Magic chests too: what it holds stays in it and a saved world loads as before, but a player's own deposit switch on such a container goes with it (once it is crafting stock again, it follows areaDeposit). A change after the start (a live change, a reloaded pack) applies at once to every placed container of the entry, through Kiln's own list of each base's crafting stock: one made crafting stock that way takes no area deposits and has no deposit switch until a start makes it crafting stock (its areaDeposit reads false and an edit of it is refused); where Kiln cannot do that on this game build, or another mod changed the same game code, such an edit is refused for that entry. A Kiln client follows a change after the start too (its crafting menu and fill buttons count it); a vanilla client counts the game's own stock, while the server decides every payment. |
 | `areaDeposit` | bool | now | set | 0.1.0 | mapped | now | A crafting stock container takes area deposits (the quick stack station's deposit into the base's storage) unless a player switched them off on that container: a player's own switch on one container can only turn them off, never on (with this false the container takes none, whatever its switch says). Read at every deposit. Only crafting stock has the value: an entry that is not reads null and an edit of it is refused for that entry (make it crafting stock first). |
 | `water` | bool | restart | read-only | 0.1.0 | mapped | serverOnly | The entry is one of its base's water sources while it holds water (the game's wells and water barrels): a seedling bed's or a recipe's water comes from it. |
-| `loot.disabled` | bool | now | set | 0.1.2 | mapped | serverOnly | The container gives no random loot. |
+| `loot.disabled` | bool | worldLoad | set | 0.1.2 | unproven: opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed | serverOnly | Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots. |
 | `loot.slots.min` | int 0..255 | now | number | 0.1.2 | mapped | serverOnly | The fewest random loot rolls. Above the container's slot count the container gives no random items at all, so a change that can pass it needs a ceiling ("op": {"mul": 2, "max": 8}). |
 | `loot.slots.max` | int 0..255 | now | number | 0.1.2 | mapped | serverOnly | The most random loot rolls. In multiplayer the game may add rolls on top of it, never past the container's slot count. |
+| `loot.slotsCap` | int 0..255 | now | read-only | 0.1.2 | mapped | serverOnly | The container's slot count (the inventory slots its template gives it): the most random items the game puts in it, and the number slots.min must not pass, or it rolls no random items at all (never a clamped few). 8 on 275 of the 312 templates that have a slots count, 4 on 13 quest lore objects, and 10 to 104 on the other 24 (the players' own chests and a few cheat and test chests); read-only, null for an entry without an inventory. kiln lint (KL409) can only judge a minimum against 8. |
 
 ## Traits
 
@@ -75,17 +76,27 @@ A container's id is its template's: `game:prop_decoration_t1_storage_24` (an ord
 - `water` is read-only: the wells and water barrels a base's seedling beds and recipes draw water from.
 - `loot.slots.min` and `loot.slots.max` (whole numbers 0 to 255) set how many random items opening a **loot chest** or **loot
   container** gives (the game's `game:lootchest_*` and `game:lootcontainer_*` templates: the chests placed in the world, the
-  bodies and searchable objects). `loot.disabled` (true) makes one give no random items. Only a template that has random loot
-  has these (`"has": ["component:randomLootSlotCount"]` selects them): any other container, an ordinary chest or a station,
-  reads `null` and an absolute edit of it is refused for that entry alone, while a relative edit (`mul`, `add`) over a
-  selection that includes one is refused whole, so select the loot containers first. A chest rolls once, when a player first
+  bodies and searchable objects). Every loot template has the two numbers, and so has each of the players' own chests (a
+  1 to 4 that nothing rolls: a chest a player placed never gives random items); a production station, a villager or an animal's
+  feeder has none (`"has": ["component:randomLootSlotCount"]` selects the ones that do): it reads `null` and an absolute edit
+  of it is refused for that entry alone, while a relative edit (`mul`, `add`) over a selection that includes one is refused
+  whole, so select the loot containers first (their ids, `game:lootchest_*` and `game:lootcontainer_*`). A chest rolls once, when a player first
   opens it: one that was opened keeps its items. A change in the start's edits (a data pack, `GameStart`) is made in the
   templates before the world loads and reaches every container of it that has not rolled, also in a saved world; a change
   after the start (a live change, a reloaded pack) reaches the containers that load after it.
+- `loot.disabled` is held: the game does not read that flag when a container is opened (it reads it when a creature is killed,
+  [creatures](creatures.md) `loot.disabled`), so an edit of it is refused with the reason (unproven) and would change nothing: a
+  lab on 12-07 set it on the wood chests from the start and all six that were opened still gave their 2 or 3 random items. A
+  container that should give none is the count's: a `loot.slots.min` above the container's slot count gives no random items (the
+  game's rule; not tried in a lab).
 - **Keep the minimum at or under the container's slot count.** A container holds 8 slots (nearly all of them: 275 of the 312
-  templates that roll random loot) and rolls **no random items at all** when `loot.slots.min` is above that count, never a
+  templates that have a count) and rolls **no random items at all** when `loot.slots.min` is above that count, never a
   clamped few. A change that can pass 8 needs a ceiling: `"op": {"mul": 2, "max": 8}` doubles and stops at 8. Kiln sets
   no limit of its own beyond 0 to 255, and `kiln lint` only points at a minimum it can see is above 8 (KL409, an info).
+  `loot.slotsCap` is the container's own slot count, read-only (`null` for an entry without an inventory, such as a well; 8 on a loot chest, 24 on a player's chest): what
+  a minimum must stay at or under. A pack that raises a minimum without a ceiling can read it back from the registry (C#:
+  `chest.Loot.SlotsCap`) and stay under it; a data pack cannot read a value, so it gives its change the ceiling 8 (the 24 others, 10 to 104 slots, are
+  mostly the players' own chests, which roll nothing; the few cheat chests of 104 slots stop at 8 too).
 - The count is a roll, not a promise: a range keeps the game's lean towards its minimum (1 to 4 gives 1.9 items on
   average, 2 to 8 gives 3.3), a fixed count (min equal to max) gives exactly that many, and in multiplayer the game may add
   rolls on top. Fixed drops and barrels, vases and other things that are smashed or picked up are not containers that roll a
@@ -116,7 +127,7 @@ public sealed class ChestStock : Mod
 ```
 
 `stage.Storage` is a `RegistryEntries<StorageEntry>` (`CraftingStock` and `AreaDeposit` bools, `Water` read-only, `Loot` for a
-loot chest or loot container: `Loot.Disabled`, `Loot.Slots.Min`, `Loot.Slots.Max`). A chest that gives exactly two random items:
+loot chest or loot container: `Loot.Slots.Min`, `Loot.Slots.Max`, the read-only `Loot.SlotsCap` and the held `Loot.Disabled`). A chest that gives exactly two random items:
 
 ```csharp
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]

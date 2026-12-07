@@ -116,6 +116,19 @@ fn fixture_cases() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// loot-registry: KL409 only informs (a minimum above a container's slot count is the pack's choice: Kiln limits nothing), and judges
+/// what a pack states: an absolute minimum, a set or a floor above 8, never a relative change it cannot see the result of.
+#[test]
+fn loot_slots_cap_informs_and_judges_only_what_the_pack_states() {
+    let r = run(&[fixtures().join("cases/loot-slots-cap")], &opts());
+    let hits: Vec<_> = r.diagnostics.iter().filter(|d| d.code == "KL409").collect();
+    assert_eq!(hits.iter().map(|d| d.line).collect::<Vec<_>>(), vec![5, 6, 7, 8], "{}", r.to_text());
+    assert!(hits.iter().all(|d| d.severity == Severity::Info), "an information, never a refusal");
+    assert!(!r.diagnostics.iter().any(|d| d.severity == Severity::Error || d.severity == Severity::Warning), "{}", r.to_text());
+    assert!(hits[0].message.starts_with("storage.loot.slots.min") && hits[3].message.starts_with("creatures.loot.slots.min"));
+    assert!(lint::codes::rule("KL409").is_some_and(|rule| rule.name == "loot-slots-cap"));
+}
+
 /// Like Flamebound Ledger's relay looks: blocks make the prop items; a data pack borrows their looks and crafts them.
 #[test]
 fn block_generated_items_are_known_to_data_packs() {

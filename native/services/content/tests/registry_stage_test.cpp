@@ -1271,7 +1271,7 @@ void data_only_component_selectors_over_the_whole_base(const std::string& dir) {
 }
 
 // loot-registry (storage 0.1.2): a pack selecting game:lootchest_* edits the random loot of the loot chests and loot containers. The
-// selector's "has component:randomLootSlotCount" keeps an ordinary chest out; the edits compose over a data-only start's partial base
+// selector's "has component:randomLootSlotCount" keeps a station out; the edits compose over a data-only start's partial base
 // and over the whole base to the same values (the first use), and a mul with a max never passes its ceiling.
 std::vector<stage::Env::DataFile> loot_chest_sections(const Schema& schema) {
     const std::string sel = R"({"id": "game:lootchest_*", "has": ["component:randomLootSlotCount"]})";
@@ -1281,7 +1281,7 @@ std::vector<stage::Env::DataFile> loot_chest_sections(const Schema& schema) {
         {{"content/l.json", R"({"registry": {"alter": [
             {"registry": "storage", "select": )" + sel + R"(, "field": "loot.slots.min", "op": )" + op + R"(},
             {"registry": "storage", "select": )" + sel + R"(, "field": "loot.slots.max", "op": )" + op + R"(},
-            {"registry": "storage", "select": {"id": "game:lootcontainer_*"}, "field": "loot.disabled", "op": true}]})" + "}"}},
+            {"registry": "storage", "select": {"id": "game:lootcontainer_*"}, "field": "loot.slots.max", "op": {"add": 1, "max": 8}}]})" + "}"}},
         schema);
 }
 void data_only_loot_chest_pack(const std::string& dir) {
@@ -1297,7 +1297,7 @@ void data_only_loot_chest_pack(const std::string& dir) {
     add(420, "Lootchest_Random_Silver", true, 1, 4);   // 1..4 -> 2..8
     add(421, "Lootchest_Fixed_Five", true, 5, 5);      // 5..5 -> 8..8 (the ceiling)
     add(422, "Lootchest_Plain_Store", false, 0, 0);    // holds no random loot: the selector's has keeps it out
-    add(423, "Lootcontainer_Corpse", true, 1, 2);      // the loot.disabled edit takes it; its counts are untouched
+    add(423, "Lootcontainer_Corpse", true, 1, 2);      // a loot container: only its maximum changes (2 -> 3)
     Files files;
     {
         stage::Runner first(env_of(&view, &files, dir, &no_sections));
@@ -1323,13 +1323,14 @@ void data_only_loot_chest_pack(const std::string& dir) {
     };
     auto check_values = [&](const Result& res, const std::string& when) {
         check(picked(res, "loot.slots.min") == std::set<std::string>{"game:lootchest_random_silver", "game:lootchest_fixed_five"} &&
-                  picked(res, "loot.slots.max") == std::set<std::string>{"game:lootchest_random_silver", "game:lootchest_fixed_five"},
+                  picked(res, "loot.slots.max") == std::set<std::string>{"game:lootchest_random_silver", "game:lootchest_fixed_five", "game:lootcontainer_corpse"},
               when + ": the pack takes the two loot chests that roll, not the plain one: " + std::to_string(picked(res, "loot.slots.min").size()));
         check(number(res, "game:lootchest_random_silver", "loot.slots.min") == 2 && number(res, "game:lootchest_random_silver", "loot.slots.max") == 8,
               when + ": 1 to 4 doubled is 2 to 8");
         check(number(res, "game:lootchest_fixed_five", "loot.slots.min") == 8 && number(res, "game:lootchest_fixed_five", "loot.slots.max") == 8,
               when + ": 5 doubled stops at the ceiling 8, never 10");
-        check(picked(res, "loot.disabled") == std::set<std::string>{"game:lootcontainer_corpse"}, when + ": the corpse's random loot is switched off");
+        check(number(res, "game:lootcontainer_corpse", "loot.slots.max") == 3 && number(res, "game:lootcontainer_corpse", "loot.slots.min") == -1.0,
+              when + ": the corpse container's maximum 2 plus 1, its minimum untouched");
     };
     check(live.partial_base && bool(live.prepare), "a data-only start: the whole base waits for a first use");
     check_values(*live.result, "the start");

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "registry": {
+    "alter": [
+      { "registry": "storage", "select": { "id": "game:lootchest_random_silver_nomultiplayerscaling" }, "field": "loot.slots.min", "op": 12 },
+      { "registry": "storage", "select": { "id": "game:lootchest_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": { "mul": 2, "min": 10 } },
+      { "registry": "storage", "select": { "id": "game:lootchest_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": { "set": 9 } },
+      { "registry": "creatures", "select": { "id": "game:enemy_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": 9 },
+      { "registry": "storage", "select": { "id": "game:lootchest_random_silver_nomultiplayerscaling" }, "field": "loot.slots.min", "op": 8 },
+      { "registry": "storage", "select": { "id": "game:lootchest_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": { "mul": 2, "max": 8 } },
+      { "registry": "storage", "select": { "id": "game:lootchest_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": { "mul": 2 } },
+      { "registry": "storage", "select": { "id": "game:lootchest_*", "has": ["component:randomLootSlotCount"] }, "field": "loot.slots.min", "op": { "mul": 2, "min": 12, "max": 8 } },
+      { "registry": "storage", "select": { "id": "game:lootchest_random_silver_nomultiplayerscaling" }, "field": "loot.slots.max", "op": 20 },
+      { "registry": "storage", "select": { "id": "game:lootchest_random_silver_nomultiplayerscaling" }, "field": "loot.disabled", "op": true }
+    ]
+  }
+}

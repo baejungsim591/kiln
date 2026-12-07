@@ -41,7 +41,7 @@ public sealed partial class StorageEntry : IRegistryEntry
     [RegistryField("storage.water", RegistryApplies.Restart, JoinedClient = "serverOnly")]
     public bool Water => RegistryCells.Bool(_c, StorageFields.Water, _i);
 
-    /// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). A container without random loot (an ordinary chest, a station) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all of them) and rolls no random items at all when slots.min is above that.</summary>
+    /// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.</summary>
     public StorageLoot Loot => new(_c, _i);
 }
 
@@ -62,7 +62,7 @@ public sealed partial class StorageLootSlots
     public int Max { get => RegistryCells.Int(_c, StorageFields.LootSlotsMax, _i); set => RegistryCells.Set(_c, StorageFields.LootSlotsMax, _i, value); }
 }
 
-/// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). A container without random loot (an ordinary chest, a station) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all of them) and rolls no random items at all when slots.min is above that.</summary>
+/// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.</summary>
 [global::System.Diagnostics.CodeAnalysis.Experimental("KILNX031", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/registries/storage.md")]
 public sealed partial class StorageLoot
 {
@@ -70,12 +70,16 @@ public sealed partial class StorageLoot
     private readonly int _i;
     internal StorageLoot(IRegistryCells cells, int index) { _c = cells; _i = index; }
 
-    /// <summary>The container gives no random loot.</summary>
-    [RegistryField("storage.loot.disabled", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    /// <summary>Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots.</summary>
+    [RegistryField("storage.loot.disabled", RegistryApplies.WorldLoad, JoinedClient = "serverOnly")]
     public bool Disabled { get => RegistryCells.Bool(_c, StorageFields.LootDisabled, _i); set => RegistryCells.Set(_c, StorageFields.LootDisabled, _i, value); }
 
     /// <summary>How many random loot rolls opening the container gives: a number from min to max.</summary>
     public StorageLootSlots Slots => new(_c, _i);
+
+    /// <summary>The container's slot count (the inventory slots its template gives it): the most random items the game puts in it, and the number slots.min must not pass, or it rolls no random items at all (never a clamped few). 8 on 275 of the 312 templates that have a slots count, 4 on 13 quest lore objects, and 10 to 104 on the other 24 (the players' own chests and a few cheat and test chests); read-only, null for an entry without an inventory. kiln lint (KL409) can only judge a minimum against 8.</summary>
+    [RegistryField("storage.loot.slotsCap", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    public int SlotsCap => RegistryCells.Int(_c, StorageFields.LootSlotsCap, _i);
 }
 
 internal static class StorageFields
@@ -86,4 +90,5 @@ internal static class StorageFields
     internal const int LootDisabled = 0x00130004;
     internal const int LootSlotsMin = 0x00130005;
     internal const int LootSlotsMax = 0x00130006;
+    internal const int LootSlotsCap = 0x00130007;
 }

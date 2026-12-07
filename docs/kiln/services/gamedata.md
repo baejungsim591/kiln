@@ -73,7 +73,7 @@ layer above it (a registry edit wins over the section's and is reported with it;
 amount (`skills.amount`: `configValues.0x0a0c87e7`, its value) and a scaled amount's growth (`skills.amountPerLevel`:
 `configValues.0x0a0c87e7.scaleFactor`). A template's `InventoryCraftingStock.canReceiveAreaDeposit` is `storage.areaDeposit`
 ([registries/storage.md](../modding/registries/storage.md)), the same way, and a loot chest's or loot container's `RandomLootSlotCount` and
-`RandomLoot.disableRandomLoot` are `storage.loot.slots.min` / `.max` and `storage.loot.disabled` (since 0.2.0-dev.32.28; a creature's are `creatures.loot.*`).
+`RandomLoot.disableRandomLoot` are `storage.loot.slots.min` / `.max` and `storage.loot.disabled` (since 0.2.0-dev.32.28; a creature's are `creatures.loot.*`). The flag is held on a chest or container: the game reads it when a creature is killed, not when a container is opened.
 An enemy's sight is `combatCommitmentSetup.view.range` (the example's 1.5 makes a Vukah's 18 m by day 27 m), not `aggroSetup.viewRange`,
 which only sizes the search for candidates; see [creatures.md](creatures.md), "Sight and aggro".
 

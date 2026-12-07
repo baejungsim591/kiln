@@ -58,9 +58,11 @@
         "RandomLoot.disableRandomLoot"
       ],
       "conv": "bool",
-      "read": "now",
+      "read": "unknown",
       "backend": "live",
-      "evidence": "docs/re/creatures.md 6 and docs/re/content.md 8.4a: the component the opened entity holds, from its template whenever it loads (a chest keeps no copy of its own)"
+      "state": "unproven",
+      "reason": "opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed",
+      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction (the program that fills an opened container) does not read it; lab 12-07 (loot-registry): the flag set from the start on LootChest_Random_wood changed none of 6 openings (2 or 3 random items each, as vanilla); docs/re/creatures.md 6: read at a creature's kill"
     },
     "loot.slots.max": {
       "paths": [
@@ -79,6 +81,15 @@
       "read": "now",
       "backend": "live",
       "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction reads the opened entity's RandomLootSlotCount at every opening (the fill 0x16ae30; the entity holds its template's value, taken whenever it loads); lab 12-07: a template edit from the start of a fresh world gave the silver chests 11 gear against 4"
+    },
+    "loot.slotsCap": {
+      "paths": [
+        "InventorySetup.availableSlotCount"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "none",
+      "evidence": "docs/re/content.md 8.4a: the cap random_loot_on_interaction's producer reads, InventorySetup.availableSlotCount of the opened entity (0x1ab8d9..8f4); 8 on 275 of the 312 templates with an inventory and a slots count (kfc census 12-07), lab 12-07 (loot-registry): the placed loot chests and corpse containers read 8, a player chest 24 (the registry's readback in the lab)"
     }
   }
 }

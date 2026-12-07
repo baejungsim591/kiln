@@ -1016,16 +1016,17 @@ class Repository(unittest.TestCase):
     def test_dev32_r3c_storage_and_skill_values(self):
         """dev.32 R3c: storage (crafting stock live since 0.2.0-dev.32.3, area deposits at once, water read-only), experimental
         0.1.1, no entry operations and each says why; skills 0.1.1 with amount, amountPerLevel (now) and links (writable since G6b).
-        loot-registry: storage 0.1.2 adds loot.disabled and loot.slots.min/max (now, serverOnly, writable: the loot chests' and loot
-        containers' random loot, 0 to 255 and no other limit of Kiln's)."""
+        loot-registry: storage 0.1.2 adds loot.slots.min/max (now, serverOnly, writable: the loot chests' and loot
+        containers' random loot, 0 to 255 and no other limit of Kiln's), the read-only loot.slotsCap (the container's slot count) and
+        loot.disabled, held (worldLoad: the open fill never reads the flag)."""
         m = rg.load(REPO)
         st = m.registries["storage"]
         self.assertEqual(st.version, "0.1.2")
         rows = {r.path: r for r in st.rows}
         self.assertEqual({p: (r.applies, r.spec.get("readOnly", False), r.spec.get("joinedClient")) for p, r in rows.items()},
                          {"craftingStock": ("now", False, "now"), "areaDeposit": ("now", False, "now"), "water": ("restart", True, "serverOnly"),
-                          "loot.disabled": ("now", False, "serverOnly"), "loot.slots.min": ("now", False, "serverOnly"),
-                          "loot.slots.max": ("now", False, "serverOnly")})
+                          "loot.disabled": ("worldLoad", False, "serverOnly"), "loot.slots.min": ("now", False, "serverOnly"),
+                          "loot.slots.max": ("now", False, "serverOnly"), "loot.slotsCap": ("now", True, "serverOnly")})
         self.assertEqual((rows["loot.slots.min"].spec["type"], rows["loot.slots.min"].spec["min"], rows["loot.slots.min"].spec["max"],
                           rows["loot.slots.max"].spec["max"], rows["loot.disabled"].spec["type"]), ("int", 0, 255, 255, "bool"))
         e = st.doc["entry"]
@@ -1047,10 +1048,11 @@ class Repository(unittest.TestCase):
             self.assertIn(name, m.registries)
             r = m.registries[name]
             # creatures 0.1.1: the taming fields added within the 0.1 line (dev.32 TAME review); 0.1.2 and perks 0.1.1 since round 3
+            # loot-registry: creatures 0.1.3 adds the read-only loot.slotsCap (the container's slot count)
             # (G11: creatures' sight members, perks.damage's traced read time; G7: tameable and favoriteBait writable, read only ->
             # writable is additive)
             self.assertEqual((r.version, r.doc["stability"], r.doc["experimentalId"]),
-                             ({"creatures": "0.1.2", "perks": "0.1.1"}.get(name, "0.1.0"), "experimental", "KILNX031"))
+                             ({"creatures": "0.1.3", "perks": "0.1.1"}.get(name, "0.1.0"), "experimental", "KILNX031"))
             # dev.32 round 3 (G6): creatures and perks take entry add (kiln.gamedata clones), arsenals none
             self.assertEqual((r.doc["entry"]["add"], r.doc["entry"]["remove"]), (name != "arsenals", False))
             self.assertEqual(bool(r.doc["entry"].get("addDoc")), name != "arsenals")

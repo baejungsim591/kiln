@@ -9,6 +9,13 @@ in the world (kiln.creatures keeps its per-creature setters for that). Select by
 - A field a creature does not have (most have no size of their own; only enemies have sight and an arsenal) reads `null` there:
   an absolute value is refused for that creature alone, and a relative operation refuses the edit. Select the creatures that have
   the field (`"has": ["enemy"]`) or name them.
+- `loot.slots.min` and `loot.slots.max` are the creature's own random item count, which the container an elite or a boss
+  leaves takes too. That container holds 8 slots, and a minimum above a container's slot count gives **no random items at
+  all**, never a clamped few: keep `loot.slots.min` at 8 or under, and give a relative change a ceiling
+  (`"op": {"mul": 2, "max": 8}`). `kiln lint` points at a minimum it can see is above 8 (KL409, an info). `loot.slotsCap` is
+  read-only and reads the creature's *own* inventory's slot count, which a creature template almost never has (`null` for
+  nearly every creature): the container a kill leaves is made at the kill. The world's chests and loot containers are the
+  [storage](storage.md) registry's `loot.*`.
 - `kind`, `arsenal`, `tameable` and `favoriteBait` are read-only. The wild animals' taming: `tamingSteps`
   ([taming guide](../taming.md)).
 

@@ -894,6 +894,21 @@ content/recipes.json:5:9: warning KL408: recipe "MyMod_Tea" takes "Food_T1_raw_h
 ```
 Fix: remove the input and set the recipe's water; pick a station with a tank, or leave the water out.
 
+### KL409 loot-slots-cap
+Info. A `loot.slots.min` edit of the [storage](registries/storage.md) registry (a loot chest or loot container) or of
+[creatures](registries/creatures.md) (what a creature's death leaves) that leaves at least a number above 8: an absolute
+value, a `set`, or a relative change whose floor (`min`) is above 8 with no `max` at or under 8. A container holds a fixed
+number of slots, 8 for nearly all of them (275 of the 312 game templates with a slots count), and when its minimum is above
+that count it gets **no random items at all**, never a clamped few
+([docs/re/content.md](../../re/content.md) section 8.4a). It is an information and never a refusal: Kiln sets no limit of
+its own, and a few large containers hold more (the game's biggest holds 104), which kiln lint cannot see. A relative change
+without a floor (`{"mul": 2}`, `{"add": 3}`) cannot be judged without the game's values: give it a ceiling,
+`{"mul": 2, "max": 8}` doubles and stops at 8.
+```text
+content/loot.json:5:138: info KL409: storage.loot.slots.min leaves at least 12: a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do), and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling ("max": 8); kiln lint cannot see a container that holds more
+```
+Fix: keep the minimum at 8 or under, or add `"max": 8` to the change; ignore it for a container you know holds more.
+
 ## KL5xx: files, assets and cook recipes
 
 ### KL501 file-missing

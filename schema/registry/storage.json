@@ -43,12 +43,13 @@
       "type": "struct",
       "applies": "now",
       "typeName": "StorageLoot",
-      "doc": "The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). A container without random loot (an ordinary chest, a station) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with \"has\": [\"component:randomLootSlotCount\"]. A container holds a fixed number of slots (8 on nearly all of them) and rolls no random items at all when slots.min is above that.",
+      "doc": "The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with \"has\": [\"component:randomLootSlotCount\"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.",
       "fields": {
         "disabled": {
           "type": "bool",
+          "applies": "worldLoad",
           "ops": "set",
-          "doc": "The container gives no random loot.",
+          "doc": "Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots.",
           "joinedClient": "serverOnly"
         },
         "slots": {
@@ -73,6 +74,14 @@
               "joinedClient": "serverOnly"
             }
           }
+        },
+        "slotsCap": {
+          "type": "int",
+          "readOnly": true,
+          "min": 0,
+          "max": 255,
+          "doc": "The container's slot count (the inventory slots its template gives it): the most random items the game puts in it, and the number slots.min must not pass, or it rolls no random items at all (never a clamped few). 8 on 275 of the 312 templates that have a slots count, 4 on 13 quest lore objects, and 10 to 104 on the other 24 (the players' own chests and a few cheat and test chests); read-only, null for an entry without an inventory. kiln lint (KL409) can only judge a minimum against 8.",
+          "joinedClient": "serverOnly"
         }
       }
     }

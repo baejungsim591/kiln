@@ -4,7 +4,7 @@
 
 Every creature the game defines: enemies, wildlife, farm animals and villagers: their level, faction, size, health and damage scaling, resistances, speeds, random loot, the enemy's sight, and a wild animal's taming (tameable, steps, favourite bait). An edit is global: every creature of the entry, now or later, as the field says.
 
-Schema version 0.1.2, experimental (KILNX031: may change in any release until it is marked stable). C# entry type `Kiln.Registry.CreatureEntry`. What registries are, the stages, the conflict rules and how ids are made: [README](README.md).
+Schema version 0.1.3, experimental (KILNX031: may change in any release until it is marked stable). C# entry type `Kiln.Registry.CreatureEntry`. What registries are, the stages, the conflict rules and how ids are made: [README](README.md).
 
 Edits per call: 4,096. One `OnRegistry` callback (one phase of one entry point) or one `Registries.Change` takes at most this many edits of this registry; a call with more is refused whole, with the reason in kiln.log and registry.json, and nothing of it applies (the other calls do). The default for a registry whose schema declares none (4,096).
 
@@ -64,6 +64,7 @@ Groups of fields:
 | `loot.disabled` | bool | now | set | 0.1.0 | mapped | serverOnly | The creature leaves no random loot. |
 | `loot.slots.min` | int 0..255 | now | number | 0.1.0 | mapped | serverOnly | The fewest random loot rolls. |
 | `loot.slots.max` | int 0..255 | now | number | 0.1.0 | mapped | serverOnly | The most random loot rolls. |
+| `loot.slotsCap` | int 0..255 | now | read-only | 0.1.3 | mapped | serverOnly | The slot count of the creature's own inventory, when its template has one, which is nearly never: the container a kill leaves is made at the kill, not held by the template, and holds 8 slots (a minimum above the container's slot count rolls no random items at all, never a clamped few). Read-only, null for a creature without an inventory; kiln lint (KL409) judges loot.slots.min against 8. |
 | `arsenal` | ref arsenals, optional | now | read-only | 0.1.0 | mapped | serverOnly | The enemy's arsenal: the attacks it chooses from (arsenals registry). Creatures of the same kind share one. |
 | `sight.range` | float m 0..10000 | now | number | 0.1.0 | mapped | serverOnly | How far the enemy sees a target by day, in metres (night shortens it by the game's night factor). |
 | `sight.engageRange` | float m 0..10000 | now | number | 0.1.0 | mapped | serverOnly | Within this distance, in metres, the enemy engages a target it sees at once. |
@@ -109,6 +110,13 @@ in the world (kiln.creatures keeps its per-creature setters for that). Select by
 - A field a creature does not have (most have no size of their own; only enemies have sight and an arsenal) reads `null` there:
   an absolute value is refused for that creature alone, and a relative operation refuses the edit. Select the creatures that have
   the field (`"has": ["enemy"]`) or name them.
+- `loot.slots.min` and `loot.slots.max` are the creature's own random item count, which the container an elite or a boss
+  leaves takes too. That container holds 8 slots, and a minimum above a container's slot count gives **no random items at
+  all**, never a clamped few: keep `loot.slots.min` at 8 or under, and give a relative change a ceiling
+  (`"op": {"mul": 2, "max": 8}`). `kiln lint` points at a minimum it can see is above 8 (KL409, an info). `loot.slotsCap` is
+  read-only and reads the creature's *own* inventory's slot count, which a creature template almost never has (`null` for
+  nearly every creature): the container a kill leaves is made at the kill. The world's chests and loot containers are the
+  [storage](storage.md) registry's `loot.*`.
 - `kind`, `arsenal`, `tameable` and `favoriteBait` are read-only. The wild animals' taming: `tamingSteps`
   ([taming guide](../taming.md)).
 
