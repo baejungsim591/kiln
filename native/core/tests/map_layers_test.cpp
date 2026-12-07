@@ -6,6 +6,7 @@
 // fault guards, the supply answers and the seam's pools. Run by test-ui-map.sh (ASan/UBSan, and again under TSan).
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1237,7 +1238,11 @@ void threads() {
                 else g_layers->destroy(h);
             }
         });
-    for (int f = 0; f < 300; ++f) g_layers->draw(pass());
+    // 300 passes, and on until a worker created a layer: on a loaded host (nice 19, sanitizers) the threads can start
+    // after 300 passes are done; bounded, so a create that never succeeds still ends in the check below
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    for (int f = 0; f < 300 || (created.load() == 0 && std::chrono::steady_clock::now() < until); ++f)
+        g_layers->draw(pass());
     stop = true;
     for (auto& t : ts) t.join();
     CHECK(created > 0, "create, supply, update, info, release, destroy and retire from 4 threads while drawing");
