@@ -1390,7 +1390,7 @@ fn resource_json_queries_named_indexes_and_missing_resources() {
     assert_eq!(
         json(plain, "item:Sword_01").refused().plain(),
         KILN_ERR_UNAVAILABLE,
-        "no index in this generation"
+        "no index in this generation, and no keen::ItemInfo in its registry to name items by"
     );
     // a generation without an archive
     let snapshot = RegistrySnapshot::new(&types::registry(), types::VERSION);
@@ -1552,6 +1552,52 @@ fn item_and_template_names_come_from_the_archive_without_a_given_index() {
 }
 
 const BLOBS_NONE: [&[u8]; 0] = [];
+
+// kiln#200 review: of two templates with one name, `template:` answers the first in the reference index's type bundle
+// order, the order kiln-bootsnap's kinds read (tools/bootsnap/bootdata/kinds.py `keys`), so a mod reads the same record
+// in kiln mode as from the boot snapshot. The game's archive has 47 such template names and its bundle order is not its
+// key order (32 of them would pick the other record by key order); EML's writer writes the two alike, so the test
+// reverses the fixture's bundle.
+#[test]
+fn a_name_two_templates_share_reads_the_first_in_the_archives_type_order() {
+    let registry = Rc::new(named_types());
+    let ty = fnv("keen::ecs::TemplateResource");
+    let template = |n: u8, name: &str| {
+        let guid = Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap();
+        let by = registry.get_by_name(kfc::reflection::LookupKey::Qualified("keen::ecs::TemplateResource")).unwrap();
+        let fields = vec![
+            ("name", kfc::resource::value::Value::String(name.into())),
+            ("level", kfc::resource::value::Value::UInt(u64::from(n))),
+        ];
+        (ResourceId::new(guid, ty, 0), types::structure(fields).to_bytes(&registry, by).unwrap())
+    };
+    let resources = vec![template(1, "Shared"), template(2, "Single"), template(3, "Shared")];
+    let f = ArchiveFixture::with_contents("kiln200-order", registry.clone(), &resources, &BLOBS_NONE);
+    let file = baseline(&f);
+    let keyed: Vec<ResourceId> = file.resources().keys().iter().filter(|id| id.type_hash() == ty).copied().collect();
+    assert_eq!(file.resources_by_type(ty).copied().collect::<Vec<_>>(), keyed, "EML writes its bundles in key order");
+    let bundle = file.resource_bundles().get(&ty).unwrap();
+    let (first, count) = (bundle.index, bundle.count);
+    let positions: Vec<u32> = keyed
+        .iter()
+        .map(|id| file.resources().keys().iter().position(|k| k == id).unwrap() as u32)
+        .collect();
+    for (i, at) in positions.iter().rev().enumerate() {
+        patch_index(&f, 5, first + i, 4, 0, *at);
+    }
+    let patched = KFCFile::from_path(f.game.join(format!("{STEM}.kfc.bak")), false).unwrap();
+    let ordered: Vec<ResourceId> = patched.resources_by_type(ty).copied().collect();
+    assert_eq!((ordered.len(), count), (3, 3));
+    let shared = |order: &[ResourceId]| *order.iter().find(|id| id.guid().data()[0] != 2).unwrap();
+    assert_ne!(shared(&ordered), shared(&keyed), "the bundle and key orders differ");
+    let view = acquire(
+        OWNER,
+        &authorize_in(f.game.as_std_path(), named_types(), Vec::new(), grant(Phase::Published, &[]), &[]),
+    );
+    assert_eq!(json(view, "template:Shared").unwrap(), json(view, &resource_query(&shared(&ordered))).unwrap());
+    assert_eq!(json(view, "template:Single").unwrap(), json(view, &resource_query(&resources[1].0)).unwrap());
+    release(view);
+}
 
 // The reply is materialized once per resource for the generation: the probe and the copy answer the same bytes even
 // when the files change in between, and a reply never built before fails with its cause (captured once: two failing

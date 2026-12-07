@@ -78,8 +78,9 @@
 //! archive (`ArchiveBacking::with_named_index`). A generation without one still answers `item:` and `template:`
 //! (kiln#200: the startup passes give none): the archive names those resources itself, once per generation, by the
 //! BlobString member kiln-bootsnap names them by (`ItemInfo.debugName`; `TemplateResource.name`, else the GUID), over
-//! the resources this generation sees. `skill:` and `material:` name a row inside a resource, not a resource: without
-//! an index they are UNAVAILABLE, never another generation's or an empty answer.
+//! the resources this generation sees, the first in kiln-bootsnap's order winning a name two resources share (the
+//! game's archive has such template names). `skill:` and `material:` name a row inside a resource, not a resource:
+//! without an index they are UNAVAILABLE, never another generation's or an empty answer.
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::c_char,
@@ -531,9 +532,10 @@ impl ArchiveBacking {
         Ok(scanned[&kind].get(name).copied())
     }
 
-    /// Every `kind` resource this generation sees (the reference's, the live index's, the staged ones), by name, the
-    /// first in resource order for a name twice. Read through a reader of its own: the chunks it decompresses are not
-    /// kept for the generation's life.
+    /// Every `kind` resource this generation sees, by name: the reference's in its type bundle's order (the order
+    /// kiln-bootsnap's kinds read them in, so of two resources with one name the snapshot's is the one kept), then the
+    /// live index's own and the staged ones; the first wins a name twice. Read through a reader of its own: the chunks
+    /// it decompresses are not kept for the generation's life.
     fn names(&self, kind: NamedIndex, registry: &TypeRegistry) -> Result<BTreeMap<String, ResourceId>, Option<String>> {
         let (type_name, member, guid_when_empty) = match kind {
             NamedIndex::Item => ("keen::ItemInfo", "debugName", false),
@@ -549,7 +551,14 @@ impl ArchiveBacking {
         }
         .map_err(reading)?;
         scratch.transaction = self.transaction.clone();
-        let mut ids: Vec<ResourceId> = scratch.reference.file().resources().keys().to_vec();
+        if !scratch.reference.file().bundles_in_range() {
+            return Err(Some(format!(
+                "reading the names of {type_name}: {}.kfc.bak: a type bundle lies outside its index",
+                self.stem
+            )));
+        }
+        let mut ids: Vec<ResourceId> =
+            scratch.reference.file().resources_by_type(root.qualified_hash).copied().collect();
         ids.extend(self.live.iter().flat_map(|live| live.keys.iter().copied()));
         ids.extend(self.transaction.keys().copied());
         let mut seen = BTreeSet::new();
