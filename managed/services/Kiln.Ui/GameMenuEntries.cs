@@ -35,6 +35,10 @@ internal sealed class MenuSettings
     [Comment("Kiln's line in the main menu's footer, above the game's build number: Kiln's mark, \"Kiln <version> - <N> " +
              "Mods Loaded\". It takes the place of XHL-Core's \"All mods loaded\" line. Off: the game's footer as it was.")]
     public bool MainMenuFooter { get; set; } = true;
+
+    [Comment("What's new after mod updates: when a mod you have updates and its manifest has notes for the new version, the " +
+             "main menu shows them once. Off: never shown (each mod's notes stay on its Mods page).")]
+    public bool ModChangelogs { get; set; } = true;
 }
 
 /// <summary>One mod's entry in a game menu, as the Mods page lists it.</summary>
@@ -63,6 +67,10 @@ internal static unsafe class GameMenuEntries
     /// <summary>Kiln's line in the main menu's footer is shown (the setting <c>mainMenuFooter</c>; on until the config is
     /// registered).</summary>
     internal static bool FooterShown => _config?.Value.MainMenuFooter ?? true;
+
+    /// <summary>The main menu shows "What's new" after mod updates (the setting <c>modChangelogs</c>; on until the config is
+    /// registered). Read when the notice is armed and again just before its window opens (ModChangelog.cs).</summary>
+    internal static bool ChangelogsShown => _config?.Value.ModChangelogs ?? true;
 
     /// <summary>KILN_UI_SCROLL_*: whether the pause menu scrolls in this game (0 when kiln.ui cannot say).</summary>
     internal static uint ScrollStatus()

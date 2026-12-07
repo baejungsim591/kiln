@@ -557,6 +557,86 @@ fn manifest_fixtures_agree_with_kiln_host() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// `raw` as the manifest of a mod folder (a source folder: no entryAssembly check), linted whole.
+fn lint_manifest(name: &str, raw: &str) -> LintReport {
+    let dir = tmp(&format!("changelog-{name}"));
+    std::fs::write(dir.join("kiln.mod.json"), raw).unwrap();
+    std::fs::write(dir.join("Mod.csproj"), "").unwrap();
+    run(&[dir.join("kiln.mod.json")], &opts())
+}
+
+fn manifest_with(changelog: &str) -> String {
+    format!(r#"{{ "id": "cl", "version": "1.2.0", "apiVersion": "0.2", "license": "MIT", "changelog": {changelog} }}"#)
+}
+
+fn codes_of(r: &LintReport, code: &str) -> Vec<(Severity, String, String)> {
+    r.diagnostics.iter().filter(|d| d.code == code).map(|d| (d.severity, d.pointer.clone().unwrap_or_default(), d.message.clone())).collect()
+}
+
+/// "changelog" (since 0.2.0-dev.32.28): a readable one with an entry for the mod's own version is clean; an entry Kiln.Host cannot
+/// read is KL103 at the key (one finding per warning of the reader, with its text) beside the schema's own findings as warnings;
+/// KL214 (info) says a readable changelog lacks the mod's own version, and never comes without a readable changelog.
+#[test]
+fn changelog_findings() {
+    let notes = r#""notes": ["Weather presets can be saved per world."]"#;
+    // clean: an entry for 1.2.0 (written 1.2: the same version), an older one, a date
+    let r = lint_manifest("clean", &manifest_with(&format!(r#"[ {{ "version": "1.2", "date": "2026-12-07", {notes} }}, {{ "version": "1.1.0", {notes} }} ]"#)));
+    assert!(r.diagnostics.iter().all(|d| d.severity < Severity::Info), "{}", r.to_text());
+
+    // no entry for 1.2.0: KL214 at the version's value, info only, with the text the docs show
+    let r = lint_manifest("current", &manifest_with(&format!(r#"[ {{ "version": "1.1.0", {notes} }} ]"#)));
+    let kl214 = codes_of(&r, "KL214");
+    assert_eq!(kl214.len(), 1, "{}", r.to_text());
+    assert_eq!(kl214[0].0, Severity::Info);
+    assert_eq!(kl214[0].1, "/version");
+    assert_eq!(kl214[0].2, r#"the changelog has no entry for version 1.2.0: players who update to it see no notes (add {"version": "1.2.0", "notes": [...]} to "changelog")"#);
+    assert!(r.diagnostics.iter().all(|d| d.severity < Severity::Warning), "{}", r.to_text());
+    let d = r.diagnostics.iter().find(|d| d.code == "KL214").unwrap();
+    assert!(d.fixes.is_empty(), "KL214 has no quick fix");
+    assert_eq!((d.line, d.col), (1, 26), "at the value of \"version\"");
+
+    // no changelog, or a null or empty one: never KL214
+    for none in ["null", "[]"] {
+        let r = lint_manifest("none", &manifest_with(none));
+        assert!(codes_of(&r, "KL214").is_empty() && codes_of(&r, "KL103").is_empty(), "{none}: {}", r.to_text());
+    }
+    let r = lint_manifest("absent", r#"{ "id": "cl", "version": "1.2.0", "apiVersion": "0.2", "license": "MIT" }"#);
+    assert!(r.diagnostics.iter().all(|d| d.severity < Severity::Info), "{}", r.to_text());
+
+    // an entry that cannot be read: KL103 with the reader's text at the key, the schema's finding as a warning, the others read
+    let r = lint_manifest("bad-entry", &manifest_with(&format!(r#"[ {{ "version": "nope", {notes} }}, {{ "version": "1.2.0", {notes} }} ]"#)));
+    let kl103 = codes_of(&r, "KL103");
+    assert_eq!(kl103.len(), 1, "{}", r.to_text());
+    assert_eq!(kl103[0].1, "/changelog");
+    assert_eq!(kl103[0].2, "\"changelog\" entry 1 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0");
+    let schema = codes_of(&r, "KL106");
+    assert_eq!(schema.iter().map(|x| (x.0, x.1.as_str())).collect::<Vec<_>>(), [(Severity::Warning, "/changelog/0/version")], "{}", r.to_text());
+    assert!(codes_of(&r, "KL214").is_empty(), "the 1.2.0 entry was read");
+    assert_eq!(r.exit_code(), 0, "never an error: {}", r.to_text());
+
+    // nothing readable: KL103 says why, and there is no KL214 (no changelog to lack an entry)
+    let r = lint_manifest("unreadable", &manifest_with(&format!(r#"[ {{ "version": "9.9.9", {notes} }} ]"#)));
+    assert_eq!(codes_of(&r, "KL103").len(), 1, "{}", r.to_text());
+    assert!(codes_of(&r, "KL214").is_empty(), "{}", r.to_text());
+
+    // not a list: KL103 and the schema's type finding, both warnings
+    let r = lint_manifest("not-a-list", &manifest_with(r#""CHANGELOG.md""#));
+    assert_eq!(codes_of(&r, "KL103").len(), 1, "{}", r.to_text());
+    assert_eq!(codes_of(&r, "KL101").iter().map(|x| x.0).collect::<Vec<_>>(), [Severity::Warning], "{}", r.to_text());
+    assert_eq!(r.exit_code(), 0);
+
+    // another key inside an entry: the readers ignore it without a word, the schema reports it as a warning (KL102)
+    let r = lint_manifest("extra-key", &manifest_with(&format!(r#"[ {{ "version": "1.2.0", {notes}, "notesByLanguage": {{}} }} ]"#)));
+    assert!(codes_of(&r, "KL103").is_empty(), "{}", r.to_text());
+    assert_eq!(codes_of(&r, "KL102").iter().map(|x| (x.0, x.1.as_str())).collect::<Vec<_>>(), [(Severity::Warning, "/changelog/0/notesByLanguage")], "{}", r.to_text());
+
+    // 65 entries: the schema's maxItems (a warning) and the reader's limit text (KL103)
+    let many: Vec<String> = (1..=65).map(|i| format!(r#"{{ "version": "1.0.{i}", {notes} }}"#)).collect();
+    let r = lint_manifest("many", &manifest_with(&format!("[{}]", many.join(","))));
+    assert_eq!(codes_of(&r, "KL103").iter().map(|x| x.2.as_str()).collect::<Vec<_>>(), ["\"changelog\" has more than 64 entries or more than 32768 characters of notes: only the newest are read"], "{}", r.to_text());
+    assert_eq!(codes_of(&r, "KL108").iter().map(|x| (x.0, x.1.as_str())).collect::<Vec<_>>(), [(Severity::Warning, "/changelog")], "{}", r.to_text());
+}
+
 /// The data-pack dialect (comments yes, trailing commas no) is nlohmann::json's: the real parser of packs.cpp,
 /// assets.cpp and skills.cpp agrees with kiln lint's syntax verdict on every content, assets and skills file.
 #[test]

@@ -172,6 +172,36 @@
       },
       "description": "(since 0.2.0-dev.32.27) Declares that the mod changes characters or the world when players join, so the launcher's server Mods page and the asks before a mod is added to a server (or switched on) say so, in the mod's own words, instead of leaving the owner to find out at the next join. Without it Kiln knows only a short built-in list (kiln-kindred-flame). Never a reason to refuse a mod: a value Kiln can't read is ignored with a warning (KL103). Docs: docs/kiln/modding/manifest.md, \"joinEffects\"."
     },
+    "changelog": {
+      "type": ["array", "null"],
+      "x-kiln-severity": "warning",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["version", "notes"],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^v?(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)){0,2}(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+            "description": "The version these notes are for: a semantic version, read like \"version\" (1.2 is 1.2.0, a leading v is fine). Not newer than the mod's own version, and each version once."
+          },
+          "date": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "The release day, yyyy-MM-dd, a real calendar day. Optional."
+          },
+          "notes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "[^ \\t\\r\\n]" },
+            "description": "What changed in this version: 1 to 30 plain texts of 1 to 500 characters, each one bullet (tabs and line breaks are fine; other control characters, text-direction embeddings, overrides and isolates and U+FFFD are not). No markup."
+          }
+        }
+      },
+      "description": "(since 0.2.0-dev.32.28) The mod's own notes for each version, newest first: {\"version\", \"date\" (optional, yyyy-MM-dd), \"notes\" (1 to 30 plain texts of up to 500 characters)}. When a player's mod updates, Kiln's main menu shows the entries newer than the version the player last saw, once, in one What's new window for every updated mod; the Mods page shows them all. At most 64 entries and 32768 characters of notes (the newest are kept). Plain text, no markup, one language. Never a reason to refuse a mod: an entry Kiln can't read is left out with a warning (KL103). Docs: docs/kiln/modding/manifest.md, \"changelog\"."
+    },
     "gate": {
       "description": "The Gate's generation of the mod (0.2.0-dev.32 round 3). 1: built for the Gate: its relative registry and content ops stack on the value beneath them (a mod that multiplies a stack size by 4 over another mod's 2000 gives 8000), and its layers lie above every older mod's whatever the load order. 0: built before the Gate: a relative op keeps the game's value as its base, so its numbers stay what they were (x4 on the game's 250 gives 1000). Kiln.Sdk writes 1 for every build (KilnGate=0 keeps 0); a data-only mod may write it by hand. Without it: 1 when kilnBuild.api, or a data-only mod's apiVersion lower bound, is at least the Gate's switch API, else 0. Never a reason to refuse a mod: another value is ignored with a warning (KL103). Docs: docs/kiln/modding/manifest.md, \"gate\".",
       "x-kiln-severity": "warning",

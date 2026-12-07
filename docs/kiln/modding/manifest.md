@@ -40,6 +40,7 @@ the same file). v1 manifests (id, name, version, apiVersion, entryAssembly, entr
   "boot": false,                        // true | "required": Mod.OnBoot runs before the game starts (see "Boot content")
   "updates": { "provider": "github", "repository": "me/my-mod" },  // where new versions are published (see "updates")
   "joinEffects": { "changes": ["characters"], "description": "What it does to joining players" },  // see "joinEffects"
+  "changelog": [{ "version": "1.4.0", "date": "2026-12-07", "notes": ["What changed"] }],  // notes per version (see "changelog")
   "kilnBuild": { "version": "0.2.0-dev+20261106.0f0a3f6", "created": "2026-11-06T12:12:16Z" },  // written by the build
   "built": "2026-12-01T08:25:00Z"       // written by the build: when it built the mod (see "built")
 }
@@ -164,6 +165,58 @@ the asks before a mod goes onto a server say it first, in the mod's own words, a
   changes anything when players join (the mod loads): ...`; a bad `description` has its own) and `kiln lint` reports it
   as KL103; it is never a reason to refuse a mod. Kiln.Sdk copies a project's own `kiln.mod.json` as written, so the
   key goes there; there is no MSBuild property for it (the other keys of a generated manifest do not cover it yet).
+
+<a id="changelog"></a>
+## The mod's notes per version (`changelog`, since 0.2.0-dev.32.28)
+A Kiln mod can say what changed in each version. After the player updates it, the main menu shows the new notes once,
+and the mod's page in the Kiln menu keeps every version's. The notes ship inside the mod, so they work from a folder, a
+`.kiln`, Crucible, Nexus or GitHub, and offline.
+```jsonc
+"version": "1.4.0",
+"changelog": [                            // optional; newest first by convention (Kiln sorts it anyway)
+  {
+    "version": "1.4.0",                   // required: a semantic version, read like "version" (1.2 = 1.2.0, a leading v is fine)
+    "date": "2026-12-07",                 // optional: the release day, yyyy-MM-dd, a real calendar day
+    "notes": [                            // required: 1 to 30 plain texts, each one bullet
+      "Weather presets can be saved per world.",
+      "Fixed the clock running fast after a reload."
+    ]
+  },
+  { "version": "1.3.0", "notes": ["First Kiln release."] }
+]
+```
+- **Plain text, one language.** No markup is read: `**`, `#` and links are shown as typed. A leading `- `, `* ` or
+  `• ` in a note is left off the bullet when it is drawn, so a note written as a list line looks right. A line break
+  inside a note starts a new line in the same bullet. There is no per-language form yet; write the notes in the
+  language of the mod's page.
+- **What Kiln keeps.** Each entry's `version` must be a semantic version no newer than the mod's own `version`; a
+  version listed twice keeps the first. A `date` must be a real day such as `2026-12-07`. A note is 1 to 500
+  characters, with no control characters (tabs and line breaks are fine), no text-direction overrides (U+202A-202E,
+  U+2066-2069) and no U+FFFD. At most 64 entries and 32,768 characters of notes in all are kept, the newest first. An
+  entry that breaks a rule is left out with a warning in kiln.log (`"changelog" entry 2 is not read (the other
+  entries are): ...`) and the others are read; a `changelog` that is not a list is not read at all. Other keys inside
+  an entry are ignored. **It never refuses a mod**: with no notes Kiln loads it as before.
+- **What players see.** When a mod that runs now has a higher version than the one the player last saw, and the notes
+  have entries between the two (the older version excluded, the new one included), the main menu shows them once, in one
+  window for every mod that updated: newest first, at most 10 entries a mod (and "and 4 older versions", pointing at
+  the Mods page), with a check box "Don't show this mod's updates again" for each mod. Closing the window counts as
+  read. The player can turn the window off for every mod in Kiln settings on the Mods page (`modChangelogs`), and every
+  mod's notes stay on its Mods page under WHAT'S NEW, with its own "Show after updates" switch.
+- **When it does not show.** A mod just installed shows nothing, and neither does the first start with a Kiln that
+  reads `changelog`: Kiln cannot tell a new mod from one that was always there, so that start records every mod's
+  version. A downgrade shows nothing (the higher version stays recorded), and neither does an update with no entry in
+  between. The window opens at the main menu only, never in a world, and never while the Kiln menu or another screen of
+  Kiln's or a mod's is open; leaving the main menu shuts it unread and it opens again on the next visit. Kiln keeps what
+  the player has seen in `kiln/state/mod-changelog.json`, one for the game (not per launcher profile).
+- **Older Kilns** log `unknown key 'changelog' (ignored)` and load the mod, so there is no `apiVersion` change to make
+  and no `kiln` dependency floor to ask for; the only effect is that no window shows there.
+- **Lint.** `kiln lint` reports a `changelog` or an entry Kiln can't read as KL103 (a warning), and a mod whose
+  `version` has no entry in its `changelog` as KL214 (info: players who update to it see no notes); see
+  [lint.md](lint.md#kl214-changelog-current).
+- **From code**, `ModInfo.Changelog` (a list of `ModChangelogEntry`: `Version` normalized, `Date`, `Notes`) lists the
+  entries newest first for any mod in `Mods.All`, to show your own notes in your own window. Kiln keeps the seen state
+  to itself: there is no API for the window, the mute or what was seen. Kiln.Sdk copies a project's own `kiln.mod.json`
+  as written, so the key goes there; there is no MSBuild property for it.
 
 ## Steam peer messages (`steamMessages`, since 0.2.0-dev.30.3)
 `"steamMessages": true` says the mod talks to Steam users directly: it opens its own Steam peer message leases with

@@ -29,7 +29,8 @@ internal sealed partial class PageMods
     private bool _focusPrimary, _focusSettings;
     private string? _rawKey;  // the mod whose ids and paths show (the installation action)
     private ModDetail? _detail;
-    private (string? Key, long Snap, long Facts, int Text, bool Raw, bool? Switch, int Entries, bool Settings) _detailOf;
+    private (string? Key, long Snap, long Facts, int Text, bool Raw, bool? Switch, int Entries, bool Settings, bool Muted) _detailOf;
+    private string? _allKey;  // the mod whose every version's notes show (WHAT'S NEW)
 
     private static readonly UiNineSliceOptions Stretched = new() { Stretch = true };
 
@@ -81,10 +82,18 @@ internal sealed partial class PageMods
         var (entries, entriesHash) = EntriesOf(m);
         var settings = SettingsOf(row) is not null;
         var raw = _rawKey == row.Key;
-        var of = (row.Key, snap.Version, _facts.Stamp, KilnText.Generation, raw, on, entriesHash, settings);
+        // the player's "Show after updates" for a Kiln mod with notes: read from the seen file's copy in memory (a worker reads
+        // the file once), so the detail is made again when the switch changes
+        var muted = false;
+        if (m.Engine == "kiln" && m.Changelog.Count > 0)
+        {
+            ModChangelogSeen.Shared.Want();
+            muted = ModChangelogSeen.Shared.IsMuted(m.Id);
+        }
+        var of = (row.Key, snap.Version, _facts.Stamp, KilnText.Generation, raw, on, entriesHash, settings, muted);
         if (_detail is not null && of == _detailOf) return _detail;
         _detailOf = of;
-        return _detail = ModDetail.For(row, About.Get(m), new ModDetailFacts(snap.Side, snap, entries, settings, on, raw));
+        return _detail = ModDetail.For(row, About.Get(m), new ModDetailFacts(snap.Side, snap, entries, settings, on, raw, muted));
     }
 
     private static int HashOf(IReadOnlyList<GameMenuRow> rows)
@@ -239,6 +248,8 @@ internal sealed partial class PageMods
             y = c.ScreenY + U(21);
             y += Paragraph(ui, c.ScreenX, y, w, d.Description, GameTextStyle.UiBody, 0, UiToken.Ink) + U(14);
             Advance(ui, c, y);
+            // WHAT'S NEW: a Kiln mod's notes per version (its manifest's "changelog")
+            if (d.Changelog.Count > 0) WhatsNew(ui, ctx, row, d, w);
             // INSTALLATION: where it runs, its load order or the missing requirement; the ids and paths on demand
             ui.SectionDivider(KilnText.T("modspage.detail.installation"));
             foreach (var (key, value) in d.Pairs) ui.ValueRow(key, value);
@@ -290,6 +301,53 @@ internal sealed partial class PageMods
         Text(ui, x + aw + gap, y, "·", GameTextStyle.UiSecondary, 20, UiToken.Divider);
         Text(ui, x + aw + gap + dw + gap, y, b, GameTextStyle.UiSecondary, 20, UiToken.Sub);
         return MathF.Max(ah, LineHeight(ui, GameTextStyle.UiSecondary, 20));
+    }
+
+    // WHAT'S NEW: the mod's notes per version, from its manifest (Kiln mods only; anywhere the Kiln menu opens, in a world too: only
+    // the main menu's window is main-menu-only). The newest version shows, every version on demand, and "Show after updates" is
+    // the window's mute for this mod (on = the window shows it; it never changes what was seen).
+    private void WhatsNew(UiDraw ui, ShellPageContext ctx, ModsRow row, ModDetail d, float width)
+    {
+        ui.SectionDivider(KilnText.T("modspage.detail.whatsnew"));
+        var all = _allKey == row.Key;
+        var c = ui.Cursor;
+        var y = c.ScreenY + U(8);
+        // an entry's caption and bullets are made once (ModChangelogScreen.Drawn), not every frame
+        for (int i = 0, n = all ? d.Changelog.Count : 1; i < n; i++)
+        {
+            var e = ModChangelogScreen.Drawn(d.Changelog[i]);
+            Text(ui, c.ScreenX, y, Fit(ui, e.Caption, GameTextStyle.UiCaption, 16, width), GameTextStyle.UiCaption, 16, UiToken.CaptionGold);
+            y += LineHeight(ui, GameTextStyle.UiCaption, 16) + U(6);
+            foreach (var bullet in e.Bullets)
+            {
+                Text(ui, c.ScreenX + U(6), y, "•", GameTextStyle.UiBody, 20, UiToken.CaptionGold);
+                y += Paragraph(ui, c.ScreenX + U(24), y, Math.Max(U(40), width - U(24)), bullet, GameTextStyle.UiBody, 20, UiToken.Ink) + U(5);
+            }
+            y += U(10);
+        }
+        Advance(ui, c, y);
+        if (d.Changelog.Count > 1) VersionsToggle(ui, ctx, row, d.Changelog.Count, all, width);
+        Gap(ui, 6);
+        var after = !d.ChangelogMuted;
+        if (ui.Toggle(KilnText.T("modspage.detail.whatsnew_after") + "##kiln.mods.changelog", ref after))
+            _ = ModChangelogSeen.Shared.SetMuted(row.Mod.Id, !after, row.Mod.Version);
+        if (ui.LastWidget.Focused) ctx.Focused(FocusPrimary);
+        Gap(ui, 14);
+    }
+
+    // "Show every version (5)" / "Show only the newest": a quiet line under the newest notes (a selectable: the pointer, A / Enter).
+    private void VersionsToggle(UiDraw ui, ShellPageContext ctx, ModsRow row, int count, bool all, float width)
+    {
+        var words = all ? KilnText.T("modspage.detail.whatsnew_less") : KilnText.T("modspage.detail.whatsnew_all", ("count", count));
+        var (tw, th) = Measure(ui, words, GameTextStyle.UiSecondary, 17);
+        var h = th + U(16);
+        using (ui.PushColor(UiColorSlot.Header, Color.Black.WithAlpha(0)))
+        using (ui.PushColor(UiColorSlot.HeaderHovered, _t[UiToken.Hover]))
+        using (ui.PushColor(UiColorSlot.HeaderActive, _t[UiToken.Selected]))
+            if (ui.Selectable("##kiln.mods.whatsnew.all", false, width, h)) _allKey = all ? null : row.Key;
+        var it = ui.LastItem;
+        if (it.Focused) ctx.Focused(FocusPrimary);
+        Text(ui, it.MaxX - tw - U(4), it.MinY + (h - th) / 2, words, GameTextStyle.UiSecondary, 17, it.Hovered || it.Focused ? UiToken.Ink : UiToken.Muted);
     }
 
     // The installation's ids and paths on demand when the main action is something else: a quiet line under the pairs

@@ -1,0 +1,47 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"1.0.0\",\"date\":\"2026-02-30\",\"notes\":[\"a\"]},{\"version\":\"1.0.1\",\"date\":\"2026-1-5\",\"notes\":[\"b\"]},{\"version\":\"1.0.2\",\"date\":20261207,\"notes\":[\"c\"]},{\"version\":\"1.0.3\",\"date\":\"2026-12-07T00:00:00Z\",\"notes\":[\"d\"]},{\"version\":\"1.0.4\",\"date\":\"\",\"notes\":[\"e\"]},{\"version\":\"1.0.5\",\"date\":\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0662-\\u0660\\u0667\",\"notes\":[\"f\"]},{\"version\":\"1.1.0\",\"date\":\"2026-12-07\",\"notes\":[\"ok\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" entry 1 is not read (the other entries are): 'date' must be a day such as 2026-12-07",
+        "\"changelog\" entry 2 is not read (the other entries are): 'date' must be a day such as 2026-12-07",
+        "\"changelog\" entry 3 is not read (the other entries are): 'date' must be a day such as 2026-12-07",
+        "\"changelog\" entry 4 is not read (the other entries are): 'date' must be a day such as 2026-12-07",
+        "\"changelog\" entry 5 is not read (the other entries are): 'date' must be a day such as 2026-12-07",
+        "\"changelog\" entry 6 is not read (the other entries are): 'date' must be a day such as 2026-12-07"
+      ],
+      "changelog": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-07",
+          "notes": [
+            "ok"
+          ]
+        }
+      ]
+    }
+  }
+}

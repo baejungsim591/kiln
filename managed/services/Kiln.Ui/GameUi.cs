@@ -531,6 +531,7 @@ public static class Screens
             UiInventoryScreens.ScreenChanged(cur);
             RefusalNotice.ScreenChanged(prev, cur);
             ModStartNotice.ScreenChanged(prev, cur);  // the first main menu: one toast when mods did not start
+            ModChangelogNotice.ScreenChanged(prev, cur);  // the first main menu: "What's new" for mods that updated
             SfiSafetyNotice.ScreenChanged(prev, cur);  // entering a world shows the do-not-save banner again
             try { ToolInput.ScreenChanged(cur); }  // a game screen over play ends the tool input session (0.2.0-dev.32.16)
             catch (Exception e) { UiEngine.Log(LogLevel.Error, $"tool input: {e}"); }

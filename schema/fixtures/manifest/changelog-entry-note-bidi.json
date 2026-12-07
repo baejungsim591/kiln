@@ -1,0 +1,47 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"1.0.0\",\"notes\":[\"abc\\u202edef\"]},{\"version\":\"1.0.1\",\"notes\":[\"abc\\u2066def\"]},{\"version\":\"1.0.2\",\"notes\":[\"abc\\u0001def\"]},{\"version\":\"1.0.3\",\"notes\":[\"abc\\u007fdef\"]},{\"version\":\"1.0.4\",\"notes\":[\"abc\\ufffddef\"]},{\"version\":\"1.1.0\",\"notes\":[\"one\\ttab and\\ntwo lines\",\"carriage\\r\\nreturn\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" entry 1 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 2 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 3 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 4 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 5 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters"
+      ],
+      "changelog": [
+        {
+          "version": "1.1.0",
+          "date": null,
+          "notes": [
+            "one\ttab and\ntwo lines",
+            "carriage\r\nreturn"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -143,6 +143,7 @@ internal static unsafe partial class UiEngine
         var page = _pageHost ? GamePageHost.Read() : null;
         Ui.Screens.Start();
         ModStartNotice.Start();  // at the main menu already (a client's mods load there): the notice of mods that did not start
+        ModChangelogNotice.Start();  // ... and the same for "What's new" after a mod updates (ModChangelog.cs)
         RefusalNotice.Start();
         UrlPromptDialog.Start();  // Client.OpenUrl asks the player through Kiln's dialog from now on
         // the do-not-save notice of a kiln-sfi start (SfiNotice.cs)

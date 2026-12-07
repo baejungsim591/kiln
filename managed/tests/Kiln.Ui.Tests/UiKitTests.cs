@@ -445,6 +445,22 @@ public sealed unsafe class UiKitDrawTests : IDisposable
     }
 
     [Fact]
+    public void AKitKeepsAsManyWrappedParagraphsAsItIsAskedTo()
+    {
+        // 512 by default: past that it starts over; Kiln's What's new window asks for every paragraph one frame wraps, so its
+        // notes are not wrapped again every frame
+        var ui = new UiDraw();
+        foreach (var (kept, again) in new[] { (0, false), (2048, true) })
+        {
+            var k = kept == 0 ? new UiKit() : new UiKit { WrapsKept = kept };
+            k.Begin(ui);
+            var first = k.Wrap("note 0", GameTextStyle.UiBody, 20, 400);
+            for (var i = 1; i < 600; i++) k.Wrap("note " + i, GameTextStyle.UiBody, 20, 400);
+            Assert.Equal(again, ReferenceEquals(first, k.Wrap("note 0", GameTextStyle.UiBody, 20, 400)));
+        }
+    }
+
+    [Fact]
     public void AnItemSlotWithoutKilnUiWidgetsDrawsNothing()
     {
         var k = new UiKit();

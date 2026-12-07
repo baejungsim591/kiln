@@ -451,8 +451,9 @@ internal enum ModPrimaryAction
 /// <param name="SwitchOn">ShroudForge's switch as saved, or an EMF mod's (EmfSwitchUi.SwitchOn); null when the mod has no
 /// switch here (not read yet, a Library copy, unreadable, or another engine).</param>
 /// <param name="RawShown">The ids and paths are shown (the installation action's state).</param>
+/// <param name="ChangelogMuted">The player asked not to see this mod's updates in the main menu again (the seen file's mute).</param>
 internal readonly record struct ModDetailFacts(string Process, CatalogSnapshot Snapshot, IReadOnlyList<GameMenuRow> Entries,
-    bool HasSettings, bool? SwitchOn, bool RawShown);
+    bool HasSettings, bool? SwitchOn, bool RawShown, bool ChangelogMuted = false);
 
 /// <summary>What the detail pane says about a mod (pure: tests check it per kind of mod).</summary>
 internal sealed record ModDetail
@@ -491,6 +492,10 @@ internal sealed record ModDetail
     /// <summary>What the engine is and what it says about itself this start (shown with the ids and paths).</summary>
     public string EngineNotes { get; init; } = "";
     public SfiWarning? DoNotSave { get; init; }
+    /// <summary>A Kiln mod's notes per version, newest first (the WHAT'S NEW section); empty for the rest.</summary>
+    public IReadOnlyList<ModChangelogEntry> Changelog { get; init; } = [];
+    /// <summary>The player muted this mod's "What's new" window (the section's switch "Show after updates" is off).</summary>
+    public bool ChangelogMuted { get; init; }
 
     /// <summary>The detail of <paramref name="row"/>'s mod.</summary>
     public static ModDetail For(ModsRow row, ModAbout? about, in ModDetailFacts f)
@@ -616,6 +621,8 @@ internal sealed record ModDetail
             Needs = needs,
             EngineNotes = notes,
             DoNotSave = row.DoNotSave,
+            Changelog = m.Engine == "kiln" ? m.Changelog : [],
+            ChangelogMuted = f.ChangelogMuted,
         };
     }
 }

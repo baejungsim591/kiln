@@ -1,0 +1,483 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"1.0.1\",\"notes\":[\"note 1\"]},{\"version\":\"1.0.2\",\"notes\":[\"note 2\"]},{\"version\":\"1.0.3\",\"notes\":[\"note 3\"]},{\"version\":\"1.0.4\",\"notes\":[\"note 4\"]},{\"version\":\"1.0.5\",\"notes\":[\"note 5\"]},{\"version\":\"1.0.6\",\"notes\":[\"note 6\"]},{\"version\":\"1.0.7\",\"notes\":[\"note 7\"]},{\"version\":\"1.0.8\",\"notes\":[\"note 8\"]},{\"version\":\"1.0.9\",\"notes\":[\"note 9\"]},{\"version\":\"1.0.10\",\"notes\":[\"note 10\"]},{\"version\":\"1.0.11\",\"notes\":[\"note 11\"]},{\"version\":\"1.0.12\",\"notes\":[\"note 12\"]},{\"version\":\"1.0.13\",\"notes\":[\"note 13\"]},{\"version\":\"1.0.14\",\"notes\":[\"note 14\"]},{\"version\":\"1.0.15\",\"notes\":[\"note 15\"]},{\"version\":\"1.0.16\",\"notes\":[\"note 16\"]},{\"version\":\"1.0.17\",\"notes\":[\"note 17\"]},{\"version\":\"1.0.18\",\"notes\":[\"note 18\"]},{\"version\":\"1.0.19\",\"notes\":[\"note 19\"]},{\"version\":\"1.0.20\",\"notes\":[\"note 20\"]},{\"version\":\"1.0.21\",\"notes\":[\"note 21\"]},{\"version\":\"1.0.22\",\"notes\":[\"note 22\"]},{\"version\":\"1.0.23\",\"notes\":[\"note 23\"]},{\"version\":\"1.0.24\",\"notes\":[\"note 24\"]},{\"version\":\"1.0.25\",\"notes\":[\"note 25\"]},{\"version\":\"1.0.26\",\"notes\":[\"note 26\"]},{\"version\":\"1.0.27\",\"notes\":[\"note 27\"]},{\"version\":\"1.0.28\",\"notes\":[\"note 28\"]},{\"version\":\"1.0.29\",\"notes\":[\"note 29\"]},{\"version\":\"1.0.30\",\"notes\":[\"note 30\"]},{\"version\":\"1.0.31\",\"notes\":[\"note 31\"]},{\"version\":\"1.0.32\",\"notes\":[\"note 32\"]},{\"version\":\"1.0.33\",\"notes\":[\"note 33\"]},{\"version\":\"1.0.34\",\"notes\":[\"note 34\"]},{\"version\":\"1.0.35\",\"notes\":[\"note 35\"]},{\"version\":\"1.0.36\",\"notes\":[\"note 36\"]},{\"version\":\"1.0.37\",\"notes\":[\"note 37\"]},{\"version\":\"1.0.38\",\"notes\":[\"note 38\"]},{\"version\":\"1.0.39\",\"notes\":[\"note 39\"]},{\"version\":\"1.0.40\",\"notes\":[\"note 40\"]},{\"version\":\"1.0.41\",\"notes\":[\"note 41\"]},{\"version\":\"1.0.42\",\"notes\":[\"note 42\"]},{\"version\":\"1.0.43\",\"notes\":[\"note 43\"]},{\"version\":\"1.0.44\",\"notes\":[\"note 44\"]},{\"version\":\"1.0.45\",\"notes\":[\"note 45\"]},{\"version\":\"1.0.46\",\"notes\":[\"note 46\"]},{\"version\":\"1.0.47\",\"notes\":[\"note 47\"]},{\"version\":\"1.0.48\",\"notes\":[\"note 48\"]},{\"version\":\"1.0.49\",\"notes\":[\"note 49\"]},{\"version\":\"1.0.50\",\"notes\":[\"note 50\"]},{\"version\":\"1.0.51\",\"notes\":[\"note 51\"]},{\"version\":\"1.0.52\",\"notes\":[\"note 52\"]},{\"version\":\"1.0.53\",\"notes\":[\"note 53\"]},{\"version\":\"1.0.54\",\"notes\":[\"note 54\"]},{\"version\":\"1.0.55\",\"notes\":[\"note 55\"]},{\"version\":\"1.0.56\",\"notes\":[\"note 56\"]},{\"version\":\"1.0.57\",\"notes\":[\"note 57\"]},{\"version\":\"1.0.58\",\"notes\":[\"note 58\"]},{\"version\":\"1.0.59\",\"notes\":[\"note 59\"]},{\"version\":\"1.0.60\",\"notes\":[\"note 60\"]},{\"version\":\"1.0.61\",\"notes\":[\"note 61\"]},{\"version\":\"1.0.62\",\"notes\":[\"note 62\"]},{\"version\":\"1.0.63\",\"notes\":[\"note 63\"]},{\"version\":\"1.0.64\",\"notes\":[\"note 64\"]},{\"version\":\"1.0.65\",\"notes\":[\"note 65\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" has more than 64 entries or more than 32768 characters of notes: only the newest are read"
+      ],
+      "changelog": [
+        {
+          "version": "1.0.65",
+          "date": null,
+          "notes": [
+            "note 65"
+          ]
+        },
+        {
+          "version": "1.0.64",
+          "date": null,
+          "notes": [
+            "note 64"
+          ]
+        },
+        {
+          "version": "1.0.63",
+          "date": null,
+          "notes": [
+            "note 63"
+          ]
+        },
+        {
+          "version": "1.0.62",
+          "date": null,
+          "notes": [
+            "note 62"
+          ]
+        },
+        {
+          "version": "1.0.61",
+          "date": null,
+          "notes": [
+            "note 61"
+          ]
+        },
+        {
+          "version": "1.0.60",
+          "date": null,
+          "notes": [
+            "note 60"
+          ]
+        },
+        {
+          "version": "1.0.59",
+          "date": null,
+          "notes": [
+            "note 59"
+          ]
+        },
+        {
+          "version": "1.0.58",
+          "date": null,
+          "notes": [
+            "note 58"
+          ]
+        },
+        {
+          "version": "1.0.57",
+          "date": null,
+          "notes": [
+            "note 57"
+          ]
+        },
+        {
+          "version": "1.0.56",
+          "date": null,
+          "notes": [
+            "note 56"
+          ]
+        },
+        {
+          "version": "1.0.55",
+          "date": null,
+          "notes": [
+            "note 55"
+          ]
+        },
+        {
+          "version": "1.0.54",
+          "date": null,
+          "notes": [
+            "note 54"
+          ]
+        },
+        {
+          "version": "1.0.53",
+          "date": null,
+          "notes": [
+            "note 53"
+          ]
+        },
+        {
+          "version": "1.0.52",
+          "date": null,
+          "notes": [
+            "note 52"
+          ]
+        },
+        {
+          "version": "1.0.51",
+          "date": null,
+          "notes": [
+            "note 51"
+          ]
+        },
+        {
+          "version": "1.0.50",
+          "date": null,
+          "notes": [
+            "note 50"
+          ]
+        },
+        {
+          "version": "1.0.49",
+          "date": null,
+          "notes": [
+            "note 49"
+          ]
+        },
+        {
+          "version": "1.0.48",
+          "date": null,
+          "notes": [
+            "note 48"
+          ]
+        },
+        {
+          "version": "1.0.47",
+          "date": null,
+          "notes": [
+            "note 47"
+          ]
+        },
+        {
+          "version": "1.0.46",
+          "date": null,
+          "notes": [
+            "note 46"
+          ]
+        },
+        {
+          "version": "1.0.45",
+          "date": null,
+          "notes": [
+            "note 45"
+          ]
+        },
+        {
+          "version": "1.0.44",
+          "date": null,
+          "notes": [
+            "note 44"
+          ]
+        },
+        {
+          "version": "1.0.43",
+          "date": null,
+          "notes": [
+            "note 43"
+          ]
+        },
+        {
+          "version": "1.0.42",
+          "date": null,
+          "notes": [
+            "note 42"
+          ]
+        },
+        {
+          "version": "1.0.41",
+          "date": null,
+          "notes": [
+            "note 41"
+          ]
+        },
+        {
+          "version": "1.0.40",
+          "date": null,
+          "notes": [
+            "note 40"
+          ]
+        },
+        {
+          "version": "1.0.39",
+          "date": null,
+          "notes": [
+            "note 39"
+          ]
+        },
+        {
+          "version": "1.0.38",
+          "date": null,
+          "notes": [
+            "note 38"
+          ]
+        },
+        {
+          "version": "1.0.37",
+          "date": null,
+          "notes": [
+            "note 37"
+          ]
+        },
+        {
+          "version": "1.0.36",
+          "date": null,
+          "notes": [
+            "note 36"
+          ]
+        },
+        {
+          "version": "1.0.35",
+          "date": null,
+          "notes": [
+            "note 35"
+          ]
+        },
+        {
+          "version": "1.0.34",
+          "date": null,
+          "notes": [
+            "note 34"
+          ]
+        },
+        {
+          "version": "1.0.33",
+          "date": null,
+          "notes": [
+            "note 33"
+          ]
+        },
+        {
+          "version": "1.0.32",
+          "date": null,
+          "notes": [
+            "note 32"
+          ]
+        },
+        {
+          "version": "1.0.31",
+          "date": null,
+          "notes": [
+            "note 31"
+          ]
+        },
+        {
+          "version": "1.0.30",
+          "date": null,
+          "notes": [
+            "note 30"
+          ]
+        },
+        {
+          "version": "1.0.29",
+          "date": null,
+          "notes": [
+            "note 29"
+          ]
+        },
+        {
+          "version": "1.0.28",
+          "date": null,
+          "notes": [
+            "note 28"
+          ]
+        },
+        {
+          "version": "1.0.27",
+          "date": null,
+          "notes": [
+            "note 27"
+          ]
+        },
+        {
+          "version": "1.0.26",
+          "date": null,
+          "notes": [
+            "note 26"
+          ]
+        },
+        {
+          "version": "1.0.25",
+          "date": null,
+          "notes": [
+            "note 25"
+          ]
+        },
+        {
+          "version": "1.0.24",
+          "date": null,
+          "notes": [
+            "note 24"
+          ]
+        },
+        {
+          "version": "1.0.23",
+          "date": null,
+          "notes": [
+            "note 23"
+          ]
+        },
+        {
+          "version": "1.0.22",
+          "date": null,
+          "notes": [
+            "note 22"
+          ]
+        },
+        {
+          "version": "1.0.21",
+          "date": null,
+          "notes": [
+            "note 21"
+          ]
+        },
+        {
+          "version": "1.0.20",
+          "date": null,
+          "notes": [
+            "note 20"
+          ]
+        },
+        {
+          "version": "1.0.19",
+          "date": null,
+          "notes": [
+            "note 19"
+          ]
+        },
+        {
+          "version": "1.0.18",
+          "date": null,
+          "notes": [
+            "note 18"
+          ]
+        },
+        {
+          "version": "1.0.17",
+          "date": null,
+          "notes": [
+            "note 17"
+          ]
+        },
+        {
+          "version": "1.0.16",
+          "date": null,
+          "notes": [
+            "note 16"
+          ]
+        },
+        {
+          "version": "1.0.15",
+          "date": null,
+          "notes": [
+            "note 15"
+          ]
+        },
+        {
+          "version": "1.0.14",
+          "date": null,
+          "notes": [
+            "note 14"
+          ]
+        },
+        {
+          "version": "1.0.13",
+          "date": null,
+          "notes": [
+            "note 13"
+          ]
+        },
+        {
+          "version": "1.0.12",
+          "date": null,
+          "notes": [
+            "note 12"
+          ]
+        },
+        {
+          "version": "1.0.11",
+          "date": null,
+          "notes": [
+            "note 11"
+          ]
+        },
+        {
+          "version": "1.0.10",
+          "date": null,
+          "notes": [
+            "note 10"
+          ]
+        },
+        {
+          "version": "1.0.9",
+          "date": null,
+          "notes": [
+            "note 9"
+          ]
+        },
+        {
+          "version": "1.0.8",
+          "date": null,
+          "notes": [
+            "note 8"
+          ]
+        },
+        {
+          "version": "1.0.7",
+          "date": null,
+          "notes": [
+            "note 7"
+          ]
+        },
+        {
+          "version": "1.0.6",
+          "date": null,
+          "notes": [
+            "note 6"
+          ]
+        },
+        {
+          "version": "1.0.5",
+          "date": null,
+          "notes": [
+            "note 5"
+          ]
+        },
+        {
+          "version": "1.0.4",
+          "date": null,
+          "notes": [
+            "note 4"
+          ]
+        },
+        {
+          "version": "1.0.3",
+          "date": null,
+          "notes": [
+            "note 3"
+          ]
+        },
+        {
+          "version": "1.0.2",
+          "date": null,
+          "notes": [
+            "note 2"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -37,6 +37,11 @@ each with its icon (or its framework's emblem), its name, its author and framewo
   Error, Needs restart) work together. The counter under the list ("12-19 of 46") says which rows you see.
 - **The mod's page** on the right: its description, what is wrong and what to do about it (a missing requirement, an
   error), where it runs and its load order. Its ids and folder show on demand.
+- **WHAT'S NEW** (since 0.2.0-dev.32.28), on a Kiln mod's page when its author wrote notes for its versions
+  ([the manifest's `changelog`](modding/manifest.md#changelog)): the newest version's notes, a line **Show every version
+  (5)** that lists them all (**Show only the newest** takes it back), and the switch **Show after updates**. Off, the
+  main menu's "What's new" window leaves this mod out from now on (the notes stay here); it never changes what you have
+  seen. Reading works wherever the Kiln menu opens, in a world too.
 - **Its buttons**: the gold button is the mod's own action (the entry it adds to the game's menu, for example "Open
   altar ledger"); **Settings** opens its settings (**S**, or **X** / Square on a controller). A ShroudForge mod has its
   switch here.
@@ -56,6 +61,18 @@ each with its icon (or its framework's emblem), its name, its author and framewo
 - **Mods that did not start.** When any mod did not start, the first main menu of a start shows one notice: "Kiln: 3 mods
   did not start. See Mods in the Kiln menu, or the launcher's Play page." Open Mods here to see which ones are in
   **Error** (a mod that failed to start or whose folder is missing); the launcher's Play page names each with its reason.
+
+**The "What's new" window** (since 0.2.0-dev.32.28). When a Kiln mod you have updates, and its author wrote notes for
+the new version, the main menu shows them once, in one window for every mod that updated: each mod's icon, its name,
+"1.1.0 → 1.4.0", and the new versions' notes newest first (at most ten versions a mod, then "and 4 older versions": the
+rest are on its Mods page). Tick **Don't show this mod's updates again** under a mod to stop its updates there;
+**Got it**, the **X**, **Escape** or a controller's back closes the window and counts the notes as read. It opens at
+the main menu only, never in a world, and not while the Kiln menu or another window is open; if you leave the main menu
+with it open (starting a world, say), it shuts unread and opens again the next time you are at the main menu. A mod you
+have just installed shows nothing, and neither does the first start with a Kiln that has this window (it only records
+each mod's version), so the first window comes with the first real update after that. Turn it off for every mod in
+**Settings > Kiln** (**Mod changelogs**, or in `kiln/config/menus-client.json`: `modChangelogs`). What you have read is kept
+in `kiln/state/mod-changelog.json`, one for the game and not per launcher profile.
 
 ### Settings
 
@@ -95,7 +112,9 @@ Open one to change its settings:
 Kiln's other settings follow under their own names, among them **Match game UI scale**: on (the default), Kiln's
 windows and mods' windows in the game's look are as large as the game's own menus at any resolution and UI scale;
 off, they are sized by your display's scaling as before 0.2.0-dev.32.2. Where the blur cannot run (an older Kiln part,
-a graphics card too slow for it), **On** falls back to dimming.
+a graphics card too slow for it), **On** falls back to dimming. **Mod changelogs** ("What's new after mod updates", on by
+default) lets the main menu show a mod's new notes once after it updates (see **The "What's new" window** above); off, it
+never does, and each mod's notes stay on its Mods page.
 
 **Settings > Graphics**: Kiln's frame cap, the DLSS preset and render size, the upscaler, and the readout
 ([graphics.md](graphics.md)).

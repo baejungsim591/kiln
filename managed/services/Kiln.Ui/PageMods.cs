@@ -546,9 +546,9 @@ internal sealed partial class PageMods : IKilnPage
 
     private readonly Dictionary<(string Text, GameTextStyle Style, float Size, int Width, int Whole), string[]> _wraps = [];
 
-    // what one frame may wrap with room to spare (a mod's status lines and requirements are a paragraph each), so a long
-    // detail does not empty the cache every frame
-    internal const int WrapsKept = 256;
+    // what one frame may wrap with room to spare (a mod's status lines and requirements are a paragraph each; WHAT'S NEW lists up to
+    // 64 versions' notes, 32 KiB of text in all, one paragraph a note), so a long detail does not empty the cache every frame
+    internal const int WrapsKept = 2048;
 
     // `text` broken into lines no wider than `width` pixels (its own line breaks kept; a word wider than the line is cut),
     // made once per text, style, width and the text's whole measured width (another font, size or text scale: made again;

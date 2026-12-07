@@ -96,7 +96,8 @@ fn semver_has_no_unknown_files() {
 }
 
 /// FixtureTests.Describe: "updates" only when the manifest has a readable one, "steamMessages" only when it is true, "views"
-/// only when it is "advanced", "icon" and "joinEffects" only when the manifest has a readable one.
+/// only when it is "advanced", "icon" and "joinEffects" only when the manifest has a readable one, "changelog" only when it has
+/// at least one readable entry.
 fn describe(m: &KilnManifest) -> Value {
     let mut v = describe_fields(m);
     if m.steam_messages {
@@ -113,6 +114,9 @@ fn describe(m: &KilnManifest) -> Value {
     }
     if let Some(join) = &m.join_effects {
         v["joinEffects"] = json!({"changes": join.changes, "description": join.description});
+    }
+    if !m.changelog.is_empty() {
+        v["changelog"] = json!(m.changelog.iter().map(|e| json!({"version": e.version, "date": e.date, "notes": e.notes})).collect::<Vec<_>>());
     }
     match &m.updates {
         Some(manifest::UpdatesSpec::Github { repository, tag_pattern, asset, channel }) => {

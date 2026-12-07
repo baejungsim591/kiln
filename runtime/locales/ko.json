@@ -190,6 +190,14 @@
       "hidden": "{mod}   ·   지금 게임 메뉴에 없음"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "새 소식",
+      "whatsnew_all": "모든 버전 표시 ({count})",
+      "whatsnew_less": "최신 버전만 표시",
+      "whatsnew_after": "업데이트 후 표시"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "로드됨",
@@ -764,6 +772,19 @@
       "other": "{names} 외 {count}개"
     },
     "where": "Kiln 메뉴의 모드 또는 런처의 플레이 페이지를 확인하세요."
+  },
+  "changelog": {
+    "title": "새 소식",
+    "count": {
+      "other": "모드 {count}개가 업데이트되었습니다"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "other": "이전 버전 {count}개 더: 모드 페이지에서 이 모드를 확인하세요"
+    },
+    "mute": "이 모드의 업데이트 소식을 다시 표시하지 않기",
+    "close": "확인",
+    "where": "모든 모드의 새 소식을 끄려면 모드 페이지의 Kiln 설정에서 끄세요."
   },
   "refusal": {
     "server": "서버가 이 게임을 거부했습니다.",

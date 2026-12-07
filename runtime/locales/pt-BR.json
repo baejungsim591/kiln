@@ -193,6 +193,14 @@
       "hidden": "{mod}   ·   fora do menu do jogo agora"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "Novidades",
+      "whatsnew_all": "Mostrar todas as versões ({count})",
+      "whatsnew_less": "Mostrar só a mais recente",
+      "whatsnew_after": "Mostrar após atualizações"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "Carregado",
@@ -774,6 +782,21 @@
       "other": "{names} e mais {count}"
     },
     "where": "Veja Mods no menu do Kiln ou a página Jogar do launcher."
+  },
+  "changelog": {
+    "title": "Novidades",
+    "count": {
+      "one": "{count} mod atualizado",
+      "other": "{count} mods atualizados"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "one": "e mais {count} versão anterior: veja este mod na página Mods",
+      "other": "e mais {count} versões anteriores: veja este mod na página Mods"
+    },
+    "mute": "Não mostrar novamente as novidades deste mod",
+    "close": "Entendi",
+    "where": "Desative Novidades para todos os mods nas configurações do Kiln, na página Mods."
   },
   "refusal": {
     "server": "O servidor recusou este jogo.",

@@ -190,6 +190,14 @@
       "hidden": "{mod}   ·   当前未显示在游戏菜单中"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "更新内容",
+      "whatsnew_all": "显示所有版本 ({count})",
+      "whatsnew_less": "仅显示最新版本",
+      "whatsnew_after": "更新后显示"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "已加载",
@@ -764,6 +772,19 @@
       "other": "{names}，另有 {count} 个"
     },
     "where": "请查看 Kiln 菜单中的「模组」，或启动器的「开始游戏」页面。"
+  },
+  "changelog": {
+    "title": "更新内容",
+    "count": {
+      "other": "{count} 个模组已更新"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "other": "另有 {count} 个旧版本：请在「模组」页查看此模组"
+    },
+    "mute": "不再显示此模组的更新内容",
+    "close": "知道了",
+    "where": "要为所有模组关闭“更新内容”，请在「模组」页的 Kiln 设置中操作。"
   },
   "refusal": {
     "server": "服务器拒绝了此客户端的连接。",
