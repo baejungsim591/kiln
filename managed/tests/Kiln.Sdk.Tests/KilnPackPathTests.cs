@@ -160,7 +160,7 @@ public sealed class KilnPackPathTests
                 File.ReadAllText(Path.Combine(mods, "..", "control", "deploy-pack-stub.cmd")));
             if (package)
             {
-                Assert.Contains("Task \"Move\"", output); // publish only after the staging copy has finished
+                Assert.Contains("Task \"KilnReplaceFile\"", output); // publish only after the staging copy has finished, by a replacing rename
                 Assert.Equal("previous package", previous.ReadToEnd()); // readers see one complete generation
                 using var zip = ZipFile.OpenRead(installed);
                 Assert.Contains(zip.Entries, e => e.FullName == "kiln.mod.json");
