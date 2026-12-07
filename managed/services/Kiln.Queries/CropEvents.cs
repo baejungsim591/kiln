@@ -153,10 +153,11 @@ internal static class CropWatch
     /// <summary>How many roots are followed (tests).</summary>
     internal static int Followed => Seen.Count;
 
+    // no handler, or no server world: nothing kept, and nothing made either (this runs at every step while idle)
     private static void Idle()
     {
         if (Seen.Count > 0) Seen.Clear();
-        _known = [];
+        if (_known.Count > 0) _known = [];
         _passed = false;
     }
 
@@ -196,7 +197,7 @@ internal static class CropWatch
             return;
         }
         _failed = false;
-        var found = new List<(EntityId Root, CropRoot Data, State State)>();
+        List<(EntityId Root, CropRoot Data, State State)>? found = null;  // made only in a step that has something to post
         foreach (var root in roots)
         {
             if (!Seen.TryGetValue(root, out var state))
@@ -208,11 +209,12 @@ internal static class CropWatch
             if (!state.IsCrop || world.ReadRoot(root, out _) is not { } data || data.Stage.IsNone) continue;
             if (state.Has && state.Stage == data.Stage) continue;
             if (!world.Exists(data.Stage)) continue;  // named, not there yet: looked at again in the next step
-            found.Add((root, data, state));
+            (found ??= []).Add((root, data, state));
         }
         // roots that are gone (not in this pass) are forgotten: an id can be used again
         if (pass && Seen.Count > roots.Count)
             foreach (var gone in Seen.Where(kv => kv.Value.Mark != step).Select(kv => kv.Key).ToList()) Seen.Remove(gone);
+        if (found is null) return;
         foreach (var (root, data, state) in found)
         {
             var cause = !state.Has ? CropStageCause.Appeared : data.Level > state.Level ? CropStageCause.Grew : CropStageCause.Respawned;
