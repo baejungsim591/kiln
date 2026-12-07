@@ -1,9 +1,9 @@
 # Queries (Kiln.Queries)
 
-## CropPart `upcoming` — What an entity is to a planted crop (`Crops.Of`).
+## CropPart `0.2.50` — What an entity is to a planted crop (`Crops.Of`).
 enum: Unknown, None, Stage, Crop
 
-## CropResult `upcoming` — An entity and the planted crop it belongs to (`Crops.Of`, `Crops.All`).
+## CropResult `0.2.50` — An entity and the planted crop it belongs to (`Crops.Of`, `Crops.All`).
 - `CropResult(EntityId Entity, CropPart Part, string? Reason)`
 - `Crop { get; init; } -> EntityId` — The planted crop (its growth root); `EntityId.None` unless `CropResult.IsPlanted`.
 - `CropTemplate { get; init; } -> Guid?` — The crop's template (when `CropResult.IsPlanted`).
@@ -23,16 +23,16 @@ enum: Unknown, None, Stage, Crop
 - `StageTemplate { get; init; } -> Guid?` — The template of `CropResult.Stage` (when it has one).
 - `StageTemplateName { get; init; } -> string?` — The template name of `CropResult.Stage`, the game's debug name (when it has one).
 
-## Crops `upcoming` — Planted crops in the server world (read only, tick thread).
+## Crops `0.2.50` — Planted crops in the server world (read only, tick thread).
 - `static All(WorldPosition? near = null, double radius = 0) -> IReadOnlyList<CropResult>` — Every planted crop in the server world, each as `CropPart.Crop` with its current stage, nearest to `near` first...
 - `const Capability = "queries.crops" -> string` — The capability of `Crops.Of`, `Crops.IsPlanted`, `Crops.All` and `CropStageEvent`: kiln.world's entity reads and...
 - `static IsPlanted(EntityId entity) -> bool?` — Whether `entity` is a planted crop or its growth stage: true; not part of one: false; Kiln cannot tell (the entity...
 - `static Of(EntityId entity) -> CropResult` — What `entity` is to a planted crop, read now: its growth stage, the crop itself, neither (`CropPart.None`), or not...
 
-## CropStageCause `upcoming` — Why a crop's stage appeared (`CropStageEvent.Cause`).
+## CropStageCause `0.2.50` — Why a crop's stage appeared (`CropStageEvent.Cause`).
 enum: Appeared, Grew, Respawned
 
-## CropStageEvent `upcoming` — A planted crop's growth stage appeared: a crop was planted, grew to its next stage, got its stage again (set back), or was there when the world was loaded.
+## CropStageEvent `0.2.50` — A planted crop's growth stage appeared: a crop was planted, grew to its next stage, got its stage again (set back), or was there when the world was loaded.
 - `CropStageEvent(CropResult stage, CropStageCause cause)` — Makes the event (Kiln posts it; a mod or a test may make one to test its handler).
 - `Cause { get; } -> CropStageCause` — Why the stage appeared.
 - `Crop { get; } -> EntityId` — The planted crop (its growth root, which keeps its id): key a mod's per-crop data on it.

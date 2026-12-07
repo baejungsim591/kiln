@@ -38,7 +38,7 @@
 - `Player { get; init; } -> EntityId` — The player who asked: the sender's own player entity on the server world (from its connection, never from the message).
 - `PlayerName { get; init; } -> string` — The player's name.
 - `Position { get; init; } -> WorldPosition` — The clicked world position (height 0 unless `MapActionRequest.Height` is known).
-- `SteamId { get; init; } -> ulong` `upcoming` — The asking player's SteamID64, 0 when unknown (kiln.players cannot say, or the player has no entry yet).
+- `SteamId { get; init; } -> ulong` `0.2.50` — The asking player's SteamID64, 0 when unknown (kiln.players cannot say, or the player has no entry yet).
 - `TimeLeft { get; } -> TimeSpan` — How long the client still waits for the answer (its limit is 10 seconds from the request, less a second's margin for...
 
 ## MapActionResult `0.2.33` — A map action's answer.

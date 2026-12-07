@@ -177,7 +177,7 @@ enum: Handles, Messages
 - `TextIn(string language, string key, params object?[] args) -> string` — Like `Mod.Text` in another language (e.g. one a player chose in your own settings).
 - `WorldConfig<T>(string? name = null) -> WorldConfig<T>` — The mod's settings for the world that is open: `WorldConfig<MySettings>().Value.Difficulty`.
 
-## ModChangelogEntry `upcoming` — One version's notes from the mod's `kiln.mod.json "changelog"`.
+## ModChangelogEntry `0.2.50` — One version's notes from the mod's `kiln.mod.json "changelog"`.
 - `ModChangelogEntry(string Version, string? Date, IReadOnlyList<string> Notes)`
 - `Date { get; init; } -> string?` — The release day as written (`yyyy-MM-dd`); null when the entry has none.
 - `Notes { get; init; } -> IReadOnlyList<string>` — The notes as written, in order; plain text, one bullet each.
@@ -236,7 +236,7 @@ enum: Handles, Messages
 - `Advanced { get; init; } -> bool` — The mod opted into the advanced tier (raw hooks, symbols, coremod-style patches).
 - `ApiVersion { get; init; } -> string` — The Kiln API range the mod declared (`apiVersion`).
 - `Authors { get; init; } -> IReadOnlyList<string>` — The mod's authors from `kiln.mod.json`.
-- `Changelog { get; init; } -> IReadOnlyList<ModChangelogEntry>` `upcoming` — The mod's notes per version from its `kiln.mod.json "changelog"`, newest first; empty when it has none or none Kiln...
+- `Changelog { get; init; } -> IReadOnlyList<ModChangelogEntry>` `0.2.50` — The mod's notes per version from its `kiln.mod.json "changelog"`, newest first; empty when it has none or none Kiln...
 - `Dependencies { get; init; } -> IReadOnlyList<ModDependency>` — Declared dependencies (required and optional), in manifest order.
 - `Description { get; init; } -> string` — The mod's description from `kiln.mod.json`; empty when it has none.
 - `Directory { get; init; } -> string` — The installed folder or `.kiln` filename.
@@ -285,7 +285,7 @@ enum: Handles, Messages
 
 ## Mods — The mod list, per-mod state and inter-mod messages.
 - `static All { get; } -> IReadOnlyList<ModEntry>` — Every mod Kiln found, in load order (loaded first), then the ones that did not load.
-- `const ApiVersion = "0.2.49" -> string` — The Kiln mod API version this Kiln implements; a manifest's `apiVersion` is checked against it.
+- `const ApiVersion = "0.2.50" -> string` — The Kiln mod API version this Kiln implements; a manifest's `apiVersion` is checked against it.
 - `static BootState(string modId) -> BootModReport` `0.2.3` — A mod's part in this process's boot generation (Mod.OnBoot, chapter 08): its state, its committed definitions...
 - `static Current { get; } -> ModEntry?` — The mod whose code is running on this thread (null outside mod code).
 - `static Get(string id) -> ModEntry?` — The mod with `id`, loaded or not; null when Kiln never saw it.
