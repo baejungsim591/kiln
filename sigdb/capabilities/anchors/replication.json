@@ -8,7 +8,7 @@
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:86-88": "// managed rows (no sigdb",
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:90-92": "ServiceCaps.Report(ItemRemap",
     "managed/services/Kiln.Replication/ReplicationCapabilities.cs:93-95": "var msgs = ReplNetNative",
-    "managed/services/Kiln.Replication/SidecarServer.cs:59": "bool Send(SidecarPeer peer, ushort message, byte[] body);",
+    "managed/services/Kiln.Replication/SidecarServer.cs:65": "bool Send(SidecarPeer peer, ushort message, byte[] body);",
     "native/services/repl/layout.h:101": "inline const int64_t& kCtxStateMap",
     "native/services/repl/layout.h:145": "uint32_t x = ((key >>",
     "native/services/repl/layout.h:151": "constexpr size_t kStateHeader",
