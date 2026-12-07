@@ -31,7 +31,8 @@ in the profile config folder's `shroudtopia/shroudtopia.json` and save; the plug
 
 `kiln/logs/kiln.log` shows `[shroudtopia] Registered mod: ...`, `Loading mod: ...`, `Activating: ...`, and each mod's
 own lines as `[shroudtopia:<mod name>] ...` (also in `kiln/logs/shroudtopia.log`). `kiln/state/shroudtopia.json`
-lists the mods, their status, update counts, and the DLLs it refused.
+lists the mods, their status, update counts, and the DLLs it refused. A start with no Shroudtopia mod writes it too, with
+`"status": "idle"` and the reason, so the support report never reads the file of an earlier start as the last one's.
 
 ## How mods run
 

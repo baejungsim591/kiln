@@ -87,7 +87,7 @@ impl Run<'_> {
 
 /// When an engine plugin wrote its state file (Unix ms): `updatedUnixMs`, else `updated` (seconds, kiln-shroudforge),
 /// else `written` (RFC 3339). None when it gives none of them.
-fn engine_written_ms(st: &serde_json::Value) -> Option<i64> {
+pub(crate) fn engine_written_ms(st: &serde_json::Value) -> Option<i64> {
     if let Some(ms) = st.get("updatedUnixMs").and_then(|v| v.as_i64()) {
         return Some(ms);
     }
