@@ -9,6 +9,8 @@
 // pre_parts_test.sh builds and runs it.
 #include "pre_parts.h"
 
+#include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -103,6 +105,19 @@ int main() {
     }
     check(warns.size() == 1 && notes.size() == 1 && notes[0].name == "kiln.content: data packs",
           "a warning's own time is not charged to the next part (registry publish: 10 ms, no note)");
+
+    // warn_due, which the data pack scan's failure Warn uses too (it fails every 2 s while it keeps failing): the first
+    // one is let through, then none for a minute, then one again; each Warn kept in its own atomic
+    {
+        std::atomic<int64_t> scan{INT64_MIN}, other{INT64_MIN};
+        const int64_t t0 = 5'000'000;
+        check(kc::pre_parts::warn_due(scan, t0), "a failing scan's first Warn is written");
+        check(!kc::pre_parts::warn_due(scan, t0 + 2'000'000) && !kc::pre_parts::warn_due(scan, t0 + 59'999'999),
+              "...the next ones, 2 s and just under a minute later, are not");
+        check(kc::pre_parts::warn_due(other, t0 + 2'000'000), "another Warn of its own is not held back by it");
+        check(kc::pre_parts::warn_due(scan, t0 + kc::pre_parts::kWarnEveryUs), "a minute after the last written one it is written again");
+        check(!kc::pre_parts::warn_due(scan, t0 + kc::pre_parts::kWarnEveryUs + 2'000'000), "...and the next 2 s later is not");
+    }
 
     if (failures) std::printf("pre-parts-test: %d check(s) FAILED\n", failures);
     else std::printf("pre-parts-test: all checks passed\n");
