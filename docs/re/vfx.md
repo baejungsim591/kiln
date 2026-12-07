@@ -353,7 +353,8 @@ bit 1 unset for a point light; flag bit 0 (shadowed) from data; `filterTexture` 
 
 **What reads a point light's `flags`, and what the fog does with a light [spv].** Bit 0 = shadowed (the game's `castShadows`),
 bit 1 = spot. The fog populate pass and the deferred lighting pass read only those two, cluster culling reads only bit 0,
-and all three mask the rest, so bits 2-31 are ignored today. Evidence: the SPIR-V of those passes, extracted from the
+and all three mask the rest, so bits 2-31 are ignored by the game's own shaders. (Bits 8-15 now carry Kiln's fog cut, see the
+last bullets.) Evidence: the SPIR-V of those passes, extracted from the
 2026-12-02 client (`1317040|^/game38/branches/release_1.0`), in `dev32/out/research-light-fog/kfc/spv/` (wave folder); ids are
 `spirv-dis --raw-id`.
 - **Cluster culling** (`cullpl.spvasm`, `ClusterCullingCullPointLights` in `renderer/cluster_culling/cluster_culling.gpc`,
@@ -376,14 +377,22 @@ and all three mask the rest, so bits 2-31 are ignored today. Evidence: the SPIR-
 - **No per-light fog value.** `PointLightData` has no field for one, and no light carries one. The only fog scales are global: the
   sum over all lights is multiplied by `pointLightFactor` (member 20, `0x1d0`, of `VolumetricFog3ViewVolumePopulateParameters`),
   and `maxPointLightCount` (`0x7a0`, `%1235`) at 0 turns all of them off. (`RenderLightFactors.pointLights` is global too;
-  `affectScattering` exists only on decals.) So no template, resource or VFX can make a light skip the fog.
+  `affectScattering` exists only on decals.) So no template, resource or VFX data can make a light skip the fog; the one thing that
+  does is Kiln's own change to the populate shader (last bullet).
 - **The same list for all three [inferred].** The deferred and transparent descriptor set layouts (b15-17, b6-8) bind buffers
   with the same three names and strides, filled by `ClusterCullingCullPointLights` from `g_pointLights` (stride 52). That one
   buffer feeds all of them is from the names and strides: the CPU side wasn't traced.
-- **Unused bits.** The three readers above mask bits 2-31, so setting one changes nothing they draw. The base
-  `Transparent_Forward` fragment shader doesn't read `PointLightData`; its OIT and Lit variants weren't checked.
-- **Kiln's light writes 0** (`KL_FLAGS` in `kiln_vfx_params.h`, stored by `kiln_light.hlsl`): not shadowed, not a spot. It casts
-  no shadow and shines through walls, and the fog lights it like any other.
+- **Unused bits [spv].** The three readers above mask bits 2-31, so setting one changes nothing they draw. The base
+  `Transparent_Forward` fragment shader doesn't read `PointLightData`. **Flags audit** (every module of the 2026-12-02 client's 1,502,
+  looked for the load `lights[0][(i * 52 + 44) >> 2]`): 24 read a light's `flags`, `DeferredLighting` ×2, `VolumetricFog3ViewVolumePopulate`
+  and 21 `Transparent_Forward` variants (the plain, `Merged`, `EarlyWaterPass` and `LateWaterPass` ones, with the OIT Lit Unshaded and
+  Shaded ones). Each mask is `& 1`, and the deferred and fog ones also `& 2`: nothing else uses the loaded word. So bits 8-15
+  are ignored by all of them. (Cluster culling reads `flags` as a struct member, above, and masks `& 1`.)
+- **Kiln's light writes bits 0 and 1 as 0** (`KL_FLAGS` in `kiln_vfx_params.h`, stored by `kiln_light.hlsl`): not shadowed, not a
+  spot. It casts no shadow and shines through walls. **Bits 8-15 now carry Kiln's fog cut**, `round((1 - fog) * 255)` (`KL_FOG_SHIFT`;
+  0 for a light with no `fog`). The game's shaders mask them out, so a light's drawing and lighting are unchanged by them; only
+  kiln.ui's fog patch reads them, in the populate shader's light loop, where it scales the light's radiance by `(255 - cut) / 255`
+  ([kiln/render.md](../kiln/render.md#the-fog-shader-patch-kiln203)). Without that patch the fog lights it like any other.
 
 ### 3.4 Data only versus fixed
 | Change | How | Status |
@@ -945,8 +954,8 @@ Tests: `python3 -m unittest tools/kfc/tests/test_contenthash.py`.
 RE, offline:
 - `TransparentInstanceData.flags` bit 8.
 - Point lights and the fog: where `pointLightFactor` comes from (C++ or a settings value); whether the deferred, transparent and fog
-  passes get one and the same light buffer (§3.3: inferred from names and strides); how the OIT and Lit transparent variants use
-  `PointLightData.flags`. `PointLightData.flags` bit 0 is answered: shadowed (§3.3).
+  passes get one and the same light buffer (§3.3: inferred from names and strides); `PointLightData.flags` is answered: bit 0 shadowed,
+  bit 1 spot, and the OIT and Lit transparent variants mask only `& 1` (§3.3).
 - The parameter stream's format for the top modules (level H only).
 - `pipelineBits` and the C++ pipeline tables.
 - How `VfxResourceDynamic`, `ToggleModifier` and `VfxTargetedComponent` are driven.

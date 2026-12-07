@@ -511,3 +511,102 @@ capability row:
   Tests: `native/services/ui/tests/native_images_test.cpp` (state machine, clock rule, pacing, eviction, threads),
   `native_images_map_test.cpp` (kiln.map's layers over these real images: a layer's tiles, ready or pending),
   `native_images_sigdb_test.py`. Not yet tried in a real game.
+
+## The fog shader patch (kiln#203)
+A cooked light (`kiln_light`, a `light` in a VFX block) can say how much of the game's volumetric fog it lights: `fog` from 0 to
+1 ([modding/vfx.md](modding/vfx.md#lights-and-fog)). The game has no such switch: its fog pass adds every visible point light's
+radiance to a froxel's in-scattered light and reads a light's `flags` word for bit 0 (shadowed) and bit 1 (spot) only. kiln.ui
+therefore hands the driver a changed copy of that one shader. The cook stores `round((1 - fog) * 255)` in bits 8-15 of the light's
+`flags` (`KL_FLAGS`, `KL_FOG_SHIFT` in `kiln_vfx_params.h`); the copy multiplies each light's radiance by `(255 - cut) / 255` before
+it is added to the sum. At cut 0 (a light with no `fog`, and every light of the game's own) the factor is exactly 1.0 and the fog
+looks as before.
+
+**With Kiln's overlay off, a light's `fog` has no effect and the fog looks as it does today.** The patch is installed together with
+the overlay's Vulkan hooks (`"ui": {"overlay": "off"}`, `KILN_UI_OVERLAY=0`, frame generation or another reason the overlay does not
+draw: [ui.md](ui.md#frame-generation-mods-and-drawing-off)), so when those are not installed nothing is hooked and the game's own
+shader runs. There is no installer for the patch alone. The hooks are installed by one function, `prepare_fog_shader_hooks` in
+`vk.cpp`, which a later change could call by itself.
+
+**Switch.** `"ui": {"fogPatch": false}` in `kiln.json`, or `KILN_FOG_PATCH=0` (`KILN_FOG_PATCH=1` turns it on over `kiln.json`; the
+variable wins). On by default, read once at start ([client.md](client.md)). With it off nothing is hooked for the patch and the game
+makes its shader as it always did.
+
+### What it finds
+`native/services/ui/fog_patch.{h,cpp}` is plain C++ with no Windows or Vulkan headers and no data about any one game build. It reads
+a SPIR-V module's words and looks for the shape of that loop:
+- **Which module.** A compute shader with one entry point `cs_main`, a 3D storage image, and the int32 constants 52 (a light's size)
+  and 44 (the offset of `flags`). That test (`candidate`) reads the header and the part before the first function and is all that
+  runs for each of the game's other shaders.
+- **The flags word F.** An `OpLoad` of a `uint` from `lights[0][(i * 52 + 44) >> 2]`, a runtime array in a StorageBuffer.
+- **The sum S.** An `OpFAdd` of a float3 whose operands are a loop-header `OpPhi` and the radiance R, with S one of that phi's
+  incoming values. The loop header must dominate F's block, F's block must dominate S's block (F earlier when in the same block),
+  and all of it must be reachable from the entry point.
+- **Reserved bits.** Every use of F must be an `OpBitwiseAnd` with a constant whose bits 8-15 are clear. A future build that reads
+  those bits itself is left alone.
+- Exactly one such pair, or the answer is `no_site` (none), `ambiguous` (more than one), `reserved_bits`, or `malformed`.
+
+The change is 3 constants and 6 instructions before S and S's R operand redirected to the scaled value (+41 words, the id bound up by
+9). The result is run through the matcher once more, and anything it does not recognise is `refused` and the game's code is used. The
+code that is read is a copy: the game's bytes are copied under an SEH guard and never changed.
+
+### Where it hooks
+`native/services/ui/fog_shader.{h,cpp}`. `vkCreateShaderModule` and `vkCreateComputePipelines` are hooked the way `vkQueuePresentKHR` is:
+the proc-address wrappers on Windows (`swap_in`), inline hooks on winevulkan's exports on Wine/Proton, both from `vk.cpp`.
+The game makes this shader at container load, on one of its seven `Task-Shader` threads: it creates the module, makes the pipeline
+and destroys the module on that thread ([re/shaders.md](../re/shaders.md#5-where-a-compute-shader-is-made-fog-patch-kiln203-dis-spv-hyp)).
+- A module that is not a candidate goes to the driver as it came: one thread-local test and the driver's own function.
+- A candidate is looked up in a cache of up to 16 entries (code size, FNV-1a-64, and a `memcmp` against the stored original), so the
+  seven threads and a second device patch the code once. More than 16 candidates is not a case a game has: the others are left alone
+  with one log line.
+- The patched code is passed to the real `vkCreateShaderModule` in a copy of the create info (flags and `pNext` unchanged).
+- The pipeline made from it is the one place the driver can still say no. `fog-patch.trying` is written before that call and removed
+  after it. On an error below 0 the pipeline is made again, in the same call, from the game's own code, and the shader goes on
+  `fog-patch.off`. `VK_ERROR_DEVICE_LOST` is returned as it came.
+- The patched module is not in the game's pipeline cache the first time, so one start pays one compile of it (a measured 135-228 ms
+  on NVIDIA and 56-93 ms on RADV, on a shader thread), and it is cached after that.
+
+### When it leaves the game's shader alone
+Each of these is one kiln.log line and nothing else changes; the player sees the fog as it is today.
+- The matcher's answers other than `patched` for a candidate, and the 600th present with no candidate seen at all (a game build
+  where the shader is not recognisable).
+- The driver refusing the patched module or its pipeline: that shader is added to `kiln/state/fog-patch.off` as
+  `<size>-<fnv64 hex16> v<patch version>` and is not tried again on this machine. The patch version is bumped when the matcher or the
+  inserted code changes, so a Kiln update tries a shader again that an older patch failed on.
+- A game that ended while `fog-patch.trying` existed (the driver crashed inside the compile): at the next start the marker becomes
+  an `.off` entry.
+- A state folder Kiln cannot write: the marker cannot be written, so the game's own shader is used for that start.
+- The switch, or the overlay off (above).
+
+Delete `kiln/state/fog-patch.off` to let Kiln try again.
+
+### kiln.log
+Every line starts `ui: fog patch: `.
+- At start: `on (kiln.json "ui": {"fogPatch": false} or KILN_FOG_PATCH=0 turns it off)`, or `off (KILN_FOG_PATCH=0)`,
+  `off (kiln.json ui.fogPatch)`, `off (Kiln's overlay hooks are off: <reason>)`.
+- `patched the fog volume's light loop (shader N B, set S binding B): mod lights' "fog" is honoured`
+- `a fog-volume shader (N B) was left as the game made it: <why>`, and the same with `it is on kiln/state/fog-patch.off (delete the file
+  to try again)`.
+- `the driver refused the patched fog shader (<VkResult>): the game's own is used, and stays so for this shader`
+- `the game ended while its patched fog shader was being compiled last time: that shader stays as the game made it (delete
+  kiln/state/fog-patch.off to try again)`
+- `kiln/state/fog-patch.trying cannot be written: the game's own fog shader is used for this start`
+- `more than 16 fog-volume shaders: the others stay as the game made them`
+- `the fog shader's light loop was not found on this game build: mod lights' "fog" has no effect (vanilla fog)`
+
+### Tests
+`native/services/ui/tests/run.sh` runs them; each is also a script of its own.
+- `fog_patch_test.sh`: the matcher under ASan and UBSan on fixtures built from `fixtures/fog_min.hlsl` (`spirv-val` on the result,
+  every truncation of a module, thousands of random mutations, the scale curve over cuts 0-255, and the `no_site`, `ambiguous` and
+  `reserved_bits` cases).
+- `fog_patch_game_test.py` (needs `KILN_GAME`): the installed game's shader containers, read with `tools/kfc`, so that exactly one
+  module of its 1,502 is patched and it validates.
+- `fog_patch_gpu.py` (needs a Vulkan device): under the Khronos validation layer, the game's fog shader and its patched copy both
+  compile with the game's own pipeline layout (needs `KILN_GAME`), and the fixture is run vanilla and patched on three lights
+  (fog 1, fog 0 and fog 0.5): the sums are (8, 8, 8) and (8, 0, 3.98).
+- `fog_shader_test.sh`: the hooks over a fake driver and a temporary state folder, 13 cases in forked processes (patch and marker, the
+  cache, the module and pipeline fallbacks, `DEVICE_LOST`, an old-version record, a crash marker at start, an unwritable folder,
+  threads, the 600th present, the switches).
+- Sources: `fog_patch.{h,cpp}`, `fog_shader.{h,cpp}`, `vk.cpp` (`prepare_fog_shader_hooks`, the two `hk_*`), `ui.cpp` (`fog_shader_start`).
+
+Not yet tried in a real game: the hooks in a Windows and a Wine/Proton client, how a `fog` 0 light looks, Windows AMD and Intel
+drivers, and the exact point in start-up where the game opens the fog shader container.

@@ -113,7 +113,7 @@ Either way a bad module is a fatal compile ("Error compiling gpc pipeline", `0xa
 | Step | Job | Evidence it needs |
 |---|---|---|
 | 1. RE: which pipeline index `pipelineBits` 6 reaches (the C++ table read by `Culling2_Instanced`), and whether a Grid material on a cooked model draws at all | S, offline + 1 client session (an agent's, booked through the coordinator) | A Grid material on a test model shows the game's own grid pattern |
-| 2. RE: does the game create raster pipelines through `vkCreateShaderModule` or maintenance5's chained create info | S, offline disassembly of the pipeline creation job | The call sites of the two |
+| 2. RE: does the game create raster pipelines through `vkCreateShaderModule` or maintenance5's chained create info | S, offline disassembly of the pipeline creation job | The call sites of the two (compute: answered in §5; raster still open) |
 | 3. kiln.ui: a shader-module callback (owner `render`) | S | kiln.ui's tests |
 | 4. `surface.cpp`: match, check, substitute; `kiln_surface.hlsl`; build tool stage | M | Harness: the substituted module draws in a headless Vulkan pipeline with the game's `vs_main` (as `tools/vfxcook/tests/material_gpu.py` does for G-buffer) |
 | 5. Builder, schema, C#, modelcook field, sample, checklist | S–M | Lab: built and served; client: the model shows the mod's pattern |
@@ -123,3 +123,54 @@ This is a feasibility plan. Its trust boundary would be the particle path's: mod
 ## 4. What wasn't looked at
 The global descriptor set's layout (needed for time or light in a surface shader); the OIT variants' fragment interface (E2); `culling_2.gpc`
 (F2); whether Steam's Fossilize replay records a substituted module (it records what the game creates, so likely yes **[hyp]**).
+
+## 5. Where a compute shader is made (fog patch, kiln#203) **[dis] [spv] [hyp]**
+Read for the fog shader patch ([render.md](../kiln/render.md#the-fog-shader-patch-kiln203)): Kiln has to hand the driver a changed copy of
+`VolumetricFog3ViewVolumePopulate`, so it needs to know how the game makes a compute shader. Client exe sha256 `12360f80…`, kfc
+`1317040|release_1.0|2026-12-02`, static (disassembly of the exe and SPIR-V from the containers); nothing here was traced in a running
+game. Addresses are the exe's.
+
+**How the game gets Vulkan's functions [dis].** The exe doesn't import `vulkan-1`. It loads `vulkan-1.dll` and takes
+`vkGetInstanceProcAddr` from it (0x14100ad8b, 0x14100ade4), then `vkGetDeviceProcAddr` (0x141024e5d). The device-table loader
+(0x141022884) resolves each device function through table slot `+0x78`: `vkCreateShaderModule` lands in `+0x238`,
+`vkDestroyShaderModule` in `+0x240`, `vkCreateGraphicsPipelines` in `+0x268`, `vkCreateComputePipelines` in `+0x270`. The same function
+resolves `vkQueuePresentKHR` (0x1410240e0), so kiln.ui's proc-address wrappers see these names the way they already see present.
+
+**`vkCreateShaderModule`, or maintenance5's chained create info? [dis]** For a compute pipeline it is `vkCreateShaderModule`. The
+compute creator 0x140ff7a40 (vtable slot 0x141e033e8; a twin body at 0x140ff7c60), all on the calling thread:
+1. It fills a `VkShaderModuleCreateInfo` (sType 16) and calls `vkCreateShaderModule` (0x140ff7b42).
+2. It calls 0x140ff0010, which builds the `VkComputePipelineCreateInfo` (sType 29): the stage (sType 18) has `pNext` 0 and the real
+   module handle.
+3. It calls `vkCreateComputePipelines` with the game's pipeline cache (`[dev+0x1110]`, 0x140ff01f6). On an error it logs and tries
+   again with no cache (0x140ff02c5).
+4. It destroys the module straight away.
+
+0x140ff0010 is the only caller of `vkCreateComputePipelines`. `VK_KHR_maintenance5` is resolved, but the only use found is
+`VkPipelineCreateFlags2CreateInfoKHR` (sType 1000470005, the INDIRECT_BINDABLE flag) chained on the pipeline create info: no stage
+carries a `VkShaderModuleCreateInfo`. This answers the compute side only; §2's open question for raster pipelines (plan step 2) was
+not looked at.
+
+**At load or lazily? [dis]** At shader-container load, not per frame. Requests come from the PipelineStreaming job (0x140ab842e,
+right after the code checksum check "[pipeline_streaming] Checksum error…") and from the container-open loop over its compute
+pipelines (0x140ac17f3-0x140ac1a2f, call at 0x140ac1959), on the seven `Task-Shader` threads during start-up: the log has "Created
+pipeline compilation task queue" at 0:20.26 and "isReadyForRendering" at 0:28.34. A failed compile is "Error compiling gpc pipeline
+%d/%d" (0x140ac3bfc), which is fatal for the game, so a changed module must never fail where the game's would not. The fog container is
+in the static registration table (`.data` 0x1420238c8, record 0x141da09d0 `volumetric_fog3`); that it opens during this start-up
+window is the strong hypothesis **[hyp]** and Kiln's design doesn't depend on it, only on the shader being created after kiln.ui's
+hooks are in. The XXH3 checksum runs on the game's own bytes before `vkCreateShaderModule`, so it never sees a changed copy.
+
+**Is there a pipeline cache that skips creation? [dis]** No. `vk_pipeline_cache.bin` (115 MB on the test machine) is a `VkPipelineCache`
+passed to `vkCreateComputePipelines`: it saves the driver's compile and nothing else. The game calls `vkCreateShaderModule` and
+`vkCreateComputePipelines` on every run. "Found complete and up to date pipeline cache - skipping vfx preload" (0x140115726) skips only
+the VFX preload. The exe has no pipeline-binary, shader-module-identifier or shader-object functions. A changed module therefore
+misses the cache once (135-228 ms on NVIDIA, 56-93 ms on RADV, measured on a shader thread) and is cached after that. Whether Steam's
+Fossilize replay records the changed module is not known **[hyp]**.
+
+**Where Kiln can intercept (`native/services/ui/vk.cpp`).** Windows: `swap_in`, reached from `hk_gdpa` and `hk_gipa`, with the
+`vkGetInstanceProcAddr` export inline-hooked. Wine and Proton: inline hooks on the `vulkan-1` (winevulkan) exports in `vk_install`.
+These are installed only while the overlay draws (`overlay_drawing_on()`), which is why the fog patch is overlay-only.
+
+**The shader itself [spv].** One compute shader in the game builds a froxel's point-light sum (`populate.spvasm`, entry `cs_main`, 3D
+storage image `g_outputAmbientAndPointLightRadiance`), and its light loop is the shape `fog_patch.cpp` matches: `flags` loaded once
+from `g_lightData` at byte +44 of a 52-byte record, an `OpFAdd` of the loop's running sum and the light's radiance. The rest of the
+reading, with the passes that read `flags`, is [vfx.md](vfx.md) §3.3.
