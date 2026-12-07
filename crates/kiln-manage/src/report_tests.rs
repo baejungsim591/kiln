@@ -1360,7 +1360,8 @@ fn an_engine_state_file_from_an_earlier_start_is_not_the_last_starts() {
     boot(serde_json::json!({"bootMs": null}));
     f.w("kiln/state/shroudtopia.json", aside(during - 3000).as_bytes());
     let r = build(&f.input());
-    assert!(ids(&r).contains(&"own-loader") && !ids(&r).contains(&"engine-state-old"), "{:#?}", r.findings);
+    // (the profile lists no Shroudtopia mod, so the stood-aside finding is a note: `ids` leaves notes out)
+    assert!(r.findings.iter().any(|x| x.id == "own-loader") && !r.findings.iter().any(|x| x.id == "engine-state-old"), "{:#?}", r.findings);
 }
 
 /// A player's report of 13 Nov 2026 (Steam Deck): Kiln hosted ShroudForge, kiln-eml stood aside for it as designed, and
