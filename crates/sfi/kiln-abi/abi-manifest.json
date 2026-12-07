@@ -5964,7 +5964,9 @@
       "sha256": "babe4e75fc47d921587318c72e0e7fe351551d14cb7e6400441e7df24247ca7e"
     },
     "native/core/abi/services/kiln_loot.h": {
-      "function_macros": [],
+      "function_macros": [
+        "KILN_LOOT_ROLL_HAS_SLOTS"
+      ],
       "inline_helpers": [],
       "layouts": {
         "KilnLootApi": {
@@ -5984,13 +5986,17 @@
             "kind": 16,
             "level_offset": 24,
             "opener": 8,
+            "players": 39,
             "range_max": 32,
             "range_min": 28,
             "scene_node": 12,
             "size": 0,
+            "slots_cap": 38,
+            "slots_max": 37,
+            "slots_min": 36,
             "source": 4
           },
-          "size": 36
+          "size": 40
         },
         "KilnLootStatus": {
           "align": 8,
@@ -6009,7 +6015,7 @@
           "size": 176
         }
       },
-      "sha256": "e3e92fd79fe9e42913d66387df73801746ca71c2145669a33b65c00977df36ac"
+      "sha256": "35eee86a1233ea6f1b3a6767a6cf3896172e4843140a6bb2c0ed0f2a7a040c33"
     },
     "native/core/abi/services/kiln_map.h": {
       "function_macros": [],
@@ -14056,7 +14062,7 @@
   },
   "outputs": {
     "src/bindings.rs": "2e02272c81ca9711cd2b3e90ce3d23c5f88aa8ec30b7c8adb460fc61b44f316f",
-    "src/layout.rs": "21990de880e2e4d0865652562247f5080a72c08c09f7bfe6512d841b47083c40",
+    "src/layout.rs": "8bd122a315e082071ed3c6b7e52b9b4dbc5dacb957528b73c8594cf24e37c050",
     "src/services/kiln_abilities.rs": "c3da9af67f24ca6cda6df041b818c75a8f9e4f4f3a09d731ae8901f116cf01db",
     "src/services/kiln_action_speed.rs": "a06289a6762a788439d26ef4beb86f3918103f0db1492a41f3e1441dfef246b2",
     "src/services/kiln_assets.rs": "4bdaf9fca201118cf90cf8b8c93d0db7f7e46e855bf2ee08829c28057e3ea426",
@@ -14109,7 +14115,7 @@
     "src/services/kiln_labbot.rs": "0c8e5c497330252ee83e0b866da9ca6f01814b0e61145a677774d256554a82ce",
     "src/services/kiln_launch.rs": "6ffbec313079a115faf49075248fc663d858f91a38d4a804f09c1deeae4dc61b",
     "src/services/kiln_log.rs": "86b18decab13965acd7a5e9d0c3166a80ac5441359f928717b8f4a02cd395df1",
-    "src/services/kiln_loot.rs": "6a3d00ce5342f20afb19f5c4b8be38e26c390027b537b099ab980cdf42ee517d",
+    "src/services/kiln_loot.rs": "71f9e3a7badf05ff5d7d45448681309443a5767a5e1756ba9b54f9c93ffe0ef3",
     "src/services/kiln_map.rs": "beba769828bbdedcb96cb945077f13527566fcc2ad4405d9b59a7c9399da286f",
     "src/services/kiln_map_actions.rs": "5ff75ee52859166c0a70bca68fdffc778dd35b3be3c08b521c38f0fc275fc319",
     "src/services/kiln_markers.rs": "dccd07e9e2bbc37710285755e37e3f0220101181d67a3062f1ccbed299a517b5",

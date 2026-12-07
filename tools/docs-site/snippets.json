@@ -73,8 +73,9 @@
     "docs/kiln/services/content.md": { "cover": "listed", "fences": {
       "1": { "wrap": "file" },
       "2": { "wrap": "file" },
-      "10": { "wrap": "method" },
-      "11": { "wrap": "method", "attrs": "[RegistryEntryPoints(RegistryEntryPoint.WorldLoad)]", "method": "public override void OnRegistry(RegistryContext context)", "before": ["if (!Kiln.Registry.Registries.Available) return;", "var registry = Kiln.Registry.Registries.For(context);"], "stubs": ["Dictionary<RegistryId, RegistryId> spells"] }
+      "3": { "wrap": "file" },
+      "11": { "wrap": "method" },
+      "12": { "wrap": "method", "attrs": "[RegistryEntryPoints(RegistryEntryPoint.WorldLoad)]", "method": "public override void OnRegistry(RegistryContext context)", "before": ["if (!Kiln.Registry.Registries.Available) return;", "var registry = Kiln.Registry.Registries.For(context);"], "stubs": ["Dictionary<RegistryId, RegistryId> spells"] }
     } },
     "docs/kiln/services/pets.md": { "cover": "all", "fences": {
       "1": { "skip": "a signature listing of the contract (no bodies, no modifiers), not code" },
@@ -187,7 +188,7 @@
              "method": "public override void OnRegistry(RegistryContext context)",
              "before": ["if (!Kiln.Registry.Registries.Available) return;", "var registry = Kiln.Registry.Registries.For(context);"] }
     } },
-    "docs/kiln/modding/registries/storage.md": { "cover": "all", "fences": { "1": { "wrap": "file" } } },
+    "docs/kiln/modding/registries/storage.md": { "cover": "all", "fences": { "1": { "wrap": "file" }, "2": { "wrap": "file" } } },
     "docs/kiln/modding/registries/stations.md": { "cover": "all", "fences": {
       "1": { "wrap": "method", "attrs": "[RegistryEntryPoints(RegistryEntryPoint.GameStart | RegistryEntryPoint.WorldLoad)]",
              "method": "public override void OnRegistry(RegistryContext context)",

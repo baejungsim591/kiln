@@ -1270,6 +1270,76 @@ void data_only_component_selectors_over_the_whole_base(const std::string& dir) {
           "the first use over the whole base: has lockable still takes the locked chest");
 }
 
+// loot-registry (storage 0.1.2): a pack selecting game:lootchest_* edits the random loot of the loot chests and loot containers. The
+// selector's "has component:randomLootSlotCount" keeps a station out; the edits compose over a data-only start's partial base
+// and over the whole base to the same values (the first use), and a mul with a max never passes its ceiling.
+std::vector<stage::Env::DataFile> loot_chest_sections(const Schema& schema) {
+    const std::string sel = R"({"id": "game:lootchest_*", "has": ["component:randomLootSlotCount"]})";
+    const std::string op = R"({"mul": 2, "max": 8})";
+    return stage::read_sections(
+        "lootmod", "1.0.0",
+        {{"content/l.json", R"({"registry": {"alter": [
+            {"registry": "storage", "select": )" + sel + R"(, "field": "loot.slots.min", "op": )" + op + R"(},
+            {"registry": "storage", "select": )" + sel + R"(, "field": "loot.slots.max", "op": )" + op + R"(},
+            {"registry": "storage", "select": {"id": "game:lootcontainer_*"}, "field": "loot.slots.max", "op": {"add": 1, "max": 8}}]})" + "}"}},
+        schema);
+}
+void data_only_loot_chest_pack(const std::string& dir) {
+    TreeView view = world();
+    auto add = [&](int n, const std::string& name, bool rolls, int lo, int hi) {
+        json comps = json::array({{{"$type", "InventorySetup"}}});
+        if (rolls) {
+            comps.push_back({{"$type", "RandomLootSlotCount"}, {"slotsMin", lo}, {"slotsMax", hi}});
+            comps.push_back({{"$type", "RandomLoot"}, {"disableRandomLoot", false}});
+        }
+        view.add("keen::ecs::TemplateResource", g(n), {{"name", name}, {"components", comps}});
+    };
+    add(420, "Lootchest_Random_Silver", true, 1, 4);   // 1..4 -> 2..8
+    add(421, "Lootchest_Fixed_Five", true, 5, 5);      // 5..5 -> 8..8 (the ceiling)
+    add(422, "Lootchest_Plain_Store", false, 0, 0);    // holds no random loot: the selector's has keeps it out
+    add(423, "Lootcontainer_Corpse", true, 1, 2);      // a loot container: only its maximum changes (2 -> 3)
+    Files files;
+    {
+        stage::Runner first(env_of(&view, &files, dir, &no_sections));
+        first.run({});
+        first.finish({});
+    }
+    stage::Env e = env_of(&view, &files, dir, &loot_chest_sections);
+    e.prepare_live = true;
+    stage::Runner r(std::move(e));
+    stage::LiveHandoff live;
+    r.set_live([&live](const stage::LiveHandoff& h) { live = h; });
+    r.run({});
+    r.finish({});
+    auto number = [](const Result& res, const std::string& id, const std::string& field) -> double {
+        const auto f = res.fields.find({"storage", id, field});
+        return f == res.fields.end() ? -1.0 : f->second.result.as_double();
+    };
+    auto picked = [](const Result& res, const std::string& field) {
+        std::set<std::string> ids;
+        for (const auto& [ref, f] : res.fields)
+            if (ref.registry == "storage" && ref.field == field) ids.insert(ref.id);
+        return ids;
+    };
+    auto check_values = [&](const Result& res, const std::string& when) {
+        check(picked(res, "loot.slots.min") == std::set<std::string>{"game:lootchest_random_silver", "game:lootchest_fixed_five"} &&
+                  picked(res, "loot.slots.max") == std::set<std::string>{"game:lootchest_random_silver", "game:lootchest_fixed_five", "game:lootcontainer_corpse"},
+              when + ": the pack takes the two loot chests that roll, not the plain one: " + std::to_string(picked(res, "loot.slots.min").size()));
+        check(number(res, "game:lootchest_random_silver", "loot.slots.min") == 2 && number(res, "game:lootchest_random_silver", "loot.slots.max") == 8,
+              when + ": 1 to 4 doubled is 2 to 8");
+        check(number(res, "game:lootchest_fixed_five", "loot.slots.min") == 8 && number(res, "game:lootchest_fixed_five", "loot.slots.max") == 8,
+              when + ": 5 doubled stops at the ceiling 8, never 10");
+        check(number(res, "game:lootcontainer_corpse", "loot.slots.max") == 3 && number(res, "game:lootcontainer_corpse", "loot.slots.min") == -1.0,
+              when + ": the corpse container's maximum 2 plus 1, its minimum untouched");
+    };
+    check(live.partial_base && bool(live.prepare), "a data-only start: the whole base waits for a first use");
+    check_values(*live.result, "the start");
+    stage::LiveData data;
+    std::string why;
+    check(live.prepare(&data, &why), "a first use prepares the whole base: " + why);
+    check_values(data.result, "the first use over the whole base");
+}
+
 }  // namespace
 namespace kc::registry::stage {
 std::string cache_family(const Env& env, const map::RegMap& rm, const model::Need& need);
@@ -4788,6 +4858,7 @@ int main(int argc, char** argv) {
         {"generations_from_the_order", [&] { generations_from_the_order(dir); }},
         {"data_only_start_reads_what_it_changes", [&] { data_only_start_reads_what_it_changes(dir); }},
         {"data_only_component_selectors_over_the_whole_base", [&] { data_only_component_selectors_over_the_whole_base(dir); }},
+        {"data_only_loot_chest_pack", [&] { data_only_loot_chest_pack(dir); }},
         {"ownership_cache_keys", [&] { ownership_cache_keys(dir); }}, {"partial_caches_are_bounded", [&] { partial_caches_are_bounded(dir); }},
         {"declared_live_item_references", [&] { declared_live_item_references(dir); }},
         {"declared_live_load_order", [&] { declared_live_load_order(dir); }},

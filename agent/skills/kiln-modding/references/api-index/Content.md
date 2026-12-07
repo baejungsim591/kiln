@@ -742,14 +742,19 @@ enum: Cut, Pierce, Blunt, Fire, Ice, Shroud, Lightning, Poison, Healing, Wood, S
 
 ## LootRoll `0.2.35` — A copied final random-loot context, after the randomLoot registry's table modifiers.
 - `BaseLevel { get; set; } -> float` — Base level after table composition.
+- `HasSlots { get; } -> bool` `upcoming` — True when this Kiln and this game build give the container's random-item count: `LootRoll.SlotsMin`...
 - `Kind { get; } -> LootRollKind` — The generation path, currently `LootRollKind.Container`.
 - `LevelOffset { get; set; } -> float` — Offset added to base.
 - `Opener { get; } -> EntityId` — The actual guest: `EntityId.None` when unknown, or possibly a villager.
+- `Players { get; } -> byte` `upcoming` — The player count the game raises the upper limit by (at least 1).
 - `RangeMax { get; set; } -> float` — The other endpoint of the random offset range.
 - `RangeMin { get; set; } -> float` — One endpoint of the random offset range.
 - `SceneNode { get; } -> uint` — The incoming scene-node id, not a randomLoot registry world-table id.
 - `SetExactLevel(float level) -> void` — Sets base to `level` and offset/range to zero, before the item's later clamp.
 - `SetFloor(float level) -> void` — Raises base so base + offset + min(range endpoints) is at least `level`.
+- `SlotsCap { get; } -> byte` `upcoming` — The container's item slots, which the count never exceeds.
+- `SlotsMax { get; set; } -> byte` `upcoming` — The most random items the container gets before the game adds one per extra player (the upper limit is...
+- `SlotsMin { get; set; } -> byte` `upcoming` — The fewest random items the container gets.
 - `Source { get; } -> EntityId` — The actual rolling container/body; not necessarily the original dead enemy.
 
 ## LootRollHandler `0.2.35` — A synchronous server-world game-job-thread callback.

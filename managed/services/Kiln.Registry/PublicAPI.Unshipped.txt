@@ -1,1 +1,11 @@
 #nullable enable
+[KILNX031]Kiln.Registry.CreatureLoot.SlotsCap.get -> int
+[KILNX031]Kiln.Registry.StorageEntry.Loot.get -> Kiln.Registry.StorageLoot!
+[KILNX031]Kiln.Registry.StorageLoot
+[KILNX031]Kiln.Registry.StorageLoot.Slots.get -> Kiln.Registry.StorageLootSlots!
+[KILNX031]Kiln.Registry.StorageLoot.SlotsCap.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots
+[KILNX031]Kiln.Registry.StorageLootSlots.Max.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots.Max.set -> void
+[KILNX031]Kiln.Registry.StorageLootSlots.Min.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots.Min.set -> void

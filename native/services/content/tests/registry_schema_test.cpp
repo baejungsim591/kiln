@@ -53,6 +53,14 @@ int main() {
     CHECK(s.registry("movement") && s.registry("movement")->field("stepHeight.voxels")->applies == Applies::Now &&
           s.registry("movement")->field("discoveryRange")->applies == Applies::Now && s.registry("movement")->field("slope.sliding")->applies == Applies::Restart &&
           s.registry("movement")->field("slide.downhillFactor")->applies == Applies::WorldLoad && s.registry("movement")->field("fallDamage.lethal")->type == FieldType::Float);
+    // loot-registry: a loot chest's random loot (storage 0.1.2) is read at each opening: now, whole numbers up to the u8 and no more
+    CHECK(s.registry("storage") && s.registry("storage")->field("loot.slots.min")->applies == Applies::Now && s.registry("storage")->field("loot.slots.max")->applies == Applies::Now &&
+          !s.registry("storage")->field("loot.disabled") && s.registry("storage")->field("loot.slots.min")->max && *s.registry("storage")->field("loot.slots.min")->max == 255);
+    // loot-registry lane B: the container's slot count, read-only on storage and creatures (a minimum above it gives no random items)
+    for (const char* reg : {"storage", "creatures"}) {
+        const auto* cap = s.registry(reg) ? s.registry(reg)->field("loot.slotsCap") : nullptr;
+        CHECK(cap && cap->read_only && cap->type == FieldType::Int && cap->applies == Applies::Now && cap->max && *cap->max == 255 && cap->joined_client == "serverOnly");
+    }
     size_t rows = 0;
     for (const auto& g : gen::kRegistries) rows += g.count;
     CHECK(rows == std::size(gen::kFields));

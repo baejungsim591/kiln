@@ -441,6 +441,49 @@ weaponCategoryReference`, `+0x118 blendShapeMask`, `+0x11c hideMask`, `+0x128 im
   **[rt]**: `Kiln_Kitbash_Trade` at `0xc4acc104` registered and listed in that workshop's array. Whether the barter
   screen is the crafting menu config (workshop list at `cfg+0xf098`) is open (client).
 
+### 8.4a How many random items an opened container rolls **[dis] [rt]** (server f0d824be, build 26430253; the program lists also on 3eda8e4e)
+Lane research-loot-rolls (12-07), the disassembly of `0x1ab520`, `0x16ccb0`, `0x16ae30`, `0x16bde0` and three bots-only lab runs.
+- **Where the count comes from.** `random_loot_on_interaction` (`InteractionAcceptedEvent`) is the one program that fills an
+  opened container with random items. It reads the opened entity's `RandomLootSlotCount {slotsMin, slotsMax}`,
+  `RandomLootPlayerScale`, `RandomLoot`, `Level` and `SceneLootNodeId`. The producer `0x1ab520` builds its inputs: min and max
+  are the component's two bytes (defaults 1 and 1 without it), the **cap is `InventorySetup.availableSlotCount`** of the entity
+  (`[rbx+0x52]`, `0x1ab8d9..8f4`), the players are `max(1, RandomLootPlayerScale.playerCount)`.
+- **The count** (the fill `0x16ae30`, called from `0x16ccb0`): U = min(cap, max + players - 1). With U <= 0 or U < min the
+  container gets **no random items** (`0x16b020..02d`); else the count is c = min + i with weight 0.6^|i - (players - 1)| (the
+  constant at `0xbdb5ec`, pow at `0xb65640`), items placed from forwarded special labels counted off. With one player the
+  minimum is the likeliest count (1..4 averages 1.90, 2..8 averages 3.30). So a minimum above the slot count is not clamped:
+  it empties the roll.
+- **Which entity holds the numbers.** A creature: its own `RandomLootSlotCount` (copied from its template at spawn); the body, or
+  the `LootContainer_Enemy_*` it drops (elites and bosses), takes **the creature's** count. A world chest and a placed loot
+  container: the template's value, taken whenever the entity loads (a chest already opened keeps its items, and showed the new
+  bytes after a restart: it keeps no copy of its own). The other loot programs (`spawn_random_loot_on_destroy`,
+  `random_pickup_loot_spawner`, `random_loot_entity_spawner`) never read the component: one roll each.
+- **Templates (kfc over the server's archive).** 1022 templates hold `RandomLootSlotCount`: 312 with an `InventorySetup` (the
+  chests and loot containers): `availableSlotCount` is 8 on 275 of them, 4 on 13 QUEST lore objects, 12 and 10 on two old
+  player chests and 16 to 104 on the other 22; and 710 without one (the creatures: the container their death makes is not in
+  their template, so a creature template has no slot count to read). `InventorySetupOverwrite.genericSlotCount` repeats
+  `genericSlotCount` in every template that has both.
+- **Lab [rt]** (a chest's template edited by a data pack from the start of a fresh world): the five silver-family chests of the
+  scene gave 4 gear vanilla and 11 with every count doubled (`silver_noMultiplayerScaling` 1..1 gave 1, doubled 2..2 gave 2);
+  every container read `availableSlotCount` 8. A lab-spawned entity rolled no items (its tags match no loot item without a scene
+  node), so enemy item counts were never counted: only the doubled bytes on the creature and its drop container.
+- **Lab [rt] 2** (lane loot-registry, 12-07, f0d824be, a pack of storage edits from the start of a fresh world, 40 placed loot
+  containers around a bot, each opened once): `loot.slots.min` = `max` = 2 on `silver_noMultiplayerScaling` gave 2 gear on both
+  chests that were opened (vanilla 1; the entity's component read 02 02 at the opening); `{mul: 2, max: 8}` on the enemy corpse
+  containers put 2 and 8 in their components (read at the opening; the rolls stacked into 1 or 2 slots, never past 8); the registry's
+  own read-back gave `slotsCap` 8 on a silver chest, a wood chest and a goat corpse and 24 on a player chest
+  (`Prop_Decoration_T1_Storage_24`). **`RandomLoot.disableRandomLoot` set from the start on `LootChest_Random_wood` changed
+  nothing**: all six of that chest that were opened gave their 2 or 3 random items (the flag is read by the kill of a creature, not by
+  the fill). **Every player chest holds a `RandomLootSlotCount` of 1..4** (and no `RandomLoot`): the numbers exist and nothing
+  rolls them; 17 of the 24 templates whose slot count is not 8 or 4 are player chests; the other 7 are 5 dev cheat chests (24 to 104), a
+  test chest and a Vukah player template. 80 of the 312 hold no `RandomLoot`, 283 inventory templates (stations, villagers, feeders) hold no count.
+- **Kiln's side** (0.2.0-dev.32.28): `storage.loot.slots.min` and `.max` write the chest or container
+  template's `RandomLootSlotCount` (regmap/common/storage.json, the live back-end: the fill reads the entity's
+  component, taken from the template whenever it loads); storage has no field for `RandomLoot.disableRandomLoot`: the fill
+  never reads it (the kill does, docs/re/creatures.md 6), and the lab confirmed it (Lab 2 above); `loot.slotsCap` on storage and creatures reads
+  `InventorySetup.availableSlotCount` (read-only; a creature template has none, so it reads null there). Kiln refuses nothing about a
+  minimum above the cap (mechanism, not policy); `kiln lint` KL409 points at an absolute minimum or floor above 8.
+
 ## 9. A client world's first steps, and item ids the client does not know (client 26430625) **[dump] [dis] [rt]**
 Evidence: minidumps, kiln.log and the game's log of the crashes.
 
@@ -897,3 +940,39 @@ before unlisten/unload. The host's existing unload steps defer OnUnload while a 
 real chest/body level changes, replication/UI, multiplayer contention, or compatibility with other native hooks.
 Native host tests simulate listener faults; the Windows SEH boundary is cross-built, not exercised under Wine.
 Managed fake-table tests verify callback values, exceptions, capability reporting and unload races, not live play.
+
+### Item count inputs (kiln.loot v2, dev.32.28)
+
+The count of random items a container gets is decided by four bytes of the same generation-input record that R13 points
+at in the seam above (R13 + 8 min, +9 max, +0xa cap, +0xb players). Static evidence, checked on every recorded build by
+`loot_sigdb_test.py` (servers f0d824be, d6037fd6, 3eda8e4e; clients 5d9ef2f1, 9dc2f50d, 20f1d447, 12360f80); the code is
+the same at the same relative offsets on all of them. Offsets below are on server f0d824be (client 5d9ef2f1 in brackets).
+
+- **The record is the producer's stack local.** The producer (`0x1ab520`, [`0x40a220`]) builds it at RSP+0x38 and passes
+  it as the container call's fifth argument (`lea rax,[rsp+0x38]` at +0x718, `mov [rsp+0x20],rax` at +0x72c, the call
+  at +0x731). Defaults `1,1,1,1` (`mov dword [rsp+0x40], 0x1010101`, +0x305); with a `RandomLootSlotCount` on the opened
+  entity: min = its byte 0, max = byte 1, then cap = that entity's `InventorySetup.availableSlotCount` (`[rbx+0x52]`,
+  +0x3d0..0x3d4) and players = max(1, `RandomLootPlayerScale.playerCount`) (+0x400). A write to it changes this opening
+  only; nothing of the game's saved or template data.
+- **The seam's R13 is that pointer all the way to the fill.** Container generation loads it at +0x6a, hands it to the
+  context builder (before the seam; it reads the record's +0, +4, +0x10, +0x14, +0x18, +0x20 and +0x30, never +8..+0xb)
+  and, after the seam, to the **fill** `0x16ae30`
+  [`0x3c72f0`] as its fifth argument (`mov [rsp+0x20], r13` at +0x266, the call at +0x26b). No other instruction after
+  the seam reads R13, and none writes it.
+- **The fill reads the four bytes once after the seam** (`mov rsi,[rbp+0xd0]` at fill +0x1ae, then +0x1c7..+0x1d3), and
+  players once more in its roll loop. It computes `upper = min(cap, max + players - 1)`; when `upper <= 0` or
+  `upper < min` the container gets **no random items** (the same exit as the empty candidate list). Otherwise the count
+  is `min + i`, with `i` weighted by `0.6^|i - (players - 1)|`. With one player the minimum is the likeliest count.
+- sigdb: `@content/LootContextBuilt.fill` captures the call and `content/LootFill`; `@content/LootContextBuilt.inputs`
+  captures the four displacements as `content/loot.inputs.{players,cap,max,min}`; the feature `content.loot_slots` holds
+  them. It is separate from `content.loot_roll`: a build where it does not resolve still serves kiln.loot v1, and the
+  records are then size-36.
+- Lab evidence (research-loot-rolls, 12-07): placed silver chests with min/max doubled by data pack gave 3, 2, 2, 4 gear
+  instead of 1, 1, 1, 1 on a fresh world: the fill does use these bytes.
+- Lab evidence (loot-onroll-v2, one bot, lab server on the dev.32.28 build): a `Content.OnRoll` handler read `min=1 max=2
+  cap=8 players=1` (silver, silver_fog) and `min=1 max=1 cap=8 players=1` (silver_noMultiplayerScaling) and set
+  `SlotsMin = SlotsMax = 2`; each of four placed silver chests then added exactly 2 items, both gear (vanilla on a fresh
+  world: 1 item each, silver_fog 1 to 3). A wood chest the handler left alone read `min=2 max=3` and gave 3. After the
+  opening the entity's own `RandomLootSlotCount` was unchanged (01 02 / 01 01): the record is the producer's stack
+  local, so the write affects that one opening only. Not exercised: a minimum above the cap (the chest the probe picked
+  for it had already unloaded when the bot got there); that result is from the fill code above.

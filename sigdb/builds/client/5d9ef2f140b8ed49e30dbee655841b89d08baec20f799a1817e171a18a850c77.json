@@ -62,9 +62,9 @@
     }
   },
   "declared": {
-    "symbols": 1918,
-    "constants": 1989,
-    "features": 428
+    "symbols": 1940,
+    "constants": 2012,
+    "features": 431
   },
   "features": {
     "abilities.attributes": true,
@@ -145,6 +145,7 @@
     "content.loot": true,
     "content.loot_new": true,
     "content.loot_roll": true,
+    "content.loot_slots": true,
     "content.new": true,
     "content.recipe_menu": true,
     "content.recipe_ui": true,
@@ -247,6 +248,7 @@
     "map.fog": true,
     "map.fog.reveal": true,
     "map.hover": true,
+    "map.layers": true,
     "map.markers.refresh": true,
     "map.open": true,
     "map.tabs": true,
@@ -453,6 +455,7 @@
     "ui.menu_page": false,
     "ui.menu_page_sound": true,
     "ui.menu_scroll": false,
+    "ui.native_images": true,
     "ui.popups": true,
     "ui.screen_rows.AltarUpgrade": true,
     "ui.screen_rows.FlameAltar": true,
@@ -713,6 +716,7 @@
     "content/LocaSlotFind": "0x1216280",
     "content/LootContainerGenerate": "0x3c9170",
     "content/LootContextBuilt": "0x3c924b",
+    "content/LootFill": "0x3c72f0",
     "content/LootFind": "0xe887a0",
     "content/LootItems": "0xe96190",
     "content/LootStackBuilder": "0x3c7ab0",
@@ -1118,6 +1122,7 @@
     "quests/QuestRewardPaid": "0x41b935",
     "quests/StaticPlayerFind": "0x121a820",
     "quests/StaticWorldFind": "0x121a950",
+    "render/UploadHeapAlloc": "0xfc6c60",
     "render/client.CameraWritten": "0x3af578",
     "repl/AckReceive": "0x9c6140",
     "repl/ClientMachineDispatch": "0x874f7e",
@@ -1407,6 +1412,7 @@
     "ui/AmmoPick": "0x40c150",
     "ui/AmmoSelectAction": "0x40cf00",
     "ui/AmmoSelectReturn": "0x3afa7a",
+    "ui/BindImage": "0x10345a0",
     "ui/CenterMessagePush": "0xd92b30",
     "ui/ChestFooter": "0xc3a440",
     "ui/ChestWindow": "0xb9d0f0",
@@ -1450,6 +1456,7 @@
     "ui/DetailStatsBlockCall": "0xc11924",
     "ui/DetailStatsBuild": "0xb1e350",
     "ui/DetailStatsModel": "0xc110d5",
+    "ui/DrawImageSubUv": "0x11aa4d0",
     "ui/EntityAltarGate": "0xbc3fa6",
     "ui/EntityAltarGateExit": "0xbc6e33",
     "ui/EntityAltarPages": "0xbc3fb3",
@@ -1569,6 +1576,7 @@
     "ui/GemForgeSwitch": "0xc61135",
     "ui/GemForgeWeaponsCall": "0xcaffd3",
     "ui/GemForgeWeaponsMask": "0xcafc89",
+    "ui/GetUiDrawList": "0x11b6a90",
     "ui/HeldFuelStore": "0x2bbb75",
     "ui/HeldItemCapture": "0x2bbb70",
     "ui/HeldPideStore": "0x2bba45",
@@ -1576,6 +1584,7 @@
     "ui/HudMenuCloseTest": "0xbe9ed6",
     "ui/HudMenuTabRead": "0xbe93ab",
     "ui/HudStatus": "0xc68c60",
+    "ui/ImageUpload": "0x1032130",
     "ui/ItemDetail": "0xc109f0",
     "ui/ItemSlot": "0xc046c0",
     "ui/ItemSlotResult": "0xc05307",
@@ -1589,10 +1598,14 @@
     "ui/MainMenuSettingsA": "0xc2b454",
     "ui/MainMenuSettingsB": "0xc2bab2",
     "ui/MapCanvasDraw": "0xd7c690",
+    "ui/MapCanvasDrawReturn": "0xc36406",
     "ui/MapCenteringOpen": "0xc2ecad",
+    "ui/MapFogLayer": "0xd7d8f7",
     "ui/MapHoverRead": "0xc2eea0",
     "ui/MapHoverTest": "0xc36566",
+    "ui/MapPinLayer": "0xc349be",
     "ui/MapRebuildMarkers": "0xda4770",
+    "ui/MapTerrainLayer": "0xd7d1ce",
     "ui/MapViewFocus": "0xd91440",
     "ui/NativeTextDraw": "0xb25160",
     "ui/NativeTextLine": "0xb1da10",
@@ -1614,6 +1627,8 @@
     "ui/SlotBarDraw": "0xc05895",
     "ui/SlotGeometry": "0xc05433",
     "ui/StatValueDraw": "0xc2ddd0",
+    "ui/SubLayerPop": "0xa414b0",
+    "ui/SubLayerPush": "0xa3f0e0",
     "ui/SystemMenuColumnOpened": "0xcd626d",
     "ui/SystemMenuEntry": "0xcb47f0",
     "ui/TooltipColorRecipe": "0xc115d6",
@@ -1622,12 +1637,16 @@
     "ui/UiChildFrame": "0xa3cbd0",
     "ui/UiFrameEnd": "0xa40080",
     "ui/UiFrameState": "0x11a06e0",
+    "ui/UiGlobal": "0x283f408",
+    "ui/UiImageRegister": "0x11a2ab0",
+    "ui/UiImageUnregister": "0x11a6180",
     "ui/UiNodeAlign": "0x11ced70",
     "ui/UiNodeMargins": "0x11cf100",
     "ui/UiNodeRect": "0x11b67d0",
     "ui/UiNodeSize": "0x11cf360",
     "ui/UiPlate": "0xb82d20",
     "ui/UiPlaySound": "0xa4f310",
+    "ui/UiRegistryDestroy": "0x11a5e30",
     "ui/UiScopeOpen": "0xa3cb10",
     "ui/UiStateIsNew": "0x11bad80",
     "ui/UiStateNop": "0xa3b900",
@@ -2041,6 +2060,10 @@
     "content/loca.special": "0x18",
     "content/loot.accepted_host.rsp": "0x3508",
     "content/loot.context.rbp_disp8": "0x80",
+    "content/loot.inputs.cap": "0xa",
+    "content/loot.inputs.max": "0x9",
+    "content/loot.inputs.min": "0x8",
+    "content/loot.inputs.players": "0xb",
     "content/loot.items": "0x14",
     "content/loot.level.base": "0x3c0",
     "content/loot.level.offset": "0x3c4",
@@ -2352,6 +2375,10 @@
     "map/fog.texels": "0x18",
     "map/fog.tile_shift": "0xa",
     "map/fog.tiles": "0x8",
+    "map/layer.below_fog": "0x81",
+    "map/layer.fog": "0x82",
+    "map/layer.icons": "0x83",
+    "map/layer.terrain": "0x80",
     "map/menu.tab": "0x31e88",
     "map/menu.tab_last": "0x6",
     "map/screen.hovered": "0x20",
@@ -2755,6 +2782,8 @@
     "render/device.frame_next": "0x568",
     "render/device.frame_submitted": "0x570",
     "render/device.frames_in_flight": "0x440",
+    "render/device.upload_heap": "0x5d0",
+    "render/heap.limit": "0x10",
     "render/renderer.graph_owner": "0xe30",
     "repl/ctx.player_pool": "0x8da20",
     "repl/ctx.state_map": "0x858",
@@ -3239,6 +3268,9 @@
     "ui/compass.half_span_mrad": "0x550",
     "ui/compass.quarter": "0x13a",
     "ui/compass.y": "0x2c",
+    "ui/ctx.draw_list": "0x6ce0",
+    "ui/ctx.kind": "0x8",
+    "ui/ctx.kind_draw": "0x4",
     "ui/data.craft_recipe": "0x31ed8",
     "ui/data.loca_pool": "0x33ce8",
     "ui/data.station_recipe": "0x31ed0",
@@ -3370,6 +3402,8 @@
     "ui/hintpad.x": "0x8",
     "ui/hintpad.y": "0x7",
     "ui/hud.no_ui": "0x33",
+    "ui/image.format_rgba8": "0x25",
+    "ui/image.usage_tile": "0x46",
     "ui/list.bar": "0xe0",
     "ui/list.bar_cfg_a": "0x124",
     "ui/list.bar_cfg_a_hi": "0x134",
@@ -3392,7 +3426,10 @@
     "ui/model.stride": "0x8f70",
     "ui/model.views": "0x2d8",
     "ui/model.viewsCount": "0x2e0",
+    "ui/node.owner": "0x50",
     "ui/node.rect": "0x114",
+    "ui/node.ui": "0x50",
+    "ui/owner.ctx": "0x18",
     "ui/params.tail": "0xf4",
     "ui/play.balancing": "0x4667d8",
     "ui/play.health": "0x578",
@@ -3415,6 +3452,10 @@
     "ui/pregame.main_menu": "0x8",
     "ui/pregame.page": "0x24c",
     "ui/pregame.page_credits": "0x6",
+    "ui/registry.bind_base": "0x35300",
+    "ui/registry.bind_count": "0x35304",
+    "ui/registry.owner": "0x10",
+    "ui/registry.pool": "0x35360",
     "ui/scope.node": "0x8",
     "ui/screen_rows.AltarUpgrade.value_frame": "0x430",
     "ui/screen_rows.AltarUpgrade.value_list": "0x140",
@@ -3467,6 +3508,7 @@
     "ui/tt.smallFlags": "0x2e0",
     "ui/tt.smallSize": "0x10b9c",
     "ui/ui.config": "0xc8",
+    "ui/ui.ctx": "0x18",
     "ui/ui.data": "0xd0",
     "ui/view.count": "0x10",
     "ui/view.durability": "0x18",
@@ -6754,21 +6796,29 @@
       "evidence": "resolved offline (tools/sigport/build_record.py)",
       "symbols": {
         "@content/LootContextBuilt.call": "static",
+        "@content/LootContextBuilt.fill": "static",
+        "@content/LootContextBuilt.inputs": "static",
         "@content/LootContextBuilt.levels": "static",
         "content/LootContainerGenerate": "static",
         "content/LootContextBuilt": "static",
+        "content/LootFill": "static",
         "content/LootStackBuilder": "static"
       },
       "constants": {
         "content/loot.accepted_host.rsp": "static",
         "content/loot.context.rbp_disp8": "static",
+        "content/loot.inputs.cap": "static",
+        "content/loot.inputs.max": "static",
+        "content/loot.inputs.min": "static",
+        "content/loot.inputs.players": "static",
         "content/loot.level.base": "static",
         "content/loot.level.offset": "static",
         "content/loot.level.range_max": "static",
         "content/loot.level.range_min": "static"
       },
       "features": {
-        "content.loot_roll": "static"
+        "content.loot_roll": "static",
+        "content.loot_slots": "static"
       }
     },
     "map-control": {
@@ -6825,6 +6875,33 @@
       },
       "features": {
         "map.hover": "static"
+      }
+    },
+    "map-layers": {
+      "level": "static",
+      "date": "2026-12-07",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "@ui/SubLayerPop.body": "static",
+        "ui/DrawImageSubUv": "static",
+        "ui/MapCanvasDrawReturn": "static",
+        "ui/MapFogLayer": "static",
+        "ui/MapPinLayer": "static",
+        "ui/MapTerrainLayer": "static",
+        "ui/SubLayerPop": "static",
+        "ui/SubLayerPush": "static",
+        "ui/UiGlobal": "static"
+      },
+      "constants": {
+        "map/layer.below_fog": "static",
+        "map/layer.fog": "static",
+        "map/layer.icons": "static",
+        "map/layer.terrain": "static",
+        "ui/node.owner": "static",
+        "ui/owner.ctx": "static"
+      },
+      "features": {
+        "map.layers": "static"
       }
     },
     "map-native": {
@@ -6915,6 +6992,41 @@
       },
       "features": {
         "markers.game_identity": "static"
+      }
+    },
+    "native-images": {
+      "level": "static",
+      "date": "2026-12-07",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "@render/UploadHeapLimit": "static",
+        "@ui/DrawImageSubUv.path": "static",
+        "@ui/UiImageBind": "static",
+        "render/UploadHeapAlloc": "static",
+        "ui/BindImage": "static",
+        "ui/GetUiDrawList": "static",
+        "ui/ImageUpload": "static",
+        "ui/UiImageRegister": "static",
+        "ui/UiImageUnregister": "static",
+        "ui/UiRegistryDestroy": "static"
+      },
+      "constants": {
+        "render/device.upload_heap": "static",
+        "render/heap.limit": "static",
+        "ui/ctx.draw_list": "static",
+        "ui/ctx.kind": "static",
+        "ui/ctx.kind_draw": "static",
+        "ui/image.format_rgba8": "static",
+        "ui/image.usage_tile": "static",
+        "ui/node.ui": "static",
+        "ui/registry.bind_base": "static",
+        "ui/registry.bind_count": "static",
+        "ui/registry.owner": "static",
+        "ui/registry.pool": "static",
+        "ui/ui.ctx": "static"
+      },
+      "features": {
+        "ui.native_images": "static"
       }
     },
     "net": {

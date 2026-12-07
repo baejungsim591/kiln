@@ -3,7 +3,7 @@
 #nullable enable
 namespace Kiln.Registry;
 
-/// <summary>An entry of the storage registry. What a base's containers give its crafting: which placed containers count as the base's crafting stock (the linked storage a station's fill and crafting from base storage take from), which of them take area deposits, and which placed things are its water sources. Entries are the game's templates of containers (anything placed or spawned with an inventory: chests, production stations, villagers, loot containers) and of water sources. A crafting stock container counts for the base it stands in: the base's build zone is its reach (balance.buildzoneSizesPerAltarLevel).</summary>
+/// <summary>An entry of the storage registry. What a base's containers give its crafting: which placed containers count as the base's crafting stock (the linked storage a station's fill and crafting from base storage take from), which of them take area deposits, and which placed things are its water sources; and the random loot the world's loot chests and loot containers give when they are opened (loot). Entries are the game's templates of containers (anything placed or spawned with an inventory: chests, production stations, villagers, loot containers) and of water sources. A crafting stock container counts for the base it stands in: the base's build zone is its reach (balance.buildzoneSizesPerAltarLevel).</summary>
 [global::System.Diagnostics.CodeAnalysis.Experimental("KILNX031", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/registries/storage.md")]
 public sealed partial class StorageEntry : IRegistryEntry
 {
@@ -40,6 +40,42 @@ public sealed partial class StorageEntry : IRegistryEntry
     /// <summary>The entry is one of its base's water sources while it holds water (the game's wells and water barrels): a seedling bed's or a recipe's water comes from it.</summary>
     [RegistryField("storage.water", RegistryApplies.Restart, JoinedClient = "serverOnly")]
     public bool Water => RegistryCells.Bool(_c, StorageFields.Water, _i);
+
+    /// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.</summary>
+    public StorageLoot Loot => new(_c, _i);
+}
+
+/// <summary>How many random loot rolls opening the container gives: a number from min to max.</summary>
+[global::System.Diagnostics.CodeAnalysis.Experimental("KILNX031", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/registries/storage.md")]
+public sealed partial class StorageLootSlots
+{
+    private readonly IRegistryCells _c;
+    private readonly int _i;
+    internal StorageLootSlots(IRegistryCells cells, int index) { _c = cells; _i = index; }
+
+    /// <summary>The fewest random loot rolls. Above the container's slot count the container gives no random items at all, so a change that can pass it needs a ceiling ("op": {"mul": 2, "max": 8}).</summary>
+    [RegistryField("storage.loot.slots.min", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    public int Min { get => RegistryCells.Int(_c, StorageFields.LootSlotsMin, _i); set => RegistryCells.Set(_c, StorageFields.LootSlotsMin, _i, value); }
+
+    /// <summary>The most random loot rolls. In multiplayer the game may add rolls on top of it, never past the container's slot count.</summary>
+    [RegistryField("storage.loot.slots.max", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    public int Max { get => RegistryCells.Int(_c, StorageFields.LootSlotsMax, _i); set => RegistryCells.Set(_c, StorageFields.LootSlotsMax, _i, value); }
+}
+
+/// <summary>The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with "has": ["component:randomLootSlotCount"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.</summary>
+[global::System.Diagnostics.CodeAnalysis.Experimental("KILNX031", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/registries/storage.md")]
+public sealed partial class StorageLoot
+{
+    private readonly IRegistryCells _c;
+    private readonly int _i;
+    internal StorageLoot(IRegistryCells cells, int index) { _c = cells; _i = index; }
+
+    /// <summary>How many random loot rolls opening the container gives: a number from min to max.</summary>
+    public StorageLootSlots Slots => new(_c, _i);
+
+    /// <summary>The container's slot count (the inventory slots its template gives it): the most random items the game puts in it, and the number slots.min must not pass, or it rolls no random items at all (never a clamped few). 8 on 275 of the 312 templates that have a slots count, 4 on 13 quest lore objects, and 10 to 104 on the other 24 (the players' own chests and a few cheat and test chests); read-only, null for an entry without an inventory. kiln lint (KL409) can only judge a minimum against 8.</summary>
+    [RegistryField("storage.loot.slotsCap", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    public int SlotsCap => RegistryCells.Int(_c, StorageFields.LootSlotsCap, _i);
 }
 
 internal static class StorageFields
@@ -47,4 +83,7 @@ internal static class StorageFields
     internal const int CraftingStock = 0x00130001;
     internal const int AreaDeposit = 0x00130002;
     internal const int Water = 0x00130003;
+    internal const int LootSlotsMin = 0x00130004;
+    internal const int LootSlotsMax = 0x00130005;
+    internal const int LootSlotsCap = 0x00130006;
 }

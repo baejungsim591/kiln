@@ -452,7 +452,7 @@
         {
           "symbol": "content/LootContextBuilt",
           "mode": "steer",
-          "at": "native/services/content/loot_roll.cpp:168"
+          "at": "native/services/content/loot_roll.cpp:195"
         }
       ],
       "writes": [
@@ -469,15 +469,57 @@
             "content/loot.level.range_min",
             "content/loot.level.range_max"
           ],
-          "at": "native/services/content/loot_roll.cpp:69-71"
+          "at": "native/services/content/loot_roll.cpp:77-79"
         }
       ],
       "api": [
         "LootRoll"
       ],
       "evidence": [
-        "native/services/content/loot_roll.cpp:57-71",
-        "native/services/content/loot_roll.cpp:126-172"
+        "native/services/content/loot_roll.cpp:65-81",
+        "native/services/content/loot_roll.cpp:152-201"
+      ],
+      "confidence": "checked"
+    },
+    "content.loot_slots": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "server",
+        "client"
+      ],
+      "producer": "kiln.loot",
+      "class": 4,
+      "inputs": {
+        "capabilities": [
+          "content.loot_roll"
+        ]
+      },
+      "writes": [
+        {
+          "what": "the container's random-item count (the min and max bytes of the producer's generation-input record, which the fill reads after the seam) edited by kiln.loot v2 listeners; cap and players are read-only",
+          "via": [
+            "content/LootContextBuilt",
+            "content/LootFill"
+          ],
+          "constants": [
+            "content/loot.inputs.min",
+            "content/loot.inputs.max",
+            "content/loot.inputs.cap",
+            "content/loot.inputs.players"
+          ],
+          "at": "native/services/content/loot_roll.cpp:78-80"
+        }
+      ],
+      "api": [
+        "LootRoll.SlotsMin",
+        "LootRoll.SlotsMax",
+        "LootRoll.SlotsCap",
+        "LootRoll.Players",
+        "LootRoll.HasSlots"
+      ],
+      "evidence": [
+        "native/services/content/loot_roll.cpp:137-149",
+        "sigdb/symbols/server.d/loot.json:30-41"
       ],
       "confidence": "checked"
     },
@@ -1388,7 +1430,7 @@
           "constants": [
             "content/loot.level.base"
           ],
-          "at": "native/services/content/loot_roll.cpp:69-71"
+          "at": "native/services/content/loot_roll.cpp:77-79"
         }
       ],
       "api": [
@@ -1396,7 +1438,7 @@
       ],
       "evidence": [
         "native/core/abi/services/kiln_loot.h:1-12",
-        "native/services/content/loot_roll.cpp:96-122"
+        "native/services/content/loot_roll.cpp:106-132"
       ],
       "confidence": "checked"
     },

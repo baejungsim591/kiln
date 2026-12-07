@@ -690,7 +690,9 @@ int main(int argc, char** argv) {
             CHECK(one.mapping("movement", "slide.downhillFactor", &why) == Mapping::Unproven && why.find("no game code reads") != std::string::npos);
             CHECK(one.mapping("movement", "slope.steepFloor", &why) == Mapping::Unproven && why.find("no game code reads") != std::string::npos);
             // unproven: items.fuel.burnTime, the five perks.damage rows the game never reads from a perk (G11: the other nine traced),
-            // and the six movement rows no game code reads (five slide values, slope.steepFloor)
+            // and the six movement rows no game code reads (five slide values, slope.steepFloor); review-loot: storage has no
+            // loot.disabled row (dropped: the fill an opened container runs never reads the flag)
+            CHECK(one.mapping("storage", "loot.disabled", &why) == Mapping::Unmapped);
             // 0.2.0-dev.32.2 (client-looks): on the client, also the unproven rows of the registries a player's own game owns (no
             // game code reads them: difficultyUi's durability and worldRefreshTime, ...)
             // 0.2.0-dev.32.2 (abilities costs): four cost kinds no entry on this game build carries, so the lab has nothing to round-trip;

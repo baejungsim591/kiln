@@ -14,14 +14,19 @@ public enum LootRollKind : uint
     Container = 1,
 }
 
-/// <summary>A copied final random-loot context, after the randomLoot registry's table modifiers. Only the four level
-/// floats are writable. The item's own level range clamps the resulting item later. Since 0.2.0-dev.32.2.</summary>
+/// <summary>A copied final random-loot context, after the randomLoot registry's table modifiers. The four level floats
+/// are writable, and so are <see cref="SlotsMin"/> and <see cref="SlotsMax"/> (how many random items the container
+/// gets) when <see cref="HasSlots"/>. The item's own level range clamps the resulting item later. Since 0.2.0-dev.32.2;
+/// the item count since 0.2.0-dev.32.28.</summary>
 public struct LootRoll
 {
     private float _baseLevel, _levelOffset, _rangeMin, _rangeMax;
+    private byte _slotsMin, _slotsMax, _slotsCap, _players;
+    private bool _hasSlots;
 
     internal LootRoll(EntityId source, EntityId opener, uint sceneNode, LootRollKind kind,
-        float baseLevel, float levelOffset, float rangeMin, float rangeMax)
+        float baseLevel, float levelOffset, float rangeMin, float rangeMax,
+        bool hasSlots = false, byte slotsMin = 0, byte slotsMax = 0, byte slotsCap = 0, byte players = 0)
     {
         Source = source;
         Opener = opener;
@@ -31,6 +36,11 @@ public struct LootRoll
         _levelOffset = levelOffset;
         _rangeMin = rangeMin;
         _rangeMax = rangeMax;
+        _hasSlots = hasSlots;
+        _slotsMin = slotsMin;
+        _slotsMax = slotsMax;
+        _slotsCap = slotsCap;
+        _players = players;
     }
 
     /// <summary>The actual rolling container/body; not necessarily the original dead enemy.</summary>
@@ -55,6 +65,32 @@ public struct LootRoll
     /// <summary>The other endpoint of the random offset range. Finite negative values and reversed ranges are allowed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is NaN or infinity.</exception>
     public float RangeMax { get => _rangeMax; set => _rangeMax = Finite(value, nameof(value)); }
+
+    /// <summary>True when this Kiln and this game build give the container's random-item count: <see cref="SlotsMin"/>,
+    /// <see cref="SlotsMax"/>, <see cref="SlotsCap"/> and <see cref="Players"/>. False on a Kiln older than 0.2.0-dev.32.28
+    /// and on a game build where Kiln could not verify the game's inputs; the level floats still work there. Check it
+    /// before using any of the four, which refuse with <see cref="NotSupportedException"/> while it is false. Since
+    /// 0.2.0-dev.32.28.</summary>
+    public readonly bool HasSlots => _hasSlots;
+
+    /// <summary>The fewest random items the container gets. Kiln does not clamp it: a value above
+    /// <see cref="SlotsCap"/> (or above the upper limit, <c>min(SlotsCap, SlotsMax + Players - 1)</c>) gives the container
+    /// NO random items at all. Any byte is accepted. Since 0.2.0-dev.32.28.</summary>
+    /// <exception cref="NotSupportedException"><see cref="HasSlots"/> is false.</exception>
+    public byte SlotsMin { readonly get => RequireSlots(_slotsMin); set => _slotsMin = RequireSlots(value); }
+    /// <summary>The most random items the container gets before the game adds one per extra player (the upper limit is
+    /// <c>min(SlotsCap, SlotsMax + Players - 1)</c>); with one player the roll is <see cref="SlotsMin"/> to
+    /// <see cref="SlotsMax"/>, the lower counts likelier. For an exact count set <see cref="SlotsMin"/> and this to the same
+    /// value, at or below <see cref="SlotsCap"/>. Kiln does not clamp it. Any byte is accepted. Since 0.2.0-dev.32.28.</summary>
+    /// <exception cref="NotSupportedException"><see cref="HasSlots"/> is false.</exception>
+    public byte SlotsMax { readonly get => RequireSlots(_slotsMax); set => _slotsMax = RequireSlots(value); }
+    /// <summary>The container's item slots, which the count never exceeds. Read-only. Since 0.2.0-dev.32.28.</summary>
+    /// <exception cref="NotSupportedException"><see cref="HasSlots"/> is false.</exception>
+    public readonly byte SlotsCap => RequireSlots(_slotsCap);
+    /// <summary>The player count the game raises the upper limit by (at least 1). Read-only; not a list of players.
+    /// Since 0.2.0-dev.32.28.</summary>
+    /// <exception cref="NotSupportedException"><see cref="HasSlots"/> is false.</exception>
+    public readonly byte Players => RequireSlots(_players);
 
     /// <summary>Sets base to <paramref name="level"/> and offset/range to zero, before the item's later clamp.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The level is NaN or infinity; no values are changed.</exception>
@@ -96,6 +132,17 @@ public struct LootRoll
 
     private static float Finite(float value, string name) => float.IsFinite(value)
         ? value : throw new ArgumentOutOfRangeException(name, value, "Loot level inputs must be finite");
+
+    private readonly byte RequireSlots(byte value) => _hasSlots ? value : throw new NotSupportedException(
+        "LootRoll: the container's item count is not available (check LootRoll.HasSlots): this Kiln is older than 0.2.0-dev.32.28 or this game build is not verified for it");
+
+    // What the dispatcher commits: only a record that still has the count (a handler may assign default) writes it back.
+    internal readonly bool TryGetCount(out byte min, out byte max)
+    {
+        min = _slotsMin;
+        max = _slotsMax;
+        return _hasSlots;
+    }
 }
 
 /// <summary>A synchronous server-world game-job-thread callback. Be fast and deterministic: no blocking, awaiting,
@@ -109,7 +156,9 @@ public static unsafe partial class Content
     /// thread after randomLoot registry composition and before level consumption; the item's own level range still
     /// clamps the result later. The opener may be None or a villager: check Players before treating it as a player,
     /// and use captured scalar/snapshot state rather than tick-thread APIs in the handler. Handlers must be fast and
-    /// deterministic: no blocking, awaiting or retained call state. Values compose in registration order; exceptions
+    /// deterministic: no blocking, awaiting or retained call state. Since 0.2.0-dev.32.28 a handler can also change how
+    /// many random items the container gets (<see cref="LootRoll.SlotsMin"/>, <see cref="LootRoll.SlotsMax"/>, when
+    /// <see cref="LootRoll.HasSlots"/>). Values compose in registration order; exceptions
     /// preserve the previous values and are logged once per mod. Dispose to close admission and unlisten; unload does
     /// so automatically, deferring OnUnload while a handler is in flight. Since 0.2.0-dev.32.2.</summary>
     /// <exception cref="NotSupportedException">kiln.loot is missing or its hook is not installed; the message says why.</exception>
@@ -130,7 +179,11 @@ internal static unsafe class LootNative
     {
         public uint Size, Source, Opener, SceneNode, Kind;
         public float BaseLevel, LevelOffset, RangeMin, RangeMax;
+        // v2: only valid when Size >= V2Size. A v1 core's record is 36 bytes: never read or write these then.
+        public byte SlotsMin, SlotsMax, SlotsCap, Players;
     }
+
+    internal const uint V1Size = 36, V2Size = 40;  // the record sizes (native/core/abi/services/kiln_loot.h)
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Status
@@ -154,6 +207,7 @@ internal static unsafe class LootNative
 
     internal static (bool Installed, CapabilityReason Cause, string Reason) Availability(out Table* table)
     {
+        // Version 1 on purpose: OnRoll works on every core; the item count is gated per record by its size (HasSlots).
         table = Services.Get<Table>("kiln.loot", 1);
         if (table == null) return (false, CapabilityReason.ServiceMissing, "kiln.loot is not loaded or its table is older than v1");
         if (table->Header.Version < 1 || table->Listen == null || table->Unlisten == null || table->GetStatus == null)
@@ -277,7 +331,7 @@ internal static unsafe class LootDispatch
         var outer = ModContext.CurrentMod;
         try
         {
-            if (native == null || native->Size < sizeof(LootNative.Roll) || native->Kind != (uint)LootRollKind.Container ||
+            if (native == null || native->Size < LootNative.V1Size || native->Kind != (uint)LootRollKind.Container ||
                 !Entries.TryGetValue((long)user, out var entry)) return;
             Interlocked.Increment(ref entry.State.Inflight);
             try
@@ -287,15 +341,28 @@ internal static unsafe class LootDispatch
                 _inside++;
                 try
                 {
-                    var roll = new LootRoll(new EntityId(native->Source), new EntityId(native->Opener),
-                        native->SceneNode, (LootRollKind)native->Kind, native->BaseLevel, native->LevelOffset,
-                        native->RangeMin, native->RangeMax);
+                    // The core's record size says whether it has the item-count bytes (v2); a v1-sized record has none.
+                    var counted = native->Size >= LootNative.V2Size;
+                    var roll = counted
+                        ? new LootRoll(new EntityId(native->Source), new EntityId(native->Opener),
+                            native->SceneNode, (LootRollKind)native->Kind, native->BaseLevel, native->LevelOffset,
+                            native->RangeMin, native->RangeMax, true, native->SlotsMin, native->SlotsMax,
+                            native->SlotsCap, native->Players)
+                        : new LootRoll(new EntityId(native->Source), new EntityId(native->Opener),
+                            native->SceneNode, (LootRollKind)native->Kind, native->BaseLevel, native->LevelOffset,
+                            native->RangeMin, native->RangeMax);
                     entry.Handler(ref roll);
-                    // Commit only after success; never copy the record's identity fields back to native.
+                    // Commit only after success; never copy the record's identity fields back to native. The item
+                    // count's min and max only (cap and players are read-only), and only into a record that has them.
                     native->BaseLevel = roll.BaseLevel;
                     native->LevelOffset = roll.LevelOffset;
                     native->RangeMin = roll.RangeMin;
                     native->RangeMax = roll.RangeMax;
+                    if (counted && roll.TryGetCount(out var slotsMin, out var slotsMax))
+                    {
+                        native->SlotsMin = slotsMin;
+                        native->SlotsMax = slotsMax;
+                    }
                 }
                 catch (Exception error)
                 {

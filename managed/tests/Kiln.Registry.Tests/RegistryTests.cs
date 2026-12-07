@@ -552,6 +552,34 @@ public class RegistryTests
         Assert.Null(typeof(BalanceEntry).GetProperty(nameof(BalanceEntry.PlayerLevelMax))!.GetCustomAttribute<RegistryFieldAttribute>());
     }
 
+    // loot-registry: the random loot of loot chests and loot containers (storage 0.1.2) with the container's slot count read-only on
+    // storage and creatures (creatures 0.1.3): whole numbers 0 to 255 and no other limit of Kiln's, applied now, the server's alone
+    [Fact]
+    public void StorageLootFieldsAndTheSlotCount()
+    {
+        Assert.Equal("0.1.2", RegistrySchema.Versions["storage"]);
+        Assert.Equal("0.1.3", RegistrySchema.Versions["creatures"]);
+        foreach (var field in new[] { "storage.loot.slots.min", "storage.loot.slots.max" })
+        {
+            var spec = RegistrySchema.Find(field)!;
+            Assert.Equal((RegistryFieldType.Int, RegistryApplies.Now, false, "serverOnly"), (spec.Type, spec.Applies, spec.ReadOnly, spec.JoinedClient));
+            Assert.Equal(0.0, spec.Min);
+            Assert.Equal(255.0, spec.Max);
+        }
+        // review-loot: no storage.loot.disabled (the open fill never reads the flag; dropped before release)
+        Assert.Null(RegistrySchema.Find("storage.loot.disabled"));
+        Assert.Null(typeof(StorageLoot).GetProperty("Disabled"));
+        foreach (var field in new[] { "storage.loot.slotsCap", "creatures.loot.slotsCap" })
+        {
+            var spec = RegistrySchema.Find(field)!;
+            Assert.True(spec.ReadOnly, field);
+            Assert.Equal((RegistryFieldType.Int, "serverOnly"), (spec.Type, spec.JoinedClient));
+        }
+        Assert.Null(typeof(StorageLoot).GetProperty(nameof(StorageLoot.SlotsCap))!.SetMethod);  // read-only: no setter
+        Assert.Null(typeof(CreatureLoot).GetProperty(nameof(CreatureLoot.SlotsCap))!.SetMethod);
+        Assert.NotNull(typeof(StorageLootSlots).GetProperty(nameof(StorageLootSlots.Min))!.SetMethod);
+    }
+
     [Fact]
     public void ReadOnlyFieldsHaveNoSetter()
     {

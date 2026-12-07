@@ -3,7 +3,7 @@
   "registrySchema": 1,
   "registry": "creatures",
   "typeName": "Creature",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "stability": "experimental",
   "experimentalId": "KILNX031",
   "doc": "Every creature the game defines: enemies, wildlife, farm animals and villagers: their level, faction, size, health and damage scaling, resistances, speeds, random loot, the enemy's sight, and a wild animal's taming (tameable, steps, favourite bait). An edit is global: every creature of the entry, now or later, as the field says.",
@@ -369,6 +369,14 @@
               "joinedClient": "serverOnly"
             }
           }
+        },
+        "slotsCap": {
+          "type": "int",
+          "readOnly": true,
+          "min": 0,
+          "max": 255,
+          "doc": "The slot count of the creature's own inventory, when its template has one, which is nearly never: the container a kill leaves is made at the kill, not held by the template, and holds 8 slots (a minimum above the container's slot count rolls no random items at all, never a clamped few). Read-only, null for a creature without an inventory; kiln lint (KL409) judges loot.slots.min against 8.",
+          "joinedClient": "serverOnly"
         }
       }
     },

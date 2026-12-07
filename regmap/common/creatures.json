@@ -449,6 +449,15 @@
       "read": "now",
       "backend": "live",
       "evidence": "docs/kiln/services/creatures.md Sight and aggro and docs/re/creatures.md 1.3, 1.4 and 16: the sight check of enemy_combat_targets reads combatCommitmentSetup (view.range x nightRangeFactor at night, x waterRangeFactor in water, x knownTargetsRangeFactor for a known target, within view.coneHalfAngle; gain.inRange.range / rangeWhileMoving engage at once); a template-only component, read through the template slot by every creature of the template at each update (lab: a write reached spawned and new creatures at once)"
+    },
+    "loot.slotsCap": {
+      "paths": [
+        "InventorySetup.availableSlotCount"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "none",
+      "evidence": "docs/re/content.md 8.4a: the cap random_loot_on_interaction's producer reads, InventorySetup.availableSlotCount of the opened entity (0x1ab8d9..8f4); 8 on 275 of the 312 templates with an inventory and a slots count (kfc census 12-07), lab 12-07 (loot-registry): the placed loot chests and corpse containers read 8, a player chest 24 (the registry's readback in the lab); a creature template holds an InventorySetup almost never (710 of 1022 that roll random loot have none), the container its death makes holds 8 (84 lootcontainer_enemy_* templates)"
     }
   }
 }

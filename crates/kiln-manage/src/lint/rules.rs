@@ -149,6 +149,7 @@ pub(crate) fn run(l: &mut Linter) {
         }
         crafted_rolled(&mut out, m, cat);
         recipe_water(&mut out, m, cat);
+        loot_slots_cap(&mut out, m);
         quests(&mut out, m);
         blocks(&mut out, m, &code, cat);
         ui_rows(&mut out, m);
@@ -471,6 +472,61 @@ fn crafted_rolled(out: &mut Out, m: &LMod, cat: Option<&Catalog>) {
                     continue;
                 };
                 out.push(Diagnostic::new(&f.display, codes::CRAFTED_ROLLED, item.span, &msg));
+            }
+        }
+    }
+}
+
+/// The slots nearly every container that rolls random loot holds (docs/re/content.md 8.4a: 275 of the 312 game templates with a slots
+/// count; the others hold 4, 10, 12 or 16 to 104, mostly the players' own chests, which roll nothing). kiln lint has no per-container slot count, so KL409 judges against this one and says so.
+const LOOT_SLOTS: f64 = 8.0;
+
+/// KL409: a container's random item count (`loot.slots.min`, the storage registry's for a loot chest or loot container, the creatures'
+/// for what a creature's death leaves) above the slots the container holds. The game then gives the container **no** random items at
+/// all, never a clamped few, so a pack that raises it past 8 (or whose relative change has a floor above 8) can empty the containers.
+/// An information, never a refusal: Kiln sets no limit of its own, a few containers hold more than 8, and a relative change without a
+/// floor (`mul`, `add`) cannot be judged without the game's values (`mul` with a `max` of 8 is the way to double safely).
+fn loot_slots_cap(out: &mut Out, m: &LMod) {
+    for f in m.files.iter().filter(|f| f.kind == "content") {
+        let Some(section) = f.root.as_ref().and_then(|r| r.get("registry")) else { continue };
+        for phase in ["add", "alter", "final"] {
+            for (i, edit) in section.get(phase).and_then(Node::as_array).into_iter().flatten().enumerate() {
+                let registry = edit.str_of("registry");
+                if !matches!(registry, Some("storage" | "creatures")) || edit.str_of("field") != Some("loot.slots.min") {
+                    continue;
+                }
+                let Some(op) = edit.get("op") else { continue };
+                // the value the edit leaves at least: a number sets it; an object's own floor (min), unless its ceiling (max) is
+                // at or under the slots; set stands for the number it sets
+                let (floor, at) = match op.as_f64() {
+                    Some(n) => (n, op),
+                    None => {
+                        if op.get("max").and_then(Node::as_f64).is_some_and(|c| c <= LOOT_SLOTS) {
+                            continue;
+                        }
+                        let only_set = op.as_object().is_some_and(|o| o.len() == 1);
+                        match (op.get("set").filter(|_| only_set).and_then(Node::as_f64), op.get("min").and_then(Node::as_f64)) {
+                            (Some(n), _) => (n, op.get("set").unwrap_or(op)),
+                            (None, Some(n)) => (n, op.get("min").unwrap_or(op)),
+                            _ => continue,
+                        }
+                    }
+                };
+                if floor <= LOOT_SLOTS {
+                    continue;
+                }
+                let what = if registry == Some("creatures") {
+                    "the container a creature leaves when it dies holds"
+                } else {
+                    "nearly every loot chest and loot container holds"
+                };
+                out.push(
+                    Diagnostic::new(&f.display, codes::LOOT_SLOTS_CAP, at.span, &format!(
+                        "{}.loot.slots.min can be {floor}, more than the 8 slots {what}. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
+                        registry.unwrap_or_default()
+                    ))
+                    .pointer(&format!("/registry/{phase}/{i}/op")),
+                );
             }
         }
     }

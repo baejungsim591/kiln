@@ -1191,6 +1191,41 @@ void storage_registry(const std::string& dir) {
           "traits: container (an inventory), station (a production station)");
 }
 
+// loot-registry (storage 0.1.2, creatures 0.1.3): a loot chest's or loot container's random loot is the template's RandomLootSlotCount and
+// RandomLoot (null on a template without them: a station or a villager); loot.slotsCap is the container's slot count (the inventory
+// setup's availableSlotCount), also on a container without random loot, null on a template without an inventory (a creature's)
+void storage_loot_registry(const std::string& dir) {
+    Fixture f(dir);
+    auto tmpl = [&](int n, const std::string& name, json comps) {
+        f.view.add("keen::ecs::TemplateResource", g(n), {{"name", name}, {"components", std::move(comps)}});
+    };
+    tmpl(440, "LootChest_Random_silver_noMultiplayerScaling",
+         json::array({{{"$type", "InventorySetup"}, {"genericSlotCount", 8}, {"availableSlotCount", 8}},
+                      {{"$type", "RandomLootSlotCount"}, {"slotsMin", 1}, {"slotsMax", 4}}, {{"$type", "RandomLoot"}, {"disableRandomLoot", false}}}));
+    tmpl(441, "LootContainer_Enemy_Corpse_Goat",
+         json::array({{{"$type", "InventorySetup"}, {"genericSlotCount", 8}, {"availableSlotCount", 8}},
+                      {{"$type", "RandomLootSlotCount"}, {"slotsMin", 2}, {"slotsMax", 6}}, {{"$type", "RandomLoot"}, {"disableRandomLoot", true}}}));
+    tmpl(442, "Prop_Decoration_T1_Storage_24", json::array({{{"$type", "InventorySetup"}, {"genericSlotCount", 24}, {"availableSlotCount", 24}}}));
+    tmpl(443, "Prop_NPC_Water_Well_a", json::array({{{"$type", "Fuel"}}, {{"$type", "FuelCraftingStock"}}}));  // a water source: no inventory
+    const std::string silver = "game:lootchest_random_silver_nomultiplayerscaling", corpse = "game:lootcontainer_enemy_corpse_goat";
+    check(f.val("storage", silver, "loot.slots.min") == Value::integer(1) && f.val("storage", silver, "loot.slots.max") == Value::integer(4),
+          "a loot chest: its template's two numbers");
+    check(f.val("storage", corpse, "loot.slots.min") == Value::integer(2) && f.val("storage", corpse, "loot.slots.max") == Value::integer(6),
+          "a loot container: its own values");
+    check(f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min").kind == Value::None &&
+              f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slots.max").kind == Value::None,
+          "the chest fixture rolls no random loot: null, never zero");
+    check(f.val("storage", silver, "loot.slotsCap") == Value::integer(8) && f.val("storage", corpse, "loot.slotsCap") == Value::integer(8) &&
+              f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slotsCap") == Value::integer(24),
+          "loot.slotsCap: the container's slot count, also where it rolls no random loot");
+    check(f.val("storage", "game:prop_npc_water_well_a", "loot.slotsCap").kind == Value::None, "a water source holds no inventory: null");
+    model::Need need;
+    need.registries.insert("storage");
+    BaseModel base;
+    f.m->fill(need, &base);
+    check(base.registries["storage"].size() == 4, "the loot containers are storage entries beside the chests: " + std::to_string(base.registries["storage"].size()));
+}
+
 // EMBER Q1a (dev.32 jace-b1): the glider's flight values and the altar slot as items fields; the material a block or terrain
 // item places as read-only references to the materials registries, by the one byte the item holds (128..255: a building
 // material, game:building_<n - 128>; 1..127: a terrain material, game:terrain_<n>); balance's gem salvage and fishing.
@@ -1509,7 +1544,7 @@ int main(int argc, char** argv) {
         {"creatures_arsenals_perks", creatures_arsenals_perks}, {"creatures_taming", creatures_taming}, {"impacts_and_absent_configs", impacts_and_absent_configs}, {"raw_map_configs", raw_map_configs}, {"raw_map_live_bytes", raw_map_live_bytes},
         {"item_configs_and_impact_shapes", item_configs_and_impact_shapes},
         {"skills_and_stations_selectors", skills_and_stations_selectors}, {"world_rules", world_rules}, {"hooks_registry", hooks_registry},
-        {"storage_registry", storage_registry}, {"skill_values_and_links", skill_values_and_links}, {"ember_item_fields", ember_item_fields}, {"ember_selectors", ember_selectors},
+        {"storage_registry", storage_registry}, {"storage_loot_registry", storage_loot_registry}, {"skill_values_and_links", skill_values_and_links}, {"ember_item_fields", ember_item_fields}, {"ember_selectors", ember_selectors},
         {"skill_value_sample_selects_nodes_with_the_value", skill_value_sample_selects_nodes_with_the_value}};
     for (const auto& [name, fn] : groups) {
         try {

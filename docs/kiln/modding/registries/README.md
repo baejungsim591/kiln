@@ -76,7 +76,7 @@ pack edits it, how C# edits it, its views, a worked example, what multiplayer do
 | `perks` | every perk: its value, the armour and damage bonuses of the simple perks | fields | [perks.md](perks.md) |
 | `skills` | the skill tree's nodes: cost in skill points, how much each gives and how that grows with its level (levels, kind, class, linked nodes and unlocked ability read-only) | `cost`, `amount`, `amountPerLevel` | [skills.md](skills.md) |
 | `stations` | the crafting stations (workbench, production stations, villagers' stations) | read-only | [stations.md](stations.md) |
-| `storage` | what a base's containers give its crafting: which are its crafting stock (its linked storage, from the next start), which take area deposits (at once); its water sources read-only | fields | [storage.md](storage.md) |
+| `storage` | what a base's containers give its crafting: which are its crafting stock (its linked storage, from the next start), which take area deposits (at once); its water sources read-only; the random items a loot chest or loot container gives (`loot.*`, since 0.2.0-dev.32.28) | fields | [storage.md](storage.md) |
 | `materials` | the game's building materials: what digging each one takes (hardness, health, the class of tool that breaks it best) and gives back (restart; a MaterialTweakBlock lies below) | fields | [materials.md](materials.md) |
 | `terrainMaterials` | the game's terrain materials (soil, stone, ores, sand): the same, per terrain material | fields | [terrainMaterials.md](terrainMaterials.md) |
 | `spawns` | the game's natural spawners (the spawn points that bring enemies and wildlife near players): how many each brings, how far, how often, how many may live at once (read at each spawner's update) | fields | [spawns.md](spawns.md) |
@@ -828,7 +828,7 @@ mapping (`staminaCost` follows ContentSync like `manaCost`: the server charges i
 read their own copy); `block`, `comfort` and `fuel.burnTime` are `unknown` until their read timing is proven. Other item
 fields follow ContentSync. `recipes.station` is read-only/server-only; the remaining recipe fields sync except
 `unlock`. `loot`/`drops` never require a client copy. `skills.cost`, `amount` and `amountPerLevel` follow ContentSync; the other
-`skills` fields and every `stations` field are read-only. `storage.areaDeposit` follows ContentSync (a client's inventory
+`skills` fields and every `stations` field are read-only. `storage.loot.*` is `serverOnly`; `storage.areaDeposit` follows ContentSync (a client's inventory
 screen shows the switch); `storage.craftingStock`'s start value is made at each side's own start (`clients: "mod"`, `side: "both"`), a later change
 reaches Kiln clients through kiln:craftstock (`now`; a vanilla client counts the game's own stock). Of
 `buffs`, only `magnitude` is `now` (a buff's tooltip row); `impacts` are `serverOnly`; `items.launch.*` follows ContentSync. The

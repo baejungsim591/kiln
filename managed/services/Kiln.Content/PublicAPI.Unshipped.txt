@@ -1,1 +1,8 @@
 #nullable enable
+Kiln.LootRoll.HasSlots.get -> bool
+Kiln.LootRoll.Players.get -> byte
+Kiln.LootRoll.SlotsCap.get -> byte
+Kiln.LootRoll.SlotsMax.get -> byte
+Kiln.LootRoll.SlotsMax.set -> void
+Kiln.LootRoll.SlotsMin.get -> byte
+Kiln.LootRoll.SlotsMin.set -> void

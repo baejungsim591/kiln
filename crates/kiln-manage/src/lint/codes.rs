@@ -102,6 +102,7 @@ rules! {
     CRAFTED_ROLLED = "KL406", "crafted-rolled", Warning, "a recipe makes an item that rolls its rarity or level, unlike its tooltip";
     HIDDEN_ENTRY = "KL407", "hidden-entry", Info, "a game entry whose name marks it old, test or unused (DEPRECATED, DONOTPLACE, TEST...)";
     RECIPE_WATER = "KL408", "recipe-water", Warning, "a recipe input that is the game's old Water canteen item, not tank water, or water at a station whose tank cannot give it";
+    LOOT_SLOTS_CAP = "KL409", "loot-slots-cap", Info, "a loot.slots.min above the 8 slots nearly every loot container holds (the container then rolls no random items at all)";
 
     // KL5xx: files, assets and cook recipes
     FILE_MISSING = "KL501", "file-missing", Error, "a file the mod names is not there";

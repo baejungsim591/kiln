@@ -1929,7 +1929,7 @@
     },
     "creatures": {
       "id": 7,
-      "version": "0.1.2",
+      "version": "0.1.3",
       "since": "0.1.0",
       "history": [
         {
@@ -1940,6 +1940,9 @@
         },
         {
           "version": "0.1.2"
+        },
+        {
+          "version": "0.1.3"
         }
       ],
       "fields": {
@@ -2406,6 +2409,17 @@
           "readOnly": false,
           "min": 0,
           "max": 10000
+        },
+        "loot.slotsCap": {
+          "id": 46,
+          "since": "0.1.3",
+          "kind": "int",
+          "applies": "now",
+          "ops": "none",
+          "readOnly": true,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
         }
       },
       "retired": {}
@@ -4434,7 +4448,7 @@
     },
     "storage": {
       "id": 19,
-      "version": "0.1.1",
+      "version": "0.1.2",
       "since": "0.1.0",
       "history": [
         {
@@ -4442,6 +4456,9 @@
         },
         {
           "version": "0.1.1"
+        },
+        {
+          "version": "0.1.2"
         }
       ],
       "fields": {
@@ -4468,6 +4485,39 @@
           "applies": "restart",
           "ops": "none",
           "readOnly": true
+        },
+        "loot.slots.min": {
+          "id": 4,
+          "since": "0.1.2",
+          "kind": "int",
+          "applies": "now",
+          "ops": "number",
+          "readOnly": false,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
+        },
+        "loot.slots.max": {
+          "id": 5,
+          "since": "0.1.2",
+          "kind": "int",
+          "applies": "now",
+          "ops": "number",
+          "readOnly": false,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
+        },
+        "loot.slotsCap": {
+          "id": 6,
+          "since": "0.1.2",
+          "kind": "int",
+          "applies": "now",
+          "ops": "none",
+          "readOnly": true,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
         }
       },
       "retired": {}

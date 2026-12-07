@@ -52,6 +52,33 @@
       "read": "restart",
       "backend": "none",
       "evidence": "docs/re/stations.md 1.2 and 16: RebuildBaseStock's second list, every entity holding the component whose fuel (its water) is not zero"
+    },
+    "loot.slots.max": {
+      "paths": [
+        "RandomLootSlotCount.slotsMax"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "live",
+      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction reads the opened entity's RandomLootSlotCount at every opening (the fill 0x16ae30; the entity holds its template's value, taken whenever it loads); lab 12-07: a template edit from the start of a fresh world gave the silver chests 11 gear against 4"
+    },
+    "loot.slots.min": {
+      "paths": [
+        "RandomLootSlotCount.slotsMin"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "live",
+      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction reads the opened entity's RandomLootSlotCount at every opening (the fill 0x16ae30; the entity holds its template's value, taken whenever it loads); lab 12-07: a template edit from the start of a fresh world gave the silver chests 11 gear against 4"
+    },
+    "loot.slotsCap": {
+      "paths": [
+        "InventorySetup.availableSlotCount"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "none",
+      "evidence": "docs/re/content.md 8.4a: the cap random_loot_on_interaction's producer reads, InventorySetup.availableSlotCount of the opened entity (0x1ab8d9..8f4); 8 on 275 of the 312 templates with an inventory and a slots count (kfc census 12-07), lab 12-07 (loot-registry): the placed loot chests and corpse containers read 8, a player chest 24 (the registry's readback in the lab)"
     }
   }
 }

@@ -255,6 +255,10 @@ public sealed partial class CreatureLoot
 
     /// <summary>How many random loot rolls a kill gives: a number from min to max.</summary>
     public CreatureLootSlots Slots => new(_c, _i);
+
+    /// <summary>The slot count of the creature's own inventory, when its template has one, which is nearly never: the container a kill leaves is made at the kill, not held by the template, and holds 8 slots (a minimum above the container's slot count rolls no random items at all, never a clamped few). Read-only, null for a creature without an inventory; kiln lint (KL409) judges loot.slots.min against 8.</summary>
+    [RegistryField("creatures.loot.slotsCap", RegistryApplies.Now, JoinedClient = "serverOnly")]
+    public int SlotsCap => RegistryCells.Int(_c, CreatureFields.LootSlotsCap, _i);
 }
 
 /// <summary>What an enemy sees. Read at once by every enemy of the entry, also those already in the world.</summary>
@@ -392,6 +396,7 @@ internal static class CreatureFields
     internal const int LootDisabled = 0x00070020;
     internal const int LootSlotsMin = 0x00070021;
     internal const int LootSlotsMax = 0x00070022;
+    internal const int LootSlotsCap = 0x0007002e;
     internal const int Arsenal = 0x00070023;
     internal const int SightRange = 0x00070024;
     internal const int SightEngageRange = 0x00070025;

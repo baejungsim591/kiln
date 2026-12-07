@@ -162,7 +162,8 @@ A mod's packs apply whole from one version, never half:
 ## Changing the level of a loot roll
 
 Since 0.2.0-dev.32.2, `Content.OnRoll(LootRollHandler)` lets a mod change the four level inputs of **new random
-loot generated when a container or body is opened**. It is not an ordinary delayed event: the handler runs
+loot generated when a container or body is opened**; since 0.2.0-dev.32.28 it also changes **how many random items**
+that container gets ([below](#how-many-random-items-a-container-gives)). It is not an ordinary delayed event: the handler runs
 synchronously on a game **job thread**, after the randomLoot registry's table modifiers have been composed and
 before the game consumes the context. Dedicated servers and a host's **server world** only; no client or prediction
 world dispatch. Reopening an already-generated inventory does not reroll it. Destruction loot, autonomous pickup
@@ -175,14 +176,67 @@ spawners and fixed/default-inventory drops are outside this callback.
   by capturing player identities and levels on the tick as in the example below. Never substitute a nearby player or killer.
 - `LootRoll.SceneNode` is the incoming scene-node id, **not** the randomLoot registry's world-table id. More than one
   label/scene table may have contributed to the final context. `LootRoll.Kind` is `LootRollKind.Container`.
-- Only `BaseLevel`, `LevelOffset`, `RangeMin` and `RangeMax` are writable. NaN and infinity throw
-  `ArgumentOutOfRangeException`. Handlers see accepted values in registration order; an exception keeps all values
-  from before that handler, is logged once per mod, and does not stop later handlers.
+- `BaseLevel`, `LevelOffset`, `RangeMin` and `RangeMax` are writable, and since 0.2.0-dev.32.28 so are `SlotsMin` and
+  `SlotsMax`. NaN and infinity throw `ArgumentOutOfRangeException`. Handlers see accepted values in registration
+  order; an exception keeps all values from before that handler (the item count too), is logged once per mod, and does
+  not stop later handlers.
 - Handlers must be fast and deterministic: no blocking, awaiting, tick-thread APIs or retained call state. Use a
   captured scalar or immutable snapshot for player levels and other live state. Dispose the subscription to stop
   admissions; unload does so automatically and defers the mod's OnUnload while a handler is still in flight.
 - These are **pre-item-clamp** inputs. The item's own minimum/maximum level still clamps the resulting item later.
   Kiln provides the framework for a mod's policy; it does not change vanilla loot by itself.
+
+### How many random items a container gives
+
+Since 0.2.0-dev.32.28 a handler can also change how many random items the opened container gets. The game rolls that
+count from four bytes it builds for each opening, and `LootRoll` shows them:
+
+| Member | Meaning | Writable |
+|---|---|---|
+| `SlotsMin` | the fewest random items | yes |
+| `SlotsMax` | the most random items before the extra for more players | yes |
+| `SlotsCap` | the container's item slots (8 on every container seen so far); the count never goes above it | no |
+| `Players` | the player count the game raises the upper limit by (at least 1); not a list of players | no |
+| `HasSlots` | true when this Kiln and this game build give the four above | no |
+
+The container gets between `SlotsMin` and `min(SlotsCap, SlotsMax + Players - 1)` random items. With one player that
+is `SlotsMin` to `SlotsMax`, the lower counts likelier; each extra player raises the upper limit by one, so
+`SlotsMin = SlotsMax = 2` is exactly two items for one player and two or three for two. Set both to the same number
+for an exact count with one player.
+
+- **A `SlotsMin` above that upper limit gives the container no random items at all.** That includes a `SlotsMin` above
+  `SlotsCap` and, with one player, a `SlotsMin` above `SlotsMax`. Kiln does not clamp, reorder or round either value
+  (mechanism, not policy): staying at or below `SlotsCap` is the mod's job, and any byte is accepted.
+- Check `HasSlots` before you use the four. It is false on a Kiln older than 0.2.0-dev.32.28 and on a game build Kiln
+  could not verify; the level members still work there, and every one of the four then throws `NotSupportedException`
+  (which, like any exception in a handler, drops that handler's changes).
+- It applies to the roll this callback sees: a container already opened keeps its items, and barrels, vases,
+  destruction loot and pickup spawners roll once and are outside this callback. The container's own slot count
+  (`SlotsCap`) is not a field you can raise.
+- Native mods get the same four bytes at the end of `KilnLootRoll` (kiln.loot v2, `native/core/abi/services/kiln_loot.h`):
+  the record's `size` says whether they are there (`KILN_LOOT_ROLL_HAS_SLOTS`), and a core without v2 answers a request for
+  version 2 of `kiln.loot` with nothing.
+
+```csharp
+public sealed class AtLeastTwoItems : Mod
+{
+    private IDisposable? _roll;
+
+    public override void OnLoad()
+    {
+        if (!Capabilities.Is("content.loot_roll")) return;
+        _roll = Content.OnRoll((ref LootRoll roll) =>
+        {
+            // Never ask for more than the container holds: a min above SlotsCap gives it no random items.
+            if (!roll.HasSlots || roll.SlotsCap < 2) return;
+            roll.SlotsMin = Math.Max(roll.SlotsMin, (byte)2);
+            roll.SlotsMax = Math.Max(roll.SlotsMax, roll.SlotsMin);
+        });
+    }
+
+    public override void OnUnload() => _roll?.Dispose();
+}
+```
 
 ### Fixed roll level
 
@@ -252,9 +306,15 @@ public sealed class OpenerLevelLootFloor : Mod
 }
 ```
 
-The native seam/layout is statically checked on both pinned game builds; the listener and unload behavior is tested
-with native host fixtures and managed fake tables. A live game has not yet verified changed chest/body item levels,
-replication/UI results, or job scheduling. See [the RE notes](../../re/content.md#loot-roll-context-ember-13-dev322).
+The native seam/layout is statically checked on both pinned game builds, and the item count's inputs (the fill's reads of
+the four bytes, and the producer that builds them) on every recorded server and client build; the listener and unload
+behavior is tested with native host fixtures and managed fake tables. One bots-only lab server run (a bot opening placed
+chests) checked the item count: a handler that set `SlotsMin = SlotsMax = 2` made four placed silver chests (vanilla 1 to 2
+or exactly 1 items each) give exactly 2 gear each, a wood chest the handler left alone gave its own 2 to 3, and a chest's
+own saved range was unchanged afterwards. That run did not try a minimum above the cap ("no items" above comes from
+reading the game's fill code). A live game has not yet verified changed chest/body item levels, replication/UI results,
+or job scheduling. See
+[the RE notes](../../re/content.md#loot-roll-context-ember-13-dev322).
 
 ## Gear values
 A typed face over the item fields of gear, in the numbers the game's own tooltip shows: a server owner writes "power 30" or

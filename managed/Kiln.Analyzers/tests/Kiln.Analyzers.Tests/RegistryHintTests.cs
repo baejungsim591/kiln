@@ -64,6 +64,28 @@ public class RegistryHintTests
         Assert.Equal(2, hints[0].Location.GetLineSpan().StartLinePosition.Line);
     }
 
+    // loot-registry (storage 0.1.2): a loot chest's or loot container's random loot count is storage.loot.slots.*; the same components of a
+    // creature's template are creatures.loot.*, so a templates path of them names both (the template says which: a chest or a creature)
+    [Fact]
+    public async Task TemplatesRandomLootPathsPointAtTheStorageAndCreatureFields()
+    {
+        var pack = """
+        { "format": 1,
+          "templates": { "Lootchest_Random_Silver_NoMultiplayerScaling": { "RandomLootSlotCount.slotsMin": 2, "RandomLootSlotCount.slotsMax": 2,
+                                                                            "RandomLoot.disableRandomLoot": false } } }
+        """;
+        var hints = (await Run(Empty, ("/mod/content/loot.json", pack))).Where(d => d.Id == "KILN124").ToList();
+        Assert.Equal(3, hints.Count);
+        Assert.All(hints, d => Assert.Equal(DiagnosticSeverity.Info, d.Severity));
+        Assert.Contains(hints, d => d.GetMessage().Contains("storage.loot.slots.min"));
+        Assert.Contains(hints, d => d.GetMessage().Contains("storage.loot.slots.max"));
+        // review-loot: storage has no loot.disabled (a container's open never reads the flag): that path names the creature's field alone
+        Assert.DoesNotContain(hints, d => d.GetMessage().Contains("storage.loot.disabled"));
+        Assert.Single(hints, d => d.GetMessage().Contains("creatures.loot.disabled") && !d.GetMessage().Contains("storage."));
+        Assert.All(hints, d => Assert.Contains("creatures.loot.", d.GetMessage()));
+        Assert.All(hints, d => Assert.False(d.Properties.ContainsKey(RegistryHintAnalyzer.FixableKey)));  // two fields name it: no automatic move
+    }
+
     [Fact]
     public async Task ResourcePatchesInBlocksFiles()
     {

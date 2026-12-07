@@ -133,6 +133,8 @@ public sealed class RegistryAuthoringTests
         kiln.Registry.Seed("storage", "game:prop_decoration_t1_storage_24", "craftingStock", "false");
         kiln.Registry.Seed("storage", "game:prop_decoration_t1_storage_24", "areaDeposit", "null");
         kiln.Registry.Seed("skills", "game:skill_81d8b64f", "amount", "1");
+        kiln.Registry.Seed("storage", "game:lootchest_random_silver_nomultiplayerscaling", "loot.slots.min", "1");
+        kiln.Registry.Seed("storage", "game:lootchest_random_silver_nomultiplayerscaling", "loot.slots.max", "4");
         var ir = JsonNode.Parse(kiln.Registry.Author(mod)!)!;
         var edits = ir["edits"]!.AsArray();
         JsonNode? Edit(string registry, string field) =>
@@ -141,6 +143,10 @@ public sealed class RegistryAuthoringTests
         Assert.True(Edit("storage", "areaDeposit")!["op"]!.GetValue<bool>());
         Assert.Equal(2.0, double.Parse(Edit("skills", "amount")!["op"]!.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("game:prop_decoration_t1_storage_24", Edit("storage", "craftingStock")!["select"]!.GetValue<string>());  // a typed set selects its id
+        // loot-registry: the loot chests' and loot containers' random loot, nested fields of the storage registry
+        Assert.Equal(2.0, Edit("storage", "loot.slots.min")!["op"]!.GetValue<double>());
+        Assert.Equal(2.0, Edit("storage", "loot.slots.max")!["op"]!.GetValue<double>());
+        Assert.Equal("game:lootchest_random_silver_nomultiplayerscaling", Edit("storage", "loot.slots.min")!["select"]!.GetValue<string>());
         kiln.Unload(mod);
     }
     [Fact]

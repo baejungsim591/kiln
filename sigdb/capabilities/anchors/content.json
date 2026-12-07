@@ -60,11 +60,13 @@
     "native/services/content/gamedata_clones.cpp:1991-1993": "g_register = reinterpret_cast",
     "native/services/content/gamedata_res.cpp:326-338": "// The loader keeps its",
     "native/services/content/include/kiln_registry_host.h:32-37": "#define KILN_REGISTRY_HOST_SERVICE",
-    "native/services/content/loot_roll.cpp:57-71": "void* job = *reinterpret_cast",
-    "native/services/content/loot_roll.cpp:69-71": "auto& levels = *reinterpret_cast",
-    "native/services/content/loot_roll.cpp:96-122": "KilnResult KILN_CALL t_listen",
-    "native/services/content/loot_roll.cpp:126-172": "if (!g_api->feature(",
-    "native/services/content/loot_roll.cpp:168": "if (!g_hook.install(",
+    "native/services/content/loot_roll.cpp:65-81": "void* job = *reinterpret_cast",
+    "native/services/content/loot_roll.cpp:77-79": "auto& levels = *reinterpret_cast",
+    "native/services/content/loot_roll.cpp:78-80": "// v2: R13 + the captured",
+    "native/services/content/loot_roll.cpp:106-132": "KilnResult KILN_CALL t_listen",
+    "native/services/content/loot_roll.cpp:137-149": "void resolve_slots()",
+    "native/services/content/loot_roll.cpp:152-201": "if (!g_api->feature(kstr(\"content.loot_roll",
+    "native/services/content/loot_roll.cpp:195": "if (!g_hook.install(",
     "native/services/content/menulayout.h:133-134": "uint32_t gs = 0x38, ss",
     "native/services/content/newcontent.cpp:2031": "g_shown_roots.set(d.",
     "native/services/content/newcontent.cpp:2189": "if (const uintptr_t ui = g_api->singleton(world, KilnStr{\"G38UiPlayData\", 13})) set_u32",
@@ -165,6 +167,7 @@
     "regmap/common/storage.json:1-57": {"text": "\"regmap\": 1,", "offset": 1},
     "regmap/common/terrainMaterials.json:1-72": {"text": "\"regmap\": 1,", "offset": 1},
     "regmap/common/world.json:1-142": {"text": "\"regmap\": 1,", "offset": 1},
-    "sigdb/symbols/client.d/altar-ui-guard.json:5": "\"symbols\": {"
+    "sigdb/symbols/client.d/altar-ui-guard.json:5": "\"symbols\": {",
+    "sigdb/symbols/server.d/loot.json:30-41": "\"@content/LootContextBuilt.fill\":"
   }
 }
