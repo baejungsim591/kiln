@@ -5713,6 +5713,11 @@
           "text": "Mods draw their own tiles inside the game's world map, below or above the fog (kiln#184, thanks bisdat).",
           "area": "api",
           "gamePending": true
+        },
+        {
+          "title": "Spell combat preview",
+          "text": "Mods can preview a spell's hit and critical hit with your attributes and a staff swapped in, its hits per cast, charge and fire times and the effects it puts on (kiln#166, thanks Enhok).",
+          "area": "api"
         }
       ]
     },
