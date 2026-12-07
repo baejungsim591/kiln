@@ -467,6 +467,9 @@ bool pack_scan_due() {
 }
 
 void pre(const KilnTickInfo* tick, uint32_t kind, uintptr_t world) {
+    // review-gate-writes: what a Gate mod wrote since the last Post (a Post handler after kiln.content's, an event) lands first, a
+    // part of its own: never inside the first part of this Pre that takes the store's lock (whose time would then name that part)
+    codefront::settle();
     g_step.store(tick->step);
     if (g_ready.load() && (g_kind.load() != kind || g_world.load() != world)) {
         LOGW("a new %s world without a stop of the last one (no world.lifecycle?): starting over", kind_name(kind));

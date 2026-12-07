@@ -1235,6 +1235,10 @@ void gate_writes_wait() {
     check(settles == 3 && fake::read32(kWood) == 800 && waiting.empty(), "gate writes: the end of the step (Post) lands what still waits");
     on_post_settle(nullptr, nullptr);
     check(settles == 3, "gate writes: nothing waits, the Post does nothing");
+    v.i = 850;  // after the Post (a Post handler after kiln.content's): the next step's Pre lands it first (review-gate-writes)
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    step();
+    check(settles == 4 && fake::read32(kWood) == 850 && waiting.empty(), "gate writes: what waits at the next Pre lands first thing in it");
     refuse = true;
     fake::lines.clear();
     v.i = 900;
