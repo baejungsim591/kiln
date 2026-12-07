@@ -278,6 +278,15 @@ class ContentClient(Client):
     def ack(self, sid, result=0, errors=0, detail="nettest"):
         self.data(self.content_id(), 1, W().u32(sid).u8(result).varu(0).varu(0).varu(errors).varu(0).string(detail).b)
 
+    def missing(self, state_id, ids, flags=1):
+        """null-item: kiln:content message 3, a client's report of the items its game lacks and shows as "Missing mod item"
+        (docs/kiln/sync.md): flags 1 = answering, 2 = overflow; the ids are u32, sorted, distinct, at most 2048."""
+        ids = sorted(set(ids))
+        w = W().u8(flags).u32(state_id).varu(len(ids))
+        for i in ids:
+            w.u32(i)
+        self.data(self.content_id(), 3, w.b)
+
 
 def log_time(line):
     """Seconds of the day of a kiln.log line ("[I 04:43:52.877] ...")."""
@@ -380,8 +389,9 @@ def ready_client(port, name, verbose):
 
 # ---------------------------------------------------------------------------------------------------------- tests
 class Suite:
-    def __init__(self, port, verbose, lab=None, game_templates=0):
+    def __init__(self, port, verbose, lab=None, game_templates=0, missing_ids="", hold=30):
         self.port, self.verbose, self.lab, self.game_templates = port, verbose, lab, game_templates
+        self.missing_ids, self.hold = missing_ids, hold
         self.passed = self.failed = 0
 
     def check(self, name, ok, detail=""):
@@ -1352,6 +1362,30 @@ class Suite:
         time.sleep(6.5)
         self.check("definitions.no-channel.no-wait", c.welcome is not None and not any("no content ack" in l for l in mine()), str(mine())[-200:])
 
+    def t_missing(self):
+        """null-item: joins as a Kiln client that has the server's content (acks its first state), reports the item ids of --missing
+        (kiln:content message 3, flags 1) and stays connected --hold seconds so that a lab test (mods/tests/repl-test, part
+        missing-items) can look at what the server does for it. The server's WELCOME must carry kiln.content.missing-items."""
+        ids = [int(x, 0) for x in self.missing_ids.split(",") if x.strip()]
+        content = ("kiln:content", "1", False)
+        channels = [c for c in CHANNELS if c[0] != "kiln:content"] + [content]
+        c = ContentClient(self.port, "missing-items", self.verbose)
+        c.send(KNOCK)
+        c.hello(FULL_MODS, channels, {"nettest.client": "missing-items", "kiln.content.missing-items": "1"})
+        c.wait(lambda: c.welcome is not None or c.reject is not None, 8)
+        self.check("missing.welcome-says-it-takes-the-report", c.welcome is not None and c.welcome["props"].get("kiln.content.missing-items") == "1",
+                   str(c.welcome and c.welcome["props"]) + f" reject={c.reject}")
+        c.send(LAB_READY)
+        c.wait(lambda: c.states, 6)
+        sid = c.states[-1]["id"] if c.states else 0
+        if c.states:
+            c.ack(sid, 0, 0, "nettest: applied")
+        time.sleep(0.5)
+        c.missing(sid, ids)
+        print(f"note: reported {len(ids)} missing id(s) {', '.join(f'0x{i:08x}' for i in ids[:6])} for state {sid:08x}; holding {self.hold} s", flush=True)
+        c.pump(self.hold)
+        self.check("missing.still-connected", c.reject is None, f"reject={c.reject}")
+
     def t_content_join(self):
         """kiln.content's added-buff check at the join (docs/kiln/sync.md), on a lab whose buff room holds records: a server
         mod's added buffs (mods/tests/statusblock-join-test) or, the mod removed, its placeholders. A client that answers
@@ -1878,12 +1912,18 @@ def main():
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--lab", help="lab server dir (enables the hot-reload test through kiln/control)")
     ap.add_argument("--game-templates", type=int, default=0, help="templates of a lab without mods, for the withheld audit (kiln.spawn logs it)")
+    ap.add_argument("--missing", default="", help="null-item: item ids (u32, decimal or 0x..., comma separated) a Kiln peer reports it lacks "
+                    "(kiln:content message 3, flags 1); runs only that test, for mods/tests/repl-test's part missing-items")
+    ap.add_argument("--hold", type=int, default=30, help="with --missing: seconds the peer stays connected")
     a = ap.parse_args()
-    s = Suite(a.port, a.verbose, a.lab, a.game_templates)
+    s = Suite(a.port, a.verbose, a.lab, a.game_templates, a.missing, a.hold)
     probe_server(a.port)
     order = ["handshake", "echo", "json", "fragments", "oversize", "garbage", "broadcast", "channel_mismatch", "ping",
              "rate_limit", "policy", "advert", "missing_mod", "vanilla", "admission", "admission_fallback", "withheld", "definitions", "content_join", "hotload", "reload", "netsample", "status"]
     only = [x for x in a.only.split(",") if x]
+    if a.missing:
+        only = ["missing"]
+        order = ["missing"]
     for name in order:
         if only and name not in only:
             continue
