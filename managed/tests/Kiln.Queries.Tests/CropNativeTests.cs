@@ -74,7 +74,7 @@ public sealed unsafe class CropNativeTests : IDisposable
     public void Dispose()
     {
         CropReads.Reset();
-        KilnCropWorld.IsJoinedClient = IsJoinedDefault;
+        KilnCropWorld.IsJoinedClient = _joinedBefore;
         WorldNative.Reset(); WorldWrites.Reset(); WorldCapabilities.Reset(); Capabilities.Reset(); Backend.Current = _outer;
         var cache = (Dictionary<nint, GameType>)typeof(GameTypes).GetField("Cache", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
         foreach (var p in _types.Keys) cache.Remove(p);
@@ -82,7 +82,9 @@ public sealed unsafe class CropNativeTests : IDisposable
         GC.KeepAlive(_callbacks);
     }
 
-    private static readonly Func<bool> IsJoinedDefault = KilnCropWorld.IsJoinedClient;
+    // taken when the test starts, not in a static initializer: that one runs at its first use, which is the first Dispose, and
+    // would keep a test's "joined" answer for every test after it
+    private readonly Func<bool> _joinedBefore = KilnCropWorld.IsJoinedClient;
 
     private void Upgrade(int levelAt, nint levelType, bool withLevel = true, bool withStage = true)
     {
