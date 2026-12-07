@@ -1,5 +1,51 @@
 # Queries (Kiln.Queries)
 
+## CropPart `upcoming` — What an entity is to a planted crop (`Crops.Of`).
+enum: Unknown, None, Stage, Crop
+
+## CropResult `upcoming` — An entity and the planted crop it belongs to (`Crops.Of`, `Crops.All`).
+- `CropResult(EntityId Entity, CropPart Part, string? Reason)`
+- `Crop { get; init; } -> EntityId` — The planted crop (its growth root); `EntityId.None` unless `CropResult.IsPlanted`.
+- `CropTemplate { get; init; } -> Guid?` — The crop's template (when `CropResult.IsPlanted`).
+- `CropTemplateName { get; init; } -> string?` — The crop's template name, the game's debug name (when `CropResult.IsPlanted`).
+- `DisplayName { get; init; } -> string` — The name players see for `CropResult.Entity`, the entity asked about, never null or empty: its template's name (the...
+- `DisplayNameSource { get; init; } -> DisplayNameSource` — Where `CropResult.DisplayName` comes from.
+- `Entity { get; init; } -> EntityId` — The entity asked about.
+- `IsLastStage { get; } -> bool` — True when `CropResult.Stage` is the crop's last stage (the ripe one for most crops); false also when not known.
+- `IsPlanted { get; } -> bool` — True when the entity is a planted crop or its growth stage.
+- `Ok { get; } -> bool` — True when Kiln could tell: `CropResult.Part` is not `CropPart.Unknown`.
+- `Part { get; init; } -> CropPart` — What it is to a planted crop.
+- `Reason { get; init; } -> string?` — Why `CropResult.Part` is unknown; null when `CropResult.Ok`.
+- `Stage { get; init; } -> EntityId` — The crop's current growth stage; `EntityId.None` while it has none (just loaded, between two stages) and unless...
+- `StageCount { get; init; } -> int` — How many stages the crop has; 0 when Kiln cannot tell.
+- `StageIndex { get; init; } -> int` — The stage's place among the crop's stages, 0 for the first; -1 when Kiln cannot tell (no stage, or the game's...
+- `StageLevel { get; init; } -> int` — The game's level of `CropResult.Stage` (a cattail's six stages are levels 1 to 6); 0 with no stage.
+- `StageTemplate { get; init; } -> Guid?` — The template of `CropResult.Stage` (when it has one).
+- `StageTemplateName { get; init; } -> string?` — The template name of `CropResult.Stage`, the game's debug name (when it has one).
+
+## Crops `upcoming` — Planted crops in the server world (read only, tick thread).
+- `static All(WorldPosition? near = null, double radius = 0) -> IReadOnlyList<CropResult>` — Every planted crop in the server world, each as `CropPart.Crop` with its current stage, nearest to `near` first...
+- `const Capability = "queries.crops" -> string` — The capability of `Crops.Of`, `Crops.IsPlanted`, `Crops.All` and `CropStageEvent`: kiln.world's entity reads and...
+- `static IsPlanted(EntityId entity) -> bool?` — Whether `entity` is a planted crop or its growth stage: true; not part of one: false; Kiln cannot tell (the entity...
+- `static Of(EntityId entity) -> CropResult` — What `entity` is to a planted crop, read now: its growth stage, the crop itself, neither (`CropPart.None`), or not...
+
+## CropStageCause `upcoming` — Why a crop's stage appeared (`CropStageEvent.Cause`).
+enum: Appeared, Grew, Respawned
+
+## CropStageEvent `upcoming` — A planted crop's growth stage appeared: a crop was planted, grew to its next stage, or got its stage again (after a load, its area coming back, or being set back).
+- `CropStageEvent(CropResult stage, CropStageCause cause)` — Makes the event (Kiln posts it; a mod or a test may make one to test its handler).
+- `Cause { get; } -> CropStageCause` — Why the stage appeared.
+- `Crop { get; } -> EntityId` — The planted crop (its growth root, which keeps its id): key a mod's per-crop data on it.
+- `DisplayName { get; } -> string` — The name players see for the stage, never null or empty.
+- `DisplayNameSource { get; } -> DisplayNameSource` — Where `CropStageEvent.DisplayName` comes from.
+- `Info { get; } -> CropResult` — The new stage as `Crops.Of` answers for it: its crop, level, place among the crop's stages, templates and name.
+- `Involves(EntityId entity) -> bool`
+- `IsLastStage { get; } -> bool` — True when the stage is the crop's last (the ripe one for most crops); false also when not known.
+- `Level { get; } -> int` — The game's level of `CropStageEvent.Stage` (a cattail's six stages are levels 1 to 6).
+- `Stage { get; } -> EntityId` — The crop's new growth stage entity: the one players see, loot and harvest.
+- `StageCount { get; } -> int` — How many stages the crop has; 0 when Kiln cannot tell.
+- `StageIndex { get; } -> int` — The stage's place among the crop's stages, 0 for the first; -1 when Kiln cannot tell.
+
 ## DoorOpenState `0.2.40` — What Kiln knows of a door's state.
 enum: Unknown, Closed, Open
 
