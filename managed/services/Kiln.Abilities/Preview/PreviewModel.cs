@@ -181,7 +181,9 @@ internal static class SpellAnalysis
             if (p is null) { why = $"the program {t.Program} of {t.Name} is not loaded"; return; }
             var cfg = Bind(t.Configs, staff.Configs, spell.Configs);
             long? clear = null;
+            // this instance's own sites: an entity it spawns is an impact of its own, with a hit set and a re-hit timer of its own
             var first = sites.Count;
+            var own = new List<(PreviewSite Site, Rerun? Rerun)>();
             foreach (var c in p.Calls)
             {
                 if (c.Shutdown) continue;
@@ -200,7 +202,7 @@ internal static class SpellAnalysis
                         clear = TimeOf(p.Start(c.Args[0], cfg));
                         break;
                     case ImpactProgramModel.ApplyDamage:
-                        sites.Add((new PreviewSite(p, c, cfg, t.Name), p.Reruns(c, cfg), t.LifeNs, null));
+                        own.Add((new PreviewSite(p, c, cfg, t.Name), p.Reruns(c, cfg)));
                         break;
                     case ImpactProgramModel.ApplyBuff:
                         if (GuidOf(p.Start(c.Args[0], cfg)) is not { } buff || buff == Guid.Empty) break;
@@ -218,15 +220,26 @@ internal static class SpellAnalysis
                 }
             }
             // the sites of one instance that differ only in where they hit (the target they name, the hit reaction) land the same hit,
-            // and the game keeps one hit per target and impact in a step: they are one site (Lightburst: four sites by faction)
-            for (var i = first; i < sites.Count; i++)
-                for (var j = sites.Count - 1; j > i; j--)
-                    if (SameHit(sites[i].Site, sites[j].Site))
-                    {
-                        sites[i] = sites[i] with { Rerun = sites[i].Rerun is { } ri && sites[j].Rerun is { } rj ? ri | rj : null };
-                        sites.RemoveAt(j);
-                    }
-            for (var i = first; i < sites.Count; i++) sites[i] = sites[i] with { Clear = clear };
+            // and the game keeps one hit per target and impact in a step: they are one site (Lightburst: four sites by faction). The
+            // merged site runs again when one of them runs again, or one runs after another; in a later step that is another hit
+            var groups = new List<List<(PreviewSite Site, Rerun? Rerun)>>();
+            foreach (var s in own)
+                if (groups.Find(gr => SameHit(gr[0].Site, s.Site)) is { } same) same.Add(s);
+                else groups.Add([s]);
+            var merged = new List<(PreviewSite, Rerun?, long?, long?)>();
+            foreach (var gr in groups)
+            {
+                Rerun? rerun = Rerun.None;
+                foreach (var a in gr)
+                {
+                    rerun = rerun is { } r0 && a.Rerun is { } ra ? r0 | ra : null;
+                    foreach (var b in gr)
+                        if (!ReferenceEquals(a.Site.Call, b.Site.Call))
+                            rerun = rerun is { } r1 && p.Follows(a.Site.Call, b.Site.Call, cfg) is { } rb ? r1 | rb : null;
+                }
+                merged.Add((gr[0].Site, rerun, t.LifeNs, clear));
+            }
+            sites.InsertRange(first, merged);
         }
         Walk(spell.PlacedEntity, 0);
         if (why is not null) return new SpellShape(null, why, null, null, Applied());

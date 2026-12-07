@@ -25,7 +25,7 @@ internal sealed class ImpactProgramModel
         AddValues = 0x53f7fdba, SubValues = 0xd367cdeb, MulValues = 0xc19163a7, DivValues = 0x67eed8fe,
         ClearConsecutiveHits = 0x5fdbd8ee, FilterConsecutiveHits = 0x6e453d91, ApplyChange = 0x798388df, RevertChange = 0xe41652a7,
         AddSkillLevel = 0xee3b6ad1, RevertAddSkillLevel = 0x1bed77df, GetParent = 0xb8329a37, GetRoot = 0xbf5ad13b, GetSelf = 0x01d09759,
-        ChangeAttribute = 0x044e4187, SetAttribute = 0x93853d29;
+        ChangeAttribute = 0x044e4187, SetAttribute = 0x93853d29, DestroyEntity = 0xc691c4da;
 
     // every native tools/impact knows (tools/impact/data/natives.json): its argument count and the arguments it writes (bit k:
     // args[k]; "dir" out or not proven), plus the attribute change's stored amount and sign (applyAttributeValue and its revert,
@@ -313,19 +313,30 @@ internal sealed class ImpactProgramModel
 
     /// <summary>How the call can run again on one instance, after one of its runs returned true (for applyDamage: pushed a
     /// hit), for the neutral target: a path from the call's true edge back to it. <see cref="Rerun.SameStep"/>: a path with no
-    /// RVM on it (a loop over a step's collision events); <see cref="Rerun.LaterStep"/>: a path through an RVM, that is a
-    /// later step. After a DSELF the entity is destroyed at the end of the step, so an RVM ends the path. A call whose result
+    /// RVM on it (a loop over a step's collision events); <see cref="Rerun.LaterStep"/>: a path through an RVM or a native that
+    /// can wait (<see cref="MayWait"/>), that is a later step. After a DSELF the entity is destroyed at the end of the step, so
+    /// an RVM ends the path. A call whose result
     /// is not branched on is followed both ways. Null: the call is not in the code section, or the program's control flow is
     /// not followed (<see cref="Opaque"/>).</summary>
-    internal Rerun? Reruns(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, configs, true);
+    internal Rerun? Reruns(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, call, configs, true);
+
+    /// <summary>How the call <paramref name="to"/> can run after a run of <paramref name="from"/> that returned true, on one
+    /// instance, for the neutral target: the steps of <see cref="Reruns"/> for a path from one call to another (two calls that
+    /// land the same hit are one hit only when neither runs in a later step than the other). Null: not followed.</summary>
+    internal Rerun? Follows(ImpactCall from, ImpactCall to, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(from, to, configs, true);
 
     /// <summary>Whether the call can run more than once per instance (a path from it back to itself), for the neutral
     /// target. Null: not followed.</summary>
-    internal bool? OnCycle(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, configs, false) is { } r ? r != Rerun.None : null;
+    internal bool? OnCycle(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, call, configs, false) is { } r ? r != Rerun.None : null;
 
-    private Rerun? Cycle(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs, bool afterTrueEdge)
+    // a native that can make its instance wait for a later step: one that suspends (its ECALL runs again in the next step;
+    // destroyEntity is the only one natives.json marks), or one tools/impact does not know (a Kiln or mod native, whose
+    // answer may come a step later)
+    private static bool MayWait(uint native) => native == DestroyEntity || !NativeTable.ContainsKey(native);
+
+    private Rerun? Cycle(ImpactCall call, ImpactCall target, IReadOnlyDictionary<uint, byte[]?>? configs, bool afterTrueEdge)
     {
-        if (Opaque || call.Shutdown || !_at.TryGetValue(call.Pc, out var at)) return null;
+        if (Opaque || call.Shutdown || target.Shutdown || !_at.TryGetValue(call.Pc, out var at) || !_at.TryGetValue(target.Pc, out var to)) return null;
         var start = new List<int>();
         if (at + 1 < _insns.Count)
         {
@@ -342,19 +353,25 @@ internal sealed class ImpactProgramModel
         {
             var (i, yielded, dead) = work.Pop();
             if (i >= _insns.Count || !seen.Add((i, yielded, dead))) continue;
-            if (i == at)
+            if (i == to)
             {
                 found |= yielded ? Rerun.LaterStep : Rerun.SameStep;
                 continue;
             }
-            var op = _insns[i].Op;
+            var (_, op, a) = _insns[i];
             if (op == Rvm)
             {
                 if (dead) continue;
                 yielded = true;
             }
             if (op == DSelf) dead = true;
-            foreach (var n in Next(i, configs)) work.Push((n, yielded, dead));
+            // a native that waits ends the step there, and the path goes on in a later one (after a DSELF the instance ends with the step)
+            var waits = op == Ecall && !yielded && !dead && MayWait(a);
+            foreach (var n in Next(i, configs))
+            {
+                work.Push((n, yielded, dead));
+                if (waits) work.Push((n, true, dead));
+            }
         }
         return found;
     }

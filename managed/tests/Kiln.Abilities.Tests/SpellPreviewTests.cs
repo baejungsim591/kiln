@@ -755,6 +755,89 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void DamageSitesOfTwoEntitiesAreTwoHitsNotOne()
+    {
+        // each spawned entity is an impact of its own, and the game keeps one hit per target AND impact in a step: two explosions
+        // with the same program land two hits, so their sites are not one hit (review-166-m2)
+        var second = new Guid("22222222-0000-0000-0000-000000000005");
+        var d = Game();
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Explosion.ToByteArray()), new(0, GuidT, 16, second.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), .. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 2))), DSelf, Rvm]));
+        d.Templates[second] = new PreviewTemplate(second, "Fireball_Explosion_Echo", Explosion, null, Cfg());
+        var two = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(two.HitsPerCast.Value);
+        Assert.Contains("2 damage sites", two.HitsPerCast.Why);
+        Assert.Null(two.ExpectedDamagePerCycle.Value);
+        // the same template spawned twice: two entities as well
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Explosion.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), .. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), DSelf, Rvm]));
+        var twice = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(twice.HitsPerCast.Value);
+        Assert.Contains("2 damage sites", twice.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void AZoneSpawnedByAnotherEntityKeepsItsOwnTimer()
+    {
+        // the projectile clears no hits; the zone it spawns forgets its hits every second: the zone's timer bounds the zone's hits
+        var d = Game();
+        V[] vars = [.. HitVars, new(0, TimeT, 8, T(1)), new(0, BoolT, 1, [1])];
+        d.Add(Zone, Blob(Zone, vars, [.. Call(ImpactProgramModel.ClearConsecutiveHits, 8),
+            .. Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4), (23, 9))), Rvm, Br, 0]));
+        d.Templates[Zone] = new PreviewTemplate(Zone, "Ice_Blizzard_Zone", Zone, 12_000_000_000, Cfg());
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Zone.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), DSelf, Rvm]));
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("every 1 s", r.HitsPerCast.Why);
+        Assert.Contains("at most 13 hits", r.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void OneHitAtTwoPlacesInTwoStepsIsNotOneHit()
+    {
+        // the same hit before and after an RVM: each call runs once, but the second lands in a later step, where the first
+        // step's hit is no longer there to be merged with: not one hit per cast
+        var d = Game();
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. HitCall(), Rvm, .. HitCall(), DSelf, Rvm]));
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+        // the same two calls in one step are one hit (the game keeps the larger)
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. HitCall(), .. HitCall(), DSelf, Rvm]));
+        Assert.Equal(1.0, CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false))).HitsPerCast.Value);
+    }
+
+    [Fact]
+    public void ANativeThatCanWaitMakesItsLoopCrossSteps()
+    {
+        // a suspending native (destroyEntity) or one Kiln does not know (a mod's, which may answer a step later) runs again in the next
+        // step: a collision loop through one is not one step, even without an RVM
+        var cfg = Cfg();
+        V[] vars = [.. HitVars, new(0, EntityT, 4)];
+        ImpactProgramModel Loop(uint native) => ImpactProgramModel.Decode(Blob(Explosion, vars, new Asm()
+            .Label("loop").CallKeep(ForEachCollision, Args(11, (0, 8))).Jump(BrT, "body").Raw(DSelf, Halt)
+            .Label("body").Call(native, 8).Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(Br, "loop").Done()));
+        var hit = (ImpactProgramModel p) => p.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage);
+        var known = Loop(ImpactProgramModel.GetSelf);
+        Assert.Equal(Rerun.SameStep, known.Reruns(hit(known), cfg));
+        var destroys = Loop(0xc691c4da);
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, destroys.Reruns(hit(destroys), cfg));
+        var unknown = Loop(0xdeadbeef);
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, unknown.Reruns(hit(unknown), cfg));
+        // after a DSELF the entity ends with the step, so a wait there does not come back
+        var dead = ImpactProgramModel.Decode(Blob(Explosion, vars, new Asm()
+            .Label("top").Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Raw(DSelf).Call(0xdeadbeef, 8).Jump(Br, "top").Done()));
+        Assert.Equal(Rerun.SameStep, dead.Reruns(hit(dead), cfg));
+        // the preview: the hits per cast are a gap
+        var d = Game();
+        d.Programs[Explosion] = unknown;
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.HitsPerCast.Value);
+    }
+
+    [Fact]
     public void TheNeutralTargetsBranchesDecideWhichCallsCanRun()
     {
         var p = ImpactProgramModel.Decode(ExplosionBlob());
