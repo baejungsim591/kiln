@@ -16,7 +16,7 @@ namespace Kiln.Analyzers;
 /// that says nothing about <c>ClassicLook</c>. From 0.2.35 (0.2.0-dev.32.2) Kiln draws the windows of a mod built for it in the game's look
 /// (the game's UI scale, 21-unit text); a mod made for an older API keeps the classic look (UiBackdrop.Since, UiWindowChrome.NewLookFor).
 /// Rebuilding a mod on a newer SDK crosses that line without a change in its code, and a window sized from the font size came out about twice
-/// as large (Auto Loot 0.2.31, Multiplayer Fixes 0.5.8). A warning, never an error: the game look may be what the mod wants.
+/// as large (Auto Loot 0.2.31, More Flame Altars 0.5.8). A warning, never an error: the game look may be what the mod wants.
 /// What it reads: the options written in the call (omitted, <c>null</c>, or a <c>new UiWindowOptions { ... }</c> / <c>new UiScreenOptions { ... }</c>);
 /// options that come from a variable or a call are not looked into. A <c>ClassicLook</c> (either value), a <c>Theme</c> or
 /// <c>Style = UiStyle.Kiln</c> (which ignore ClassicLook) says the look was chosen.
@@ -71,16 +71,18 @@ public sealed class ClassicLookAnalyzer : DiagnosticAnalyzer
         ctx.ReportDiagnostic(Diagnostic.Create(Descriptors.ClassicLookNotSaid, at, "Ui." + m.Name, api));
     }
 
-    // new UiWindowOptions { ... }: ClassicLook (true or false), a Theme, or Style = UiStyle.Kiln, which draws as it always did
+    // new UiWindowOptions { ... }: ClassicLook (true or false), a Theme, or Style = UiStyle.Kiln, which draws as it always did; a Style
+    // that is no constant (a variable or a call) is not looked into, as options from a variable are not
     private static bool ChoseItsLook(IObjectCreationOperation create)
     {
         foreach (var init in create.Initializer?.Initializers ?? ImmutableArray<IOperation>.Empty)
         {
             if (init is not ISimpleAssignmentOperation { Target: IPropertyReferenceOperation target } assign) continue;
             if (target.Property.Name is "ClassicLook" or "Theme") return true;
-            var style = assign.Value;
-            while (style is IConversionOperation c) style = c.Operand;
-            if (target.Property.Name == "Style" && style is IFieldReferenceOperation { Field: { Name: "Kiln", ContainingType.Name: "UiStyle" } }) return true;
+            if (target.Property.Name != "Style") continue;
+            if (assign.Value.ConstantValue is not { HasValue: true } style) return true;
+            if (target.Property.Type.GetMembers("Kiln").OfType<IFieldSymbol>().FirstOrDefault() is { HasConstantValue: true } kiln &&
+                Equals(style.Value, kiln.ConstantValue)) return true;
         }
         return false;
     }

@@ -6,7 +6,7 @@ using static Kiln.Analyzers.Tests.Harness;
 namespace Kiln.Analyzers.Tests;
 
 /// <summary>KILN150: a Ui.Window or Ui.Screen of a mod built for mod API 0.2.35 or later (the game look) that says nothing about
-/// ClassicLook. Auto Loot 0.2.31 and Multiplayer Fixes 0.5.8 were rebuilt on the 0.2.49 SDK, their windows (sized from the font
+/// ClassicLook. Auto Loot 0.2.31 and More Flame Altars 0.5.8 were rebuilt on the 0.2.48 SDK (0.2.0-dev.32.24), their windows (sized from the font
 /// size) switched to the game look and came out about twice as large. A warning, never an error.</summary>
 public sealed class ClassicLookTests
 {
@@ -66,6 +66,22 @@ public sealed class ClassicLookTests
             """));
         Assert.Empty(d);
     }
+
+    [Theory]  // the syntax shapes: named arguments in any order, target-typed new, default, a cast null, using static
+    [InlineData("Ui.Window(draw: ui => { }, options: new() { Width = 300 }, title: \"Panel\");")]
+    [InlineData("Ui.Window(\"Panel\", ui => { }, new() { Width = 300 });")]
+    [InlineData("Ui.Window(\"Panel\", ui => { }, default);")]
+    [InlineData("Ui.Window(\"Panel\", ui => { }, (UiWindowOptions?)null);")]
+    [InlineData("Ui.Window(\"Panel\", ui => { }, new UiWindowOptions { Style = (UiStyle)1 });")]  // UiStyle.Game as a number
+    public async Task The_shapes_of_a_call_that_does_not_say_it_are_warned(string body) => Ids(await Run(Built49, Mod(body)), "KILN150");
+
+    [Theory]
+    [InlineData("Ui.Window(options: new() { ClassicLook = true }, title: \"Panel\", draw: ui => { });")]
+    [InlineData("Ui.Window(\"Panel\", ui => { }, new UiWindowOptions { Width = 300 } with { ClassicLook = true });")]  // a with: not looked into
+    [InlineData("var s = UiStyle.Game; Ui.Window(\"Panel\", ui => { }, new UiWindowOptions { Style = s });")]  // a Style from a variable
+    [InlineData("Ui.Window(\"Panel\", ui => { }, new UiWindowOptions { Style = (UiStyle)0 });")]  // UiStyle.Kiln as a number
+    [InlineData("Ui.Window(\"Panel\", ui => { }, true ? new UiWindowOptions() : null);")]  // a conditional: not looked into
+    public async Task The_shapes_of_a_call_that_says_it_or_is_not_read_are_not(string body) => Assert.Empty(await Run(Built49, Mod(body)));
 
     [Fact]
     public async Task A_mod_built_before_0_2_35_is_not_warned_and_0_2_35_is()
