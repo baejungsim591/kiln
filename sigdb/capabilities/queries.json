@@ -138,7 +138,7 @@
         "managed/services/Kiln.Queries/CropWorld.cs:60-71",
         "managed/services/Kiln.Queries/CropWorld.cs:103-115",
         "managed/services/Kiln.Queries/CropReads.cs:127-151",
-        "managed/services/Kiln.Queries/CropEvents.cs:149-198"
+        "managed/services/Kiln.Queries/CropEvents.cs:163-212"
       ],
       "confidence": "checked",
       "note": "A planted crop's growth stage and root through kiln.world by component name (DynamicUpgrade on the growth root names the stage and its level; the stage links back by DespawnLink, OwnerRelationship or its record's parent; the template component Growth tells a crop's root from the flame altar's), every field found by name in kiln.types per build; read only, nothing hooked. The two stage fields are required; the two back-link fields are optional (without them the roots' own stage names, one pass per step, still tell a stage). kiln.spawn supplies template names and DisplayNames and kiln.assets the stages' order, both optional. Off on a game joined to a server (WrongSide). CropStageEvent is a managed step watch over the roots, run only while a handler subscribes."

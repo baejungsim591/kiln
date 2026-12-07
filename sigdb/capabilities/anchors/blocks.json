@@ -5,7 +5,7 @@
   "anchors": {
     "docs/kiln/services/caps.md:246": "| `blocks.affixes` |",
     "docs/kiln/services/caps.md:247": "| `blocks.affixes.effects",
-    "docs/kiln/services/caps.md:481": "| `blocks.move_followups",
+    "docs/kiln/services/caps.md:482": "| `blocks.move_followups",
     "managed/services/Kiln.Blocks/Affixes/AffixApplier.cs:282-305": "private static ProgramBuilder ModifierProgram",
     "managed/services/Kiln.Blocks/Affixes/AffixApplier.cs:282-320": "private static ProgramBuilder ModifierProgram",
     "managed/services/Kiln.Blocks/Affixes/AffixApplier.cs:721-731": "private static (CapabilityState, CapabilityReason, string) RollsNow",

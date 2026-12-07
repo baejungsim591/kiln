@@ -248,7 +248,7 @@
       "evidence": [
         "managed/services/Kiln.Blocks/Items/BlockCapabilities.cs:21-49",
         "managed/services/Kiln.Blocks/Items/BlockCapabilities.cs:63-82",
-        "docs/kiln/services/caps.md:481"
+        "docs/kiln/services/caps.md:482"
       ],
       "confidence": "checked",
       "note": "a move that names a player state also needs anim.player_states (caps.md:355); that is checked per move, not by this row. The client gate can hold the row (RequireFollowUps)."
