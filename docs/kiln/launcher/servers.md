@@ -343,7 +343,8 @@ list's right-click menu have Open folder for a server on this PC.
     A copy put there by hand with that id is replaced only after a yes (`AddOptions.replaceByHand`), into the
     launcher's backups as a removal is (the result's `backup`); so are the other copies of a Kiln id (a folder and a
     `.kiln` of the same id, `alsoReplaces`). A running server loads a Kiln mod at once; a change that needs it stopped
-    (an engine mod, a native mod's update) is one flow: stop, change, start again (flow kind `mods`).
+    (an engine mod, a native mod's update) asks first (it disconnects the players), then runs as one flow: stop,
+    change, start again (flow kind `mods`).
   - **Remove** (row menu, the picked rows' Remove, a drag out) never deletes: `server_mods_remove` moves each mod
     (folder, `.kiln` on or off, native or engine copy) into `<data>/backups/server-mods/<server>-<time>/`
     (`backup.json` + `files/<its path in the server folder>`), and the toast has **Undo** for 20 s
@@ -352,7 +353,10 @@ list's right-click menu have Open folder for a server on this PC.
     Kiln.Admin stages the removal for the next start (`update_remove`; Undo cancels it with `update_cancel`). A native
     or engine mod needs the server stopped: the toast offers "Stop, remove and start". A removed Kiln entry's staged
     update, rollback request, kept earlier version, probation and attempts go into the same backup, and a staged
-    install of the same id is canceled when no copy is left (docs/kiln/staged-updates.md). A copy put there by hand
+    install of the same id is canceled when no copy is left (docs/kiln/staged-updates.md). A removal that stops part
+    way keeps the record of what went into its backup (the error names it), so Undo puts that back too; Undo leaves in
+    the backup whatever it can't put back because its place on the server is taken again (a mod, or a kept earlier
+    version of it), with a note, and the backup stays until all of it is back. A copy put there by hand
     is removed after a yes (`RemoveOptions.byHand`). **Kiln.Admin** can't be removed or switched off (its menu items
     are greyed with the reason: it runs the launcher's live pages and Kiln's updates on the server and comes and goes
     with Kiln); neither can the files Kiln's receipt lists.
@@ -367,14 +371,17 @@ list's right-click menu have Open folder for a server on this PC.
     what goes on (adds and updates of the profile's enabled mods a server runs), what comes off (the server's mods not
     in the profile, or off in it; never Kiln.Admin), and as notes what is there already, what players only need, and
     what can't go on a server. Each change is a row with a switch; Apply runs the ticked ones (removals into the
-    backups with Undo, then the adds; a flow when the server must stop). A server-only mod (Kilnwarden and the like:
+    backups with Undo, then the adds). When the server runs and a change needs it stopped (a native or engine mod), Apply
+    asks first ("Stop, apply, start again": players are disconnected until it is back), then runs the change as one
+    flow; Cancel changes nothing. A server-only mod (Kilnwarden and the like:
     profiles for players rarely have it) starts unticked when it would come off.
   - **What a change does to players' characters** (`server::effects`, work-2d 12-06: the owner's server lost
     free-airborne-architect and both players' talent trees were reset at their next join). Each server mod and each
     add's plan carries `effects`:
     - `skillCosts`: the mod changes what skill nodes cost: a data pack's `skills` section with `costs`
       (`{"skills": {"0x4475e8dd": {"costs": 0}}}`), a `skills` registry edit of `cost`, or code that sets
-      `PlayerRules.SkillCost` (Kiln.Rules) or edits the skills' `costs`; read from its JSON and DLLs (a `.kiln`'s
+      `PlayerRules.SkillCost` (Kiln.Rules), edits a skill node's `Cost` through the registry (`SkillNodeEntry`), or
+      edits the skills' `costs`; read from its JSON and DLLs (a `.kiln`'s
       entries, never extracted). Removing or switching off such a mod asks first: "Players whose talent trees rely on
       this mod's cheaper skills will have their whole tree reset by the game when they next join." "Keep the mod" is
       the first button; with other mods in the change, "Keep <mod>, remove the rest".
@@ -382,9 +389,10 @@ list's right-click menu have Open folder for a server on this PC.
       are a short list in `effects::CHANGES_CHARACTERS`, with what each does: `kiln-kindred-flame` (Kindred Flame
       merges the world's shared progression into each joining character). Adding or switching on such a mod says what
       it does and asks first; with other mods in the change, "Add only the others".
-    The backend checks the same (`server_mods_add` and `server_mods_remove` refuse with `consent_required`, detail
-    `{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`, until the options say yes), so
-    a list that changed since the page read it still asks. In Match a profile both are warning rows under their change,
+    The backend checks the same on the mod's files (`server_mods_add`, `server_mods_remove` and `server_mod_enable`
+    (`manage::switch`: off for skill costs, on for characters; a switch that changes nothing asks nothing) refuse with
+    `consent_required`, detail `{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`,
+    until the options say yes), so a list that changed since the page read it still asks. In Match a profile both are warning rows under their change,
     and those rows start unticked. A rented server asks the same before its plan.
   - The page's head shows the server's folder (above): where the mods are.
   - **Add mods: drag and drop** (0.2.0-dev.31.31, Genshi; `pages/servers/ServerModsDrop.tsx`, `serverAddMods.ts`,
