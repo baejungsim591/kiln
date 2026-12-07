@@ -4,7 +4,7 @@
 
 namespace DocSnippets.docs_services_content_1
 {
-#line 191 "docs/kiln/services/content.md"
+#line 193 "docs/kiln/services/content.md"
 public sealed class FixedLootLevel : Mod
 {
     private IDisposable? _roll;
@@ -23,7 +23,7 @@ public sealed class FixedLootLevel : Mod
 namespace DocSnippets.docs_services_content_2
 {
     using System.Threading;
-#line 218 "docs/kiln/services/content.md"
+#line 220 "docs/kiln/services/content.md"
 
 
 public sealed class OpenerLevelLootFloor : Mod
@@ -66,7 +66,7 @@ namespace DocSnippets.docs_services_content_10
     {
         public async Task Run()
         {
-#line 1357 "docs/kiln/services/content.md"
+#line 1359 "docs/kiln/services/content.md"
 // Find-style chest filter: the group heading in the player's language, refreshed until the game's words are there.
 string Heading(ItemInfo item) => $"{Content.CategoryLabel(item.Category)} · {Content.RarityLabel(item.Rarity)}";
 var label = Content.RarityLabel(ItemRarity.Legendary, "fr-fr");
@@ -90,7 +90,7 @@ namespace DocSnippets.docs_services_content_11
         {
             if (!Kiln.Registry.Registries.Available) return;
             var registry = Kiln.Registry.Registries.For(context);
-#line 1381 "docs/kiln/services/content.md"
+#line 1383 "docs/kiln/services/content.md"
 registry.Alter(stage =>
 {
     foreach (var item in stage.Items.Select("game:ammo_*"))
