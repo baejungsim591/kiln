@@ -85,12 +85,6 @@
     {
       "modifiers": [
         {
-          "condition": "(!hasFeed)",
-          "exclude": [
-            "nuget.config"
-          ]
-        },
-        {
           "condition": "(!impact)",
           "exclude": [
             "impact/**",

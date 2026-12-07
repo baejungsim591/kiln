@@ -79,14 +79,6 @@
       "copyOnly": [
         "**/*.spv",
         "**/*.png"
-      ],
-      "modifiers": [
-        {
-          "condition": "(!hasFeed)",
-          "exclude": [
-            "nuget.config"
-          ]
-        }
       ]
     }
   ],
