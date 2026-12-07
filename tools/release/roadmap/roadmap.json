@@ -5897,6 +5897,13 @@
           "gamePending": true
         },
         {
+          "title": "Server owners can set how many random items loot chests give",
+          "text": "Server owners can set how many random items loot chests and loot containers give, for example exactly 2 from a chest that gave 1. It is server only, and players install nothing. A chest rolls once, when it is first opened, so chests already opened keep their items.",
+          "area": "servers",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
           "title": "Keys page: a draggable scroll bar and search",
           "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR). A dialog that opens over a list's scroll bar no longer scrolls the list behind it when you click the dialog.",
           "area": "launcher",
