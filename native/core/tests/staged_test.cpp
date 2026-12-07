@@ -904,6 +904,45 @@ static void refused(const char* name, const std::function<void(const fs::path&)>
     fs::remove_all(g);
 }
 
+// A mod's kiln.mod.json as Kiln.Host and Kiln.Admin read it (0.2.0-dev.32.25 leftovers): comments and one trailing comma. The
+// start used to refuse every update and switch that read such a manifest, the installed one's or the staged one's.
+static Tree lenient_files(const std::string& id, const std::string& version) {
+    Tree t = mod_files(id, version);
+    t["kiln.mod.json"] = "// a note, with a comma, and a ]\n{\n  \"id\": \"" + id + "\",\n  \"version\": \"" + version +
+                         "\", /* a comma, */\n  \"tags\": [\"a\", \"b,]\",],\n  \"note\": \"x,}\",\n  \"apiVersion\": \"0.2\",\n"
+                         "  \"entryAssembly\": \"Mod.dll\",\n  \"deps\": {\"a\": 1,},\n}\n";
+    return t;
+}
+static void test_lenient_manifests() {
+    // an update: the installed manifest and the staged one both have trailing commas
+    const fs::path g = fresh("lenient-update");
+    write_tree(g / "kiln" / "mods" / "m", lenient_files("m", "1.0.0"));
+    stage_mod(g, "m", "m", "2.0.0", lenient_files("m", "2.0.0"));
+    Log log;
+    Summary s = boot(Kind::Mods, g, &log);
+    CHECK_MSG(s.applied == 1 && s.failed == 0, log.all());
+    CHECK_MSG(mod_view(g) == lenient_files("m", "2.0.0"), log.all());
+    CHECK_MSG(log.has("mod folder m: updated to 2.0.0 (from 1.0.0)"), log.all());
+    fs::remove_all(g);
+
+    // a folder switched to a package: the replaced folder's manifest has one
+    const fs::path w = fresh("lenient-switch");
+    write_tree(w / "kiln" / "mods" / "foo", lenient_files("foo", "1.0.0"));
+    stage_package(w, "foo.kiln", "foo", "2.0.0", "1.0.0", json::array({folder_copy("kiln/mods/foo", "foo")}));
+    Log l2;
+    s = boot(Kind::Mods, w, &l2);
+    CHECK_MSG(s.applied == 1 && s.failed == 0 && installed(w) == (Tree{{"mods/foo.kiln", pkg("foo", "2.0.0")}}), l2.all());
+    fs::remove_all(w);
+
+    // what is not a manifest stays refused: two commas, a comma first, and a comma that is not before a closing bracket
+    for (const char* bad : {"{\"id\": \"m\", \"version\": \"2.0.0\",,}", "{,\"id\": \"m\", \"version\": \"2.0.0\"}",
+                            "{\"id\": \"m\", \"version\": [,],}", "{\"id\": \"m\" \"version\": \"2.0.0\",}"})
+        refused("lenient-bad", [&](const fs::path& r) {
+            Tree files = mod_files("m", "2.0.0");
+            files["kiln.mod.json"] = bad;
+            stage_mod(r, "m", "m", "2.0.0", files);
+        }, "kiln.mod.json is not a JSON object");
+}
 static void test_refusals() {
     refused("checksum", [](const fs::path& g) {
         stage_mod(g, "m", "m", "2.0.0", mod_files("m", "2.0.0"));
@@ -1722,6 +1761,7 @@ int main(int argc, char** argv) {
     test_mod_removal();
     test_package_update();
     test_folder_package_switch();
+    test_lenient_manifests();
     test_package_removal();
     test_rollback_after_on_off();
     test_package_refusals();
