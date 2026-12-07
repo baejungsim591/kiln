@@ -392,12 +392,15 @@ KilnResult KILN_CALL t_set_json(KilnOwner owner, uint32_t section, uint32_t id, 
             // fix-gamedata-gate-writes: the registry edit waits for the owner's turn with its other writes (codefront::defer), as
             // ContentEntry.Set's since fix-gate-writes, when the code band would take it should the registry refuse it then (one_leaf);
             // anything else is its own turn now, as before
+            // review-gamedata-gate-writes: the entry's name, not e: codefront::set lands the owner's waiting writes first (the lock
+            // above no longer does), and e is found again after any landing, as below
+            const std::string name = e->name;
             codefront::Spot spot;
             bool done = false;
             if (one_leaf(section, *e, p, v, &spot)) {
                 auto fallback = [owner, section, id, p, v, mod](const std::string& w) { gate_fallback(owner, section, id, p, v, mod, w); };
-                done = codefront::defer(owner, mod, gate_registry(section), e->name, p, v, spot, std::move(fallback), &why);
-            } else if (codefront::set(owner, mod, gate_registry(section), e->name, p, v, &why)) {
+                done = codefront::defer(owner, mod, gate_registry(section), name, p, v, spot, std::move(fallback), &why);
+            } else if (codefront::set(owner, mod, gate_registry(section), name, p, v, &why)) {
                 after_changes();
                 done = true;
             }
@@ -405,7 +408,7 @@ KilnResult KILN_CALL t_set_json(KilnOwner owner, uint32_t section, uint32_t id, 
                 copy_out(gjson{{"applied", 1}, {"errors", gjson::array()}}.dump(), report, cap, len);
                 return KILN_OK;
             }
-            gate_kept(mod, section, e->name, p, why);
+            gate_kept(mod, section, name, p, why);
         }
         codefront::flush(owner);  // fix-gamedata-gate-writes: its code write lands after its deferred ones (nothing waits: nothing)
         if (!(e = greg(section).get(id))) return KILN_ERR_NOT_FOUND;
