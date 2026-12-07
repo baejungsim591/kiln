@@ -1790,12 +1790,12 @@
       "writes": [
         {
           "what": "the entity's highlight state written",
-          "at": "native/services/ui/outline.cpp:683"
+          "at": "native/services/ui/outline.cpp:680"
         }
       ],
       "evidence": [
-        "native/services/ui/outline.cpp:149",
-        "native/services/ui/outline.cpp:683"
+        "native/services/ui/outline.cpp:154",
+        "native/services/ui/outline.cpp:680"
       ],
       "confidence": "guess",
       "note": "an entity's model outlined with the game's highlight (kiln.render v2)"
@@ -1837,7 +1837,7 @@
         ]
       },
       "evidence": [
-        "native/services/ui/outline.cpp:695",
+        "native/services/ui/outline.cpp:692",
         "managed/services/Kiln.Ui/UiCapabilities.cs:186"
       ],
       "confidence": "guess",
