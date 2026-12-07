@@ -225,7 +225,7 @@ internal static class SpellAnalysis
                     if (p.HasBranches) { unknown ??= $"it changes the attribute 0x{a:x8} behind a branch or a loop"; break; }
                     if (live is not null)
                     {
-                        if (p.Vars[c.Args[2]].Type != ImpactProgramModel.FloatType || live.Count <= Math.Max(c.Args[2], c.Args[3])
+                        if (c.Args[2] < 0 || c.Args[3] < 0 || p.Vars[c.Args[2]].Type != ImpactProgramModel.FloatType || live.Count <= Math.Max(c.Args[2], c.Args[3])
                             || live[c.Args[2]] is not { Length: 4 } s || live[c.Args[3]] is not { Length: >= 1 } sign)
                         { unknown ??= $"its stored change of 0x{a:x8} is not a float Kiln can read"; break; }
                         ops.Add(new PreviewAttrOp(e.Name, a, true, 0, BitConverter.ToSingle(s), sign[0] != 0));

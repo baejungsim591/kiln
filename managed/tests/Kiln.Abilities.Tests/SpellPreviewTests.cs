@@ -442,4 +442,19 @@ public sealed class SpellPreviewTests
         // an attribute the preview does not read changes nothing
         Assert.Equal(PreviewEffectRole.None, SpellAnalysis.Classify(d.Perks[CritPerk], p, null, _ => false).Role);
     }
+
+    // ---- review-166: inputs that would have shown a number the game does not compute ----
+
+    private const uint CreateDamageSetup = 0x947a6bd5, FetchAttribute = 0xdb35d7c9, HasWeaponCategory = 0x42c15437, ForEachHitEvent = 0x9f34f4ea;
+
+    [Fact]
+    public void ARunningChangeWithoutItsStorageIsAGapNotAnError()
+    {
+        // applyAttributeValue with its stored amount and sign unconnected: the running instance's change cannot be read back
+        var d = Game();
+        var g = new Guid("55555555-0000-0000-0000-000000000003");
+        d.Add(g, Blob(g, AttrPerkVars, [.. Call(ImpactProgramModel.GetParent, 2), .. Call(ImpactProgramModel.ApplyChange, 6, 5, -1, -1, 2, 0, 1), Halt]));
+        var c = SpellAnalysis.Classify(d.Perks[CritPerk], d.Programs[g], RunningCritPerk(d).Vars, id => id == CritAdder);
+        Assert.Equal(PreviewEffectRole.Unknown, c.Role);
+    }
 }
