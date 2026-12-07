@@ -239,18 +239,20 @@ to `backups/profiles/` like any deleted profile; the Library keeps the mods and 
 profile uses any more (the Library's clean-up removes them).
 
 ## The server part (same version)
-`pack::install_server(dirs, &ServerInstance, ServerInstallRequest, progress)` (`kilnctl pack server FILE --dir D --yes`):
+`pack::install_server(dirs, &ServerInstance, ServerInstallRequest, progress)` (`kilnctl pack server FILE --dir D --yes`; `--confirm` says yes to the asks below):
 the pack's server mods (`env.server` not unsupported, optional ones only when on) and the layer go into the Library and
 become the launcher's whole set of mods on the server (`server::manage::exact`, 0.2.0-dev.32.25; kinds without a server
-folder are listed in `leftOut`). The launcher's other mods there (a folder with its `.kiln-source.json`, a `.kiln` package
+folder, and mods made for the game client only, are listed in `leftOut`). The launcher's other mods there (a folder with its `.kiln-source.json`, a `.kiln` package
 or an engine copy its receipt lists) come off the way the server's Mods page removes them: into the launcher's backups
 (`<data>/backups/server-mods/<server>-<time>/`, the result's `backup`, Undo with `server_mods_undo`), Kiln.Admin's staged
 state of them with them, never a plain delete; copies put there by hand, Kiln.Admin and the files Kiln's receipt lists
 stay. Every ask comes before anything on the server changes: taking off a mod that changes skill costs, adding one that
 changes characters when players join, replacing a copy put there by hand refuse with `consent_required` (detail
 `{byHand, skillCosts, changesCharacters}`) until `answers` (`ExactOptions {skillCosts, changesCharacters, replaceByHand,
-keep}`) says yes; a removal in `keep` stays on the server (the result's `kept`). An install that fails after the
-removals puts them back. `pack::plan_server` is the same without changing the server (the preview: `add`, `remove` with
+keep}`) says yes; a removal in `keep` stays on the server (the result's `kept`). The overrides and game settings are
+merged and checked against the server's files before any mod moves (a config file an override can't merge into, a
+settings file that does not take the edit: refused, nothing changed); an install that fails after the removals puts
+them back (the pack's own mods stay: putting it on again finishes it). `pack::plan_server` is the same without changing the server (the preview: `add`, `remove` with
 each mod's `effects`, `running`). The `both` and
 `server` overrides go into `<server>/kiln/config` (a side's own override over the `both` one, whatever the index
 order); `server.settings` into enshrouded_server.json (a running server is refused before any mod moves). With `modpackOut` the server modpack for players (format 1, [modpacks.md](modpacks.md)) is built right

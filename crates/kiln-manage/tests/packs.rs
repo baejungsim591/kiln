@@ -958,3 +958,70 @@ fn a_pack_that_adds_a_mod_that_changes_characters_asks_before_anything_changes()
     pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
     assert!(server.join("kiln/mods/kiln-kindred-flame").is_dir() && server.join("kiln/mods/alpha").is_dir());
 }
+
+/// (0.2.0-dev.32.25 review) What can fail on the pack's content (its game settings, its overrides) is checked before a
+/// mod comes off; a failure after the removals puts them back.
+#[test]
+fn a_pack_install_that_fails_after_the_asks_leaves_the_servers_mods_where_they_were() {
+    use kiln_manage::server::manage::ExactOptions;
+    let t = tmp("server-fail");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let (inst, server, file) = server_with_architect(&t.0, &dirs);
+    let sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: true, modpack_out: None, answers: ExactOptions { skill_costs: true, ..Default::default() },
+    };
+    let as_it_was = |e: &kiln_manage::Error, why: &str| {
+        assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file(), "{why}: {e:?}");
+        assert!(server.join("kiln/mods/night-owl/kiln.mod.json").is_file(), "{why}: {e:?}");
+    };
+    // the server's settings file is broken: the pack's game settings can't go in, so nothing comes off
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles", "#);
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    as_it_was(&e, "a settings file the pack can't edit");
+    assert!(!server.join("kiln/mods/alpha").exists(), "nothing changed: {e:?}");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles", "queryPort": 15637 }"#);
+    // a config file the pack's override can't be merged into: the same
+    put(&server, "kiln/config/alpha.json", b"{ \"range\": ");
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    as_it_was(&e, "a config file the override can't merge into");
+    assert!(!server.join("kiln/mods/alpha").exists(), "nothing changed: {e:?}");
+    std::fs::remove_dir_all(server.join("kiln/config")).unwrap();
+    // a failure once the mods moved (the config folder can't be made): what came off goes back
+    put(&server, "kiln/config", b"not a folder");
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    assert!(server.join("kiln/mods/alpha").is_dir(), "the pack's mods went on, so the failure came after the removals: {e:?}");
+    as_it_was(&e, "a write that fails after the removals");
+    assert!(std::fs::read_dir(dirs.root.join("backups/server-mods")).map_or(true, |d| d.count() == 0), "everything came back from the backup");
+}
+
+/// (0.2.0-dev.32.25 review) A mod made for the game client only that the pack lists for the server too is not placed
+/// there, and the result says so (left out); a "both" mod beside it goes on.
+#[test]
+fn a_client_only_mod_a_pack_lists_for_the_server_is_named_as_left_out() {
+    use kiln_manage::modpack::pack::{Env, Need};
+    let t = tmp("server-client-only");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let hud = t.0.join("src/hud-tweaks");
+    put(&hud, "kiln.mod.json", br#"{ "id": "hud-tweaks", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "M.dll", "side": "client" }"#);
+    put(&hud, "M.dll", b"hud");
+    let refs = import(&dirs, &[kiln_mod(&t.0, "alpha", "1.0.0"), hud]);
+    let mut p = profile::create(&dirs, "Hud run", None).unwrap();
+    p.mods.kiln = vec![pm(&find(&refs, "alpha"), true), pm(&find(&refs, "hud-tweaks"), true)];
+    profile::save(&dirs, &p).unwrap();
+    let mut req = BuildRequest { profile: p.id.clone(), version: "1.0.0".into(), ..Default::default() };
+    req.env.insert("hud-tweaks".into(), Env { client: Need::Required, server: Need::Required });
+    let built = pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap();
+    let server = t.0.join("server");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles" }"#);
+    std::fs::create_dir_all(server.join("kiln/mods")).unwrap();
+    let inst = kiln_manage::server::instance::steam_instance("pack-client-only", &server, None);
+    let sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: built.file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: false, modpack_out: None, answers: Default::default(),
+    };
+    let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/alpha").is_dir(), "the both-sides mod goes on");
+    assert!(!server.join("kiln/mods/hud-tweaks").exists());
+    assert_eq!(r.left_out, ["hud-tweaks"], "{r:?}");
+}

@@ -464,16 +464,28 @@ pub fn set_name_port(path: &Path, name: &str, port: u16) -> Result<()> {
     edit_file(path, &json!({"name": name, "queryPort": port}))
 }
 
+/// (0.2.0-dev.32.25 review) [`write`]'s checks, nothing written: the file read and the edit made in memory (a pack put
+/// on the server checks its game settings before a mod moves, modpack::pack::install_server).
+pub fn check_write(instance: &ServerInstance, values: &Value) -> Result<()> {
+    edited(&instance.local_dir()?.join(super::game::CONFIG), values).map(|_| ())
+}
+
 fn edit_file(path: &Path, values: &Value) -> Result<()> {
+    let (text, out) = edited(path, values)?;
+    if out != text {
+        write_keeping_permissions(path, out.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// The file at `path` and the file with `values` edited in.
+fn edited(path: &Path, values: &Value) -> Result<(String, String)> {
     let text = std::fs::read_to_string(path).map_err(crate::util::io_at(path, "reading"))?;
     let out = apply_edit(&text, values).map_err(|e| match e.code {
         ErrorCode::Parse => Error::new(ErrorCode::Parse, format!("{}: {}", path.display(), e.message)),
         _ => e,
     })?;
-    if out != text {
-        write_keeping_permissions(path, out.as_bytes())?;
-    }
-    Ok(())
+    Ok((text, out))
 }
 
 /// A key written twice in an object on the way to `path` (the game reads only one of them, and which one Kiln cannot
