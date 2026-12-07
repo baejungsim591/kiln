@@ -1019,6 +1019,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
              g_imgui_errors == imerr::Mode::Break ? "; with a debugger attached, Kiln breaks at each new one" : "");
     overlay_guard_start();
     fog_shader_start();  // kiln#203: the fog shader patch's switch and state files; its Vulkan hooks ride the overlay's install (vk.cpp)
+    vk_memory_check_start();  // the overlay's graphics-memory check: kiln.json ui.overlayMemoryCheck, KILN_UI_MEMORY_CHECK
     {
         // Kiln's own graphics tools: kiln.json "graphics" and what they step aside for (graphics.cpp)
         bool optiscaler = false, streamline = false;

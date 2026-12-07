@@ -51,6 +51,7 @@
 #include "render_texture_vk.h"
 #include "faces.h"
 #include "fog_shader.h"
+#include "chat_setting.h"
 #include "ui.h"
 #include "upscale.h"
 #include "upscale_reentry.h"
@@ -400,19 +401,28 @@ void describe_layers(const char* kind, const std::string& text) {
          kind, text.empty() ? "none" : text.c_str());
 }
 
+// The overlay's graphics-memory check (overlay_budget) is on unless kiln.json "ui": {"overlayMemoryCheck": false} or
+// KILN_UI_MEMORY_CHECK=0 says otherwise (the variable, 0 or 1, wins). Read once at start (vk_memory_check_start).
+std::atomic<bool> g_memory_check{true};
+
 // Before each large ImGui memory allocation, using its actual requirements and selected memory type. In particular,
-// a host-visible staging/draw buffer must not be charged to an unrelated device-local heap.
+// a host-visible staging/draw buffer must not be charged to an unrelated device-local heap. The budget is a hint, not a
+// wall: the overlay may go max(256 MiB, heap / 8) over it (vkmem::allowed), because a game that fills its budget (a 4 GB
+// card) leaves no headroom at all and Windows pages memory over budget out to system memory instead of failing.
 bool overlay_budget(uint64_t bytes, uint32_t memory_type) {
-    if (!g_dev || !g_dev->memory_budget) return true;
+    if (!g_memory_check.load(std::memory_order_relaxed) || !g_dev || !g_dev->memory_budget) return true;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
     VkPhysicalDeviceMemoryProperties2 memory{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
     memory.pNext = &budget;
     g_dev->memory_budget(g_dev->physical, &memory);
     const VkDeviceSize available = vkmem::headroom(memory.memoryProperties, budget, memory_type);
-    if (bytes <= available) return true;
-    return fail(KILN_LOG_WARN, "not enough graphics memory for the overlay",
-                "the overlay needs %llu bytes for its next memory allocation, but Vulkan's budget has only %llu bytes free on its selected heap; that allocation and further GPU work were not attempted",
-                static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(available));
+    const VkDeviceSize heap = vkmem::heap_size(memory.memoryProperties, memory_type);
+    if (vkmem::allowed(bytes, available, heap)) return true;
+    // `reason` is the Mods entry's text in the game's menus: it names the switch in plain words
+    return fail(KILN_LOG_WARN, "not enough graphics memory for the overlay; to skip this check set \"overlayMemoryCheck\": false under \"ui\" in kiln.json",
+                "the overlay needs %llu bytes for its next memory allocation, but Vulkan's budget has only %llu bytes free on its selected heap and Kiln allows %llu bytes over it; that allocation and further GPU work were not attempted. To turn this check off, set \"overlayMemoryCheck\": false in the \"ui\" section of kiln.json, or set KILN_UI_MEMORY_CHECK=0 (with it off, a card that is truly out of memory can stutter or crash the game)",
+                static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(available),
+                static_cast<unsigned long long>(vkmem::slack(heap)));
 }
 
 // The external images' Vulkan calls on one device (g_mu held): Kiln's views, and descriptor sets from ImGui's pool while
@@ -2169,6 +2179,18 @@ void set_overlay_listener(void (*fn)()) {
     }
 }
 }  // namespace vk
+// Plugin main, beside fog_shader_start: the overlay's graphics-memory check, read once (kiln.json ui.overlayMemoryCheck,
+// KILN_UI_MEMORY_CHECK; the variable wins). One kiln.log line when it is off.
+void vk_memory_check_start() {
+    const int forced = chat_env_switch("KILN_UI_MEMORY_CHECK");
+    const bool on = setting_with_env(forced, chat_kiln_json_option("overlayMemoryCheck", true));
+    g_memory_check.store(on, std::memory_order_relaxed);
+    if (!on)
+        logf(KILN_LOG_INFO, "ui: the overlay's graphics-memory check is off (%s): Kiln's menus stay on when the game has used up its "
+             "graphics memory budget, and a card that is truly out of memory can stutter or crash the game; remove that setting "
+             "to turn the check back on",
+             forced == 0 ? "KILN_UI_MEMORY_CHECK=0" : "kiln.json ui.overlayMemoryCheck");
+}
 bool vk_drawing() { return g_drawing.load(std::memory_order_relaxed); }
 VkDevice vk_swapchain_device() { return g_swap_device.load(); }
 int vk_install_count() { return g_installs; }

@@ -498,6 +498,7 @@ bool fog_shader_on();     // the patch is on: vk.cpp hands the game its two hook
 
 // ---- vk.cpp ----
 bool vk_install();  // called once vulkan-1.dll is loaded (from the LoadLibraryExW hook)
+void vk_memory_check_start();  // plugin main, beside fog_shader_start: kiln.json ui.overlayMemoryCheck, KILN_UI_MEMORY_CHECK (the overlay's graphics-memory check)
 void vk_extent(uint32_t* width, uint32_t* height);  // the game window's swapchain (any thread; 0 before one exists)
 void vk_status(KilnUiStatus* out);
 // A window message the display's scale follows (display_scale.h: WM_DPICHANGED, WM_DISPLAYCHANGE, WM_WINDOWPOSCHANGED):

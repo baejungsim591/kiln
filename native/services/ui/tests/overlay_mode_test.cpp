@@ -79,5 +79,22 @@ int main() {
     // "ui": {"chatClicks": false} / {"chatLog": false} (chat_click.cpp, chat_log.cpp): on by default
     assert(chat_setting(R"({"ui": {"chatClicks": false}})", "chatClicks", true) == false);
     assert(chat_setting(R"({"ui": {}})", "chatLog", true) == true);
-    std::printf("overlay_mode: %u combinations passed, %u kiln.json settings, %u chat settings\n", count, settings, chats);
+    // "ui": {"overlayMemoryCheck": false} (vk.cpp overlay_budget): the graphics-memory check on by default; KILN_UI_MEMORY_CHECK
+    // (0 or 1, chat_env_switch's answer: -1 unset) wins over kiln.json either way (setting_with_env, as fogPatch)
+    unsigned memory = 0;
+    auto check_on = [&](int env, const char* text) {
+        ++memory;
+        return setting_with_env(env, chat_setting(text, "overlayMemoryCheck", true));
+    };
+    assert(check_on(-1, "") && check_on(-1, "{}") && check_on(-1, R"({"ui": {}})"));  // no file, section or key: on
+    assert(!check_on(-1, R"({"ui": {"overlayMemoryCheck": false}})"));
+    assert(!check_on(-1, "// the player's kiln.json\n{\"ui\": {/* 4 GB card */ \"overlayMemoryCheck\": false}}"));
+    assert(check_on(-1, R"({"ui": {"overlayMemoryCheck": true}})"));
+    assert(check_on(-1, R"({"ui": {"overlayMemoryCheck": "false"}})"));  // not a boolean: the default
+    assert(check_on(-1, R"({"ui": {"overlayMemoryCheck": 0}})"));
+    assert(check_on(-1, R"({"overlayMemoryCheck": false})"));  // top level: not the ui section
+    assert(check_on(-1, R"({"ui": {"overlayMemoryCheck": false})"));  // broken file: the default
+    assert(!check_on(0, "") && !check_on(0, R"({"ui": {"overlayMemoryCheck": true}})") && !check_on(0, R"({"ui": {"overlayMemoryCheck": false}})"));
+    assert(check_on(1, R"({"ui": {"overlayMemoryCheck": false}})") && check_on(1, "") && check_on(1, R"({"ui": {"overlayMemoryCheck": true}})"));
+    std::printf("overlay_mode: %u combinations passed, %u kiln.json settings, %u chat settings, %u memory-check settings\n", count, settings, chats, memory);
 }

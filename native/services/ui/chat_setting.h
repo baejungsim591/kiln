@@ -33,6 +33,10 @@ inline bool chat_setting(std::string_view kiln_json, const char* key, bool fallb
     }
 }
 
+// A switch that has an environment variable too (KILN_UI_MEMORY_CHECK, KILN_FOG_PATCH): the variable, where it is set,
+// wins over kiln.json. `forced` is chat_env_switch's answer: 1, 0, or -1 for unset (or anything else).
+inline bool setting_with_env(int forced, bool from_kiln_json) { return forced >= 0 ? forced == 1 : from_kiln_json; }
+
 // kiln.json's text -> the integer `key` of its "ui" section (chat_log.cpp: "chatLogLines"); `fallback` for a file,
 // section or key that is missing, not readable or not an integer.
 inline long long chat_setting_number(std::string_view kiln_json, const char* key, long long fallback) {

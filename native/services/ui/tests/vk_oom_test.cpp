@@ -435,6 +435,8 @@ void budget_tests() {
     b.heapBudget[0] = 1024; b.heapUsage[0] = 1024;
     b.heapBudget[1] = 8192;
     check(local_size(p) == 4096, "VRAM log counts only device-local heaps");
+    check(heap_size(p, 0) == 4096 && heap_size(p, 1) == 8192, "the selected memory type's own heap size");
+    check(heap_size(p, UINT32_MAX) == 0, "an unknown memory type has no heap size (the slack falls back to its floor)");
     check(headroom(p, b, 0) == 0, "exhausted image heap cannot borrow an unrelated host heap");
     check(headroom(p, b, 1) == 8192, "host staging/draw allocations are not refused for exhausted VRAM");
     b.heapUsage[0] = 2048;
@@ -449,6 +451,7 @@ void budget_tests() {
     // UMA: image, staging and draw buffers all select the same device-local/host-visible heap.
     p.memoryTypes[1].heapIndex = 0; b.heapBudget[0] = 4096; b.heapUsage[0] = 2048;
     check(headroom(p, b, 0) == 2048 && headroom(p, b, 1) == 2048, "UMA allocations check the shared heap");
+    check(heap_size(p, 0) == 4096 && heap_size(p, 1) == 4096, "UMA allocations size their slack by the shared heap");
     start();
     ImTextureData tex; tex.Create(ImTextureFormat_RGBA32, 16, 16);
     reset(0);
@@ -461,6 +464,36 @@ void budget_tests() {
     check_budget = nullptr;
     tex.DestroyPixels(); finish();
     check(allow(UINT64_MAX, 0), "missing budget extension leaves normal allocation checks in control");
+}
+// The overlay may go over the driver's budget by max(256 MiB, heap / 8) (the 4 GB cards of 0.2.0-dev.32.28: the game fills
+// the budget, headroom is 0, and every Kiln window was gone). Exact edges, no overflow.
+void budget_slack() {
+    using namespace kui::vkmem;
+    constexpr uint64_t MiB = uint64_t{1} << 20;
+    check(slack(0) == 256 * MiB && slack(1024 * MiB) == 256 * MiB, "a small heap: the 256 MiB floor");
+    check(slack(2048 * MiB) == 256 * MiB, "a 2 GiB heap: heap / 8 is the floor exactly");
+    check(slack(2048 * MiB + 8) == 256 * MiB + 1, "just past 2 GiB: heap / 8 takes over");
+    check(slack(4096 * MiB) == 512 * MiB && slack(24576 * MiB) == 3072 * MiB, "bigger heaps: an eighth of the heap");
+    // available 0 on a 4 GiB card (the game already sits at its budget): a small overlay allocation passes
+    check(allowed(1, 0, 4096 * MiB) && allowed(4096, 0, 4096 * MiB) && allowed(64 * MiB, 0, 4096 * MiB),
+          "no headroom at all: a small overlay allocation is allowed");
+    check(allowed(512 * MiB, 0, 4096 * MiB), "exactly the slack over the budget is allowed (4 GiB heap: 512 MiB)");
+    check(!allowed(512 * MiB + 1, 0, 4096 * MiB), "one byte past the slack is refused");
+    check(allowed(100 * MiB + 512 * MiB, 100 * MiB, 4096 * MiB) && !allowed(100 * MiB + 512 * MiB + 1, 100 * MiB, 4096 * MiB),
+          "headroom plus the slack is the limit");
+    check(allowed(256 * MiB, 0, 1024 * MiB) && !allowed(256 * MiB + 1, 0, 1024 * MiB), "a 1 GiB heap: the 256 MiB floor is the limit");
+    check(allowed(256 * MiB, 0, 0) && !allowed(256 * MiB + 1, 0, 0), "an unknown heap size: the 256 MiB floor is the limit");
+    check(allowed(1, 1, 4096 * MiB) && allowed(UINT64_MAX, UINT64_MAX, 0) && allowed(7, UINT64_MAX, 4096 * MiB),
+          "headroom within the request needs no slack; an unreported budget (UINT64_MAX) does not overflow");
+    check(!allowed(UINT64_MAX, 0, 4096 * MiB) && !allowed(UINT64_MAX, 512 * MiB, 4096 * MiB), "a request beyond everything is refused");
+    // the real shape: the selected heap is 4 GiB, its budget used up (usage over budget gives headroom 0)
+    VkPhysicalDeviceMemoryProperties p{};
+    p.memoryHeapCount = p.memoryTypeCount = 1;
+    p.memoryHeaps[0] = {4096 * MiB, VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT b{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    b.heapBudget[0] = 3600 * MiB; b.heapUsage[0] = 3700 * MiB;
+    check(headroom(p, b, 0) == 0 && allowed(128 * MiB, headroom(p, b, 0), heap_size(p, 0)),
+          "a GTX 1650 shaped heap (4 GiB, game over its budget): the overlay's 128 MiB still goes ahead");
 }
 void swap_teardown() {
     struct Swap {
@@ -585,7 +618,7 @@ int main() {
         check(ImGui::GetIO().BackendRendererUserData == nullptr, "failed HDR init releases both pipelines and detaches backend");
         finish();
     }
-    successful_upload(); budget_allocation_requests(); budget_tests(); external_failure(); draw_buffer_failure(); swap_teardown();
+    successful_upload(); budget_allocation_requests(); budget_tests(); budget_slack(); external_failure(); draw_buffer_failure(); swap_teardown();
     for (VkResult r : {VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_VALIDATION_FAILED_EXT, VK_ERROR_DEVICE_LOST, VK_ERROR_UNKNOWN}) {
         injected_result = r; texture_failure(2);
     }
