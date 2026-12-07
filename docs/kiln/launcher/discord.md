@@ -210,7 +210,7 @@ report with the launcher's own builder from a fixture install that holds every k
 own logs and their `.log.old`, the overlay start guard, the game's GPU lines, XHL-Core's host log, Greeneye's files, the
 launcher's logs) and runs the kilnbot repository's `relay/zipcheck.mjs` on its zip with node. `KILNBOT_DIR` is the kilnbot
 checkout; without it the test prints that it was skipped and passes. `tools/check.sh` runs it as its optional `relay` stage
-when `KILNBOT_DIR` is set, and the release integration sets it. A new kind of file in a report must be added to the
+when `KILNBOT_DIR` is set; a release check should set it (nothing in this repository sets it for you). A new kind of file in a report must be added to the
 fixture (the test names the kinds `file_kind` knows that it lacks), and the relay's check must take it first: the
 relay refused every report from 12-06 to 12-07 for want of that, and the launcher said "frostdev.io isn't answering".
 

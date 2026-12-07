@@ -3661,7 +3661,7 @@ const NOT_IN_THE_RELAY_FIXTURE: [(&str, &str); 2] = [
 /// support" does ([`zip_bytes`]) and runs that check on it with node.
 ///
 /// `KILNBOT_DIR` is the kilnbot checkout (the folder holding relay/zipcheck.mjs). Without it the test says so and passes;
-/// tools/check.sh's optional `relay` stage and the release integration set it. A report that gains a new kind of file
+/// tools/check.sh's optional `relay` stage runs it when it is set, and a release check should set it. A report that gains a new kind of file
 /// adds one to this fixture: the last assertion names the kinds `file_kind` knows that the fixture lacks.
 #[cfg(feature = "zip")]
 #[test]
@@ -3742,7 +3742,11 @@ fn a_real_report_passes_the_relays_zip_check() {
     let named: std::collections::BTreeSet<&str> = {
         let body = &src[src.find("pub fn file_kind").unwrap()..src.find("pub fn excludable").unwrap()];
         let mut kinds = std::collections::BTreeSet::new();
-        for group in ["Kiln", "Settings", "Listings", "Mods"] {
+        // every group: a new FileGroup does not build until it is named here, so its kinds can't go unseen
+        let groups = [FileGroup::Kiln, FileGroup::Settings, FileGroup::Listings, FileGroup::Mods].map(|g| match g {
+            FileGroup::Kiln | FileGroup::Settings | FileGroup::Listings | FileGroup::Mods => format!("{g:?}"),
+        });
+        for group in groups {
             for part in body.split(&format!("({group}, \"")).skip(1) {
                 kinds.insert(part.split('"').next().unwrap());
             }
@@ -3768,7 +3772,9 @@ try {
 }"#;
     let path = f.root.join("report.zip");
     std::fs::write(&path, &zip).unwrap();
-    let out = std::process::Command::new("node").args(["--input-type=module", "-e", RUN]).arg(&check).arg(&path).output()
+    // only node and the named checkout's file: no preloads or module paths from the environment
+    let out = std::process::Command::new("node").env_remove("NODE_OPTIONS").env_remove("NODE_PATH")
+        .args(["--input-type=module", "-e", RUN]).arg(&check).arg(&path).output()
         .expect("node runs the relay's zip check (KILNBOT_DIR is set, so node is needed)");
     let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     eprint!("{said}");
