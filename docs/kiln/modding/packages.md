@@ -75,6 +75,9 @@ dotnet build -t:KilnDeploy -p:KilnServer=<folder> -p:KilnDeployPackage=true
 ```
 
 Package deployment replaces `<server>/kiln/mods/<id>.kiln`. It does not delete an existing development folder.
+The new package is copied beside the old one and renamed over it, so a server that has the old one open keeps reading it
+until it reloads, on Windows too. When it cannot be put in place the build stops with error `KILN013` and the old package
+stays.
 If a folder and a package declare the same mod id, **the folder wins**; the log and Mods page explain the conflict.
 Move the development folder aside when you want to try its package. A package's filename need not equal its id:
 identity still comes from `kiln.mod.json`.
