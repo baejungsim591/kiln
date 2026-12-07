@@ -1778,6 +1778,29 @@ fn stood_aside(state: &serde_json::Value) -> bool {
         })
 }
 
+/// When the last start began (Unix ms): boot.json's `bootStarted`, else `started`, else `written` less `bootMs` (an older
+/// Kiln's, which wrote neither). None without any of them: `written` alone is not the start, as the engine plugins write
+/// their files before boot.json (`start_failures::Run`), and taking it would call those files an earlier start's.
+fn boot_start_ms(b: &crate::state::BootJson) -> Option<i64> {
+    let secs = |t: &Option<String>| t.as_deref().and_then(crate::util::parse_rfc3339).map(|s| s.saturating_mul(1000));
+    secs(&b.boot_started).or_else(|| secs(&b.started)).or_else(|| {
+        let ms = b.boot_ms.filter(|m| m.is_finite() && *m >= 0.0)? as i64;
+        crate::util::parse_rfc3339(&b.written).map(|w| w.saturating_mul(1000).saturating_sub(ms))
+    })
+}
+
+/// When an engine plugin's state file was written (Unix ms) if that is before the last start began (2 s of slack, as
+/// `start_failures::Run`): an earlier start's file, which says nothing about the last one. kiln#201: kiln-shroudtopia's, from
+/// a start with Shroudtopia's loader, read as "stood aside at the last start" in a start with no Shroudtopia mod, where the
+/// plugin stayed idle and wrote none. A file that names the last start's pid, or gives no time, is taken as the last start's.
+fn written_before_start(st: &serde_json::Value, start_ms: Option<i64>, boot_pid: Option<u64>) -> Option<i64> {
+    if boot_pid.is_some() && st.get("pid").and_then(|v| v.as_u64()) == boot_pid {
+        return None;
+    }
+    let at = crate::start_failures::engine_written_ms(st)?;
+    (at < start_ms?.saturating_sub(2000)).then_some(at)
+}
+
 /// kiln-eml stood aside for ShroudForge, not for EML's own loader (docs/kiln/eml.md, "ShroudForge asset mods and EML mods
 /// together"): ShroudForge is the one writer of the game data in such a start and runs the EML packages that are switched
 /// on in its mods folder. kiln-eml's `aside` is the reason Kiln's ShroudForge plugin gives it when it takes the start's
@@ -2452,6 +2475,14 @@ pub fn build(input: &ReportInput) -> Report {
             let _ = writeln!(ls, "  {:<32} {:<16} {:<9}{}", x.id, x.version.as_deref().unwrap_or("-"), st, x.reason.as_deref().map(|r| format!(" {r}")).unwrap_or_default());
         }
     }
+    // The state files of the last start. An engine plugin's file written before that start began is of an earlier one: the
+    // Engines list shows it marked, and nothing below reads it as the last start's (a missing file says as much).
+    let boot_pid = boot.as_ref().map(|b| u64::from(b.pid));
+    let start_ms = boot.as_ref().and_then(boot_start_ms);
+    let earlier = |st: &serde_json::Value| written_before_start(st, start_ms, boot_pid);
+    fn current<'a>(e: &'a engine_mods::EngineStatus, earlier: &dyn Fn(&serde_json::Value) -> Option<i64>) -> Option<&'a serde_json::Value> {
+        e.state.as_ref().filter(|st| earlier(st).is_none())
+    }
     // the profile's native mods that are another engine's own loader (r1110: SET's powrprof.dll imported as a native mod)
     let native_loaders: Vec<(String, crate::engines::Engine, String)> = match (&profile, &install) {
         (Some(p), Some(i)) => p.mods.native.iter().filter(|m| m.enabled)
@@ -2463,12 +2494,11 @@ pub fn build(input: &ReportInput) -> Report {
         _ => Vec::new(),
     };
     for (id, engine, file) in &native_loaders {
-        let aside = engines.iter().any(|e| e.kind.engine() == Some(*engine) && e.state.as_ref().is_some_and(stood_aside));
+        let aside = engines.iter().any(|e| e.kind.engine() == Some(*engine) && current(e, &earlier).is_some_and(stood_aside));
         if !aside {
             cx.find("native-loader", Level::Warning, format!("The profile's {}.", crate::profile::native_loader_warning(id, *engine, file)));
         }
     }
-    let boot_pid = boot.as_ref().map(|b| u64::from(b.pid));
     // the last start's process: kiln.log's last boot (written first: a start that did not get to boot.json, KR-YNQZ),
     // else boot.json's
     let log_pid = tail(&rel(&game, "kiln/logs/kiln.log"), KILN_LOG_MAX).ok().flatten()
@@ -2500,9 +2530,19 @@ pub fn build(input: &ReportInput) -> Report {
         any_engine = true;
         let word = engine_headline(st).unwrap_or_else(|| "?".into());
         let reason = jstr(st.get("reason")).or_else(|| jstr(st.get("error")));
-        let _ = writeln!(ls, "  {:<18} {word}{}", e.plugin, reason.as_deref().map(|r| format!(": {r}")).unwrap_or_default());
+        let old = earlier(st);
+        let _ = writeln!(ls, "  {:<18} {word}{}{}", e.plugin, reason.as_deref().map(|r| format!(": {r}")).unwrap_or_default(),
+            old.map(|at| format!(" [state file from an earlier start, written {}]", crate::util::rfc3339(at.div_euclid(1000)))).unwrap_or_default());
         for (id, state, why) in engine_mod_lines(st) {
             let _ = writeln!(ls, "    {:<30} {:<10}{}", id, state.as_deref().unwrap_or("-"), why.as_deref().map(|r| format!(" {r}")).unwrap_or_default());
+        }
+        if let Some(at) = old {
+            if stood_aside(st) {
+                cx.find("engine-state-old", Level::Info, format!(
+                    "{}'s state file is from an earlier start (written {}, before the last start began): it says nothing about the last start.",
+                    e.plugin, crate::util::rfc3339(at.div_euclid(1000))));
+            }
+            continue;
         }
         // 0.2.0-dev.31.12: a mod the profile has off that ran all the same, from a folder of the player's that nothing could
         // skip (kiln-eml's `own-loader` row "… although it is off in the profile: it is your own folder …"; the `status`
@@ -2623,19 +2663,21 @@ pub fn build(input: &ReportInput) -> Report {
         cx.find("sf-startup-skipped", Level::Warning, format!("{}.", s.text()));
     }
     let aside: Vec<ModKind> = engines.iter()
-        .filter(|e| e.state.as_ref().is_some_and(|st| stood_aside(st) && handoff(e.kind, st).is_none()))
+        .filter(|e| current(e, &earlier).is_some_and(|st| stood_aside(st) && handoff(e.kind, st).is_none()))
         .map(|e| e.kind).collect();
     // a plugin that says it did not stand aside, in a state file of the last start (boot.json's time or later)
     // of the last start: the process boot.json names (kiln-greeneye writes its pid; it writes before boot.json, so the
     // times say nothing). A state file without a pid (an older plugin) is not taken as this start's.
-    let ran: Vec<ModKind> = engines.iter().filter(|e| e.state.as_ref().is_some_and(|st| {
+    let ran: Vec<ModKind> = engines.iter().filter(|e| current(e, &earlier).is_some_and(|st| {
         st.get("steppedAside").and_then(|v| v.as_bool()) == Some(false)
             && boot_pid.is_some() && st.get("pid").and_then(|v| v.as_u64()) == boot_pid
     })).map(|e| e.kind).collect();
     check_loaders_in_folder(&mut cx, &proxies, facts.platform, &aside, &ran);
-    // the files of the last start, as the launcher's Play page reads them (start_failures.rs), of whatever start here
+    // the files of the last start, as the launcher's Play page reads them (start_failures.rs), of whatever start here, bar the engine
+    // files an earlier start wrote
     let failed: Vec<String> = crate::start_failures::collect(boot.as_ref(), mods.as_ref(), native.as_ref(),
-        &crate::start_failures::engine_states(&engines), None).iter().map(|f| f.report_line()).collect();
+        &crate::start_failures::engine_states(&engines).into_iter().filter(|(_, st)| earlier(st).is_none()).collect::<Vec<_>>(), None)
+        .iter().map(|f| f.report_line()).collect();
     if !failed.is_empty() {
         let shown: Vec<&String> = failed.iter().take(20).collect();
         cx.find("mod-failed", Level::Problem, format!("{} failed at the last start: {}{}", plural(failed.len(), "mod or DLL", "mods or DLLs"),

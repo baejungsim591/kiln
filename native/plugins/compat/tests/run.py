@@ -551,9 +551,23 @@ def shroudtopia_aside():
 def idle_without_mods():
     g = Game("idle-without-mods")
     g.put("mods/emlmod/mod.json", {"id": "emlmod"})  # someone else's mod folder
-    g.run(g.plugin("kiln-shroudtopia.dll"), 300)
+    # the file of an earlier start, in which Shroudtopia's loader ran (kiln#201): an idle start has to replace it, or the
+    # support report reads that old step-aside as the last start's
+    g.put("kiln/state/shroudtopia.json", {"format": 1, "plugin": "kiln-shroudtopia", "steppedAside": True,
+                                          "steppedAsideReason": "Shroudtopia's loader is loaded (old.dll)", "updatedUnixMs": 1, "mods": []})
+    # the state file as it is 100 ms into the run: the game ends without unloading plugins, so what unload writes is not what a
+    # player's report reads
+    g.run(g.plugin("kiln-shroudtopia.dll"), 300, "--at", "100", "--copy", "kiln\\state\\shroudtopia.json", "state-in-run.json")
     g.has("kiln-shroudtopia 1.0.0: no Shroudtopia mods")
     g.expect(not os.path.exists(g.p("kiln", "config", "shroudtopia")), "no settings file written")
+    try:
+        with open(g.p("state-in-run.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    g.expect(st.get("steppedAside") is False and not st.get("steppedAsideReason"), f"idle state: not stepped aside ({st.get('steppedAside')})")
+    g.expect(st.get("status") == "idle" and "no Shroudtopia mods" in st.get("reason", ""), f"idle state: status idle, why ({st.get('status')}, {st.get('reason')})")
+    g.expect(st.get("mods") == [] and st.get("updatedUnixMs", 0) > 1, "idle state: rewritten for this start")
     g2 = Game("idle-without-mods-greeneye")
     g2.run(g2.plugin("kiln-greeneye.dll"), 200)
     g2.has("kiln-greeneye 1.0.0: no Greeneye mods")

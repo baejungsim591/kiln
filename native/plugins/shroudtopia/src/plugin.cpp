@@ -86,6 +86,7 @@ std::vector<std::unique_ptr<Loaded>> g_mods;
 std::set<std::wstring> g_seen;           // DLL paths already handled (loaded, or refused for this file stamp)
 std::map<std::wstring, std::string> g_refused;  // path -> reason, for the status file
 std::string g_stepped_aside;
+std::string g_idle;  // why this start has nothing to load (under g_mu: on_ready writes it, write_status reads it)
 kcompat::EnginePlan g_plan;
 // The profile's EML entries: an EML mod may ship a Shroudtopia module beside its Lua (Skill Search draws its search
 // box with one, the In Game Ping System its markers). The EML part is EML's (or ShroudForge's); the module is ours.
@@ -130,10 +131,11 @@ bool observe_own_loader() {
 void write_status() {
     json mods = json::array();
     json refused = json::array();
-    std::string stepped_aside;
+    std::string stepped_aside, idle;
     {
         std::lock_guard lock(g_mu);
         stepped_aside = g_stepped_aside;
+        idle = g_idle;
         for (const auto& m : g_mods)
             mods.push_back({{"name", m->name},     {"id", m->id},         {"version", m->version}, {"author", m->author},
                             {"target", m->target}, {"client", m->client}, {"server", m->server},   {"origin", m->origin},
@@ -155,6 +157,8 @@ void write_status() {
                 {"updatedUnixMs", kcompat::unix_ms()},
                 {"mods", mods},
                 {"refused", refused}};
+    // an idle start writes the file too: without it the report reads the step-aside of an earlier start as the last one's
+    if (!idle.empty()) doc["status"] = "idle", doc["reason"] = idle;
     const auto file = g_state / L"shroudtopia.json";
     if (!kcompat::write_status_file(file, doc.dump(2) + "\n")) H.logf(KILN_LOG_WARN, "cannot write %s", path_utf8(file).c_str());
 }
@@ -732,6 +736,11 @@ void KILN_CALL on_ready(void*) {
     g_eml_plan = kcompat::plan_engine(H, "eml");
     if (!anything_to_load() && own_loader_in_process().empty()) {
         H.logf(KILN_LOG_INFO, "kiln-shroudtopia %s: no Shroudtopia mods (%s); idle until the next start", kPluginVersion, g_plan.note.c_str());
+        {
+            std::lock_guard lock(g_mu);
+            g_idle = "no Shroudtopia mods (" + g_plan.note + ")";
+        }
+        write_status();
         return;
     }
     config::init(H.config_dir() / L"shroudtopia" / L"shroudtopia.json", g_game / L"shroudtopia.json");

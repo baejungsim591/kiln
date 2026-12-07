@@ -1309,6 +1309,60 @@ fn shroudlink_aside_without_a_core_path_does_not_guess_from_the_reason() {
     assert!(!o.text.contains("Remove shroudlink_core.dll from the game folder") && !o.text.contains("client addon loaded"), "{}", o.text);
 }
 
+/// kiln#201 (7 Dec 2026): the summary said "kiln-shroudtopia stood aside at the last start: Shroudtopia's own loader runs in the
+/// game" and no such loader ran: that start had no Shroudtopia mod, kiln-shroudtopia stayed idle and wrote no state file, and
+/// the file there was the one of a start 40 minutes before. A state file written before the last start began says nothing
+/// about it (the Engines list still shows it, marked); one that start wrote does. boot.json: `bootStarted` 16:03:14, or, in
+/// an older Kiln's, `written` less `bootMs`.
+#[test]
+fn an_engine_state_file_from_an_earlier_start_is_not_the_last_starts() {
+    let f = Fx::healthy("old-engine-state");
+    let boot = |extra: serde_json::Value| {
+        let mut b = serde_json::json!({"format": 1, "kiln": "0.2.0-dev.32.26", "pid": 8460, "written": "2026-12-07T16:03:21Z", "bootMs": 6818.1,
+            "side": "client", "exe": {"name": "enshrouded.exe", "verified": true}, "policy": "verified-only", "hooks": true,
+            "profile": {"mode": "active", "id": "my-mods", "generation": 3}, "paths": {}, "chain": [], "plugins": [], "errors": []});
+        b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        f.w("kiln/state/boot.json", serde_json::to_vec(&b).unwrap());
+    };
+    let aside = |at: i64| format!(r#"{{"format":1,"plugin":"kiln-shroudtopia","steppedAside":true,"updatedUnixMs":{at},"mods":[],
+        "steppedAsideReason":"Shroudtopia's loader is loaded (S:\\Kiln\\library\\native\\shroudtopia\\shroudtopia.dll)"}}"#);
+    let (before, during) = (1796657037923_i64, 1796659401160_i64); // 15:23:57Z, 16:03:21Z
+    for extra in [serde_json::json!({"bootStarted": "2026-12-07T16:03:14.606Z"}), serde_json::json!({})] {
+        boot(extra.clone());
+        f.w("kiln/state/shroudtopia.json", aside(before).as_bytes());
+        let r = build(&f.input());
+        assert!(!r.findings.iter().any(|x| x.id == "own-loader") && !r.summary.contains("kiln-shroudtopia stood aside"), "{extra}: {:#?}", r.findings);
+        let n = finding(&r, "engine-state-old");
+        assert!(n.level == Level::Info && n.text.starts_with("kiln-shroudtopia's state file is from an earlier start (written 2026-12-07T15:23:57Z"), "{}", n.text);
+        assert!(r.summary.contains("from an earlier start"), "{}", r.summary);
+        // that start's own file
+        f.w("kiln/state/shroudtopia.json", aside(during).as_bytes());
+        let r = build(&f.input());
+        assert!(finding(&r, "own-loader").text.starts_with("kiln-shroudtopia stood aside at the last start: "), "{extra}");
+        assert!(!r.findings.iter().any(|x| x.id == "engine-state-old"), "{extra}");
+    }
+    // the idle start's own file (kiln-shroudtopia 1.0.0, dev.32.28): the plugin did not step aside, and says why it ran nothing
+    boot(serde_json::json!({"bootStarted": "2026-12-07T16:03:14.606Z"}));
+    f.w("kiln/state/shroudtopia.json", format!(r#"{{"format":1,"plugin":"kiln-shroudtopia","steppedAside":false,"status":"idle",
+        "reason":"no Shroudtopia mods (profile 'my-mods': 0 listed)","updatedUnixMs":{during},"mods":[]}}"#).as_bytes());
+    let r = build(&f.input());
+    assert!(!ids(&r).contains(&"own-loader") && !r.findings.iter().any(|x| x.id == "engine-state-old"), "{:#?}", r.findings);
+    assert!(r.summary.contains("kiln-shroudtopia   idle: no Shroudtopia mods"), "{}", r.summary);
+    // a failure in a file of an earlier start is not "failed at the last start"; a file without a time is the last start's, as before
+    let failed = |at: &str| format!(r#"{{"format":1,"plugin":"kiln-greeneye","status":"running","steppedAside":false{at},"mods":[{{"id":"sit","status":"failed","reason":"did not start"}}]}}"#);
+    f.w("kiln/state/greeneye.json", failed(r#","updatedUnixMs":1796657037923"#).as_bytes());
+    assert!(!ids(&build(&f.input())).contains(&"mod-failed"));
+    f.w("kiln/state/greeneye.json", failed("").as_bytes());
+    assert!(ids(&build(&f.input())).contains(&"mod-failed"));
+    // a boot.json with no start time and no `bootMs`: `written` alone is not when the start began (the plugins write before
+    // it), so a file 3 s older is not taken as an earlier start's
+    f.w("kiln/state/greeneye.json", b"{}");
+    boot(serde_json::json!({"bootMs": null}));
+    f.w("kiln/state/shroudtopia.json", aside(during - 3000).as_bytes());
+    let r = build(&f.input());
+    assert!(ids(&r).contains(&"own-loader") && !ids(&r).contains(&"engine-state-old"), "{:#?}", r.findings);
+}
+
 /// A player's report of 13 Nov 2026 (Steam Deck): Kiln hosted ShroudForge, kiln-eml stood aside for it as designed, and
 /// the summary said "EML's own loader runs in the game" as a problem. No such loader ran. `Fx::healthy`'s boot.json
 /// names pid 412: the two state files are of the last start when they name it too.
