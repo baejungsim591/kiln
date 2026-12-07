@@ -139,8 +139,35 @@ KilnHooksApi hooks = [] {
     return h;
 }();
 
-const void* KILN_CALL service(KilnStr name, uint32_t) {
-    return std::string(name.ptr, name.len) == KILN_HOOKS_SERVICE ? &hooks : nullptr;
+// kiln.client.game_input (v2): the handler kiln-content subscribes while the lacking set is not empty
+int input_subs = 0, input_unsubs = 0;
+KilnGameInputFn input_fn = nullptr;
+bool input_available = true;
+KilnResult KILN_CALL gi_subscribe(KilnOwner, KilnGameInputFn fn, void*, KilnHandle* out) {
+    input_fn = fn;
+    ++input_subs;
+    *out = 77;
+    return KILN_OK;
+}
+KilnResult KILN_CALL gi_unsubscribe(KilnHandle h) {
+    if (h != 77) return KILN_ERR_NOT_FOUND;
+    input_fn = nullptr;
+    ++input_unsubs;
+    return KILN_OK;
+}
+KilnClientGameInputApi game_input = [] {
+    KilnClientGameInputApi a{};
+    a.header.size = sizeof a;
+    a.header.version = KILN_CLIENT_GAME_INPUT_VERSION;
+    a.subscribe = &gi_subscribe;
+    a.unsubscribe = &gi_unsubscribe;
+    return a;
+}();
+
+const void* KILN_CALL service(KilnStr name, uint32_t version) {
+    const std::string n(name.ptr, name.len);
+    if (n == KILN_CLIENT_GAME_INPUT_SERVICE) return input_available && version <= KILN_CLIENT_GAME_INPUT_VERSION ? &game_input : nullptr;
+    return n == KILN_HOOKS_SERVICE ? &hooks : nullptr;
 }
 KilnResult KILN_CALL symbol(KilnStr name, uintptr_t* out) {
     const std::string n(name.ptr, name.len);
@@ -751,6 +778,56 @@ void case_lacking_set() {
     check(c && same(c, chest, 0x120, 0x20) && !same(c, tmpl, 0x40, 16), "(g) the wand's copy is on the chest's kind and has its own description tag");
 }
 
+// ---- Part 6: the input release ----
+uint32_t sample_release(uint32_t held_item, uint32_t release = 0) {
+    KilnGameInputSample s{};
+    s.size = sizeof s;
+    s.held_item = held_item;
+    s.release = release;
+    if (fake::input_fn) fake::input_fn(&s, nullptr);
+    return s.release;
+}
+
+void case_input_release() {
+    answering_client();
+    kc::g_game_items.store(new kc::IdSet{kGameOnly});
+    check(!fake::input_fn && fake::input_subs == 0, "(P6) nothing is subscribed while nothing is lacking");
+    fake::entry(0x0BADF00D, fake::kReg);
+    step();
+    check(fake::input_subs == 1 && fake::input_fn, "(P6) the handler is subscribed when the lacking set is not empty");
+    check(sample_release(0x0BADF00D) == kc::missing::kAttackActions, "(P6) holding a lacking item releases the primary and secondary attack");
+    check(sample_release(0x0BADF00D, 1u << KILN_GAME_ACTION_JUMP) == (kc::missing::kAttackActions | (1u << KILN_GAME_ACTION_JUMP)),
+          "(P6) a bit another subscriber set stays");
+    check(sample_release(0x1234) == 0 && sample_release(0) == 0, "(P6) another item, or none in hand: nothing is released");
+    kc::g_prepare_wanted.store(true);
+    step();
+    check(fake::input_subs == 1, "(P6) the same set again subscribes nothing more");
+    // the item arrives: the set empties and the handler goes
+    fake::registry[0x0BADF00D] = reinterpret_cast<uintptr_t>(chest);
+    kc::missing_prepare_ask();
+    step();
+    check(fake::input_unsubs == 1 && !fake::input_fn, "(P6) an empty set unsubscribes the handler");
+    // and again, then the world stops with the set not empty
+    fake::registry.erase(0x0BADF00D);
+    kc::missing_prepare_ask();
+    step();
+    check(fake::input_subs == 2 && fake::input_fn, "(P6) a set again: subscribed again");
+    kc::missing_reset(true);
+    kc::input_sync();
+    check(fake::input_unsubs == 2 && !fake::input_fn, "(P6) the world's stop unsubscribes");
+}
+
+void case_input_release_unavailable() {
+    fake::input_available = false;  // no kiln.client.game_input (an older Kiln, a build without its row)
+    answering_client();
+    kc::g_game_items.store(new kc::IdSet{kGameOnly});
+    fake::entry(0x0BADF00D, fake::kReg);
+    step();
+    check(fake::input_subs == 0 && !fake::input_fn, "(P6) without the input service nothing is subscribed");
+    check(kc::g_lacking.load() && !kc::g_lacking.load()->empty(), "(P6) the lacking set is made all the same (the server's refusal holds)");
+    check(fake::logged("input service is not available here"), "(P6) a line says the server's refusal alone holds");
+}
+
 void case_lacking_cap() {
     answering_client();
     std::string many = R"({"format":1,"mods":[],"items":[)";
@@ -876,6 +953,8 @@ int main(int argc, char** argv) {
         {"the server's item index", &case_index_rows},
         {"the lacking set", &case_lacking_set},
         {"the lacking set's cap", &case_lacking_cap},
+        {"the input release", &case_input_release},
+        {"the input release without the input service", &case_input_release_unavailable},
         {"per-id texts", &case_texts},
         {"answering", &case_answering},
         {"answering off (no-unknown-items)", &case_answering_off},

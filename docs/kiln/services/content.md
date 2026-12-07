@@ -934,6 +934,12 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
   game asked for that nothing here has (not the game's own items, at most 2048; beyond that the overflow bit is set). It is what the client
   tells the server (`kiln:content` message 3, [replication.md](replication.md#vanilla-safety)), and `kiln.internal.registry` v7 gives it to
   Kiln.Content (`missing_state`, `missing_index`, `missing_prepare`, `missing_list`).
+  **The input release** (client, null-item): while the lacking set is not empty, kiln-content subscribes to `kiln.client.game_input` v2
+  and, at each input sample of an open gate (in play, the HUD, Kiln's UI closed, the game focused), releases the primary and secondary
+  attack when the held item is one in the set. The server refuses those actions for such an item (`MissingItemsGate`,
+  [gameplay.md](gameplay.md)), so the client does not predict a swing, a draw or a shot to correct. Block, dodge, jump and interact are
+  untouched. It unsubscribes when the set is empty or the world stops. Without that service the server's refusal alone holds (kiln.log
+  says so once); the first subscription installs the input hooks, as any user of game input does.
   The game's own items outside its registry are not unknown ids: its data has keen::ItemInfo resources the registry doesn't list (55 on
   client 26430625, test and deprecated items; the catalog marks them `"registered": false`), and the game asks for some of them
   (`Armor_Tint_TEST`, 0x4ef84410). Those get NULL, as without Kiln. Kiln lists the game's ItemInfo resources once (kiln.assets, without

@@ -53,6 +53,7 @@
 #include "code_frontend.h"  // gate-writes-loops: the menu hook's reads land no Gate write (codefront::Look)
 #include "content.h"
 #include "menulayout.h"  // kiln.stationmenus: station menu layouts and the own workshops' trees (own_build)
+#include "missing_input.h"  // the attack release while the held item is one this client lacks (plain logic)
 #include "missing_item_texts.h"  // the null item's ("Missing mod item") texts in every language Kiln ships
 #include "nlohmann/json.hpp"
 #include "pre_parts.h"
@@ -68,6 +69,7 @@
 #include "refs.h"
 #include "services/kiln_assets.h"
 #include "services/kiln_caps.h"  // the row content.text
+#include "services/kiln_client_game_input.h"  // null-item: released attacks while the held item is one this game lacks
 #include "services/kiln_ui.h"  // kiln.craftmenu (the crafting menu extension point, implemented here)
 #include "kiln_hook.hpp"
 
@@ -4140,10 +4142,64 @@ void missing_reset(bool world_gone) {
     if (world_gone) g_missing_index.store(&none, std::memory_order_release);
 }
 
+// ---- the client's input release (null-item Part 6) ----
+// While the lacking set is not empty this client holds the game's input at the sample for the attack actions of an item it lacks: the
+// server refuses them (Kiln.Gameplay's MissingItemsGate), so there is no swing, draw or shot to correct. kiln.client.game_input asks the
+// handler at each sample of an open gate (the HUD, in play, Kiln's UI closed); without that service, or when its hooks cannot go in,
+// nothing is subscribed and the server's refusal alone holds. Subscribed and unsubscribed on the main thread (the client world's Pre, the
+// world's stop), which is also the handler's thread; the handler reads the immutable set and calls nothing.
+std::mutex g_input_mu;
+std::atomic<KilnHandle> g_input_sub{0};
+
+const KilnClientGameInputApi* input_api() {
+    static std::atomic<const KilnClientGameInputApi*> t{nullptr};
+    static std::atomic<uint64_t> next_try{0};
+    if (const KilnClientGameInputApi* a = t.load(std::memory_order_acquire)) return a;
+    if (GetTickCount64() < next_try.load(std::memory_order_relaxed)) return nullptr;
+    next_try.store(GetTickCount64() + 2000, std::memory_order_relaxed);
+    const auto* a = static_cast<const KilnClientGameInputApi*>(
+        g_api->service(KilnStr{KILN_CLIENT_GAME_INPUT_SERVICE, std::strlen(KILN_CLIENT_GAME_INPUT_SERVICE)}, KILN_CLIENT_GAME_INPUT_VERSION));
+    if (a && (a->header.size < offsetof(KilnClientGameInputApi, unsubscribe) + sizeof(void*) || !a->subscribe || !a->unsubscribe)) a = nullptr;
+    t.store(a, std::memory_order_release);
+    return a;
+}
+
+static_assert(missing::kAttackActions == ((1u << KILN_GAME_ACTION_PRIMARY_ATTACK) | (1u << KILN_GAME_ACTION_SECONDARY_ATTACK)),
+              "missing_input.h's attack bits are the game input's primary and secondary attack");
+
+void KILN_CALL input_release(KilnGameInputSample* s, void*) {
+    s->release |= missing::attack_release(g_lacking.load(std::memory_order_acquire), s->held_item);
+}
+
+void input_sync() {
+    const std::vector<uint32_t>* set = g_lacking.load(std::memory_order_acquire);
+    const bool want = set && !set->empty();
+    if (want == (g_input_sub.load(std::memory_order_acquire) != 0)) return;
+    std::lock_guard lock(g_input_mu);
+    const KilnClientGameInputApi* api = input_api();
+    if (want) {
+        KilnHandle h = 0;
+        if (api && api->subscribe(g_owner, &input_release, nullptr, &h) == KILN_OK) {
+            g_input_sub.store(h, std::memory_order_release);
+            static std::atomic<bool> said{false};
+            if (!said.exchange(true))
+                LOGI("new content: this game lacks items of the server's: the attack and shoot inputs are released while one is in hand "
+                     "(the server refuses them anyway)");
+        } else {
+            static std::atomic<bool> said{false};
+            if (!said.exchange(true))
+                LOGW("new content: the game's input service is not available here: an attack with an item this game lacks is refused by the "
+                     "server alone (there may be one swing to correct)");
+        }
+    } else if (const KilnHandle h = g_input_sub.exchange(0, std::memory_order_acq_rel)) {
+        if (api) api->unsubscribe(h);
+    }
+}
+
 // Once a second at most, on the client world's Pre (g_answering and a wish): the lacking set (ids the index names and this registry
 // lacks, ids the game asked for that nothing here has), a per-id description for each and a copy built on its root game base
 // (copy_source), swapped into g_unknown in one step; then the set is published and its generation moves when it changed.
-void missing_prepare_step() {
+void missing_prepare_body() {
     if (!g_answering.load(std::memory_order_acquire) || !g_prepare_wanted.load(std::memory_order_relaxed)) return;
     std::lock_guard prep(g_prep_mu);
     const uint64_t now = GetTickCount64();
@@ -4214,6 +4270,11 @@ void missing_prepare_step() {
     if (lacking_publish(std::move(ids), overflow, true) || !made.empty())
         LOGI("new content: this game lacks %zu item id(s) of the server's (server index %s): %zu answer(s) built or refreshed", n,
              index ? "received" : "not received", made.size());
+}
+
+void missing_prepare_step() {
+    missing_prepare_body();
+    input_sync();  // after the set: it follows the set's being empty or not
 }
 
 uintptr_t __fastcall hk_itemfind(uint32_t id, uintptr_t reg) {
@@ -4504,6 +4565,7 @@ void KILN_CALL on_world(const KilnWorldEvent* ev, void*) {
             // (hk_regsingleton); without that hook nothing would ever stop answering at this address
             if (!g_regsingleton_hook) g_unknown_reg.store(0);
             missing_reset(true);  // nothing is lacking in a world that is gone, and its server's index goes with it
+            input_sync();         // and nothing is held back in the input
             g_early_ireg.store(0);
             g_early_world.store(0);
         }
