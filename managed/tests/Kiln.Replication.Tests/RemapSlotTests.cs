@@ -72,6 +72,28 @@ public class RemapSlotTests
     }
 
     [Fact]
+    public void A_build_without_a_slot_type_says_so_once_because_the_remap_then_clears_the_id_alone()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Run(() =>
+        {
+            // this build's own types: both slot types are there, nothing to say
+            ItemRemap.WarnMissingSlotTypes(GameTypes.Find);
+            Assert.False(kiln.HasLog("reflected type"), kiln.DumpLogs());
+            // a build that renamed keen::ItemStack: one Warn that names it, however often the table is built
+            Func<string, GameType?> renamed = name => name == "keen::ItemStack" ? null : GameTypes.Find(name);
+            ItemRemap.WarnMissingSlotTypes(renamed);
+            ItemRemap.WarnMissingSlotTypes(renamed);
+            var said = Assert.Single(kiln.FindLogs("keen::ItemStack was not found"));
+            Assert.Equal(LogLevel.Warn, said.Level);
+            Assert.DoesNotContain("keen::ItemInstanceInfo", said.Text);
+            // the reflection failing is not a missing type (BuildSites waits for it)
+            ItemRemap.WarnMissingSlotTypes(_ => throw new InvalidOperationException("types not read yet"));
+            Assert.Single(kiln.FindLogs("reflected type"));
+        });
+    }
+
+    [Fact]
     public void The_site_record_keeps_kiln_repl_h_layout_with_clear_where_pad_was()
     {
         Assert.Equal(12, Marshal.SizeOf<ReplNetNative.ItemSite>());

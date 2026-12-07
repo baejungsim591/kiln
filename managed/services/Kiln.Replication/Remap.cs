@@ -399,6 +399,7 @@ internal static unsafe class ItemRemap
         {
             return [];
         }
+        if (comps.Count > 0) WarnMissingSlotTypes(GameTypes.Find);  // (no types at all: they are not read yet, BuildSites waits for them)
         foreach (var c in comps)
         {
             var info = Replication.Component(c.QualifiedName);
@@ -415,6 +416,25 @@ internal static unsafe class ItemRemap
             }
         }
         return [.. list];
+    }
+
+    /// <summary>One warning (0.2.0-dev.32.25 leftovers) when the game's reflected types lack one of the <see cref="SlotTypes"/>
+    /// (a build that renamed it): its item ids are then remapped alone, as before the 12-06 fix, and an id that becomes 0
+    /// leaves the slot's count and item entity (the client crash). Without it nothing would say so.</summary>
+    internal static void WarnMissingSlotTypes(Func<string, GameType?> find)
+    {
+        string[] missing;
+        try
+        {
+            missing = [.. SlotTypes.Where(name => find(name) is null)];
+        }
+        catch (Exception)
+        {
+            return;  // the reflection is not readable now: the sites wait for it (BuildSites)
+        }
+        if (missing.Length > 0)
+            ReplNetLog.WarnOnce($"repl: the game's reflected type {string.Join(" and ", missing)} was not found: the item remap clears only the item id of such " +
+                "a slot, so an id that becomes 0 leaves the slot's count and item entity (a client without Kiln may crash on it)");
     }
 
     /// <summary>A slot's clear the native step takes (remap_set refuses the whole table otherwise): more than the id, inside
