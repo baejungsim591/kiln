@@ -189,6 +189,10 @@ struct RemapSet {
         for (uint32_t m = 0; m < kMachines; ++m) classified[m] = now[m];
         published = true;
     }
+    // The server world stops: the next world's peers are new to the remap until a publication classifies them.
+    void forget() {
+        for (uint32_t m = 0; m < kMachines; ++m) classified[m] = 0;
+    }
     // The machines with a peer behind them now.
     static uint32_t present(const uint32_t* now) {
         uint32_t m = 0;

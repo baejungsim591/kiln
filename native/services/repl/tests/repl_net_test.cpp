@@ -231,6 +231,16 @@ void remap_join() {
     hn[0] = 0x10000;
     CHECK(host.resolve(hn, bit(0)) == 0 && host.machines == 0);
     CHECK(host.resolve(hn) == bit(0) && host.machines == bit(0));  // the same peer on a dedicated server's machine 0 would be new
+    // the world stops: the next world's peers are new again, also one under a handle the last world had classified
+    RemapSet w;
+    uint32_t wn[KILN_REPL_MACHINES] = {};
+    wn[3] = Q;
+    w.publish(nullptr, 0, wn);  // Q: a Kiln peer with the content, classified and not listed
+    CHECK(w.resolve(wn) == 0 && w.machines == 0);
+    w.forget();
+    CHECK(w.resolve(wn) == bit(3) && w.machines == bit(3));
+    w.publish(nullptr, 0, wn);
+    CHECK(w.resolve(wn) == bit(3) && w.machines == 0);
     // more peers than machines: the list is cut, never overrun
     uint32_t many[40];
     for (uint32_t i = 0; i < 40; ++i) many[i] = 0x20000 + i;

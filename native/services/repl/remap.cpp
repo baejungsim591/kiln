@@ -106,7 +106,7 @@ uint32_t remap_reason() {
 }
 void remap_world_stopping() {
     g_stopped.store(0, std::memory_order_release);
-    std::memset(g_set.classified, 0, sizeof g_set.classified);  // the next world's peers are classified again
+    g_set.forget();  // the next world's peers are classified again
 }
 
 const RemapTable* remap_table() { return g_table; }
