@@ -161,6 +161,9 @@ replaces the top-level value.
 `"new_build_backup"` (0.2.0-dev.32.14): `{"enabled": true, "max_mib": 4096, "keep": 3}`, the save backup at a new game
 version's first start ([above](#a-new-game-version-backs-up-your-saves-first-020-dev3214)); a side section replaces it key by
 key, a wrong type or a value out of its bound gives the default and one kiln.log warning.
+`"mapLayersTrace"`: `true` makes kiln.map write, per map screen and rate-limited, what each stage of its map-layer draw pass saw
+(`kiln.map trace` lines in kiln.log); the environment variable `KILN_MAP_LAYERS_TRACE=1` does the same; off by default, a side
+section's value replaces the top-level one ([services/map.md](services/map.md#diagnosing-a-layer-that-never-draws)).
 `"developer_debugging"`: `true` writes `kiln/state/debug/<pid>.json` and serves a local control pipe, so `kiln debug` can prove which process it attaches to ([modding/debugging.md](modding/debugging.md)); default `false`, and a side section's value replaces the top-level one.
 `"cooked"`: what kiln.assets does with a mod's cooked file no cook of this game made (no receipt lists it,
 [modding/cooking.md](modding/cooking.md)): `"warn"` (the default, `kCookedDefault` in `native/services/assets/cooktrust.h`)

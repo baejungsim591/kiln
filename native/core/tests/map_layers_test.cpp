@@ -6,6 +6,7 @@
 // fault guards, the supply answers and the seam's pools. Run by test-ui-map.sh (ASan/UBSan, and again under TSan).
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -719,6 +720,55 @@ void draw_tiles() {
           "transparency 1: drawn (ready), nothing sent to the game");
 }
 
+// DrawPass::stats (kiln.map's draw-pass trace): what one pass did, counted only when the host asks.
+void pass_stats() {
+    reset();
+    DrawStats st;
+    DrawPass p = pass();
+    p.stats = &st;
+    g_layers->set_state(State::waiting, "");
+    g_layers->draw(p);
+    CHECK(st.stop == DrawStats::state_not_on && st.eligible == 0, "stats: a pass of a service that is not on says so");
+    g_layers->set_state(State::on, "");
+    st = DrawStats{};
+    p.numbers.clip_w = 0;  // the "invalid bounds" a mod sees: no visible rectangle
+    g_layers->draw(p);
+    CHECK(st.stop == DrawStats::bad_numbers, "stats: numbers with no clip size say so");
+    p = pass();
+    p.stats = &st;
+    st = DrawStats{};
+    g_layers->draw(p);
+    CHECK(st.stop == DrawStats::no_layers, "stats: no layer to draw says so");
+    Want w;
+    KilnHandle h;
+    auto d = desc("Roads");
+    g_layers->create(7, &d, &draw_cb, nullptr, &w, &h);
+    std::vector<uint8_t> px(256 * 256 * 4, 1);
+    uint32_t sup, why;
+    g_layers->supply(h, g_layers->generation(h), 11, 256, 256, px.data(), px.size(), 0, &sup, &why);
+    g_layers->supply(h, g_layers->generation(h), 12, 256, 256, px.data(), px.size(), 0, &sup, &why);
+    set_ready(h, 11);
+    w.tiles = {{11, {3000, 2600, 3256, 2856}}, {12, {3256, 2600, 3512, 2856}}, {14, {3512, 2600, 3768, 2856}}};
+    st = DrawStats{};
+    g_layers->draw(p);
+    CHECK(st.stop == DrawStats::none && st.eligible == 1 && st.called == 1 && st.faulted == 0 && st.drawn == 1 &&
+              st.pending == 1 && st.missing == 1,
+          "stats: one layer, one callback, tiles drawn 1, pending 1, missing 1 (%u %u %u %u %u)", st.eligible, st.called,
+          st.drawn, st.pending, st.missing);
+    CHECK(st.visible.max_x > st.visible.min_x && near(st.pixels_per_metre, numbers().map_w / numbers().world_w * 4.0 / 3.0),
+          "stats: the visible world and pixels per metre the callback got");
+    // without stats nothing is counted and nothing breaks
+    w.calls = 0;
+    p.stats = nullptr;
+    g_layers->draw(p);
+    CHECK(w.calls == 1, "stats off: the pass runs as before");
+    eng.fault_layers.insert(h);
+    p.stats = &st;
+    st = DrawStats{};
+    g_layers->draw(p);
+    CHECK(st.called == 1 && st.faulted == 1, "stats: a callback that faults is counted");
+}
+
 void frame_rules() {
     reset();
     Want w;
@@ -1188,7 +1238,11 @@ void threads() {
                 else g_layers->destroy(h);
             }
         });
-    for (int f = 0; f < 300; ++f) g_layers->draw(pass());
+    // 300 passes, and on until a worker created a layer: on a loaded host (nice 19, sanitizers) the threads can start
+    // after 300 passes are done; bounded, so a create that never succeeds still ends in the check below
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    for (int f = 0; f < 300 || (created.load() == 0 && std::chrono::steady_clock::now() < until); ++f)
+        g_layers->draw(pass());
     stop = true;
     for (auto& t : ts) t.join();
     CHECK(created > 0, "create, supply, update, info, release, destroy and retire from 4 threads while drawing");
@@ -1246,6 +1300,7 @@ int main(int argc, char**) {
     supply_answers();
     order_and_sublayers();
     draw_tiles();
+    pass_stats();
     frame_rules();
     destroy_and_retire();
     faults();

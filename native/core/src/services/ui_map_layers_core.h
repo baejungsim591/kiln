@@ -82,6 +82,19 @@ struct Engine {
 // The service's availability as the host decided it.
 enum class State { waiting, on, off };
 
+// What one draw pass did, for kiln.map's draw-pass trace (ui_map_layers.cpp): the host passes one only while the trace is
+// on (DrawPass::stats), so a normal frame counts nothing.
+struct DrawStats {
+    enum Stop : uint8_t { none, state_not_on, bad_numbers, no_layers };
+    Stop stop = none;        // why the pass ended before any callback (none: it ran)
+    uint32_t eligible = 0;   // living, visible, not faulted layers the pass would call
+    uint32_t called = 0;     // callbacks that ran, and how many of them faulted
+    uint32_t faulted = 0;
+    uint32_t drawn = 0, pending = 0, missing = 0;  // layer_draw_tile's answers in this pass
+    KilnMapWorldBounds visible{};                  // the visible world the callbacks got (metres)
+    double pixels_per_metre = 0;
+};
+
 // One drawing call of the map (main thread): the scope the game drew in (the widget), its numbers, the view the frame
 // shows, the screen, the UI frame and the two sub-layers (sigdb's map/layer.below_fog and map/layer.fog).
 struct DrawPass {
@@ -91,6 +104,7 @@ struct DrawPass {
     uint32_t screen = KILN_MAP_SCREEN_STANDALONE;
     uint64_t frame = 0;
     uint8_t below_fog = 0, fog = 0;
+    DrawStats* stats = nullptr;  // the trace's counters (null: not counted)
 };
 
 class Layers {

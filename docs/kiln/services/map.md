@@ -635,9 +635,12 @@ void Draw(MapLayerFrame f)
   layers, every marker icon and hovered markers.
 - **The draw handler** runs on the game's main thread in its UI frame, each time the map draws while it shows the layer
   (not while the map is closed or the layer is off). `MapLayerFrame` has the map's `View`, the `VisibleWorld` (metres),
-  `PixelsPerMetre` (for a level of detail), `InMenuTab` and the layer's tile `Generation`. The frame is valid only during
-  the call; `DrawTile` throws outside it. Keep the handler short. An exception is logged under the mod and skips that
-  call; after three in a row the layer stops drawing until the next world.
+  `PixelsPerMetre` (for a level of detail), `InMenuTab` and the layer's tile `Generation`. `VisibleWorld` is the part of the
+  map the layers clip to: the game's visible frame, or where the game gives none (it sizes its `MapCenteringFrame` 0 by 0,
+  so on today's game builds) the game window, always cut at the map's own edge; the frame's `View` carries that clip,
+  while `Map.View` and `HasVisibleFrame` keep to the game's own frame. The frame is valid only during the call;
+  `DrawTile` throws outside it. Keep the handler short. An exception is logged under the mod and skips that call; after
+  three in a row the layer stops drawing until the next world.
 - **`DrawTile(key, bounds)`** places the pixels of `key` over a world rectangle (x east, z north, metres). Kiln projects it
   with the map's own numbers, cuts it at the visible map's edge and crops the picture to match. It answers `Drawn`,
   `Pending` (supplied, still uploading: it shows by itself) or `Missing` (Kiln holds nothing for the key: supply it).
@@ -671,6 +674,47 @@ void Draw(MapLayerFrame f)
   layer's last draw callback. Check `header.size >= KILN_MAP_V4_SIZE` (160) first. A Greeneye mod reaches it through
   Kiln's Greeneye bridge: [greeneye.md](../engines/greeneye.md).
 - Evidence for the game's side: [docs/re/map.md](../../re/map.md) section 13.
+
+### Diagnosing a layer that never draws
+
+A layer that registers (`Map.LayersAvailable` true, `layer.IsDisposed` false) but whose handler is never called has a
+stage in kiln.map's draw pass that stops it. Kiln can say which one. Switch the trace on, open the map once (the M map, then
+the in-game menu's map tab), close it, and send `kiln/logs/kiln.log`:
+
+- **Switch:** `KILN_MAP_LAYERS_TRACE=1` in the game's environment (Steam launch options: `KILN_MAP_LAYERS_TRACE=1 %command%`),
+  or `"mapLayersTrace": true` in `kiln/kiln.json` (also inside the `"client"` section). It is off by default and costs one
+  flag test per call while off. Nothing is written to the game.
+- **Output:** a first line `kiln.map trace: on`, then for each map screen (`M map`, `menu map tab`) one block of five lines,
+  one per stage, `kiln.map trace [M map #3, 10.0 s, open] 1 link: ...`. The counts are those of the frames the map drew since
+  the previous block. Blocks come 2 s after the map opens, again 10 s later, then every 30 s while it stays open, and one
+  when it closes (`closed`); a session writes at most 150 blocks. If the HUD shows the M map and Kiln's draw link did not
+  run in that frame, a single line says so (at most every 5 s).
+- **The five stages**, in the order a frame reaches them (the first one with zeros is where it stopped):
+  1. `link`: the game's map draw reached kiln.map's link (`link_calls`, `first_calls`), and the first call of a frame read the
+     map's own numbers (`view_read_ok`). No `1 link` line while the map is on screen: the link is not installed or not reached.
+  2. `clip`: kiln.map's mid at the game's `MapCenteringFrame`: `centering_mid` ran, `rect_read` found the frame's node,
+     `rect_valid` took its rectangle as the map's visible frame. `rect=(x,y,w,h)` is what the game's node held (also when
+     it was not taken), `parent=` its parent node's (`none` unless Kiln knows the build's parent pointer, which no build
+     has yet), `window=` the game window in UI units as the UI system's mapping gives it, `canvas=` the UI canvas. The
+     game gives this frame a size of 0 by 0, so `rect_valid` stays 0 and `Map.View.HasVisibleFrame` is false: that is the
+     game's own frame, and it is not what stops layers. Layers clip to `used=`, from `source=`: `node` (the game's frame
+     had an area), `parent` (its parent node's rectangle) or `ancestor` (the nearest node above with an area), both only
+     where Kiln knows the parent pointer, or `window` (the game window, what today's builds use). `none` means no
+     rectangle at all, the stage 3 `no_clip` stop; layers do not draw in a frame the centering mid did not run in.
+  3. `gate`: the link's own conditions, counted per call: `stopped[view=` (no map numbers this frame), `no_clip=` (stage 2
+     gave no `used=` rectangle), `not_planned=` and `state_not_on=` (map layers are off or not started: `Map.LayersUnavailableReason`
+     says why), `no_visible_layer=` (every layer hidden, disposed or faulted), `reached=` (went on to stage 4).
+  4. `draw`: `view_open` / `view_clip` (the frame's view flags), `context_ok` (the UI context of this call records draws, the
+     condition the game's own image draw has) and `stopped[node,owner,ctx,kind,list]`, the step that did not hold; `last_kind`
+     is the context kind found when `kind` stopped it. A layout pass of the UI does not record draws: it stops here, by design.
+  5. `layers`: `passes`, `stopped[state,bounds,no_layers]` (`bounds`: the numbers gave no visible rectangle), `eligible`
+     layers, `callbacks` that ran, `faulted`, the tiles your handler's `DrawTile` calls answered (`drawn`, `pending`,
+     `missing`) and the `visible=` world rectangle and pixels per metre the handler was given.
+- **Compare the two screens**: the M map and the menu tab have separate blocks with the same lines; a stage that differs
+  between them is the lead.
+
+What to send back with an issue: the `kiln.map trace` lines of one M-map opening and one menu-tab opening, plus the line
+`kiln.map: map layers draw inside the game's map` from the start of the log.
 
 ## Not covered yet, later without an API break
 

@@ -186,10 +186,13 @@ struct FakeGame {
     alignas(16) uint8_t scope_scaled[0x30] = {};
     alignas(16) uint8_t view[0x270] = {};
     // the map menu's frame at the mid: MapCenteringFrame's scope object itself at rsp + 0x58 (`lea rcx, [rsp+0x58]`
-    // before UiScopeOpen): its [0] the parent node (mapRoot's), its +8 the frame's own node
+    // before UiScopeOpen): its [0] the UI's context (UiScopeOpen stores [[UiGlobal] + 0x18] there, the object whose
+    // node stacks its node finder uses; not a node), its +8 the frame's own node
     alignas(16) uint8_t stack[0x100] = {};
-    alignas(16) uint8_t node_parent[0x200] = {};
+    alignas(16) uint8_t ui_ctx[0x200] = {};
     alignas(16) uint8_t node_decoy[0x200] = {};
+    // the frame's parent node: reached only through the node's own parent pointer (sigdb "ui/node.parent", none yet)
+    alignas(16) uint8_t node_parent[0x200] = {};
 
     template <typename T>
     static void put(uint8_t* base, size_t off, T v) { std::memcpy(base + off, &v, sizeof v); }
@@ -211,12 +214,12 @@ struct FakeGame {
         put(view, 0x28, 3000.0f);  // the cursor on the map, metres, y down
         put(view, 0x2c, 7000.0f);
         // MapCenteringFrame: where the map shows
-        put(stack, 0x58, reinterpret_cast<uintptr_t>(node_parent));
+        put(stack, 0x58, reinterpret_cast<uintptr_t>(ui_ctx));
         put(stack, 0x60, reinterpret_cast<uintptr_t>(node_clip));
         const float c[4] = {100, 60, 1720, 960};
         std::memcpy(node_clip + 0x114, c, sizeof c);
-        // what a read through the parent node would find: another node with a rect that passes every range check
-        put(node_parent, 8, reinterpret_cast<uintptr_t>(node_decoy));
+        // what a read through scope[0] as if it were the scope would find: a node whose rect passes every range check
+        put(ui_ctx, 8, reinterpret_cast<uintptr_t>(node_decoy));
         const float d[4] = {0, 0, 1920, 1080};
         std::memcpy(node_decoy + 0x114, d, sizeof d);
     }

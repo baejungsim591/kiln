@@ -427,6 +427,319 @@ void a_fault() {
     CHECK(map_table()->layer_destroy(h) == KILN_OK && s.released == 1, "off: a layer can still be ended, its release runs");
 }
 
+// ---- the draw-pass trace (kiln.map v4; docs/kiln/services/map.md "Diagnosing a layer that never draws") ----
+bool g_trace_switch = false;
+int count_logs(const char* needle) {
+    int n = 0;
+    for (const std::string& l : fake::logs)
+        if (l.find(needle) != std::string::npos) ++n;
+    return n;
+}
+std::string last_log(const char* needle) {
+    for (size_t i = fake::logs.size(); i-- > 0;)
+        if (fake::logs[i].find(needle) != std::string::npos) return fake::logs[i];
+    return {};
+}
+bool has(const std::string& line, const char* part) { return line.find(part) != std::string::npos; }
+
+void trace() {
+    env().map_trace = +[] { return g_trace_switch; };
+    // off by default: frames of a map that draws a layer write no trace line
+    reset();
+    g_trace_switch = false;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        fake::ticks = 100000;
+        for (int i = 0; i < 5; ++i) frame(g), fake::ticks += 1000;
+        g_map = false;
+        frame(g);
+        g_map = true;
+        CHECK(count_logs("kiln.map trace") == 0, "the trace is off by default: no trace line, whatever the map did");
+    }
+
+    // The shape the real game gave on 32.25 (kiln#184): MapCenteringFrame is a zero-size anchor, so its rectangle is no game
+    // clip (rect_valid=0, as before); no build gives a node's parent pointer yet, so layers clip to the game window,
+    // and each stage's line says what it saw. (The choice of the rectangle: anchor() below.)
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        const float anchor[4] = {960, 540, 0, 0};
+        std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
+        // the scope object's [0] is the UI's context, not a node: numbers at its + 0x114 are never a parent's rectangle
+        const float not_a_rect[4] = {20, 30, 1880, 1020};
+        std::memcpy(g.ui_ctx + 0x114, not_a_rect, sizeof not_a_rect);
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true, true};
+        fake::ticks = 200000;
+        frame(g);
+        CHECK(count_logs("kiln.map trace: on") == 1, "the first frame says the trace is on, once");
+        for (int i = 0; i < 9; ++i) fake::ticks += 150, frame(g);
+        CHECK(count_logs("kiln.map trace [") == 0, "inside the first window (2 s): no block yet");
+        fake::ticks = 202000;
+        frame(g);
+        CHECK(count_logs(" 1 link:") == 1 && count_logs(" 5 layers:") == 1, "after 2 s: one block of five stage lines");
+        const std::string link = last_log(" 1 link:"), clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:"),
+                          draw = last_log(" 4 draw:"), lay5 = last_log(" 5 layers:");
+        CHECK(has(link, "[M map #1,") && has(link, "frames=11 link_calls=22 first_calls=11 view_read_ok=11"),
+              "stage 1: the draw link ran in all 11 frames (two passes each) and read the view (%s)", link.c_str());
+        CHECK(has(clip, "centering_mid=11 rect_read=11 rect_valid=0 rect=(960.0,540.0,0.0,0.0) parent=none"),
+              "stage 2: the clip mid ran, read the zero-size rect, took no clip; no parent pointer, no parent (%s)",
+              clip.c_str());
+        CHECK(has(clip, "window=(0.0,0.0,1920.0,1080.0) canvas=1920x1080"),
+              "stage 2: the game window in UI units and the canvas are there for the next decision (%s)", clip.c_str());
+        CHECK(has(gate, "calls=22 stopped[view=0 no_clip=0 not_planned=0 state_not_on=0 no_visible_layer=0] reached=22 "
+                        "(planned=1 state=1 layers=1)"),
+              "stage 3: every call passed the clip gate on the window's rectangle (%s)", gate.c_str());
+        CHECK(has(clip, "source=window used=(0.0,0.0,1920.0,1080.0)"),
+              "stage 2 names where the layers' clip came from (%s)", clip.c_str());
+        CHECK(has(draw, "calls=22 view_open=22 view_clip=22 context_ok=22") && has(lay5, "passes=22") &&
+                  s.frames.size() == 22,
+              "stages 4 and 5 ran, and the callbacks with them (%s | %s)", draw.c_str(), lay5.c_str());
+    }
+
+    // The same map with a real clip: every stage reaches the callbacks, and the counts say so.
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        std::vector<uint8_t> px(4 * 4 * 4, 0xff);
+        uint32_t st = 0, why = 0;
+        map_table()->layer_supply(h, 1, 9, 4, 4, px.data(), px.size(), 0, &st, &why);
+        g_passes = {false, true};
+        fake::ticks = 300000;
+        frame(g);
+        fake::ticks = 302500;
+        frame(g);
+        CHECK(count_logs(" 1 link:") == 1, "a clip: one block after 2.5 s");
+        const std::string clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:"), draw = last_log(" 4 draw:"),
+                          lay5 = last_log(" 5 layers:");
+        CHECK(has(clip, "rect_valid=2 rect=(100.0,60.0,1720.0,960.0)"), "stage 2: the clip rect was valid (%s)", clip.c_str());
+        CHECK(has(gate, "calls=4 stopped[view=0 no_clip=0 not_planned=0 state_not_on=0 no_visible_layer=0] reached=4"),
+              "stage 3: all four calls passed (%s)", gate.c_str());
+        CHECK(has(draw, "calls=4 view_open=4 view_clip=4 context_ok=2 stopped[node=0 owner=0 ctx=0 kind=2 list=0]") &&
+                  has(draw, "last_kind=2"),
+              "stage 4: the two layout passes stopped at the context's kind (2, not draw), the two drawing passes went on (%s)",
+              draw.c_str());
+        CHECK(has(lay5, "passes=2 stopped[state=0 bounds=0 no_layers=0] eligible=2 callbacks=2 faulted=0 tiles[drawn=2 pending=0 "
+                        "missing=0] visible=x"),
+              "stage 5: two passes, one layer each, two callbacks, two tiles drawn (%s)", lay5.c_str());
+        // a map whose own rectangle reads as nothing has no view at all: stage 1 sees it, stage 3 stops there
+        FakeGame bad;
+        const float none[4] = {0, 0, 0, 0};
+        std::memcpy(bad.node_scaled + 0x114, none, sizeof none);
+        fake::logs.clear();
+        fake::ticks = 310000;
+        frame(bad);
+        fake::ticks = 312600;  // 10 s after the last block: the second window's length
+        frame(bad);
+        const std::string l1 = last_log(" 1 link:"), g3 = last_log(" 3 gate:");
+        CHECK(has(l1, "first_calls=2 view_read_ok=0") && has(g3, "stopped[view=4"),
+              "a map whose rectangle reads as nothing: stage 1 reads no view, stage 3 stops at the view (%s)", g3.c_str());
+    }
+
+    // Rate limit: a block 2 s after the map opened, the next 10 s after that, then every 30 s; one when the map closes;
+    // the menu tab has its own window and name
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        uint64_t t = 400000;
+        auto run_to = [&](uint64_t until) {
+            while (t < until) fake::ticks = t, frame(g), t += 100;
+        };
+        run_to(401900);
+        CHECK(count_logs(" 1 link:") == 0, "1.9 s: nothing yet");
+        run_to(402100);
+        CHECK(count_logs(" 1 link:") == 1, "2 s: the first block");
+        run_to(411900);
+        CHECK(count_logs(" 1 link:") == 1, "9.8 s after it: still one block (hundreds of frames' worth of calls)");
+        run_to(412100);
+        CHECK(count_logs(" 1 link:") == 2, "10 s after the first: the second block");
+        run_to(441900);
+        CHECK(count_logs(" 1 link:") == 2, "29.8 s after the second: no third yet");
+        run_to(442100);
+        CHECK(count_logs(" 1 link:") == 3, "30 s after the second: the third block");
+        const std::string l1 = last_log(" 1 link:");
+        CHECK(has(l1, "[M map #3,") && has(l1, "frames=300"), "a block counts its own window only (%s)", l1.c_str());
+        run_to(442500);
+        // closing the map writes what the window saw
+        g_map = false;
+        fake::ticks = t;
+        frame(g);
+        g_map = true;
+        CHECK(count_logs(" 1 link:") == 4 && has(last_log(" 1 link:"), "closed]"), "the map closing writes a last block");
+        // the menu's map tab: its own window
+        ctl::g_ui.menu = true;
+        ctl::g_ui.tab = ctl::kTabMap;
+        for (auto& r : fake::raws)
+            if (r.target == 0x1000) *r.original = reinterpret_cast<void*>(&ctl::inner);
+        fake::ticks = t += 100;
+        ctl::frame(g);
+        fake::ticks = t += 2100;
+        ctl::frame(g);
+        CHECK(has(last_log(" 1 link:"), "[menu map tab #5,"), "the menu tab: its own window and name (%s)",
+              last_log(" 1 link:").c_str());
+        ctl::g_ui = ctl::Ui{};
+    }
+
+    // the HUD shows the M map and the draw link does not run: said, at most every 5 s
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_map = false;
+        fake::screen.hud_screen = ctl::kMap;
+        fake::ticks = 500000;
+        frame(g);
+        fake::ticks = 501000;
+        frame(g);
+        CHECK(count_logs("the HUD shows the map, but kiln.map's MapCanvasDraw link did not run") == 1,
+              "the HUD says map, the link did not run: one line, not one per frame");
+        fake::ticks = 505100;
+        frame(g);
+        CHECK(count_logs("the HUD shows the map, but kiln.map's MapCanvasDraw link did not run") == 2, "and again after 5 s");
+        g_map = true;
+        fake::screen.hud_screen = ctl::kInGame;
+    }
+
+    // a session writes at most 150 blocks, then says so once
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        uint64_t t = 600000;
+        for (int i = 0; i < 160; ++i) {  // each open and close writes one block
+            fake::ticks = t += 100;
+            frame(g);
+            g_map = false;
+            fake::ticks = t += 100;
+            frame(g);
+            g_map = true;
+        }
+        CHECK(count_logs(" 1 link:") == 150 && count_logs("150 blocks written; no more this session") == 1,
+              "the cap: 150 blocks (%d), one closing line", count_logs(" 1 link:"));
+    }
+    g_trace_switch = false;
+    env().map_trace = nullptr;
+}
+
+// ---- the real game's zero-size MapCenteringFrame (kiln#184): the clip map layers get ----
+// The frame is a point at the view's centre (the game sizes it 0 x 0), so its rectangle is no clip. Layers clip to the nearest
+// ancestor node that has an area (the parent first), through the node's own parent pointer where sigdb gives it
+// ("ui/node.parent"; no build does yet), else to the game window; Map.View (HasVisibleFrame) is not touched. The scope
+// object's [0] is the UI's context, never read as a node.
+void anchor() {
+    env().map_trace = +[] { return g_trace_switch; };
+    struct Want {
+        const char* name;
+        const char* source;
+        const char* parent;                 // the trace's parent= (the parent node's rectangle, or none)
+        double min_x, max_x, min_z, max_z;  // the visible world the callback got (metres)
+    };
+    enum Shape { kToday, kParent, kGrandparent, kNothing, kLoop };
+    const auto run_case = [&](const Want& w, Shape shape) {
+        reset();
+        g_trace_switch = true;
+        fake::logs.clear();
+        alignas(16) uint8_t grand[0x200] = {};
+        FakeGame g;
+        const float anchor[4] = {960, 540, 0, 0};  // MapCenteringFrame: a point at the centre
+        std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
+        // numbers that would pass as a rectangle in the UI's context at the scope object's [0]: never taken
+        const float not_a_rect[4] = {10, 10, 500, 500};
+        std::memcpy(g.ui_ctx + 0x114, not_a_rect, sizeof not_a_rect);
+        if (shape != kToday) {
+            // a build that gives the parent pointer, at node + 0 (where the four clients keep it): 0 is an offset,
+            // not "unknown"
+            fake::constants["ui/node.parent"] = 0;
+            FakeGame::put(g.node_clip, 0, reinterpret_cast<uintptr_t>(g.node_parent));
+        }
+        if (shape == kParent) {  // a parent with an area
+            const float parent[4] = {20, 30, 1880, 1020};
+            std::memcpy(g.node_parent + 0x114, parent, sizeof parent);
+        } else if (shape == kGrandparent) {  // a zero-size parent, a grandparent with an area
+            FakeGame::put(g.node_parent, 0, reinterpret_cast<uintptr_t>(grand));
+            const float gp[4] = {50, 40, 1800, 1000};
+            std::memcpy(grand + 0x114, gp, sizeof gp);
+        } else if (shape == kLoop) {  // a parent chain that loops (a bad read): the walk is bounded, then the window
+            FakeGame::put(g.node_parent, 0, reinterpret_cast<uintptr_t>(grand));
+            FakeGame::put(grand, 0, reinterpret_cast<uintptr_t>(g.node_parent));
+        }
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        fake::ticks = 600000;
+        frame(g);
+        CHECK(s.frames.size() == 1, "%s: the layer's callback ran (%zu)", w.name, s.frames.size());
+        if (s.frames.size() == 1) {
+            const KilnMapWorldBounds& b = s.frames[0].visible;
+            CHECK(std::fabs(b.min_x - w.min_x) < 0.5 && std::fabs(b.max_x - w.max_x) < 0.5 &&
+                      std::fabs(b.min_z - w.min_z) < 0.5 && std::fabs(b.max_z - w.max_z) < 0.5,
+                  "%s: the visible world is the chosen rectangle's (x %.1f..%.1f z %.1f..%.1f)", w.name, b.min_x, b.max_x,
+                  b.min_z, b.max_z);
+            CHECK((s.views[0].flags & KILN_MAP_VIEW_OPEN) && (s.views[0].flags & KILN_MAP_VIEW_CLIP),
+                  "%s: the layer's view carries the clip (the ABI says so)", w.name);
+        }
+        KilnMapView pv{};
+        pv.size = sizeof pv;
+        map_table()->view(&pv);
+        CHECK((pv.flags & KILN_MAP_VIEW_OPEN) && !(pv.flags & KILN_MAP_VIEW_CLIP) && pv.clip_width == 0,
+              "%s: Map.View keeps its meaning: the game's frame has no area, so HasVisibleFrame is false", w.name);
+        fake::ticks = 602500;
+        frame(g);
+        const std::string clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:");
+        char src[48], par[64];
+        std::snprintf(src, sizeof src, "source=%s", w.source);
+        std::snprintf(par, sizeof par, "parent=%s", w.parent);
+        CHECK(has(clip, src) && has(clip, par) && has(clip, "rect_valid=0"),
+              "%s: the trace's clip line names the source and the parent (%s)", w.name, clip.c_str());
+        CHECK(has(gate, "no_clip=0") && has(gate, "reached=2"), "%s: the gate let both calls through (%s)", w.name,
+              gate.c_str());
+    };
+    run_case({"the game today (no parent pointer): the window", "window", "none", 1600, 9280, 1120, 5440}, kToday);
+    run_case({"parent first", "parent", "(20.0,30.0,1880.0,1020.0)", 1680, 9200, 1240, 5320}, kParent);
+    run_case({"sized grandparent", "ancestor", "(0.0,0.0,0.0,0.0)", 1800, 9000, 1280, 5280}, kGrandparent);
+    run_case({"no sized ancestor: the window", "window", "(0.0,0.0,0.0,0.0)", 1600, 9280, 1120, 5440}, kNothing);
+    run_case({"a looping parent chain: the window", "window", "(0.0,0.0,0.0,0.0)", 1600, 9280, 1120, 5440}, kLoop);
+    g_trace_switch = false;
+    env().map_trace = nullptr;
+}
+
 void run() {
     install();
     table();
@@ -434,6 +747,8 @@ void run() {
     draws();
     threads_sessions_owners();
     a_fault();
+    trace();
+    anchor();
     g_passes = {true};
 }
 }  // namespace lay
