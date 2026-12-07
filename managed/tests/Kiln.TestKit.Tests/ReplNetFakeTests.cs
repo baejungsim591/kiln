@@ -196,6 +196,38 @@ public sealed class ReplNetFakeTests
     }
 
     [Fact]
+    public void A_peer_that_connected_since_the_last_step_is_remapped_until_a_step_classifies_it()
+    {
+        using var kiln = new KilnHarness();
+        kiln.Repl.AddComponent(new FakeReplComponent("Items", 2, 16));
+        kiln.ReplNet.ConfigureItemRemap([new FakeReplItemSite("Items", 0, 3, 4)], [new ItemId(10)],
+            new Dictionary<ItemId, ItemId> { [new(20)] = new(10), [new(30)] = default });
+        var entity = kiln.Entities.Create();
+        kiln.Boot();
+        kiln.Step();
+        var observed = new List<ReplSent>();
+        using var watch = Watch(kiln, entity, observed);
+        var input = Snapshot(entity, "Items", Words(20, 30, 10, 42));
+
+        // as on a server (kiln.repl.net): nobody has said yet whether these peers have the Kiln-only items, so both are remapped
+        var vanilla = kiln.Repl.ConnectFake(1);
+        var ready = kiln.ReplNet.Connect(2, 22, vanilla: false);
+        kiln.Repl.Send(vanilla, input);
+        kiln.Repl.Send(ready.Id, input);
+        kiln.Step();
+        // the step classified them: the Kiln peer with the content gets the real ids
+        kiln.Repl.Send(vanilla, input);
+        kiln.Repl.Send(ready.Id, input);
+        kiln.Step();
+
+        Assert.Equal(4, observed.Count);
+        Assert.Equal(new uint[] { 10, 0, 10, 42 }, Read(observed[0]));
+        Assert.Equal(new uint[] { 10, 0, 10, 42 }, Read(observed[1]));
+        Assert.Equal(new uint[] { 10, 0, 10, 42 }, Read(observed[2]));
+        Assert.Equal(new uint[] { 20, 30, 10, 42 }, Read(observed[3]));
+    }
+
+    [Fact]
     public void Message_hooks_match_channel_and_direction_and_chain_rewrite_then_drop()
     {
         using var kiln = new KilnHarness();

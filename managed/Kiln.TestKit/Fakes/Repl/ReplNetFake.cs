@@ -196,7 +196,15 @@ internal sealed unsafe class ReplNetState
     public HashSet<uint> GameItems = [];
     public Dictionary<uint, uint> LookAlikes = [];
     public HashSet<uint> RemapPeers = [];
+    public readonly uint[] RemapSeen = new uint[ReplAbi.Machines];  // the peer behind each machine at the last remap_peers
+    public bool RemapPublished;
     public int SiteCount;
+
+    // kiln.repl.net's rule (snapcore.h RemapSet): a listed peer, and also one that was not behind its machine at the last
+    // remap_peers (it connected since then: nobody has said yet whether it has the Kiln-only items), but never a hosted
+    // world's own client for that; nobody before the first remap_peers.
+    public bool Remaps(int machine, uint peer, byte flags) =>
+        RemapPeers.Contains(peer) || (RemapPublished && RemapSeen[machine] != peer && (flags & ReplAbi.PeerLocal) == 0);
     public ulong Snapshots, Remapped, Zeroed, Faults;
     public Func<GameChannel, ReadOnlyMemory<byte>, bool>? ValidateSend;
 }

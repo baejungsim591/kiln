@@ -261,6 +261,10 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
   remap empties every item slot of that component; while Kiln-only items exist and the remap is not working (an unsupported game
   build), clients without Kiln are refused at the door (NetAdmission requirement `repl.itemremap`). A server owner can let
   them in anyway with `kiln/config/replication.json` `{"vanillaWithoutRemap": "allow"}` (default `"refuse"`), at their own risk.
+- **A new peer is remapped until it is classified:** a peer that just took a machine (a client that joined, a slot another
+  peer took) is remapped from the first Pre that sees it, before Kiln has decided whether it has the Kiln-only items; Kiln
+  decides every step. A Kiln client with the content then leaves the set and gets the real ids (the entities it holds are
+  sent again). A hosted world's own client is never remapped for being new.
 - `Replication.RemapItems(PeerSelector)` hides Kiln-only items from more peers; `Replication.RemapStats()` and the
   sample `mods/samples/ItemFallback` (`/fallback`) show what it did.
 - **Not covered yet:** item ids in the game's other messages (a character's save slice, factories, traders, knowledge),

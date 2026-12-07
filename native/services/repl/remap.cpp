@@ -14,6 +14,11 @@
 //   - a fault inside the step zeroes every site of that component with its clear (plain stores at offsets checked when
 //     the table was built) and counts it;
 // and the managed side (Remap.cs) refuses clients without Kiln while Kiln-only items exist and the remap is not working.
+// Which machines are remapped (RemapSet, snapcore.h): the peers remap_peers lists, which the managed side publishes every
+// step, and also every peer that is new behind a machine since the last publication (it just joined, or took another
+// peer's slot): nobody has said yet whether it has the Kiln-only items, so it is remapped (fail closed) from the Pre that
+// sees it, and the hot set follows at once (follow_peers in filter.cpp), until a publication classifies it. A Kiln client
+// with the content then leaves the set and is touched, so it gets the real ids.
 // The table is immutable once published (built on the tick thread, read by the replication jobs); a replaced table is
 // freed at the second Pre after it left the hot set, when no job can read it.
 #include <windows.h>
@@ -41,10 +46,17 @@ constexpr uint32_t kMaxSites = 4096, kMaxMap = 65536, kMaxGameIds = 1u << 20;
 const RemapTable* g_table = nullptr;           // tick thread
 std::vector<const RemapTable*> g_retiring;     // replaced: freed at the next Pre after the hot set moved on
 std::vector<const RemapTable*> g_retired;
-uint32_t g_peers[KILN_REPL_MACHINES] = {};
-uint32_t g_peer_count = 0;
-bool g_peers_set = false;                      // remap_peers was called (else nobody is remapped)
-uint32_t g_machines = 0;                       // resolved in Pre
+RemapSet g_set;                                // the peers remap_peers published, and the machines they stand behind (tick thread)
+
+// The peer behind each machine as the last Pre saw it; local: the machines that are a hosted world's own client.
+void peers_now(uint32_t* now, uint32_t* local = nullptr) {
+    if (local) *local = 0;
+    for (uint32_t k = 0; k < KILN_REPL_MACHINES; ++k) {
+        uint8_t flags = 0;
+        now[k] = peer_of(k, &flags);
+        if (local && (flags & KILN_REPL_PEER_LOCAL)) *local |= 1u << k;
+    }
+}
 
 // The step itself (snapcore.h); may fault only on a bad table or state (never expected).
 void remap_sites(const RemapTable* t, uint16_t index, uint8_t* data, uint32_t size, uint64_t* remapped, uint64_t* zeroed) {
@@ -92,27 +104,23 @@ uint32_t remap_reason() {
     if (g_hook_refused.load(std::memory_order_acquire)) return KILN_REPL_REMAP_HOOK_REFUSED;
     return g_stopped.load(std::memory_order_acquire);
 }
-void remap_world_stopping() { g_stopped.store(0, std::memory_order_release); }
+void remap_world_stopping() {
+    g_stopped.store(0, std::memory_order_release);
+    g_set.forget();  // the next world's peers are classified again
+}
 
 const RemapTable* remap_table() { return g_table; }
-uint32_t remap_machines() { return g_table ? g_machines : 0; }
+uint32_t remap_machines() { return g_table ? g_set.machines : 0; }
 
 bool remap_resolve_peers() {
-    uint32_t m = 0;
-    if (g_peers_set)
-        for (uint32_t k = 0; k < KILN_REPL_MACHINES; ++k) {
-            uint8_t flags = 0;
-            const uint32_t p = peer_of(k, &flags);
-            if (!p) continue;
-            for (uint32_t i = 0; i < g_peer_count; ++i)
-                if (g_peers[i] == p) m |= 1u << k;
-        }
-    if (m == g_machines) return false;
-    const uint32_t changed = m ^ g_machines;
-    g_machines = m;
+    uint32_t now[KILN_REPL_MACHINES], local;
+    peers_now(now, &local);
+    const uint32_t changed = g_set.resolve(now, local);
+    if (!changed) return false;
     // both ways (review should 3): a machine that joins the set gets its entities again, remapped; one that leaves it
-    // (a Kiln client's content ack) gets the real ids back instead of keeping remapped baselines
-    touch_sites(g_table, changed);
+    // (a Kiln client's content ack) gets the real ids back instead of keeping remapped baselines. A machine whose peer
+    // is gone has nobody to send to.
+    touch_sites(g_table, changed & RemapSet::present(now));
     return true;
 }
 
@@ -194,7 +202,7 @@ KilnResult KILN_CALL t_remap_set(const KilnReplItemSite* sites, uint32_t site_co
     if (g_table) g_retiring.push_back(g_table);
     g_table = t;
     filter_set_dirty();
-    touch_sites(t, g_machines);
+    touch_sites(t, g_set.machines);
     logf(KILN_LOG_INFO, "repl: remap table: %u sites (%u of components this world lacks), %u game items, %u Kiln-only items mapped",
          t->site_count, unknown, game_id_count, map_count);
     filter_pre(0);  // the hot set (and the hook, when a peer needs it) now, so the answer says whether the remap works
@@ -205,10 +213,13 @@ KilnResult KILN_CALL t_remap_peers(const uint32_t* peers, uint32_t peer_count) {
     if (!(filter_caps() & KILN_REPL_NET_CAP_REMAP)) return KILN_ERR_UNAVAILABLE;
     if (!g_api->on_tick_thread()) return KILN_ERR_WRONG_THREAD;
     if (peer_count > KILN_REPL_MACHINES || (peer_count && !peers)) return KILN_ERR_INVALID_ARGUMENT;
-    g_peer_count = peer_count;
-    for (uint32_t i = 0; i < peer_count; ++i) g_peers[i] = peers[i];
-    g_peers_set = true;
-    if (remap_resolve_peers()) filter_set_dirty();
+    uint32_t now[KILN_REPL_MACHINES];
+    peers_now(now);
+    g_set.publish(peers, peer_count, now);  // every peer behind a machine now is classified from here on
+    if (remap_resolve_peers()) {
+        filter_set_dirty();
+        filter_apply_now();  // the hot set now, not at the next Pre: the next send step must already know the machines
+    }
     return KILN_OK;
 }
 
