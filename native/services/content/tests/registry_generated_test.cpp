@@ -173,6 +173,12 @@ int main() {
         const FieldSpec* mn = st ? st->field("loot.slots.min") : nullptr;
         const FieldSpec* mx = st ? st->field("loot.slots.max") : nullptr;
         CHECK(st && !st->field("loot.disabled"));  // review-loot: dropped before release
+        {
+            std::vector<Refusal> gone;
+            const Batch held = batch(s, "pack", "alter", R"([
+                {"registry": "storage", "select": "game:lootchest_random_wood", "field": "loot.disabled", "op": true}])", &gone);
+            CHECK(held.edits.empty() && refused_with(gone, 0, "has no field"));
+        }
         for (const FieldSpec* f : {mn, mx})
             CHECK(f && f->type == FieldType::Int && f->min == 0 && f->max == 255 && f->ops == FieldOps::Number && f->applies == Applies::Now && !f->read_only &&
                   f->joined_client == "serverOnly");

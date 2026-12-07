@@ -543,10 +543,10 @@ void storage_loot() {
     check(read("storage", silver, "loot.slots.min") == "1", "and read back as such");
 
     // review-loot: storage has no loot.disabled (the fill never reads the game's flag, docs/re/content.md 8.4a): an edit of it is an
-    // unknown field, refused, nothing written
+    // unknown field, refused when the section is read (registry_generated_test), so nothing is written here
     apply_gd(R"([{"registry": "storage", "select": "game:lootcontainer_enemy_corpse_goat", "field": "loot.disabled", "op": true}])");
-    check(at<uint8_t>(CORPSE_AT + 4) == 0 && reported("loot.disabled") && reported("this edit was not applied"),
-          "storage loot.disabled is refused, nothing written" + refusals());
+    check(at<uint8_t>(CORPSE_AT + 4) == 0 && read("storage", "game:lootcontainer_enemy_corpse_goat", "loot.disabled") == "ERR",
+          "storage loot.disabled is no field: nothing written, nothing read" + refusals());
 
     // doubling with a ceiling, over every loot container that rolls (the selector keeps the chest fixture out)
     apply_gd(R"([{"registry": "storage", "select": {"id": "game:loot*", "has": ["container"]}, "field": "loot.slots.min", "op": {"mul": 2, "max": 8}},
