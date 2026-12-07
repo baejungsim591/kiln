@@ -69,7 +69,7 @@ internal static unsafe class GameMenuEntries
     internal static bool FooterShown => _config?.Value.MainMenuFooter ?? true;
 
     /// <summary>The main menu shows "What's new" after mod updates (the setting <c>modChangelogs</c>; on until the config is
-    /// registered). Read once, when the notice is armed (ModChangelog.cs).</summary>
+    /// registered). Read when the notice is armed and again just before its window opens (ModChangelog.cs).</summary>
     internal static bool ChangelogsShown => _config?.Value.ModChangelogs ?? true;
 
     /// <summary>KILN_UI_SCROLL_*: whether the pause menu scrolls in this game (0 when kiln.ui cannot say).</summary>

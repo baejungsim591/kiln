@@ -203,6 +203,11 @@ public sealed partial class UiKit
     private readonly Dictionary<(string, GameTextStyle, float, int), string[]> _wrapped = [];
     private uint _wrappedRevision = uint.MaxValue;
 
+    /// <summary>How many wrapped paragraphs the kit keeps before it starts over (512). A window that wraps more in one frame (Kiln's
+    /// What's new: up to 10 versions of 30 notes for each mod that updated) asks for more, or every frame would wrap them all
+    /// again.</summary>
+    internal int WrapsKept { get; init; } = 512;
+
     /// <summary>A paragraph wrapped at <paramref name="width"/> pixels from (<paramref name="x"/>, <paramref name="y"/>);
     /// answers its height in pixels. <paramref name="maxLines"/> cuts it (the last line ends in "…"); <paramref
     /// name="lineGap"/> is the line advance as a multiple of the size. New lines in the text are kept.</summary>
@@ -236,7 +241,7 @@ public sealed partial class UiKit
     /// <summary>The lines of a wrapped paragraph (cached per text, style and width).</summary>
     internal string[] Wrap(string text, GameTextStyle style, float size, float width)
     {
-        if (Tokens.Revision != _wrappedRevision || _wrapped.Count > 512)
+        if (Tokens.Revision != _wrappedRevision || _wrapped.Count > WrapsKept)
         {
             _wrapped.Clear();
             _wrappedRevision = Tokens.Revision;

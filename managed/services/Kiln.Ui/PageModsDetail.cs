@@ -312,14 +312,16 @@ internal sealed partial class PageMods
         var all = _allKey == row.Key;
         var c = ui.Cursor;
         var y = c.ScreenY + U(8);
-        foreach (var e in all ? d.Changelog : d.Changelog.Take(1))
+        // an entry's caption and bullets are made once (ModChangelogScreen.Drawn), not every frame
+        for (int i = 0, n = all ? d.Changelog.Count : 1; i < n; i++)
         {
-            Text(ui, c.ScreenX, y, Fit(ui, ModChangelogScreen.Caption(e), GameTextStyle.UiCaption, 16, width), GameTextStyle.UiCaption, 16, UiToken.CaptionGold);
+            var e = ModChangelogScreen.Drawn(d.Changelog[i]);
+            Text(ui, c.ScreenX, y, Fit(ui, e.Caption, GameTextStyle.UiCaption, 16, width), GameTextStyle.UiCaption, 16, UiToken.CaptionGold);
             y += LineHeight(ui, GameTextStyle.UiCaption, 16) + U(6);
-            foreach (var note in e.Notes)
+            foreach (var bullet in e.Bullets)
             {
                 Text(ui, c.ScreenX + U(6), y, "•", GameTextStyle.UiBody, 20, UiToken.CaptionGold);
-                y += Paragraph(ui, c.ScreenX + U(24), y, Math.Max(U(40), width - U(24)), ModChangelogScreen.BulletText(note), GameTextStyle.UiBody, 20, UiToken.Ink) + U(5);
+                y += Paragraph(ui, c.ScreenX + U(24), y, Math.Max(U(40), width - U(24)), bullet, GameTextStyle.UiBody, 20, UiToken.Ink) + U(5);
             }
             y += U(10);
         }
@@ -329,6 +331,7 @@ internal sealed partial class PageMods
         var after = !d.ChangelogMuted;
         if (ui.Toggle(KilnText.T("modspage.detail.whatsnew_after") + "##kiln.mods.changelog", ref after))
             _ = ModChangelogSeen.Shared.SetMuted(row.Mod.Id, !after, row.Mod.Version);
+        if (ui.LastWidget.Focused) ctx.Focused(FocusPrimary);
         Gap(ui, 14);
     }
 

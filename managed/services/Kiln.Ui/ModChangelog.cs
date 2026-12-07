@@ -8,7 +8,7 @@
 //    profile), read and written on a worker, the render thread reads a copy of the mutes;
 //  - ModChangelogNotice: armed once per process like ModStartNotice (at the first main menu, once the start's mods have
 //    loaded), it records what needs no window, and opens the window when nothing else of Kiln's is up and the game is at its
-//    main menu; never in a world.
+//    main menu; never in a world. Kiln's setting and each mod's mute are read again just before the window opens.
 // A first start of this Kiln makes a silent baseline for every mod, so it shows nothing: Kiln cannot tell a mod just
 // installed from one that was always there, and the Mods page has every entry whenever the player wants them.
 using System.Text.Encodings.Web;
@@ -349,11 +349,18 @@ internal sealed class ModChangelogSeen
             if (!root.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Object) return (records, readOnly);
             foreach (var m in mods.EnumerateObject())
             {
-                if (!ValidId(m.Name) || m.Value.ValueKind != JsonValueKind.Object) continue;
-                if (!m.Value.TryGetProperty("seen", out var seen) || seen.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(seen.GetString())) continue;
-                var muted = m.Value.TryGetProperty("muted", out var mu) && mu.ValueKind == JsonValueKind.True;
-                var at = m.Value.TryGetProperty("at", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt64(out var l) ? l : 0;
-                records[m.Name] = new ModChangelogRecord(seen.GetString()!, muted, at);
+                try
+                {
+                    if (!ValidId(m.Name) || m.Value.ValueKind != JsonValueKind.Object) continue;
+                    if (!m.Value.TryGetProperty("seen", out var seen) || seen.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(seen.GetString())) continue;
+                    var muted = m.Value.TryGetProperty("muted", out var mu) && mu.ValueKind == JsonValueKind.True;
+                    var at = m.Value.TryGetProperty("at", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt64(out var l) ? l : 0;
+                    records[m.Name] = new ModChangelogRecord(seen.GetString()!, muted, at);
+                }
+                catch (InvalidOperationException)
+                {
+                    // a name or "seen" that is no text (half a surrogate pair: JSON, but no string): that mod starts from a baseline
+                }
             }
         }
         Trim(records);
@@ -439,7 +446,8 @@ internal sealed class ModChangelogSeams
     public required ModChangelogSeen Store { get; init; }
     /// <summary>The game's mods, as the plan reads them.</summary>
     public required Func<IReadOnlyList<ModChangelogInput>> Mods { get; init; }
-    /// <summary>Kiln's setting "modChangelogs" (kiln/config/menus-client.json), read once when the notice is armed.</summary>
+    /// <summary>Kiln's setting "modChangelogs" (kiln/config/menus-client.json), read when the notice is armed and again just before
+    /// the window opens.</summary>
     public Func<bool> GlobalOn { get; init; } = () => true;
     /// <summary>The start's mods have loaded (<c>Lifecycle.ModsLoaded</c>).</summary>
     public Func<bool> ModsLoaded { get; init; } = () => true;
@@ -597,7 +605,8 @@ internal sealed class ModChangelogNotice
             if (!CanOpen()) return;
             if (window is null)
             {
-                window = _s.Window(_pending);
+                if (StillShown() is not { } show) return;
+                window = _s.Window(show);
                 window.Closed += OnClosed;
                 lock (_lock) _window = window;
             }
@@ -611,6 +620,38 @@ internal sealed class ModChangelogNotice
         }
     }
 
+    // The mods to show when the window is first made: Kiln's setting and each mod's mute as they stand now, not as the plan read
+    // them (the player may have changed either in the Kiln menu at the main menu since, and the plan may have run before Kiln's
+    // config was read from its file). What is off now is read without a window, as the plan does it (a mute stays as it is). Null:
+    // nothing is left to show, and the notice is done.
+    private IReadOnlyList<ModChangelogShow>? StillShown()
+    {
+        IReadOnlyList<ModChangelogShow> pending;
+        lock (_lock) pending = _pending;
+        var on = _s.GlobalOn();
+        ModChangelogShow[] show = on ? [.. pending.Where(p => !_s.Store.IsMuted(p.Id))] : [];
+        if (show.Length == pending.Count) return pending;
+        var quiet = pending.Where(p => !show.Contains(p)).Select(p => new ModChangelogChange(p.Id, p.To)).ToArray();
+        if (show.Length == 0)
+        {
+            Finish(null, quiet);
+            return null;
+        }
+        lock (_lock) _pending = show;
+        _s.Work(() =>
+        {
+            try
+            {
+                _s.Store.Update(quiet);
+            }
+            catch (Exception e)
+            {
+                _s.Log(LogLevel.Warn, "mod changelog: the seen file could not be written: " + e.Message);
+            }
+        });
+        return show;
+    }
+
     private void OnClosed()
     {
         IChangelogWindow? window;
@@ -622,7 +663,9 @@ internal sealed class ModChangelogNotice
             shown = _pending;
         }
         var boxes = window?.Muted ?? new Dictionary<string, bool>();
-        var changes = shown.Select(s => new ModChangelogChange(s.Id, s.To, boxes.TryGetValue(s.Id, out var muted) && muted)).ToArray();
+        // a ticked box mutes the mod; one left unticked keeps the mute as it is (the window lists no muted mod, so only a mute made
+        // while it was open, on the Mods page, is left, and that one stays)
+        var changes = shown.Select(s => new ModChangelogChange(s.Id, s.To, boxes.TryGetValue(s.Id, out var muted) && muted ? true : (bool?)null)).ToArray();
         Finish(window, changes);
     }
 

@@ -334,6 +334,21 @@ public sealed class ModChangelogSeenTests : IDisposable
     }
 
     [Fact]
+    public void A_text_in_the_file_that_is_no_text_drops_that_record_alone()
+    {
+        // half a surrogate pair is JSON, but System.Text.Json throws on reading it as a string: that mod starts from a baseline,
+        // the others are read, and the file is written again as usual (before: the read threw, every start, and nothing showed)
+        File.WriteAllText(File_, "{\"format\":1,\"mods\":{\"alpha\":{\"seen\":\"1.0.0\\ud800\"},\"be\\ud800ta\":{\"seen\":\"1.0.0\"},\"gamma\":{\"seen\":\"2.0.0\"}}}");
+        var store = Store();
+        store.EnsureLoaded();
+        Assert.Equal(["gamma"], store.Records.Keys);
+        Assert.True(store.Update([Change("alpha", "1.1.0")]));
+        var again = Store();
+        again.EnsureLoaded();
+        Assert.Equal(["alpha", "gamma"], again.Records.Keys.Order());
+    }
+
+    [Fact]
     public void A_seen_text_that_is_not_a_version_is_kept_for_the_plan_to_baseline()
     {
         File.WriteAllText(File_, "{\"format\":1,\"mods\":{\"alpha\":{\"seen\":\"soon\",\"muted\":true,\"at\":\"x\"}}}");
@@ -696,6 +711,61 @@ public sealed class ModChangelogNoticeTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Kiln_setting_turned_off_before_the_window_opens_keeps_it_shut_and_reads_the_mods_silently()
+    {
+        // read again when the window would open: the player may turn it off in the Kiln menu at the main menu meanwhile, and the
+        // plan may have run before Kiln's config was read from its file (GameMenuEntries registers it at a later service tick)
+        Updated("alpha");
+        await Notice().Arm();
+        _globalOn = false;
+        Tick();
+        Tick();
+        Assert.Empty(_windows);
+        Assert.Equal(new ModChangelogRecord("1.4.0", false, 5000), _store.Records["alpha"]);
+        Assert.Equal(1, _ticks.Removed);
+    }
+
+    [Fact]
+    public async Task A_mod_muted_on_the_Mods_page_before_the_window_opens_is_left_out_and_keeps_its_mute()
+    {
+        Updated("alpha", "beta");
+        await Notice().Arm();
+        await _store.SetMuted("alpha", true, "1.4.0");  // the Kiln menu open at the main menu, the mod's "Show after updates" off
+        Tick();
+        var w = Assert.Single(_windows);
+        Assert.Equal(["beta"], w.Show.Select(s => s.Id));
+        Assert.Equal(new ModChangelogRecord("1.4.0", true, 5000), _store.Records["alpha"]);
+        w.Close();
+        Assert.True(_store.Records["alpha"].Muted);
+        Assert.Equal(new ModChangelogRecord("1.4.0", false, 5000), _store.Records["beta"]);
+    }
+
+    [Fact]
+    public async Task With_every_mod_muted_before_the_window_opens_none_opens()
+    {
+        Updated("alpha");
+        await Notice().Arm();
+        await _store.SetMuted("alpha", true, "1.4.0");
+        Tick();
+        Tick();
+        Assert.Empty(_windows);
+        Assert.Equal(new ModChangelogRecord("1.4.0", true, 5000), _store.Records["alpha"]);
+        Assert.Equal(1, _ticks.Removed);
+    }
+
+    [Fact]
+    public async Task A_box_left_unticked_never_undoes_a_mute_made_while_the_window_was_open()
+    {
+        Updated("alpha");
+        await Notice().Arm();
+        Tick();
+        var w = Assert.Single(_windows);
+        await _store.SetMuted("alpha", true, "1.4.0");  // the Kiln menu over the window, its Mods page
+        w.Close();
+        Assert.Equal(new ModChangelogRecord("1.4.0", true, 5000), _store.Records["alpha"]);
+    }
+
+    [Fact]
     public async Task It_waits_for_the_mods_to_load_and_says_nothing_when_they_never_do()
     {
         Updated("alpha");
@@ -847,6 +917,7 @@ public sealed class ModChangelogWordsTests
     [InlineData("**Bold** and # not a heading", "**Bold** and # not a heading")]  // no markup is read
     [InlineData("- ", "- ")]                                       // nothing but the mark: as typed
     [InlineData("- first line\nsecond line", "first line\nsecond line")]
+    [InlineData("first line\r\nsecond line\rthird", "first line\nsecond line\nthird")]  // a Windows line break is one line break
     public void A_notes_leading_mark_is_left_off_when_drawn_and_nothing_else_is_read_as_markup(string note, string drawn) =>
         Assert.Equal(drawn, ModChangelogScreen.BulletText(note));
 
@@ -856,6 +927,26 @@ public sealed class ModChangelogWordsTests
         Assert.Equal("1.4.0 · 2026-12-07", ModChangelogScreen.Caption(Make.Entry("1.4.0", "2026-12-07")));
         Assert.Equal("1.4.0", ModChangelogScreen.Caption(Make.Entry("1.4.0")));
         Assert.Equal("1.0.0-rc.1", ModChangelogScreen.Caption(Make.Entry("1.0.0-rc.1")));  // never changed to capitals
+    }
+
+    [Fact]
+    public void An_entry_is_made_ready_to_draw_once()
+    {
+        var e = Make.Entry("1.4.0", "2026-12-07", "- Fixed the clock.", "Saved\r\nper world.");
+        var drawn = ModChangelogScreen.Drawn(e);
+        Assert.Same(drawn, ModChangelogScreen.Drawn(e));  // the window and the Mods page draw every frame: nothing is made again
+        Assert.Equal("1.4.0 · 2026-12-07", drawn.Caption);
+        Assert.Equal(["Fixed the clock.", "Saved\nper world."], drawn.Bullets);
+    }
+
+    [Fact]
+    public void The_windows_kit_keeps_every_paragraph_one_frame_wraps()
+    {
+        // each mod: its name, "from → to", the older versions' line and one paragraph a note; the foot's line; twice over
+        var full = Enumerable.Range(0, 3).Select(m => new ModChangelogShow("m" + m, "M", "1.0.0", "2.0.0",
+            [.. Enumerable.Range(0, ModChangelogPlan.MaxEntriesPerMod).Select(v => Make.Entry("1." + v + ".0", null, [.. Enumerable.Range(0, 30).Select(n => "Note " + n)]))], 4)).ToArray();
+        Assert.Equal(2 * (1 + 3 * (3 + 10 * 30)), ModChangelogScreen.WrapsFor(full));
+        Assert.Equal(512, ModChangelogScreen.WrapsFor([new ModChangelogShow("m", "M", "1.0.0", "1.1.0", [Make.Entry("1.1.0")], 0)]));
     }
 
     [Fact]
