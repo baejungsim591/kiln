@@ -124,8 +124,8 @@ kiln-eml committed for this start, the startup mods' changes included, and the r
 |---|---|
 | `item:<debugName>`, `template:<name>` | the record, like the snapshot's. kiln-eml finds the names of a kind once per start, at the first read of that kind (it reads that kind's resources then). Builds before the kiln#200 fix answered unavailable for every `item:` and `template:` read here |
 | `resource:<GUID>/<type>/<part>` | the resource's value, of any type |
-| `skill:`, `material:` | unavailable: they name a row inside a resource. The answer says so; read the resource that holds the row with `resource:` |
-| `names:...` | unavailable: no name list is made there yet. The answer says so; read by `item:` / `template:` name or by `resource:` GUID |
+| `names:items`, `names:templates`, `names:templates/<component>`, `names:resources/<type>` | the snapshot's lists, the same names in the same order: kiln-eml makes them from the same scan as `item:` and `template:`. A name two resources share is listed once, and `names:templates/<component>` looks at the record `template:` reads. The first list of a kind reads that kind's resources (about 0.05 s for the game's 4,400 items, 0.1 s for its 12,400 templates); `names:templates/<component>` and `names:resources/<type>` read the templates, or that type's resources, once more for each component or type (about 0.1 to 0.2 s on the game's archive). Every list is kept for the rest of the start, so a second read of it is instant. A record the snapshot's producer could not decode (it leaves such a record out; the game's own has none) is listed here |
+| `skill:`, `material:`, `names:skills`, `names:materials` | unavailable: they name a row inside a resource. The answer says so; read the resource that holds the row with `resource:` |
 
 Values come as the snapshot's where the committed data carries them: enum and flag values stay numbers (no names),
 impact configurations keep their stored structure (no alias vocabulary), and an array of bytes is one number per
