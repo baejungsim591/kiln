@@ -3489,6 +3489,11 @@ pub struct ServerInstallRequest {
     /// Build the server modpack players download (`super::build`) into this folder afterwards.
     #[serde(default)]
     pub modpack_out: Option<PathBuf>,
+    /// (0.2.0-dev.32.25) What the player said yes to on the server ([`crate::server::manage::exact`]): taking off a mod
+    /// that changes skill costs, adding one that changes characters when players join, replacing a copy put there by
+    /// hand, and the launcher's mods the pack leaves out that stay ("Keep").
+    #[serde(default)]
+    pub answers: crate::server::manage::ExactOptions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3501,6 +3506,28 @@ pub struct ServerInstallResult {
     /// Mods a server does not take (their kind has no server folder), by id.
     pub left_out: Vec<String>,
     pub modpack: Option<super::BuiltModpack>,
+    /// (0.2.0-dev.32.25) The launcher's mods the pack leaves out, taken off into the launcher's backups (never deleted):
+    /// `backup` is what Undo puts back (server::manage::undo); `kept`: the ones the player kept.
+    #[serde(default)]
+    pub removed: Vec<crate::server::manage::RemovedMod>,
+    #[serde(default)]
+    pub backup: Option<String>,
+    #[serde(default)]
+    pub kept: Vec<String>,
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
+/// (0.2.0-dev.32.25) What putting a pack on a server changes there, nothing changed yet ([`plan_server`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInstallPlan {
+    pub name: String,
+    pub version: String,
+    #[serde(flatten)]
+    pub plan: crate::server::manage::ExactPlan,
+    /// Mods a server does not take (their kind has no server folder), by id.
+    pub left_out: Vec<String>,
 }
 
 /// Puts the server part of a pack on a local server: its server mods (env.server not unsupported, optional ones as
@@ -3518,19 +3545,12 @@ pub fn install_server(dirs: &DataDirs, server: &crate::server::instance::ServerI
     if req.settings && crate::server::run::status(server)?.pid.is_some() {
         return Err(err(ErrorCode::Conflict, "the server is running and rewrites its settings file: stop it first (or leave the game settings out)"));
     }
-    let (zip_file, sha, _) = fetch(dirs, &req.source, req.allow_http, progress)?;
-    let takes = |k: ModKind| matches!(k, ModKind::Kiln | ModKind::Native)
-        || (k.is_engine() && k != ModKind::Xhl && crate::engine_mods::server_root(k, Path::new("")).is_some());
-    let choices = req.optional.clone();
-    let wanted = |m: &PackMod| m.env().server != Need::Unsupported && m.on(&choices) && takes(m.kind);
-    let (r, imported) = import_pack(dirs, &zip_file, sha.as_deref(), &wanted, progress)?;
-    let left_out: Vec<String> = r.index.mods.iter().filter(|m| m.env().server != Need::Unsupported && m.on(&choices) && !takes(m.kind)).map(|m| m.id.clone()).collect();
-    let mut refs: Vec<LibraryRef> = r.index.mods.iter().filter(|m| wanted(m)).map(PackMod::library_ref).collect();
-    if let Some(l) = &r.index.layer {
-        refs.push(LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() });
-    }
+    let (r, imported, refs, left_out) = server_part(dirs, req, progress)?;
     progress.report(Some(0.82), "placing the mods on the server");
-    let mods = crate::server::control::sync(dirs, server, &refs, &mut Scaled { inner: progress, from: 0.82, to: 0.92 })?;
+    // (0.2.0-dev.32.25) the launcher's mods the pack leaves out go into the launcher's backups, never a plain delete, and
+    // every ask comes before anything on the server changes (server::manage::exact)
+    let placed = crate::server::manage::exact(dirs, server, &refs, &req.answers, &mut Scaled { inner: progress, from: 0.82, to: 0.92 })?;
+    let mods = placed.mods;
     let overrides = apply_overrides(&dir.join("kiln/config"), &r, &|s| s.for_server())?;
     let mut settings = false;
     if req.settings && let Some(s) = r.index.server.as_ref().and_then(|s| s.settings.as_ref()) {
@@ -3542,7 +3562,35 @@ pub fn install_server(dirs: &DataDirs, server: &crate::server::instance::ServerI
         None => None,
     };
     progress.report(Some(1.0), &format!("pack {} {} placed on the server", r.index.name, r.index.version));
-    Ok(ServerInstallResult { mods, imported, overrides, settings, left_out, modpack })
+    Ok(ServerInstallResult { mods, imported, overrides, settings, left_out, modpack, removed: placed.removed, backup: placed.backup, kept: placed.kept,
+        notes: placed.notes })
+}
+
+/// The server part of a pack: fetched, its server mods (env.server not unsupported, optional ones as chosen) and the
+/// layer into the Library; the pack, what was imported, the entries for the server and the ids a server does not take.
+fn server_part(dirs: &DataDirs, req: &ServerInstallRequest, progress: &mut dyn Progress) -> Result<(ReadPack, Vec<LibraryRef>, Vec<LibraryRef>, Vec<String>)> {
+    let (zip_file, sha, _) = fetch(dirs, &req.source, req.allow_http, progress)?;
+    let takes = |k: ModKind| matches!(k, ModKind::Kiln | ModKind::Native)
+        || (k.is_engine() && k != ModKind::Xhl && crate::engine_mods::server_root(k, Path::new("")).is_some());
+    let choices = req.optional.clone();
+    let wanted = |m: &PackMod| m.env().server != Need::Unsupported && m.on(&choices) && takes(m.kind);
+    let (r, imported) = import_pack(dirs, &zip_file, sha.as_deref(), &wanted, progress)?;
+    let left_out: Vec<String> = r.index.mods.iter().filter(|m| m.env().server != Need::Unsupported && m.on(&choices) && !takes(m.kind)).map(|m| m.id.clone()).collect();
+    let mut refs: Vec<LibraryRef> = r.index.mods.iter().filter(|m| wanted(m)).map(PackMod::library_ref).collect();
+    if let Some(l) = &r.index.layer {
+        refs.push(LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() });
+    }
+    Ok((r, imported, refs, left_out))
+}
+
+/// (0.2.0-dev.32.25) What [`install_server`] would change on the server (the preview): the mods that go on or are
+/// updated, the launcher's mods the pack leaves out that come off (into the backups; the ones that change skill costs
+/// marked), and what the server does not take. The pack's mods go into the Library; the server does not change.
+pub fn plan_server(dirs: &DataDirs, server: &crate::server::instance::ServerInstance, req: &ServerInstallRequest, progress: &mut dyn Progress)
+    -> Result<ServerInstallPlan> {
+    let (r, _, refs, left_out) = server_part(dirs, req, progress)?;
+    let plan = crate::server::manage::exact_plan(dirs, server, &refs)?;
+    Ok(ServerInstallPlan { name: r.index.name.clone(), version: r.index.version.clone(), plan, left_out })
 }
 
 #[cfg(test)]
