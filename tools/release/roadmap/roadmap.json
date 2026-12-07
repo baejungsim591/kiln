@@ -5837,7 +5837,7 @@
         },
         {
           "title": "Through-walls outlines no longer cost frame rate",
-          "text": "Through-walls outlines, like Streamlined Logistics' chest highlights, no longer slow the game down: two outlined chests went from about 4 ms to a few microseconds per step in a Windows measurement (kiln#202, thanks Fuzen777).",
+          "text": "Through-walls outlines, like Streamlined Logistics' chest highlights, no longer slow the game down: two outlined chests went from about 4 ms to a few microseconds per step in a Windows measurement (kiln#202, thanks Fuzen777). Outlines that use the plain box shape no longer make Kiln read the object's model every frame, so highlighting lots of chests that way costs even less.",
           "area": "api",
           "kind": "fix",
           "gamePending": true
