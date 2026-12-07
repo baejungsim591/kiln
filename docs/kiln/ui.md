@@ -1992,6 +1992,10 @@ Draw scopes (0.2.0-dev.32.17): `draw_scope_begin(owner)` / `draw_scope_end(scope
 drawing follows, so Dear ImGui's errors name that mod in kiln.log, and what it left open is ended
 ([Dear ImGui errors](#dear-imgui-errors-since-020-dev3217)).
 
+Window hover (0.2.0-dev.32.28): `is_window_hovered()`, a size-guarded tail at byte 1128 (the table is 1136 bytes): whether the
+window being drawn is the one under the pointer, no other window or popup over that spot. Kiln.Ui's scroll rail asks it at a
+press ([Window hover](services/ui.md#is-the-window-under-the-pointer-is_window_hovered-since-020-dev3228)).
+
 ## Dear ImGui errors (since 0.2.0-dev.32.17)
 
 A mistake in a mod's drawing, such as `UiDraw.SetCursor` (Dear ImGui's `SetCursorPos`) with no item after it, a `Begin` with no

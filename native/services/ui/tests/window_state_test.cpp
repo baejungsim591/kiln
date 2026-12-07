@@ -26,7 +26,7 @@ bool image_button(const char*, KilnHandle, float, float) { return false; }
 }  // namespace kui
 
 static_assert(offsetof(KilnUiApi, popups) == 1080 && offsetof(KilnUiApi, window_state) == 1088 &&
-              offsetof(KilnUiApi, claim_back) == 1096 && sizeof(KilnUiApi) == 1128);  // claim_back: 0.2.0-dev.32.2, then chat_lines, draw scopes
+              offsetof(KilnUiApi, claim_back) == 1096 && sizeof(KilnUiApi) == 1136);  // claim_back: 0.2.0-dev.32.2, then chat_lines, draw scopes, is_window_hovered
 static_assert(sizeof(KilnUiWindowState) == 24 && offsetof(KilnUiWindowState, flags) == 4 && offsetof(KilnUiWindowState, x) == 8 &&
               offsetof(KilnUiWindowState, y) == 12 && offsetof(KilnUiWindowState, width) == 16 && offsetof(KilnUiWindowState, height) == 20);
 static_assert(KILN_UI_WINDOW_STATE_EXISTS == 1 && KILN_UI_WINDOW_STATE_MOVING == 2 && KILN_UI_WINDOW_STATE_RESIZING == 4);

@@ -20,7 +20,8 @@
  * issue 149): a window's place and whether the player drags or resizes it, for window docking, then claim_back
  * (0.2.0-dev.32.2): the Kiln shell handles Escape and a controller's B itself (its Back stack), then chat_lines (GitHub
  * issue 44 phase 2, internal to Kiln.Ui, refused from native plugins): rich lines in the game's chat, then draw_scope_begin
- * and draw_scope_end (0.2.0-dev.32.17): whose drawing follows, so Dear ImGui's errors name that mod, and what it left open.
+ * and draw_scope_end (0.2.0-dev.32.17): whose drawing follows, so Dear ImGui's errors name that mod, and what it left open,
+ * then is_window_hovered (0.2.0-dev.32.28): whether the window being drawn is the one under the pointer.
  *
  * How (docs/re/client-render.md):
  *  - The game loads vulkan-1.dll at run time and presents with vkQueuePresentKHR on queue family 0 (no static Vulkan
@@ -1590,6 +1591,18 @@ typedef struct KilnUiApi {
      * an attached debugger at each new one (docs/kiln/ui.md "Dear ImGui errors"). */
     uint64_t(KILN_CALL* draw_scope_begin)(KilnOwner owner);
     void(KILN_CALL* draw_scope_end)(uint64_t scope);
+    /* Additive size-guarded tail (0.2.0-dev.32.28; check header.size >= offsetof(KilnUiApi, is_window_hovered) +
+     * sizeof(void*) and the pointer): is the window being drawn the window under the pointer? In a child region (begin_child,
+     * begin_child_ex) the window is that child region. Dear ImGui's IsWindowHovered with ChildWindows and NoPopupHierarchy,
+     * read now: true while the pointer is over the window, or over a child window of its own, with no other window over
+     * that spot and no popup or modal blocking it (a popup the window opened is another window, not its child). False
+     * while an item is held (Dear ImGui's active item, except the window's own move), for a window drawn with
+     * KILN_UI_WINDOW_NO_INPUTS (Dear ImGui skips it when it looks for the hovered window; its child regions are windows of
+     * their own), with no pointer over the overlay, and outside a frame callback. It changes nothing, and is cheap enough
+     * for every frame. Kiln.Ui's scroll rail asks it at a press, so a press on a window lying over the rail's
+     * strip (a confirmation dialog) does not also page or drag the list behind it. A caller that finds no slot (a kiln.ui
+     * older than 0.2.0-dev.32.28) goes by the raw pointer, as before. Frame callbacks only; any caller. */
+    bool(KILN_CALL* is_window_hovered)(void);
 } KilnUiApi;
 
 /* chat_lines op 8 (issue 44 phase 5, players' name colours; Kiln.Ui's call only, like the others): data/data_len = a name
