@@ -278,6 +278,10 @@ private:
 };
 StoreMutex& store_mutex();
 bool store_locked_here(); // internal admission for first-use work that must run outside the recursive lock
+// fix-gate-writes: a Gate mod's Content writes wait on this thread (due) and land before the store's lock is next taken on it, by
+// settle (codefront::settle) called from StoreMutex::lock outside any hold of this thread. due(): this thread's.
+void store_settle_due(bool due, void (*settle)() = nullptr);
+bool store_settle_due();
 
 // Where load time goes: inclusive time per phase (nested phases count in both), and the store lock's longest holds.
 enum Phase : uint8_t {

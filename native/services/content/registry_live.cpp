@@ -5817,6 +5817,14 @@ RegistryLiveStatus registry_live_status() {
     for (const auto& [h, c] : g.changes) { if (!c.order) ++status.drafts; else if (!inactive_now(c)) ++status.active; }
     return status;
 }
+std::vector<std::pair<uint32_t, std::string>> registry_live_change_refused(KilnOwner owner, uint64_t handle) {
+    std::lock_guard lock(store_mutex());
+    std::vector<std::pair<uint32_t, std::string>> out;
+    const auto it = g.changes.find(handle);
+    if (it == g.changes.end() || it->second.owner != owner) return out;
+    for (const auto& row : it->second.refused) out.emplace_back(row.n, row.reason);
+    return out;
+}
 
 KilnResult registry_live_read(const std::string& reg_name, const std::string& id, const std::string& field, std::string* out,
                               const std::string& exclude_mod, uint64_t world, std::string* null_reason) {

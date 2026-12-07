@@ -209,6 +209,8 @@ bool registry_live_build_report();
 KilnResult registry_live_read(const std::string& registry, const std::string& id, const std::string& field, std::string* out,
                               const std::string& exclude_mod = {}, uint64_t world = 0, std::string* null_reason = nullptr);
 RegistryLiveStatus registry_live_status();
+// fix-gate-writes: the refusal rows (n, reason) of the owner's change: the edits its composition left out or skipped (none: not its).
+std::vector<std::pair<uint32_t, std::string>> registry_live_change_refused(KilnOwner owner, uint64_t handle);
 // How many times the base's composition index for live changes was built in this process (tests: never at install, once at the
 // first live change's need).
 uint64_t registry_live_prepared_builds();

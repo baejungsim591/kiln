@@ -176,6 +176,8 @@ thread_local Phase tl_hold_phase = PH_COUNT;
 thread_local int tl_depth = 0;
 thread_local int64_t tl_since = 0;
 thread_local bool tl_job = false;
+thread_local bool tl_settle = false;  // fix-gate-writes: Gate writes of this thread wait (code_frontend.h)
+std::atomic<void (*)()> g_settle{nullptr};
 std::mutex g_hold_mu;
 int64_t g_hold_max = 0, g_wait_max = 0, g_job_wait_max = 0, g_holds_over_100ms = 0, g_hold_total = 0;
 uint64_t g_holds = 0;
@@ -186,12 +188,21 @@ void note_max(std::atomic<int64_t>& m, int64_t v) {
 }
 }  // namespace
 
+void store_settle_due(bool due, void (*settle)()) {
+    tl_settle = due;
+    if (settle) g_settle.store(settle, std::memory_order_relaxed);
+}
+bool store_settle_due() { return tl_settle; }
+
 void StoreMutex::lock() {
     if (tl_depth > 0) {
         m_.lock();
         ++tl_depth;
         return;
     }
+    // fix-gate-writes: what waits lands before anything of this thread holds the lock (it takes and leaves the lock itself)
+    if (tl_settle)
+        if (const auto settle = g_settle.load(std::memory_order_relaxed)) settle();
     const int64_t t0 = now_us();
     m_.lock();
     ++acquisitions_;
