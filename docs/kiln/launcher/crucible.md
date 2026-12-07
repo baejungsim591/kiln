@@ -173,7 +173,40 @@ updates, with the value it left), theirs = the new file, mine = the profile, its
 - **Undo**: once the update stands, `pack/undo.new/` becomes `pack/undo/` (replacing the last one);
   `pack::undo(dirs, pid)` (`kilnctl pack undo`) puts it back (once; the next update replaces it), the player layer's
   working copy and its Library entry in the profile included.
-- The game folder follows at the profile's next activation (Play activates), as for any profile change.
+- **Read once, only new mods imported** (0.2.0-dev.32.26): the file is read and checked once (`stage_read`); only the
+  client mods the Library does not have as imported (`library_has`: its record and the cheap changed check, never every
+  file) and the layer are unpacked and imported (`stage_import`); an unchanged mod is hashed inside the zip as always
+  but never written out, copied or imported again. Before, an update read the file up to four times and unpacked and
+  imported every mod.
+- The game folder follows at the profile's next activation, as for any profile change; the launcher's Update does
+  that activation itself (below), so Play just starts.
+
+### Update without the game (0.2.0-dev.32.26)
+Owner 12-06: "allow the user to update the pack without launching the game". `pack::update_now(dirs, UpdateRequest,
+running, progress) -> UpdateOutcome` (a file) and `crucible::update_now` (Crucible) are the launcher's Update button;
+neither starts the game. `running(game)` asks whether a game the profile is loaded on runs (`proc::find_game` in the
+launcher; a fake in tests); Crucible's asks after the download, which may take minutes.
+- **No game runs with the profile**: the update as above, then the profile written into each game it is loaded on
+  (`pack::activate_loaded` = `profile::activate`; stage `game`): the game folder is ready and Play's `refresh_active`
+  finds nothing to write. A game that cannot take it now is named in `UpdateOutcome.notActivated` with why; the update
+  stands and the next Play writes the profile as after any change.
+- **A game runs with the profile**: only the safe part, `pack::stage_update`: the file read and checked, the new mods and
+  the layer imported into the Library, entries new there only (an entry whose folder is there but reads as changed is
+  left for the apply: on Windows the game runs mods from the Library, and an import would put its files back). The
+  profile, its config folder, the instance, base/ and the game folder are not touched. The update is queued
+  (`profiles/<pid>/pack/queued.json`, `pack::Queued {version, source (pinned by sha256), versionId?, optional, resolve,
+  all?, drop}`; one per instance, a later one replaces it and its thin pack); `UpdateOutcome.waiting {game, version,
+  imported}` says so.
+- **The next Play** applies it first (`pack_apply_queued`, launcher `shell/play.ts` `applyQueuedBeforePlay`, before the
+  cook): `pack::apply_queued` runs the update from the pinned file and the Library (nothing downloaded) and writes the
+  profile into the game. Refused while the game runs. A failure leaves the version the player had and the start goes
+  on with a toast; a conflict new since keeps the update queued, one that can never apply (its file gone or no longer
+  the one pinned, a mod it leaves out gone from the Library) is dropped with "open the pack's update and press Update
+  again". An update that stands (from the queue or a later Update) removes the queue entry and a thin pack Crucible put
+  together for it; so does uninstalling the instance.
+- `UpdateOutcome {updated?: UpdateResult, waiting?, activated[], notActivated[], downloaded, tookMs}`.
+- **Progress per step** (`Task.stage`): `download`, `check`, `import`, `apply`, `game`; the launcher's update screen shows
+  them as a list with the bar and the task's line, then one result line (Close, Undo, Play).
 
 `pack::diff(old, new) -> PackDiff` compares two versions of a pack (mods added/updated/removed, layer changed,
 overrides added/changed/removed, server settings changed): Crucible's automatic change list.
@@ -270,13 +303,15 @@ Tauri commands (launcher/src-tauri/src/commands/pack.rs; the network side is "Th
 
 | Command | Arguments | Returns | Crate call |
 |---|---|---|---|
-| `pack_inspect` | `{source: {path, sha256?} \| {url, sha256}}` | `PackPreview {index, sha256, size, missing[], present[], code[], optional{id: bool}, instance?, repair?, installedVersion}` | `pack::inspect` (download first for a URL) |
+| `pack_inspect` | `{source: {path, sha256?} \| {url, sha256}}` | `PackPreview {index, sha256, size, missing[], present[], code[], optional{id: bool}, instance?, repair?, installedVersion, installed?}` (`installed`: the instance's version; a file of another version offers Update) | `pack::inspect` (download first for a URL) |
 | `pack_install` (task) | `gameId, InstallRequest {source, consent, allowHttp?, name?, optional{id: bool}, activate?}` | `InstallResult {profile, instance, imported[], overrides[], backup?, activation?}` | `pack::install` |
 | `pack_instance` | `profileId` | `Instance \| null` | `pack::instance` |
 | `pack_instances` | | `[profileId, Instance][]` | `pack::instances` |
 | `pack_lacking` | `profileId` | `Lacking {version, missing[], names[], download}` | `pack::lacking_of` (read-only) |
 | `pack_update_plan` | `profileId, source, optional?` | `UpdatePlan {profile, pack, from, to, changes?, mods{added, updated, removed, yours, keptSwitches}, layer{from, to, changed}, files[{path, side, mode, taken[], kept[], conflicts[{key, base, pack, mine}]}], conflicts}` | `pack::plan_update` |
-| `pack_update` (task) | `UpdateRequest {profile, source, consent, allowHttp?, optional?, resolve{"path#key": "pack"\|"mine"}, all?, drop?[]}` | `UpdateResult {plan, profile, instance, imported[]}`; error `conflict` with the plan in `detail` | `pack::update` |
+| `pack_update` (task) | `UpdateRequest {profile, source, consent, allowHttp?, optional?, resolve{"path#key": "pack"\|"mine"}, all?, drop?[]}` | `UpdateOutcome` (0.2.0-dev.32.26; was `UpdateResult`); error `conflict` with the plan in `detail` | `pack::update_now` |
+| `pack_queued` | | `[profileId, Queued][]` (updates waiting for the game to close) | `pack::queued` |
+| `pack_apply_queued` (task) | `gameId` | `UpdateOutcome[]` (the queued updates of the profiles loaded on that game); refused while it runs | `pack::apply_queued` |
 | `pack_undo` | `profileId` | `Profile` | `pack::undo` |
 | `pack_uninstall` | `profileId` | `UninstallResult {profile, unused[]}` | `pack::uninstall` |
 | `pack_build` (task) | `BuildRequest {profile, version, id?, name?, authors?, description?, changes?, optional{id: bool}, env{id: {client, server}}, credits{id: {author, source, match?}}, layer?, overrides[{path, side, keys[]}], serverSettings?, gameBuilds[]}`, `outDir` | `BuiltPack {file, sha256, size, index, notes[]}` | `pack::build` ("Save as file", Pack Studio) |
@@ -362,8 +397,17 @@ Code: `crates/kiln-manage/src/crucible/` (`mod.rs` client and flows, `sign.rs` t
   signed headers, or multipart parts with their ETags), `POST /uploads/<id>/complete`. `<data>/crucible/shared.json`
   remembers the pack per profile (the "Pack changed" pill: mods added, updated or switched, removed); a share stopped
   midway is finished by the next press (`POST /uploads` for the same files).
-- **Updates**: `GET /packs/<id>/head` per Crucible instance (cached 5 minutes in the launcher), the new version fetched and
-  planned with `pack::plan_update`, applied with `pack::update` (conflicts, undo as above).
+- **Updates**: `GET /packs/<id>/head` per Crucible instance (cached 5 minutes in the launcher). (0.2.0-dev.32.26) The
+  update screen (`update_plan`) downloads the index, the layer and the overrides only (`fetch_update(.., mods: false)`:
+  a thin `<vid>.plan.kilnpack`, removed after) and plans with `pack::plan_update_with` (mods may be absent); its
+  `download` is what Update will fetch: the client mods the Library lacks (`pack::lacking_cheap`, no full hash).
+  Update (`update_now`, "Update without the game" above) downloads only those, up to 4 at once (`download_parts`:
+  scoped threads, the first failure stops the rest, Cancel passed on, progress "downloading N of M files (X of Y MB)"
+  every 100 ms), puts them with the layer into a thin `<vid>.update.kilnpack` and applies it with
+  `pack::update_with(.., may_lack: all)`, every left-out mod taken from the Library (refused if the Library lost it). The
+  thin pack is removed once the update stands (kept only while it is queued). Before: the screen downloaded every
+  lacking mod one after another and assembled a full client pack (every unchanged mod copied out of the Library again),
+  Update did it again, and the pack stayed in `<data>/crucible/packs/` for good.
 - **Game clients take no server-only mods**: `fetch` downloads and assembles (`pack::assemble_for` with
   `pack::client_skips`, `<data>/crucible/packs/<vid>.client.kilnpack`) only what a client uses; the preview's sizes count
   the same. `pack::read_partial` reads such a file (`ReadPack.absent` names what it leaves out), install and update take

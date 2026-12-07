@@ -1,12 +1,15 @@
 // The modpack consent modal. Play opens it from the refusal banner ("Get modpack") with the
 // game's last-server.json. Nothing downloads before the user ticks the box and presses Install: the backend command
 // takes the explicit consent flag. https only unless Settings allow http.
+// (owner 12-06) The offer usually shows while the game runs: then the install takes the mods and the profile without
+// loading it (activate: false, never a file the game holds), and Launch loads it (save backup first) once the game is
+// closed. Before, the install failed at its very end with "Close the game first".
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import * as api from "../../api/commands";
 import type { GameId, LastServer, ModpackInstallResult } from "../../api/commands";
-import { qk, useSettings } from "../../api/hooks";
+import { qk, useGameStatus, useSettings } from "../../api/hooks";
 import { Banner, Button, KeyValue, Modal, Skeleton, Toggle, errorText, fmtBytes, runTask, shortHash, toast } from "../../ui";
 import { notifyActivation, notifyActivationOf } from "../../shell/notices";
 import { cookBeforePlay, cookingNotice } from "../../shell/cook";
@@ -20,6 +23,7 @@ export default function ModpackOffer({ gameId, lastServer, open, onClose }: { ga
   const t = useT();
   const qc = useQueryClient();
   const settings = useSettings();
+  const status = useGameStatus(gameId);
   const pack = lastServer.modpack;
   const preview = useQuery({ queryKey: ["modpack_inspect", gameId, pack?.sha256], queryFn: () => api.modpackInspect(gameId, null), enabled: open && !!pack, retry: false });
   const [agree, setAgree] = useState(false);
@@ -32,8 +36,10 @@ export default function ModpackOffer({ gameId, lastServer, open, onClose }: { ga
     if (!pack) return;
     setBusy(true);
     try {
+      // the game runs: install without loading (Launch loads it once the game is closed)
+      const activate = !status.data?.running;
       const r = await runTask<ModpackInstallResult>(
-        () => api.modpackInstall(gameId, { source: { url: pack.url, sha256: pack.sha256 }, consent: true, allowHttp: http, activate: true }),
+        () => api.modpackInstall(gameId, { source: { url: pack.url, sha256: pack.sha256 }, consent: true, allowHttp: http, activate }),
         { done: t("servers.modpackOffer.installed") },
       );
       setDone(r);
@@ -57,6 +63,13 @@ export default function ModpackOffer({ gameId, lastServer, open, onClose }: { ga
   const start = useMutation({
     mutationKey: ["launch_play"],
     mutationFn: async () => {
+      // installed while the game ran: load it now, after a save backup, as the install would have
+      if (done && !done.activation) {
+        await api.savesBackup(gameId, null);
+        const a = await api.profileActivate(done.profile.id, gameId);
+        setDone({ ...done, activation: a });
+        qc.invalidateQueries({ queryKey: qk.active(gameId) });
+      }
       await api.launchBegin(gameId, "profile").catch((e) => { if (isAlreadyStarting(e)) throw e; });
       void qc.invalidateQueries({ queryKey: ["launch_progress", gameId] });
       await cookBeforePlay(gameId, cookingNotice);
@@ -99,7 +112,8 @@ export default function ModpackOffer({ gameId, lastServer, open, onClose }: { ga
             [t("servers.modpackOffer.mods"), t("servers.modpackOffer.newInLibrary", { n: done.imported.length })],
             done.backup && [t("servers.modpackOffer.saveBackup"), done.backup.id],
           ]} />
-          <div className="k-hint">{t("servers.modpackOffer.loadedHint", { profile: done.profile.name, name })}</div>
+          <div className="k-hint" data-testid="modpack-offer-hint">{done.activation ? t("servers.modpackOffer.loadedHint", { profile: done.profile.name, name })
+            : t("servers.modpackOffer.laterHint", { profile: done.profile.name, name })}</div>
         </div>
       ) : !pack ? (
         <Banner tone="info" title={t("servers.modpackOffer.noPack")}>{t("servers.modpackOffer.noPackText", { name })}</Banner>

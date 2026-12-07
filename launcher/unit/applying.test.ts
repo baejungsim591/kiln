@@ -21,7 +21,7 @@ test("every activation-like task kind holds Play while it is queued or running, 
     for (const state of ["done", "failed", "canceled"] as const) expect(applyingTask({ a: task("a", kind, state) })).toBeNull();
   }
   expect([...PROFILE_TASKS, ...KILN_TASKS, ...UNINSTALL_TASKS].sort())
-    .toEqual(["found_add", "library_add", "modpack_install", "nexus_install", "runtime_install", "runtime_rollback", "runtime_uninstall"]);
+    .toEqual(["crucible_update", "found_add", "library_add", "modpack_install", "nexus_install", "pack_apply_queued", "pack_update", "runtime_install", "runtime_rollback", "runtime_uninstall"]);
 });
 
 test("tasks that write no profile into a game do not hold Play", () => {

@@ -3079,7 +3079,7 @@ export const COMMANDS = [
   "community_posts", "community_post_seen", "community_post_solved", "community_post_delete", "community_presence_facts", "community_report_prepare", "community_report_send",
   "community_report_send_anonymous", "community_reports", "community_reports_refresh", "community_report_seen", "community_report_notify", "community_report_delete", "community_report_forget",
   "tester_status", "tester_join", "tester_leave", "tester_result_set", "tester_results_send", "community_steam_keyboard",
-  "pack_inspect", "pack_install", "pack_instance", "pack_instances", "pack_lacking", "pack_update_plan", "pack_update", "pack_undo", "pack_uninstall", "pack_build", "pack_verify", "pack_diff", "pack_secret_scan", "pack_peek_format", "pack_local_files", "pack_local_write", "pack_local_save", "pack_check", "crucible_status", "crucible_open", "crucible_install", "crucible_updates", "crucible_update_plan", "crucible_update", "crucible_repair", "crucible_own_update", "crucible_share", "crucible_shared", "crucible_trust", "crucible_trust_set", "crucible_links", "crucible_resume", "crucible_clipboard",
+  "pack_inspect", "pack_install", "pack_instance", "pack_instances", "pack_lacking", "pack_update_plan", "pack_update", "pack_queued", "pack_apply_queued", "pack_undo", "pack_uninstall", "pack_build", "pack_verify", "pack_diff", "pack_secret_scan", "pack_peek_format", "pack_local_files", "pack_local_write", "pack_local_save", "pack_check", "crucible_status", "crucible_open", "crucible_install", "crucible_updates", "crucible_update_plan", "crucible_update", "crucible_repair", "crucible_own_update", "crucible_share", "crucible_shared", "crucible_trust", "crucible_trust_set", "crucible_links", "crucible_resume", "crucible_clipboard",
   "datapack_links", "datapack_preview", "datapack_target", "datapack_add",
   "studio_list", "studio_create", "studio_get", "studio_save", "studio_delete", "studio_credits_set", "studio_capture", "studio_capture_set", "studio_take_settings", "studio_order", "studio_layer_files", "studio_layer_read", "studio_layer_write", "studio_layer_delete", "studio_layer_set", "studio_layer_lint", "studio_pick", "studio_fields", "studio_categories", "studio_catalog_status", "studio_catalog_ensure", "studio_analyze", "studio_test", "studio_test_report", "studio_test_end", "studio_build", "studio_publish_check", "studio_publish", "studio_set_visibility", "studio_server_pack",
   // the check before Play and the restore's BASE
@@ -3463,6 +3463,9 @@ export interface PackPreview {
   repair?: PackLacking | null;
   /** This file is the instance's installed version: crucibleRepair can take the missing mods from it. */
   installedVersion?: boolean;
+  /** The version the instance has installed (absent without one): a file of another version offers Update
+   *  (pack_update_plan / pack_update). */
+  installed?: string | null;
   /** The player made this pack here (absent otherwise): see OwnPack. */
   own?: OwnPack | null;
 }
@@ -3615,6 +3618,27 @@ export interface CrucibleUpdateRequest {
 }
 /** `backups`: the save backups taken first (one per game the instance is active on). */
 export interface CrucibleUpdateResult { plan: PackUpdatePlan; profile: Profile; instance: PackInstance; imported: LibraryRef[]; backups?: SaveBackup[] }
+/** What Update did (crucible_update, pack_update, pack_apply_queued; kiln_manage::modpack::pack::UpdateOutcome). It never
+ *  starts the game. `updated`: the update stands, and `activated` names the games it was written into (Play just starts
+ *  there; `notActivated`: games it could not be written into now, with why: the next Play does it). `waiting`: a game
+ *  runs with the profile, so only the new mods went into the Library; the next Play applies the update. */
+export interface PackUpdateOutcome {
+  updated?: CrucibleUpdateResult | null;
+  waiting?: { game: GameId; version: string; imported: LibraryRef[] } | null;
+  activated: Activation[]; notActivated: string[];
+  /** Bytes downloaded; how long it took (ms). */
+  downloaded: number; tookMs: number;
+}
+/** An update asked for while the game ran (pack_queued): applied by the next Play (pack_apply_queued). */
+export interface PackQueued {
+  version: string; source: PackSource; versionId?: string | null; optional?: Record<string, boolean>;
+  resolve?: Record<string, PackChoice>; all?: PackChoice | null; drop?: string[]; queued: string;
+}
+/** A pack update from a file (a dropped .kilnpack of an installed pack): the same request as Crucible's with the file. */
+export interface PackUpdateRequest {
+  profile: ProfileId; source: PackSource; consent: boolean; optional?: Record<string, boolean>;
+  resolve?: Record<string, PackChoice>; all?: PackChoice; drop?: string[];
+}
 /** "Come back after installing Kiln": the first start with this data folder, and a pack code the download carried. */
 /** links::Resume. firstStart is also true at the first start after an update from a launcher without Crucible: only
  *  packWaiting (a Get Kiln download whose name lost its code, at the first start) lets the start read the clipboard. */
@@ -3644,9 +3668,10 @@ export const crucibleStatus = () => call<CrucibleStatus>("crucible_status");
 export const crucibleOpen = (target: string, gameId?: GameId | null) => call<CruciblePreview>("crucible_open", { target, gameId: gameId ?? null });
 export const crucibleInstall = (gameId: GameId, request: CrucibleInstallRequest) => call<TaskId>("crucible_install", { gameId, request });
 export const crucibleUpdates = (gameId: GameId, force = false) => call<CrucibleUpdate[]>("crucible_updates", { gameId, force });
-/** Downloads what it needs: may take seconds. */
+/** Reads the new version's index, layer and settings (the mods download at Update): `download` is what Update
+ *  downloads. */
 export const crucibleUpdatePlan = (profileId: ProfileId) => call<CrucibleUpdatePlan>("crucible_update_plan", { profileId });
-/** Error `conflict` with the PackUpdatePlan in `detail` while a conflict has no choice. */
+/** A task; result PackUpdateOutcome. Error `conflict` with the PackUpdatePlan in `detail` while a conflict has no choice. */
 export const crucibleUpdate = (gameId: GameId, request: CrucibleUpdateRequest) => call<TaskId>("crucible_update", { gameId, request });
 /** "Download missing mods" of a pack profile (a task; result PackRepairResult): from Crucible, or for a pack installed
  *  from a file from `path`, the file of its installed version. Writes only the Library: nothing is loaded or started,
@@ -3687,6 +3712,14 @@ export const packInstances = () => call<[ProfileId, PackInstance][]>("pack_insta
  *  Library's records and its cheap changed check, no full hash of the pack's mods). */
 export const packLacking = (profileId: ProfileId) => call<PackLacking>("pack_lacking", { profileId });
 export const packUndo = (profileId: ProfileId) => call<Profile>("pack_undo", { profileId });
+/** The update plan of an installed pack from a .kilnpack file (nothing written). */
+export const packUpdatePlan = (profileId: ProfileId, source: PackSource) => call<PackUpdatePlan>("pack_update_plan", { profileId, source, optional: null });
+/** Update from a .kilnpack file (a task; result PackUpdateOutcome; error `conflict` with the plan in `detail`). */
+export const packUpdate = (request: PackUpdateRequest) => call<TaskId>("pack_update", { request });
+/** Updates waiting for the game to close: [profile id, what waits]. */
+export const packQueued = () => call<[ProfileId, PackQueued][]>("pack_queued");
+/** Applies the updates waiting for the profiles loaded on this game (a task; result PackUpdateOutcome[]). */
+export const packApplyQueued = (gameId: GameId) => call<TaskId>("pack_apply_queued", { gameId });
 export const packUninstall = (profileId: ProfileId) => call<{ profile: Profile; unused: LibraryRef[] }>("pack_uninstall", { profileId });
 /** "Save as file": a .kilnpack of a profile into a folder. */
 export const packBuild = (request: PackBuildRequest, outDir: string) => call<TaskId>("pack_build", { request, outDir });

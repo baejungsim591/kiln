@@ -20,12 +20,12 @@ import type {
   Activation, BuiltPack, CrucibleInstallRequest, CrucibleInstallResult, CruciblePack, CruciblePreview, CrucibleShareRequest, CrucibleShareResult,
   CrucibleChecks, CrucibleShared, CrucibleStatus, CrucibleTrust, CrucibleUpdate, CrucibleUpdatePlan, CrucibleUpdateRequest, CrucibleUpdateResult, CrucibleVersion,
   ImportReport, KilnError, LibraryEntry, LibraryRef, ModKind, PackIndex, PackInstallRequest, PackInstallResult, PackInstance, PackLacking, PackMod, PackPreview,
-  PackRepairResult, PackUpdatePlan, OwnPack, OwnUpdateResult, Profile, SaveBackup,
+  PackQueued, PackRepairResult, PackUpdateOutcome, PackUpdatePlan, OwnPack, OwnUpdateResult, Profile, SaveBackup,
 } from "./commands";
 import { MOD_KINDS, emptyMods } from "./kinds";
 
 type Handler = (args: Record<string, unknown>) => unknown;
-type StartTask = (kind: string, title: string, steps: string[], finish: () => unknown, stepMs?: number) => string;
+type StartTask = (kind: string, title: string, steps: (string | { stage: string; message: string })[], finish: () => unknown, stepMs?: number) => string;
 export interface CrucibleMockDeps {
   handlers: Record<string, Handler>;
   emit: (name: string, payload: unknown) => void;
@@ -326,6 +326,65 @@ export function crucibleMockHandlers(d: CrucibleMockDeps): Record<string, Handle
     };
     return { p, v, plan };
   };
+  // updates asked for while the game ran with the profile (kiln_manage pack::queue): the next Play applies them
+  const queuedUpdates = new Map<string, { req: CrucibleUpdateRequest; queued: PackQueued }>();
+  /** An update as it stands (kiln_manage pack::update_with): the profile takes the newest version's mods. */
+  const applyUpdate = (req: CrucibleUpdateRequest): CrucibleUpdateResult => {
+    const { p, v, plan } = planFor(req.profile);
+    const open = plan.files.flatMap((f) => f.conflicts.map((c) => f.path + "#" + c.key)).filter((k) => !req.resolve?.[k] && !req.all);
+    if (open.length) err("conflict", open.length + " setting(s) need your choice.", plan);
+    const known = new Set(plan.local?.overlaps.map((o) => o.key) ?? []);
+    for (const k of req.drop ?? []) if (!known.has(k)) err("invalid_argument", k + " is no field both the pack and your changes set");
+    const pid = req.profile;
+    const prof = clone(d.profiles.get(pid)!);
+    const inst = clone(instances.get(pid)!);
+    undos.set(pid, { profile: clone(prof), instance: clone(inst) });
+    const rep = d.importPaths([...v.mods.map(fileName), "pack." + p.pack.slug + "-" + v.version + ".zip"]);
+    const gone = new Set(plan.mods.removed.map((x) => x.id));
+    for (const k of MOD_KINDS) prof.mods[k] = (prof.mods[k] ?? []).filter((x) => !gone.has(x.id) && !x.id.startsWith("pack."));
+    for (const x of v.mods) {
+      const list = prof.mods[x.kind];
+      const i = list.findIndex((y) => y.id === x.id);
+      const e = { id: x.id, version: x.version, hash: kdh(x.kind, x.id, x.version), enabled: i >= 0 ? list[i].enabled : x.optional ? req.optional?.[x.id] ?? !!x.on : true };
+      if (i >= 0) list[i] = e; else list.push(e);
+      const ver = d.library.find((l) => l.kind === x.kind && l.id === x.id)?.versions.find((y) => y.version === x.version);
+      if (ver) ver.hash = e.hash;
+    }
+    const layer = [...rep.imported, ...rep.existing].find((r) => r.id === "pack." + p.pack.slug);
+    if (layer) prof.mods.kiln.push({ id: layer.id, version: layer.version, hash: layer.hash, enabled: true });
+    prof.generation++;
+    prof.updated = now();
+    d.profiles.set(pid, prof);
+    const next: PackInstance = { ...inst, version: v.version, sha256: hex("pack" + p.pack.slug + v.version), updated: now(), previous: inst.version,
+      crucible: { ...inst.crucible, version: v.id } };
+    instances.set(pid, next);
+    for (const [g, act] of Object.entries(d.activations)) if (act?.profileId === pid && !d.isRunning(g)) { d.activate(pid, g); d.emitGame(g); }
+    const backups = Object.entries(d.activations).filter(([, act]) => act?.profileId === pid).map(([g]) => d.makeBackup(g, "modpack", "before updating pack " + p.pack.title, pid));
+    return { plan, profile: clone(prof), instance: clone(next), imported: rep.imported, backups };
+  };
+  /** "Update" (crucible_update, pack_update): never starts the game. With the game running on the profile only the
+   *  download and the Library part, and the update waits for the next Play. */
+  const updateTask = (kind: string, gameId: string, req: CrucibleUpdateRequest) => {
+    if (!req?.consent) err("consent_required", "Confirm the update first.");
+    const { p, v, plan } = planFor(req.profile);
+    const download = Math.round(v.mods.filter((x) => !inLibrary(x.kind, x.id, x.version)).reduce((s, x) => s + x.mb, 0) * MB);
+    const held = !!gameId && d.isRunning(gameId) && d.activations[gameId]?.profileId === req.profile;
+    const steps = [{ stage: "download", message: "downloading what changed" }, { stage: "check", message: "checking the pack" }, { stage: "import", message: "adding new mods to the library" },
+      ...(held ? [] : [{ stage: "apply", message: "updating the profile" }, { stage: "game", message: "getting the game ready" }])];
+    return d.startTask(kind, "Update " + p.pack.title, steps, (): PackUpdateOutcome => {
+      const open = plan.files.flatMap((f) => f.conflicts.map((c) => f.path + "#" + c.key)).filter((k) => !req.resolve?.[k] && !req.all);
+      if (open.length) err("conflict", open.length + " setting(s) need your choice.", plan);
+      if (held) {
+        d.importPaths(v.mods.filter((x) => !inLibrary(x.kind, x.id, x.version)).map(fileName));
+        queuedUpdates.set(req.profile, { req, queued: { version: v.version, source: { path: "crucible/packs/" + v.id + ".update.kilnpack" }, versionId: v.id, queued: now() } });
+        return { waiting: { game: gameId, version: v.version, imported: [] }, activated: [], notActivated: [], downloaded: download, tookMs: 1800 };
+      }
+      queuedUpdates.delete(req.profile);
+      const r = applyUpdate(req);
+      const activated = Object.entries(d.activations).filter(([g, act]) => act?.profileId === req.profile && !d.isRunning(g)).map(([, act]) => clone(act!));
+      return { updated: r, activated, notActivated: [], downloaded: download, tookMs: 2600 };
+    }, 300);
+  };
 
   const snap = (prof: Profile) => MOD_KINDS.flatMap((k) => (prof.mods[k] ?? []).map((x) => k + "/" + x.id + "@" + x.version + (x.enabled ? "" : "~off"))).sort();
   /** Shares (a new version of) the profile's pack. */
@@ -470,44 +529,29 @@ export function crucibleMockHandlers(d: CrucibleMockDeps): Record<string, Handle
       const { v, plan } = planFor(String(a.profileId));
       return { versionId: v.id, download: Math.round(v.mods.filter((x) => !inLibrary(x.kind, x.id, x.version)).reduce((s, x) => s + x.mb, 0) * MB), plan };
     },
-    crucible_update: (a) => {
-      const gameId = String(a.gameId);
+    crucible_update: (a) => updateTask("crucible_update", String(a.gameId), a.request as CrucibleUpdateRequest),
+    // a newer .kilnpack of an installed pack (pack_update_plan / pack_update): the mock plans it as Crucible's newest
+    pack_update_plan: (a): PackUpdatePlan => planFor(String(a.profileId)).plan,
+    pack_update: (a) => {
       const req = a.request as CrucibleUpdateRequest;
-      if (!req?.consent) err("consent_required", "Confirm the update first.");
-      if (d.isRunning(gameId) && d.activations[gameId]?.profileId === req.profile) err("game_running", "Close Enshrouded first.");
-      const { p, v, plan } = planFor(req.profile);
-      return d.startTask("crucible_update", "Update " + p.pack.title, ["Downloading what changed", "Merging your settings", "Updating the profile"], (): CrucibleUpdateResult => {
-        const open = plan.files.flatMap((f) => f.conflicts.map((c) => f.path + "#" + c.key)).filter((k) => !req.resolve?.[k] && !req.all);
-        if (open.length) err("conflict", open.length + " setting(s) need your choice.", plan);
-        const known = new Set(plan.local?.overlaps.map((o) => o.key) ?? []);
-        for (const k of req.drop ?? []) if (!known.has(k)) err("invalid_argument", k + " is no field both the pack and your changes set");
-        const pid = req.profile;
-        const prof = clone(d.profiles.get(pid)!);
-        const inst = clone(instances.get(pid)!);
-        undos.set(pid, { profile: clone(prof), instance: clone(inst) });
-        const rep = d.importPaths([...v.mods.map(fileName), "pack." + p.pack.slug + "-" + v.version + ".zip"]);
-        const gone = new Set(plan.mods.removed.map((x) => x.id));
-        for (const k of MOD_KINDS) prof.mods[k] = (prof.mods[k] ?? []).filter((x) => !gone.has(x.id) && !x.id.startsWith("pack."));
-        for (const x of v.mods) {
-          const list = prof.mods[x.kind];
-          const i = list.findIndex((y) => y.id === x.id);
-          const e = { id: x.id, version: x.version, hash: kdh(x.kind, x.id, x.version), enabled: i >= 0 ? list[i].enabled : x.optional ? req.optional?.[x.id] ?? !!x.on : true };
-          if (i >= 0) list[i] = e; else list.push(e);
-          const ver = d.library.find((l) => l.kind === x.kind && l.id === x.id)?.versions.find((y) => y.version === x.version);
-          if (ver) ver.hash = e.hash;
+      const gameId = Object.entries(d.activations).find(([, act]) => act?.profileId === req.profile)?.[0] ?? "";
+      return updateTask("pack_update", gameId, req);
+    },
+    pack_queued: () => [...queuedUpdates.entries()].filter(([pid]) => d.profiles.has(pid)).map(([pid, q]) => [pid, clone(q.queued)]),
+    pack_apply_queued: (a) => {
+      const gameId = String(a.gameId);
+      return d.startTask("pack_apply_queued", "Applying a pack update", [{ stage: "check", message: "checking the pack" }, { stage: "apply", message: "updating the profile" },
+        { stage: "game", message: "getting the game ready" }], (): PackUpdateOutcome[] => {
+        if (d.isRunning(gameId)) err("game_running", "Close the game first.");
+        const out: PackUpdateOutcome[] = [];
+        for (const [pid, q] of [...queuedUpdates.entries()]) {
+          if (d.activations[gameId]?.profileId !== pid) continue;
+          const r = applyUpdate(q.req);
+          queuedUpdates.delete(pid);
+          out.push({ updated: r, activated: d.activations[gameId] ? [clone(d.activations[gameId]!)] : [], notActivated: [], downloaded: 0, tookMs: 400 });
         }
-        const layer = [...rep.imported, ...rep.existing].find((r) => r.id === "pack." + p.pack.slug);
-        if (layer) prof.mods.kiln.push({ id: layer.id, version: layer.version, hash: layer.hash, enabled: true });
-        prof.generation++;
-        prof.updated = now();
-        d.profiles.set(pid, prof);
-        const next: PackInstance = { ...inst, version: v.version, sha256: hex("pack" + p.pack.slug + v.version), updated: now(), previous: inst.version,
-          crucible: { ...inst.crucible, version: v.id } };
-        instances.set(pid, next);
-        for (const [g, act] of Object.entries(d.activations)) if (act?.profileId === pid && !d.isRunning(g)) { d.activate(pid, g); d.emitGame(g); }
-        const backups = Object.entries(d.activations).filter(([, act]) => act?.profileId === pid).map(([g]) => d.makeBackup(g, "modpack", "before updating pack " + p.pack.title, pid));
-        return { plan, profile: clone(prof), instance: clone(next), imported: rep.imported, backups };
-      }, 300);
+        return out;
+      }, 200);
     },
     // Update your profile from the pack (kiln_manage::crucible::own_update, studio::update_own_from): a copy of the
     // profile first, then the version's mods (switches kept); never an instance, nothing activated
@@ -662,7 +706,7 @@ export function crucibleMockHandlers(d: CrucibleMockDeps): Record<string, Handle
       const pv = preview(p, latest(p));
       const installed = pv.instance ? instances.get(pv.instance) : undefined;
       return { index: { ...pv.index, crucible: undefined }, sha256: hex("file" + path), size: pv.size, missing: pv.missing, present: pv.present, code: pv.code, optional: pv.optional, instance: pv.instance,
-        ...(pv.instance ? { repair: pv.repair, installedVersion: installed?.version === latest(p).version } : {}), own: pv.own ?? null };
+        ...(pv.instance ? { repair: pv.repair, installedVersion: installed?.version === latest(p).version, installed: installed?.version ?? null } : {}), own: pv.own ?? null };
     },
     pack_install: (a) => {
       const gameId = String(a.gameId);

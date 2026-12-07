@@ -1,11 +1,14 @@
 // Crucible pack updates (src/crucible/Update.tsx, Profiles.tsx; DESIGN 1.5) in mock mode: the Play banner of the
 // loaded instance, the update screen (added, updated, removed, what is kept, one conflict that needs a choice), a
 // "conflict" refusal that brings the plan back, Update, Undo (pack_undo), and Uninstall in Settings > Profiles.
+// (owner 12-06) Update never starts the game: its steps, then one result line with Undo, Close and Play; while the
+// game runs with the pack the update downloads and waits, and the next Play applies it first (pack_apply_queued).
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
 const SHOTS = process.env.KILN_CRUCIBLE_SHOTS;
 const shot = async (page: Page, name: string) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+type Mock = { __kilnMock: { startOutside: (ago: number) => void; stopGame: () => void; gameRunning: () => boolean } };
 const requests = (page: Page) => page.evaluate(() => (window as unknown as { __kilnCrucibleMock: { requests: () => { cmd: string; args: Record<string, unknown> }[] } }).__kilnCrucibleMock.requests());
 
 async function open(page: Page, url: string) {
@@ -13,7 +16,7 @@ async function open(page: Page, url: string) {
   await page.locator(".k-splash").waitFor({ state: "detached" });
 }
 
-test("the banner on Play, the update screen with a conflict, Update and play", async ({ page }) => {
+test("the banner on Play, the update screen with a conflict, Update without the game", async ({ page }) => {
   await open(page, "/?mock=1&crucible=instance#/");
   const banner = page.getByTestId("crucible-update-banner");
   await expect(banner).toContainText("Ashen Frontier 1.0.0 → 1.1.0 by Stonewright: 1 added, 2 updated, 1 removed.");
@@ -29,7 +32,7 @@ test("the banner on Play, the update screen with a conflict, Update and play", a
   await expect(page.getByTestId("crucible-overlaps")).toContainText("The pack now sets 800. Yours, 999, still counts.");
   await expect(page.getByTestId("crucible-saves-first")).toHaveText("Your saves are backed up first.");
   await expect(page.getByTestId("crucible-conflicts")).toContainText("The pack now says 12. You had 20.");
-  await expect(page.getByTestId("crucible-update-go")).toHaveText("Update and play");
+  await expect(page.getByTestId("crucible-update-go")).toHaveText("Update");
   await expect(page.getByTestId("crucible-update-go")).toBeDisabled();
   await expect(page.getByTestId("crucible-choose-first")).toHaveText("Choose for each setting first.");
   await page.getByTestId("crucible-keep-mine").check();
@@ -45,10 +48,42 @@ test("the banner on Play, the update screen with a conflict, Update and play", a
   await expect(page.getByTestId("crucible-update-go")).toBeDisabled();
   await page.getByTestId("crucible-take-pack").check();
   await page.getByTestId("crucible-update-go").click();
-  await expect(page.locator(".k-toast").filter({ hasText: "Ashen Frontier is up to date (1.1.0)" })).toBeVisible({ timeout: 15_000 });
+  // the steps while it runs, then one result line; the game is not started
+  await expect(page.getByTestId("crucible-update-progress")).toContainText("Download what changed");
+  await expect(page.getByTestId("crucible-update-progress")).toContainText("Get the game folder ready");
+  const result = page.getByTestId("crucible-update-result");
+  await expect(result).toContainText("Ashen Frontier is up to date (1.1.0)", { timeout: 15_000 });
+  await expect(result).toContainText("Ready: Play starts the game right away.");
+  await shot(page, "desktop-update-result");
+  expect(await page.evaluate(() => (window as unknown as Mock).__kilnMock.gameRunning())).toBe(false);
+  await expect(page.getByTestId("crucible-update-play")).toBeVisible();
+  await page.getByTestId("crucible-update-close").click();
+  await expect(page.getByTestId("crucible-update")).toHaveCount(0);
   await expect(banner).toHaveCount(0);
   const upd = (await requests(page)).filter((r) => r.cmd === "crucible_update").at(-1);
   expect(upd?.args).toEqual({ gameId: "client-steam", request: { profile: "ashen-frontier", versionId: "pv_ashen2", consent: true, resolve: { "kiln-auto-loot.json#range": "mine", "kiln-auto-loot.json#smash": "pack" } } });
+});
+
+test("Update while the game runs: it downloads and waits, the next Play applies it first", async ({ page }) => {
+  await open(page, "/?mock=1&crucible=instance#/");
+  await page.evaluate(() => (window as unknown as Mock).__kilnMock.startOutside(5));
+  await page.getByTestId("crucible-see-changes").click();
+  await expect(page.getByTestId("crucible-while-running")).toContainText("finishes when you next press Play");
+  await page.getByTestId("crucible-keep-mine").check();
+  await expect(page.getByTestId("crucible-update-go")).toBeEnabled();
+  await page.getByTestId("crucible-update-go").click();
+  const result = page.getByTestId("crucible-update-result");
+  await expect(result).toContainText("Ashen Frontier 1.1.0 is downloaded", { timeout: 15_000 });
+  await expect(result).toContainText("nothing it uses was touched");
+  await expect(page.getByTestId("crucible-update-undo")).toHaveCount(0);
+  await page.getByTestId("crucible-update-close").click();
+  expect((await requests(page)).filter((r) => r.cmd === "pack_apply_queued")).toHaveLength(0);
+  // the game closes; Play applies the waiting update before it starts
+  await page.evaluate(() => (window as unknown as Mock).__kilnMock.stopGame());
+  await expect.poll(() => page.evaluate(() => (window as unknown as Mock).__kilnMock.gameRunning())).toBe(false);
+  await page.locator(".k-door").click();
+  await expect.poll(async () => (await requests(page)).filter((r) => r.cmd === "pack_apply_queued").length, { timeout: 15_000 }).toBe(1);
+  await expect(page.getByTestId("crucible-update-banner")).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("dismissing the banner keeps it away for that version", async ({ page }) => {
@@ -73,10 +108,9 @@ test("Settings > Profiles: the instance's pack line, Update, Undo, then Uninstal
   await expect(page.getByTestId("crucible-update-go")).toHaveText("Update");
   await page.getByTestId("crucible-take-pack").check();
   await page.getByTestId("crucible-update-go").click();
-  const toast = page.locator(".k-toast").filter({ hasText: "Ashen Frontier is up to date (1.1.0)" });
-  await expect(toast).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("crucible-update-result")).toContainText("Ashen Frontier is up to date (1.1.0)", { timeout: 15_000 });
   await expect(row.getByTestId("crucible-pack-line")).toContainText("Ashen Frontier 1.1.0");
-  await toast.getByRole("button", { name: "Undo" }).click();
+  await page.getByTestId("crucible-update-undo").click();
   await expect(page.locator(".k-toast").filter({ hasText: "Ashen Frontier is back to 1.0.0" })).toBeVisible();
   await expect(row.getByTestId("crucible-pack-line")).toContainText("Ashen Frontier 1.0.0");
   await row.getByRole("button", { name: /More/ }).click();
@@ -110,7 +144,7 @@ test("the player's data changes: still winning, Drop my change sends drop, a pla
   await page.getByTestId("crucible-keep-mine").check();
   await shot(page, "desktop-update-overlaps");
   await page.getByTestId("crucible-update-go").click();
-  await expect(page.locator(".k-toast").filter({ hasText: "Ashen Frontier is up to date (1.1.0)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("crucible-update-result")).toContainText("Ashen Frontier is up to date (1.1.0)", { timeout: 15_000 });
   const upd = (await requests(page)).filter((r) => r.cmd === "crucible_update").at(-1);
   expect(upd?.args).toEqual({ gameId: "client-steam", request: { profile: "ashen-frontier", versionId: "pv_ashen2", consent: true,
     resolve: { "kiln-auto-loot.json#range": "mine" }, drop: ['["items","Material_T1_Wood_Logs","maxStackSize"]'] } });
@@ -123,7 +157,27 @@ test("unticking Drop my change sends no drop", async ({ page }) => {
   await page.getByTestId("crucible-drop-mine").uncheck();
   await page.getByTestId("crucible-take-pack").check();
   await page.getByTestId("crucible-update-go").click();
-  await expect(page.locator(".k-toast").filter({ hasText: "Ashen Frontier is up to date (1.1.0)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("crucible-update-result")).toContainText("Ashen Frontier is up to date (1.1.0)", { timeout: 15_000 });
   const upd = (await requests(page)).filter((r) => r.cmd === "crucible_update").at(-1);
   expect((upd?.args.request as Record<string, unknown>).drop).toBeUndefined();
+});
+
+test("a newer .kilnpack of an installed pack: Update to its version, the same screen, pack_update with the file", async ({ page }) => {
+  await open(page, "/?mock=1&crucible=instance#/");
+  await page.evaluate((n) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["x"], n));
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, "ashen-frontier-1.1.0.kilnpack");
+  await expect(page.getByTestId("crucible-has-instance")).toHaveText("You have version 1.0.0 of this pack. This file is version 1.1.0.");
+  await page.getByTestId("crucible-preview-file-update").click();
+  await expect(page.getByTestId("crucible-diff")).toContainText("0.1.7 → 0.1.8");
+  await page.getByTestId("crucible-keep-mine").check();
+  await page.getByTestId("crucible-update-go").click();
+  await expect(page.getByTestId("crucible-update-result")).toContainText("Ashen Frontier is up to date (1.1.0)", { timeout: 15_000 });
+  const reqs = await requests(page);
+  expect(reqs.filter((r) => r.cmd === "pack_update_plan").at(-1)?.args).toEqual({ profileId: "ashen-frontier", source: { path: "ashen-frontier-1.1.0.kilnpack" }, optional: null });
+  expect(reqs.filter((r) => r.cmd === "pack_update").at(-1)?.args).toEqual({ request: { profile: "ashen-frontier", source: { path: "ashen-frontier-1.1.0.kilnpack" }, consent: true,
+    resolve: { "kiln-auto-loot.json#range": "mine" } } });
+  expect(reqs.some((r) => r.cmd === "crucible_update")).toBe(false);
 });
