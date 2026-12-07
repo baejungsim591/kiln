@@ -171,8 +171,37 @@ test("publish: signed out asks for the sign-in; link only, then public with cred
   expect(pub[0].args.request).toMatchObject({ version: "1.0.0", changes: "First version", visibility: "link", attest: false });
   // the server pack from version 1.0.0
   await page.getByTestId("studio-server-pack-1.0.0").click();
+  // (0.2.0-dev.32.25) the preview lists what comes off the server and marks the mod that changes skill costs
+  await expect(page.getByTestId("studio-server-pack-on")).toContainText("Alpha");
+  const off = page.getByTestId("studio-server-pack-off");
+  await expect(off).toContainText("Night Owl");
+  await expect(off.locator('[data-warn="skill-costs"]')).toContainText("Free Airborne Architect");
   await page.getByTestId("studio-server-pack-go").click();
-  await expect.poll(async () => (await requests(page)).some((r) => r.cmd === "studio_server_pack" && r.args.version === "1.0.0")).toBe(true);
+  // the ask names it, and keeping it is the main choice: the pack goes on, the mod stays
+  await expect(page.getByTestId("mods-ask")).toContainText("Free Airborne Architect");
+  await expect(page.getByTestId("ask-keep")).toContainText("Keep Free Airborne Architect");
+  await page.getByTestId("ask-keep").click();
+  await expect.poll(async () => (await requests(page)).find((r) => r.cmd === "studio_server_pack" && r.args.version === "1.0.0")?.args.answers)
+    .toEqual({ keep: [{ kind: "kiln", folder: "free-airborne-architect" }] });
+  // the result offers Undo for what came off
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+});
+
+test("a server pack that would take off a mod that changes skill costs asks, and the yes takes it off with Undo", async ({ page }) => {
+  await open(page, "/?mock=1&discord=in&studio=published#/studio/ember-run/publish");
+  await page.getByTestId("studio-server-pack-1.0.0").click();
+  await expect(page.getByTestId("studio-server-pack-off").locator('[data-warn="skill-costs"]')).toBeVisible();
+  await page.getByTestId("studio-server-pack-go").click();
+  await expect(page.getByTestId("mods-ask")).toContainText("Free Airborne Architect");
+  // Cancel: nothing goes to the server
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect(page.getByTestId("mods-ask")).toHaveCount(0);
+  expect((await requests(page)).some((r) => r.cmd === "studio_server_pack")).toBe(false);
+  // the yes: it comes off (into the backups), Undo on the result
+  await page.getByTestId("studio-server-pack-go").click();
+  await page.getByTestId("ask-yes").click();
+  await expect.poll(async () => (await requests(page)).find((r) => r.cmd === "studio_server_pack")?.args.answers).toEqual({ skillCosts: true });
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
 });
 
 test("a public pack's update is two clicks: Publish tab, Publish", async ({ page }) => {

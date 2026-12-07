@@ -141,7 +141,12 @@ export function EffectBadges({ skillCosts, changesCharacters }: { skillCosts?: s
 export type AskWhat = "add" | "remove" | "off" | "on";
 /** yes: go ahead; keep: go ahead without the mods that change skill costs (a removal) or characters (an add); null: no. */
 export type AskAnswer = "yes" | "keep" | null;
-interface AskReq { what: AskWhat; server: string; ask: ModsAsk; /** names of the other mods of the change (none: keep = cancel) */ others: number; resolve: (a: AskAnswer) => void }
+interface AskReq {
+  what: AskWhat; server: string; ask: ModsAsk; /** names of the other mods of the change (none: keep = cancel) */ others: number;
+  /** the "keep" button's words when the change goes on without the warned mods (a pack put on the server, 0.2.0-dev.32.25) */
+  keepLabel?: string;
+  resolve: (a: AskAnswer) => void;
+}
 const useAskStore = create<{ req: AskReq | null }>(() => ({ req: null }));
 
 /** Asks the player before a change the backend (or the list) says needs a yes. */
@@ -160,7 +165,7 @@ export function AskHost() {
   const chars = ask.changesCharacters;
   const risky = what === "remove" || what === "off" ? costs.map((c) => c.name) : chars.map((c) => c.name);
   const keepLabel = risky.length && others > 0
-    ? (what === "add" || what === "on" ? t("servers.mods.ask.addOthers") : t("servers.mods.ask.keepThose", { names: risky.join(", ") }))
+    ? (req.keepLabel ?? (what === "add" || what === "on" ? t("servers.mods.ask.addOthers") : t("servers.mods.ask.keepThose", { names: risky.join(", ") })))
     : null;
   const title = what === "add" ? t("servers.mods.ask.addTitle", { server }) : what === "on" ? t("servers.mods.ask.onTitle", { server })
     : what === "off" ? t("servers.mods.ask.offTitle", { server }) : t("servers.mods.ask.removeTitle", { server });

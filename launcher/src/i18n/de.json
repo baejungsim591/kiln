@@ -6574,7 +6574,21 @@
       "lead": "Die Server-Mods der Version, ihre Server-Einstellungen und Spieleinstellungen kommen auf den Server, und das Modpack für Spieler wird daraus gebaut. Halte den Server vorher an.",
       "go": "Auf den Server",
       "done": "{version} ist auf dem Server",
-      "failed": "Das Server-Pack wurde nicht erstellt"
+      "failed": "Das Server-Pack wurde nicht erstellt",
+      "checking": "Prüfe, was sich auf dem Server ändert…",
+      "goesOn": "Kommt auf den Server",
+      "comesOff": "Kommt vom Server",
+      "offNote": "Mods, die vom Server kommen, landen in den Sicherungen des Launchers, nichts wird gelöscht: Rückgängig holt sie zurück. Ihre Einstellungen und Daten bleiben auf dem Server.",
+      "removed": "{names} liegt jetzt in den Sicherungen des Launchers.",
+      "kept": "{names} bleibt auf dem Server.",
+      "keep": "{names} behalten, Paket aufspielen",
+      "stopTitle": "{server} stoppen, um das Paket aufzuspielen?",
+      "stopText": "Spieler werden getrennt, bis der Server wieder läuft. Er startet neu, sobald das Paket drauf ist.",
+      "stopGo": "Stoppen, aufspielen und starten",
+      "flowTitle": "Paket kommt auf {server}",
+      "stepPack": "Paket auf den Server spielen",
+      "runningTitle": "Der Server läuft",
+      "running": "Er stoppt für die Installation und startet danach neu (du wirst vorher gefragt)."
     }
   },
   "editor": {

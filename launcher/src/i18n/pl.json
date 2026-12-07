@@ -6882,7 +6882,21 @@
       "lead": "Mody serwerowe tej wersji, jej ustawienia serwera i gry trafiają na serwer, a z niego powstaje modpack pobierany przez graczy. Najpierw zatrzymaj serwer.",
       "go": "Umieść na serwerze",
       "done": "{version} jest na serwerze",
-      "failed": "Paczka serwerowa nie powstała"
+      "failed": "Paczka serwerowa nie powstała",
+      "checking": "Sprawdzanie, co zmieni się na serwerze…",
+      "goesOn": "Trafia na serwer",
+      "comesOff": "Schodzi z serwera",
+      "offNote": "Mody, które schodzą, trafiają do kopii zapasowych launchera, nic nie jest usuwane: Cofnij je przywraca. Ich ustawienia i dane zostają na serwerze.",
+      "removed": "{names} trafił do kopii zapasowych launchera.",
+      "kept": "{names} został na serwerze.",
+      "keep": "Zachowaj {names}, zainstaluj paczkę",
+      "stopTitle": "Zatrzymać {server}, aby zainstalować paczkę?",
+      "stopText": "Gracze zostaną rozłączeni, dopóki serwer nie wróci. Uruchomi się ponownie po instalacji paczki.",
+      "stopGo": "Zatrzymaj, zainstaluj i uruchom",
+      "flowTitle": "Instalowanie paczki na {server}",
+      "stepPack": "Instalowanie paczki na serwerze",
+      "runningTitle": "Serwer działa",
+      "running": "Zatrzyma się na czas instalacji i potem uruchomi ponownie (najpierw zapytamy)."
     }
   },
   "editor": {

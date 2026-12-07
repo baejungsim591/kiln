@@ -6,7 +6,13 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/commands";
-import type { GameId, PackServerInstallResult, Studio, StudioPublishResult, StudioVisibility } from "../api/commands";
+import type { GameId, PackServerInstallPlan, PackServerInstallResult, ServerExactOptions, Studio, StudioPublishResult, StudioVisibility } from "../api/commands";
+import { confirm } from "../admin/ui";
+import { AskHost, EffectBadges, askFirst } from "../pages/servers/ServerModsPanes";
+import { askOf } from "../pages/servers/serverModsModel";
+import { undoRemoval } from "../pages/servers/serverModsFlows";
+import { runFlow } from "../pages/servers/serverActions";
+import { stepStart, stepStop } from "../pages/servers/serverFlows";
 import { useGame } from "../api/hooks";
 import { useT } from "../i18n";
 import { useCommunityUi } from "../community/state";
@@ -173,28 +179,119 @@ export default function PublishTab({ studio: st, gameId }: { studio: Studio; gam
   );
 }
 
-/** "Put on a server": a server pack from a version. */
+/** "Put on a server": a server pack from a version. (0.2.0-dev.32.25) The preview says what goes on and what comes off the
+ *  server (into the launcher's backups, the ones that change skill costs marked); taking one of those off, adding a mod
+ *  that changes characters when players join, and stopping the running server each ask first; the result has Undo. */
 function ServerPack({ studio: st, version, onClose }: { studio: Studio; version: string; onClose: () => void }) {
   const t = useT();
+  const qc = useQueryClient();
   const servers = useQuery({ queryKey: ["server_list"], queryFn: api.serverList, retry: false });
   const local = (servers.data ?? []).filter((s) => s.kind !== "remote");
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
+  const target = local.find((s) => s.id === pick) ?? local[0];
+  const plan = useQuery({
+    queryKey: ["studio_server_pack_plan", st.source.id, version, target?.id],
+    queryFn: () => runTask<PackServerInstallPlan>(() => api.studioServerPackPlan(st.source.id, version, target!.id), { quiet: true }),
+    enabled: !!target, retry: false,
+  });
+  const p = plan.data;
+  const done = (r: PackServerInstallResult, server: { id: string; name: string }) => {
+    const removed = (r.removed ?? []).map((m) => m.name || m.id);
+    const detail = [removed.length ? t("studio.serverPack.removed", { names: removed.join(", ") }) : "",
+      r.kept?.length ? t("studio.serverPack.kept", { names: r.kept.join(", ") }) : "", ...(r.notes ?? [])].filter(Boolean).join(" ");
+    const backup = r.backup;
+    const actions = backup ? [{ label: t("servers.mods.undo"), onClick: () => void undoRemoval({ id: server.id, name: server.name, qc, running: false }, backup) }] : [];
+    toast.ok(t("studio.serverPack.done", { version }), detail || (r.modpack?.file ?? undefined), backup ? { ms: 20_000, actions } : {});
+  };
   const go = async () => {
+    if (!target) return;
+    const server = { id: target.id, name: target.name };
+    const answers: ServerExactOptions = {};
+    if (p) {
+      // taking off a mod that changes skill costs resets the talent trees bought at its prices: keeping it is the main choice
+      const costs = p.remove.filter((m) => m.effects?.skillCosts?.length);
+      if (costs.length) {
+        const names = costs.map((m) => m.name || m.id).join(", ");
+        const a = await askFirst({ what: "remove", server: target.name, others: 1, keepLabel: t("studio.serverPack.keep", { names }),
+          ask: { byHand: [], skillCosts: costs.map((m) => ({ id: m.id, name: m.name || m.id, where: m.effects?.skillCosts ?? [] })), changesCharacters: [] } });
+        if (!a) return;
+        if (a === "keep") answers.keep = costs.map((m) => ({ kind: m.kind, folder: m.folder }));
+        else answers.skillCosts = true;
+      }
+      const chars = p.add.filter((i) => i.effects?.changesCharacters);
+      const byHand = p.add.filter((i) => i.byHand);
+      if (chars.length || byHand.length) {
+        const a = await askFirst({ what: "add", server: target.name, others: 0, ask: { byHand: byHand.map((i) => i.name), skillCosts: [],
+          changesCharacters: chars.map((i) => ({ id: i.entry.id, name: i.name, what: i.effects?.changesCharacters ?? "" })) } });
+        if (a !== "yes") return;
+        answers.changesCharacters = chars.length > 0;
+        answers.replaceByHand = byHand.length > 0;
+      }
+    }
+    if (p?.running) {
+      // a stop disconnects the players: asked first
+      if (!(await confirm({ title: t("studio.serverPack.stopTitle", { server: target.name }), body: t("studio.serverPack.stopText"), ok: t("studio.serverPack.stopGo") }))) return;
+      onClose();
+      await runFlow(qc, target.id, {
+        kind: "mods", title: t("studio.serverPack.flowTitle", { server: target.name }), done: t("studio.serverPack.done", { version }),
+        steps: [stepStop(target.id), { key: "pack", label: t("studio.serverPack.stepPack"), run: () => api.studioServerPack(st.source.id, version, target.id, answers), result: true, phase: "updating" },
+          stepStart(target.id, true)],
+        after: (r: unknown) => done(r as PackServerInstallResult, server),
+      });
+      return;
+    }
     setBusy(true);
     try {
-      const r = await runTask<PackServerInstallResult>(() => api.studioServerPack(st.source.id, version, pick || local[0].id), { failed: t("studio.serverPack.failed") });
-      toast.ok(t("studio.serverPack.done", { version }), r.modpack?.file ?? undefined);
+      let r: PackServerInstallResult;
+      try {
+        r = await runTask<PackServerInstallResult>(() => api.studioServerPack(st.source.id, version, target.id, answers), { quiet: true });
+      } catch (e) {
+        // the server's mods changed since the preview: the backend asks for what it found
+        const more = askOf(e);
+        if (!more) throw e;
+        const a = await askFirst({ what: more.skillCosts.length ? "remove" : "add", server: target.name, ask: more, others: 0 });
+        if (a !== "yes") return;
+        r = await runTask<PackServerInstallResult>(() => api.studioServerPack(st.source.id, version, target.id,
+          { ...answers, skillCosts: true, changesCharacters: true, replaceByHand: true }), { quiet: true });
+      }
+      done(r, server);
       onClose();
-    } catch { /* toasted */ } finally { setBusy(false); }
+    } catch (e) { toast.error(e, t("studio.serverPack.failed")); } finally { setBusy(false); void qc.invalidateQueries({ queryKey: ["server_mods", target.id] }); }
   };
+  const warned = (p?.remove ?? []).filter((m) => m.effects?.skillCosts?.length).length;
   return (
     <Modal open onClose={onClose} title={t("studio.serverPack.title", { name: st.source.name, version })}
       footer={<><Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button variant="primary" loading={busy} disabled={!local.length} onClick={() => void go()} data-testid="studio-server-pack-go">{t("studio.serverPack.go")}</Button></>}>
+        <Button variant="primary" loading={busy} disabled={!local.length || plan.isLoading} onClick={() => void go()} data-testid="studio-server-pack-go">{t("studio.serverPack.go")}</Button></>}>
       <p className="kst-p">{t("studio.serverPack.lead")}</p>
       {local.length === 0 ? <p className="kst-p kst-dim">{t("studio.server.none")}</p>
-        : <Select value={pick || local[0].id} onChange={setPick} aria-label={t("studio.server.pick")} options={local.map((s) => ({ value: s.id, label: s.name }))} data-testid="studio-server-pick" />}
+        : <Select value={target?.id ?? ""} onChange={setPick} aria-label={t("studio.server.pick")} options={local.map((s) => ({ value: s.id, label: s.name }))} data-testid="studio-server-pick" />}
+      {plan.isLoading && <p className="kst-p kst-dim">{t("studio.serverPack.checking")}</p>}
+      {p && (
+        <div className="k-stack" style={{ gap: 8, marginTop: 8 }} data-testid="studio-server-pack-preview">
+          {p.add.length > 0 && (
+            <div data-testid="studio-server-pack-on">
+              <h4 className="kst-h3">{t("studio.serverPack.goesOn")}</h4>
+              <ul>{p.add.map((i) => <li key={i.entry.kind + ":" + i.entry.id}>{i.name} <span className="kst-dim">{i.entry.version}</span> <EffectBadges changesCharacters={i.effects?.changesCharacters} /></li>)}</ul>
+            </div>
+          )}
+          {p.remove.length > 0 && (
+            <div data-testid="studio-server-pack-off">
+              <h4 className="kst-h3">{t("studio.serverPack.comesOff")}</h4>
+              <ul>{p.remove.map((m) => (
+                <li key={m.kind + ":" + m.folder} data-warn={m.effects?.skillCosts?.length ? "skill-costs" : undefined}>
+                  {m.name || m.id} {m.version && <span className="kst-dim">{m.version}</span>} <EffectBadges skillCosts={m.effects?.skillCosts} />
+                </li>
+              ))}</ul>
+              <p className="kst-p kst-dim">{t("studio.serverPack.offNote")}</p>
+            </div>
+          )}
+          {warned > 0 && <Banner tone="warn" title={t("servers.mods.ask.costsTitle", { name: p.remove.filter((m) => m.effects?.skillCosts?.length).map((m) => m.name || m.id).join(", ") })}>{t("servers.mods.ask.costsText")}</Banner>}
+          {p.running && <Banner tone="info" title={t("studio.serverPack.runningTitle")}>{t("studio.serverPack.running")}</Banner>}
+        </div>
+      )}
+      <AskHost />
     </Modal>
   );
 }

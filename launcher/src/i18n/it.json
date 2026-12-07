@@ -6574,7 +6574,21 @@
       "lead": "Le mod server della versione, le sue impostazioni di server e di gioco vanno sul server, e da lì viene costruito il modpack che scaricano i giocatori. Prima ferma il server.",
       "go": "Metti sul server",
       "done": "{version} è sul server",
-      "failed": "Il pack server non è stato creato"
+      "failed": "Il pack server non è stato creato",
+      "checking": "Controllo di cosa cambia sul server…",
+      "goesOn": "Va sul server",
+      "comesOff": "Esce dal server",
+      "offNote": "Le mod che escono finiscono nei backup del launcher, non si cancella nulla: Annulla le rimette. Le loro impostazioni e i dati restano sul server.",
+      "removed": "{names} è finito nei backup del launcher.",
+      "kept": "{names} è rimasto sul server.",
+      "keep": "Tieni {names}, installa il pacchetto",
+      "stopTitle": "Fermare {server} per installare il pacchetto?",
+      "stopText": "I giocatori vengono disconnessi finché il server non torna. Riparte quando il pacchetto è installato.",
+      "stopGo": "Ferma, installa e avvia",
+      "flowTitle": "Installazione del pacchetto su {server}",
+      "stepPack": "Installazione del pacchetto sul server",
+      "runningTitle": "Il server è in esecuzione",
+      "running": "Si ferma per l'installazione e riparte dopo (ti viene chiesto prima)."
     }
   },
   "editor": {

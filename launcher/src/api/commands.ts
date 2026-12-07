@@ -2761,7 +2761,8 @@ export const serverSettingsGet = (serverId: ServerId) => call<ServerSettings>("s
 export const serverSettingsSet = (serverId: ServerId, values: Json) => call<ServerSettings>("server_settings_set", { serverId, values });
 export const serverMods = (serverId: ServerId) => call<ServerMod[]>("server_mods", { serverId });
 /** Task result: ServerMod[]. */
-export const serverModsSync = (serverId: ServerId, mods: LibraryRef[]) => call<TaskId>("server_mods_sync", { serverId, mods });
+/** Makes `mods` the server's whole set of launcher mods: the others go into the backups (0.2.0-dev.32.25), asks first. */
+export const serverModsSync = (serverId: ServerId, mods: LibraryRef[], answers?: ServerExactOptions) => call<TaskId>("server_mods_sync", { serverId, mods, answers: answers ?? null });
 /** A drop on the server's Mods page, step 1: imports the files and plans where each mod goes. Task result: ServerAddPlan. */
 export const serverModsPlan = (serverId: ServerId, paths: string[]) => call<TaskId>("server_mods_plan", { serverId, paths });
 /** Step 2: installs the confirmed Library entries into the server folder. Task result: ServerAddResult. */
@@ -3081,7 +3082,7 @@ export const COMMANDS = [
   "tester_status", "tester_join", "tester_leave", "tester_result_set", "tester_results_send", "community_steam_keyboard",
   "pack_inspect", "pack_install", "pack_instance", "pack_instances", "pack_lacking", "pack_update_plan", "pack_update", "pack_queued", "pack_apply_queued", "pack_undo", "pack_uninstall", "pack_build", "pack_verify", "pack_diff", "pack_secret_scan", "pack_peek_format", "pack_local_files", "pack_local_write", "pack_local_save", "pack_check", "crucible_status", "crucible_open", "crucible_install", "crucible_updates", "crucible_update_plan", "crucible_update", "crucible_repair", "crucible_own_update", "crucible_share", "crucible_shared", "crucible_trust", "crucible_trust_set", "crucible_links", "crucible_resume", "crucible_clipboard",
   "datapack_links", "datapack_preview", "datapack_target", "datapack_add",
-  "studio_list", "studio_create", "studio_get", "studio_save", "studio_delete", "studio_credits_set", "studio_capture", "studio_capture_set", "studio_take_settings", "studio_order", "studio_layer_files", "studio_layer_read", "studio_layer_write", "studio_layer_delete", "studio_layer_set", "studio_layer_lint", "studio_pick", "studio_fields", "studio_categories", "studio_catalog_status", "studio_catalog_ensure", "studio_analyze", "studio_test", "studio_test_report", "studio_test_end", "studio_build", "studio_publish_check", "studio_publish", "studio_set_visibility", "studio_server_pack",
+  "studio_list", "studio_create", "studio_get", "studio_save", "studio_delete", "studio_credits_set", "studio_capture", "studio_capture_set", "studio_take_settings", "studio_order", "studio_layer_files", "studio_layer_read", "studio_layer_write", "studio_layer_delete", "studio_layer_set", "studio_layer_lint", "studio_pick", "studio_fields", "studio_categories", "studio_catalog_status", "studio_catalog_ensure", "studio_analyze", "studio_test", "studio_test_report", "studio_test_end", "studio_build", "studio_publish_check", "studio_publish", "studio_set_visibility", "studio_server_pack", "studio_server_pack_plan",
   // the check before Play and the restore's BASE
   "launch_prepare", "launch_confirm", "launch_cancel", "eml_data_base",
   // the tray icon and desktop notifications
@@ -3821,7 +3822,21 @@ export interface StudioPublishResult {
   needs: string[];
   file: string;
 }
-export interface PackServerInstallResult { mods: unknown[]; imported: LibraryRef[]; overrides: string[]; settings: boolean; leftOut: string[]; modpack?: BuiltModpack | null }
+export interface PackServerInstallResult { mods: unknown[]; imported: LibraryRef[]; overrides: string[]; settings: boolean; leftOut: string[]; modpack?: BuiltModpack | null;
+  /** (0.2.0-dev.32.25) The launcher's mods the pack left out, taken off into the backups (`backup`: Undo, serverModsUndo); `kept`: the ones the player kept. */
+  removed?: RemovedMod[]; backup?: string | null; kept?: string[]; notes?: string[] }
+/** (0.2.0-dev.32.25) What the player said yes to when a list becomes the server's whole set of launcher mods (a pack on
+ *  the server; kiln_manage::server::manage::ExactOptions): taking off mods that change skill costs, adding mods that
+ *  change characters, replacing copies put there by hand, and the mods that stay ("Keep"). */
+export interface ServerExactOptions { skillCosts?: boolean; changesCharacters?: boolean; replaceByHand?: boolean; keep?: ServerModTarget[] }
+/** (0.2.0-dev.32.25) What putting a pack on a server changes there (pack::ServerInstallPlan): nothing changed yet. */
+export interface PackServerInstallPlan {
+  name: string; version: string;
+  add: ServerAddItem[];
+  /** the launcher's mods the pack leaves out: they come off into the backups (`effects.skillCosts`: warned) */
+  remove: MatchRemoval[];
+  notNeeded: ServerAddItem[]; refused: ServerAddItem[]; running: boolean; leftOut: string[];
+}
 
 export const studioList = () => call<StudioSummary[]>("studio_list");
 export const studioCreate = (request: StudioNewPack) => call<Studio>("studio_create", { request });
@@ -3874,4 +3889,7 @@ export const studioPublish = (packId: string, request: StudioPublishRequest, gam
 export const studioSetVisibility = (packId: string, visibility: StudioVisibility, attest: boolean) =>
   call<StudioVisibilityResult>("studio_set_visibility", { packId, visibility, attest });
 /** A server pack from a published version, on one of the launcher's servers (a task; result PackServerInstallResult). */
-export const studioServerPack = (packId: string, version: string, serverId: ServerId) => call<TaskId>("studio_server_pack", { packId, version, serverId });
+export const studioServerPack = (packId: string, version: string, serverId: ServerId, answers?: ServerExactOptions) =>
+  call<TaskId>("studio_server_pack", { packId, version, serverId, answers: answers ?? null });
+/** What studioServerPack would change on the server (a task; result PackServerInstallPlan). */
+export const studioServerPackPlan = (packId: string, version: string, serverId: ServerId) => call<TaskId>("studio_server_pack_plan", { packId, version, serverId });
