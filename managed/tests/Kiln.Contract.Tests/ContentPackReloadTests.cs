@@ -312,6 +312,24 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
         Assert.Equal([true], ran);
     }
 
+    // review-reload-onready: the world stops while the check waits on kiln.content (world_reset empties its queue): the
+    // handler is not run against registries that are gone, only by the next world's load, once.
+    [Fact]
+    public void A_world_that_stops_while_the_check_waits_runs_the_handler_at_the_next_world_load_only()
+    {
+        var ran = StartReloadedMod();
+        Step();  // the reload is told: a re-application is queued, the check waits a tick
+        _ready = _pending = false;  // the world stops: kiln.content's world_reset drops its queue
+        Step();
+        Assert.Empty(ran);  // not against a world that is gone
+        _ready = true;
+        Content.Dispatch(++_generation, reload: false);  // the next world's load
+        Assert.Equal([false], ran);
+        Step();
+        Step();
+        Assert.Equal([false], ran);  // once
+    }
+
     /// <summary>The registries are ready; <c>lab</c> (no data packs) is loaded again and registers an OnReady handler. Every
     /// call of the handler is noted as its event's Reload.</summary>
     private List<bool> StartReloadedMod()

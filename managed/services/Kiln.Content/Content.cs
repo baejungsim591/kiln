@@ -146,9 +146,10 @@ public static unsafe partial class Content
             SyncMods();
             if (_dispatches != seen) return;  // a re-application ran every handler, this one too
             var st = Native();
+            if (st.Ready == 0) return;  // the world went away: the next world's load runs every handler, this one too
             if (st.ReloadPending != 0)
             {
-                if (st.Ready != 0) RunAtNextTick(mod, handler, seen);  // not yet known whether Dispatch comes
+                RunAtNextTick(mod, handler, seen);  // not yet known whether Dispatch comes
                 return;
             }
             lock (Lock)
