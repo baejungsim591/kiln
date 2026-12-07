@@ -3996,6 +3996,7 @@
       "launcher-log": "런처 자체 로그",
       "game-start": "런처가 게임을 시작할 때 게임이 출력한 내용",
       "game-log": "마지막 시작 때 게임 자체 로그의 끝부분",
+      "game-graphics": "게임 자체 로그 시작 부분의 그래픽 관련 줄",
       "kiln-other": "Kiln 로그 중 하나",
       "state": "마지막 시작 때 Kiln이 확인한 내용",
       "profile": "프로필: 켜져 있는 모드",

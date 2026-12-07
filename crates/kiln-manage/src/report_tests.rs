@@ -3367,3 +3367,270 @@ fn review_k1k3_common_player_names_preserve_redaction_tokens() {
     let once = redact("welcome player!", &r);
     assert_eq!(redact(&once, &r), once, "redaction stays idempotent for common player names too");
 }
+
+// ---------------------------------------------------------------- graphics: the game's startup lines, OptiScaler twice,
+// upscaler leftovers (support-report-gfx; the Somamint DLSS case, report somamint-1207)
+
+/// A client log of a Steam Deck whose GPU spoof did not reach the game: the startup graphics lines first (with the
+/// lists of extensions and features the game prints between them), then a long session of other lines.
+fn startup_log(session_lines: usize) -> String {
+    let mut l = String::new();
+    l.push_str("[I 00:00:00,010] [app] CommandLineParameters: /var/home/frostling/Games/Enshrouded/enshrouded.exe\n");
+    l.push_str("[I 00:00:01,001] [graphics] Starting device enumeration...\n");
+    l.push_str("[I 00:00:01,002] [graphics] Vulkan device 0 (AMD Custom GPU 0932 (RADV VANGOGH)):\n");
+    l.push_str("[I 00:00:01,002] [graphics] - api version   : 1.3.296\n");
+    l.push_str("[I 00:00:01,002] [graphics] - vendor id     : 0x00001002\n");
+    l.push_str("[I 00:00:01,002] [graphics] - device type   : integrated\n");
+    l.push_str("[I 00:00:01,003] [graphics] Finished device enumeration successfully\n");
+    for n in 0..150 {
+        l.push_str(&format!("[I 00:00:01,{:03}] [vulkan] Found vulkan device extension 'VK_EXT_fake_{n}'\n", 100 + n));
+    }
+    l.push_str("[I 00:00:01,300] [vulkan] VkPhysicalDeviceFeatures:\n");
+    for n in 0..55 {
+        l.push_str(&format!("[I 00:00:01,301] [vulkan] - feature{n}=true\n"));
+    }
+    l.push_str("[I 00:00:01,400] [graphics] selected device 0 (AMD Custom GPU 0932 (RADV VANGOGH)) for rendering!\n");
+    l.push_str("[I 00:00:01,401] [graphics] Skipping DLSS on non-Nvidia GPU\n");
+    for n in 0..12 {
+        l.push_str(&format!("[I 00:00:01,402] [graphics] Vulkan Memory Type #{n}: heapIndex: 0, deviceLocal: 1\n"));
+    }
+    l.push_str("[I 00:00:01,410] [graphics] Vulkan Memory Heap #0: size: 1,073,741,824 deviceLocal: 1\n");
+    l.push_str("[I 00:00:01,420] [graphics] Using existing vulkan pipeline cache path:/var/home/frostling/.cache/enshrouded size:1,024\n");
+    l.push_str("[I 00:00:01,500] [graphics] Created Vulkan device!\n");
+    l.push_str("[I 00:00:01,600] [renderer] a tag that only starts with render\n");
+    l.push_str("[I 00:00:01,700] [server] Player 'Brambleheart' logged in with Permissions:\n");
+    l.push_str("[I 00:00:02,000] [render] DLSS is not supported on this GPU!!\n");
+    for n in 0..session_lines {
+        l.push_str(&format!("[I 00:01:{:02},000] [app] play {n}\n", n % 60));
+    }
+    l
+}
+
+/// The game's startup graphics lines are in the zip even when the session after them is long: the verdicts of the
+/// log's first seconds (the GPU's vendor id, "Skipping DLSS on non-Nvidia GPU") that the last 400 lines never hold.
+#[test]
+fn the_game_logs_startup_graphics_lines_are_kept_beside_its_tail() {
+    let f = Fx::healthy("gfx-startup");
+    f.w("enshrouded.log", startup_log(3000));
+    let r = build(&f.input());
+    let tail = file(&r, "game/enshrouded.log").expect("the tail is there as before");
+    assert!(!tail.contains("Skipping DLSS"), "the tail is the last 400 lines: {tail}");
+    let text = file(&r, "game/enshrouded-startup-graphics.txt").expect("the startup lines are in the zip");
+    assert!(text.starts_with("The game's startup graphics lines"), "labelled on the first line: {text}");
+    for kept in ["Starting device enumeration", "Vulkan device 0 (AMD Custom GPU 0932 (RADV VANGOGH)):", "- vendor id     : 0x00001002",
+        "- device type   : integrated", "Finished device enumeration successfully", "selected device 0", "Skipping DLSS on non-Nvidia GPU",
+        "Vulkan Memory Heap #0", "Created Vulkan device!", "DLSS is not supported on this GPU!!"] {
+        assert!(text.contains(kept), "{kept}: {text}");
+    }
+    // the lists the game prints between them, other tags, other lines of the log and other players
+    for gone in ["Found vulkan device extension", "VkPhysicalDeviceFeatures", "- feature", "Memory Type #", "[renderer]", "[app]", "[server]",
+        "Brambleheart", "play 0"] {
+        assert!(!text.contains(gone), "{gone}: {text}");
+    }
+    // the same redaction as every file: the home folder in a path the game printed
+    assert!(text.contains("pipeline cache path:<home>/.cache/enshrouded"), "{text}");
+    assert!(!text.contains("frostling"), "{text}");
+    // Kiln's group (support needs it, as the log's tail): not one the player leaves out
+    assert_eq!(file_kind("game/enshrouded-startup-graphics.txt"), (FileGroup::Kiln, "game-graphics"));
+    assert!(!excludable("game/enshrouded-startup-graphics.txt"));
+    let c = contents(&r);
+    let g = c.files.iter().find(|x| x.path == "game/enshrouded-startup-graphics.txt").unwrap();
+    assert_eq!((g.group, g.about.as_str(), g.excludable), (FileGroup::Kiln, "game-graphics", false));
+    assert!(g.replaced.contains_key("home"), "{:?}", g.replaced);
+    assert!(r.summary.contains("game/enshrouded-startup-graphics.txt ("), "named under \"Files in this report\": {}", r.summary);
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    // the player leaves nothing of it out by choosing "other mods"
+    let mut input = f.input();
+    input.exclude = vec![EXCLUDE_OTHER_MODS.to_string()];
+    assert!(file(&build(&input), "game/enshrouded-startup-graphics.txt").is_some());
+}
+
+/// The scan of the log's end is 4 MiB: the start of a larger log is out of that window, and still read from its start.
+#[test]
+fn the_startup_graphics_lines_of_a_log_larger_than_the_scan_window_are_read_from_its_start() {
+    let f = Fx::healthy("gfx-startup-big");
+    let mut log = startup_log(0);
+    let filler = format!("[I 00:01:00,000] [app] {}\n", "x".repeat(100));
+    log.push_str(&filler.repeat(GAME_LOG_SCAN_MAX as usize / filler.len() + 1000));
+    assert!(log.len() as u64 > GAME_LOG_SCAN_MAX + 64 * 1024, "the start is out of the scan window: {}", log.len());
+    log.push_str("[I 00:09:00,000] [graphics] a line at the very end\n");
+    f.w("enshrouded.log", &log);
+    let r = build(&f.input());
+    let tail = file(&r, "game/enshrouded.log").unwrap();
+    assert!(tail.contains("a line at the very end") && !tail.contains("Skipping DLSS"), "{}", tail.len());
+    let text = file(&r, "game/enshrouded-startup-graphics.txt").expect("read from the start of the file");
+    assert!(text.contains("Skipping DLSS on non-Nvidia GPU") && text.contains("- vendor id     : 0x00001002"), "{text}");
+    assert!(!text.contains("a line at the very end"), "only the start of the log: {text}");
+    assert!(text.len() <= STARTUP_GRAPHICS_MAX + 1000, "{}", text.len());
+}
+
+/// A head is bounded in lines, bytes and the part of the log it reads; lines of the log's other tags never get in.
+#[test]
+fn the_startup_graphics_lines_are_bounded_and_only_graphics_tags() {
+    let f = Fx::healthy("gfx-startup-bounds");
+    // many graphics lines: the first STARTUP_GRAPHICS_LINES, a note says how many were over
+    let many: String = (0..500).map(|n| format!("[I 00:00:01,000] [graphics] check {n}\n")).collect();
+    f.w("enshrouded.log", &many);
+    let text = file(&build(&f.input()), "game/enshrouded-startup-graphics.txt").unwrap().to_string();
+    let body: Vec<&str> = text.lines().skip(1).collect();
+    assert_eq!(body.len(), STARTUP_GRAPHICS_LINES, "{text}");
+    assert!(body[0].ends_with("check 0") && body[STARTUP_GRAPHICS_LINES - 1].ends_with(&format!("check {}", STARTUP_GRAPHICS_LINES - 1)), "{text}");
+    assert!(text.lines().next().unwrap().contains("420 more"), "{}", text.lines().next().unwrap());
+    // upscaler lines past the limit are kept, a few of them
+    let mut upscaler = many.clone();
+    for n in 0..50 {
+        upscaler.push_str(&format!("[I 00:00:02,000] [render] DLSS verdict {n}\n"));
+    }
+    f.w("enshrouded.log", &upscaler);
+    let text = file(&build(&f.input()), "game/enshrouded-startup-graphics.txt").unwrap().to_string();
+    assert_eq!(text.lines().skip(1).count(), STARTUP_GRAPHICS_LINES + STARTUP_GRAPHICS_UPSCALER_EXTRA, "{text}");
+    assert!(text.contains("DLSS verdict 0") && text.contains(&format!("DLSS verdict {}", STARTUP_GRAPHICS_UPSCALER_EXTRA - 1))
+        && !text.contains(&format!("DLSS verdict {STARTUP_GRAPHICS_UPSCALER_EXTRA}")), "{text}");
+    // long lines: the byte bound decides, and no line is cut in the middle
+    let long: String = (0..200).map(|n| format!("[I 00:00:01,000] [vulkan] {n:03} {}\n", "x".repeat(300))).collect();
+    f.w("enshrouded.log", &long);
+    let text = file(&build(&f.input()), "game/enshrouded-startup-graphics.txt").unwrap().to_string();
+    assert!(text.len() <= STARTUP_GRAPHICS_MAX + 1000, "{}", text.len());
+    assert!(text.lines().skip(1).all(|l| l.ends_with(&"x".repeat(300))), "whole lines only");
+    // a line far longer than a log line ever is: left out whole, never cut
+    f.w("enshrouded.log", format!("[I 00:00:01,000] [graphics] {}\n[I 00:00:01,001] [graphics] short\n", "y".repeat(5000)));
+    let text = file(&build(&f.input()), "game/enshrouded-startup-graphics.txt").unwrap().to_string();
+    assert!(text.contains("] [graphics] short") && !text.contains("yyyy"), "{text}");
+    // the start of the log is what is read: a graphics line after the first HEAD_MAX bytes is not in it
+    let filler = format!("[I 00:00:01,000] [app] {}\n", "z".repeat(100));
+    f.w("enshrouded.log", format!("{}[I 00:03:00,000] [graphics] Skipping DLSS on non-Nvidia GPU\n", filler.repeat(GAME_LOG_HEAD_MAX as usize / filler.len() + 100)));
+    let r = build(&f.input());
+    assert!(file(&r, "game/enshrouded-startup-graphics.txt").is_none(), "no graphics lines in the head: no file");
+    // none at all, or a log without graphics tags: nothing added, as before
+    f.w("enshrouded.log", "[I 00:00:00,001] [app] hello\n[I 00:00:00,002] [renderer] isReadyForRendering = true\n");
+    let r = build(&f.input());
+    assert!(file(&r, "game/enshrouded-startup-graphics.txt").is_none());
+    assert_eq!(file(&r, "game/enshrouded.log"), Some("[I 00:00:00,001] [app] hello\n[I 00:00:00,002] [renderer] isReadyForRendering = true\n"));
+    // a line whose tag comes first (no level or time before it) is a graphics line too; an unfinished last line is not
+    f.w("enshrouded.log", "[graphics] first form\n[vulkan] second form\n[I 00:00:00,003] [graphics] unfinished");
+    let text = file(&build(&f.input()), "game/enshrouded-startup-graphics.txt").unwrap().to_string();
+    assert!(text.contains("[graphics] first form\n[vulkan] second form\n") && !text.contains("unfinished"), "{text}");
+}
+
+/// A dedicated server draws nothing: its log has no startup graphics file, and the budget of the zip still holds.
+#[test]
+fn a_servers_log_has_no_startup_graphics_file_and_the_size_limit_holds() {
+    let f = Fx::healthy("gfx-startup-server");
+    f.rm("enshrouded.log");
+    f.w("logs/enshrouded_server.log", "[I 00:00:00,001] [graphics] Starting device enumeration...\n");
+    let r = build(&f.input());
+    assert!(r.files.iter().all(|(n, _)| !n.contains("startup-graphics")), "{:?}", r.files.iter().map(|x| &x.0).collect::<Vec<_>>());
+    // the file counts against TOTAL_MAX like every file: with no room left it is cut and says so
+    let red = red(&f.root);
+    let mut cx = Ctx { game: Some(&f.game), red: &red, exclude: &[], files: Vec::new(), left_out: Vec::new(),
+        total: TOTAL_MAX - 8, errors: Vec::new(), findings: Vec::new() };
+    f.w("enshrouded.log", startup_log(0));
+    let log = GameLog { name: GAME_LOGS[0], content: read_game_log(&f.game, GAME_LOGS[0]) };
+    cx.add_game_log(&log);
+    cx.add_startup_graphics(&log);
+    assert!(cx.total <= TOTAL_MAX, "{} > {TOTAL_MAX}", cx.total);
+}
+
+/// OptiScaler under more than one name is one finding that names each file; one copy, its ini alone and other DLLs under
+/// its names are none.
+#[test]
+fn optiscaler_installed_twice_is_a_warning_naming_each_file() {
+    let f = Fx::healthy("gfx-optiscaler-twice");
+    let dll = |exports: &[&str]| crate::pe::build_test_dll(exports, b"OptiScaler.ini");
+    f.w("OptiScaler.ini", "[Menu]\nOverlayMenu=auto\n");
+    f.w("dxgi.dll", dll(&["CreateDXGIFactory"]));
+    let r = build(&f.input());
+    assert!(r.findings.iter().any(|x| x.id == "optiscaler") && !r.findings.iter().any(|x| x.id == "optiscaler-twice"), "{:#?}", r.findings);
+    // another DLL under another of its names that is not OptiScaler: still one
+    f.w("version.dll", crate::pe::build_test_dll(&["GetFileVersionInfoW"], b"a mod's own proxy"));
+    assert!(!build(&f.input()).findings.iter().any(|x| x.id == "optiscaler-twice"));
+    // both are OptiScaler
+    f.w("version.dll", dll(&["GetFileVersionInfoW"]));
+    let r = build(&f.input());
+    let x = finding(&r, "optiscaler-twice");
+    assert_eq!(x.level, Level::Warning);
+    assert!(x.text.contains("more than once") && x.text.contains("dxgi.dll") && x.text.contains("version.dll"), "{}", x.text);
+    assert!(ids(&r).contains(&"optiscaler-twice"), "a warning, not a note: {:?}", ids(&r));
+    assert!(r.summary.contains("[warning] OptiScaler is installed more than once"), "{}", r.summary);
+    assert!(r.short.contains("more than once"), "the short summary lists warnings: {}", r.short);
+    // the one-copy finding is still there, once
+    assert_eq!(r.findings.iter().filter(|x| x.id == "optiscaler").count(), 1);
+    // three copies, one of them OptiScaler's .asi build: each named, in name order
+    f.w("OptiScaler.asi", dll(&["x"]));
+    let r = build(&f.input());
+    let x = finding(&r, "optiscaler-twice");
+    let (a, b, c) = (x.text.find("OptiScaler.asi"), x.text.find("dxgi.dll"), x.text.find("version.dll"));
+    assert!(a.is_some() && a < b && b < c, "{}", x.text);
+    // only file names: no path, nothing of the game folder's place
+    assert!(!x.text.contains(&f.game.to_string_lossy().to_string()) && !x.text.contains('/') && !x.text.contains('\\'), "{}", x.text);
+    // report.json carries it for the public post too
+    let json: serde_json::Value = serde_json::from_str(file(&r, "report.json").unwrap()).unwrap();
+    assert!(json["findings"].as_array().unwrap().iter().any(|x| x["id"] == "optiscaler-twice" && x["level"] == "warning"));
+}
+
+/// The files of the game folder that matter for upscalers are listed, by name, size and time, never by content.
+#[test]
+fn upscaler_leftovers_are_listed_by_name_size_and_time_never_content() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let f = Fx::healthy("gfx-leftovers");
+    // the indented lines under the "Upscaler files in the game folder" header, in "Kiln in the game"
+    let block = |r: &Report| -> Vec<String> {
+        let s = &r.summary;
+        let from = s.find("== Kiln in the game ==").unwrap();
+        let section = &s[from..from + s[from..].find("== Profile ==").unwrap()];
+        let at = section.find("Upscaler files in the game folder").unwrap_or_else(|| panic!("{section}"));
+        section[at..].lines().skip(1).take_while(|l| l.starts_with("  ")).map(str::to_string).collect()
+    };
+    // nothing of it: said so
+    let r = build(&f.input());
+    assert!(r.summary.contains("Upscaler files: none found"), "{}", r.summary);
+    assert!(!r.summary.contains("Upscaler files in the game folder"), "{}", r.summary);
+    // 2026-10-19 12:00:00 UTC
+    let when = UNIX_EPOCH + Duration::from_secs(1_792_411_200);
+    let put = |name: &str, bytes: &[u8]| {
+        f.w(name, bytes);
+        std::fs::File::options().write(true).open(f.game.join(name)).unwrap().set_modified(when).unwrap();
+    };
+    put("nvapi64.dll", &[1u8; 1234]);
+    put("nvapi64.dll.b", b"SECRET-CONTENT-IN-A-BACKUP");
+    put("fakenvapi.dll", &[2u8; 77]);
+    put("fakenvapi.ini", b"[fakenvapi]\nforce_latencyflex=0\n");
+    put("nvngx.dll", &[3u8; 4096]);
+    put("_nvngx.dll", &[3u8; 10]);
+    put("amd_fidelityfx_vk.dll.b", &[4u8; 5]);
+    put("Version.ORIG.dll", &[5u8; 6]);
+    put("frostling-backup.dll.b", &[6u8; 7]);
+    // the game's own, other DLLs and look-alikes are not leftovers
+    put("nvngx_dlss.dll", &[7u8; 8]);
+    put("amd_fidelityfx_vk.dll", &[7u8; 8]);
+    put("dxgi.dll", &crate::pe::build_test_dll(&["CreateDXGIFactory"], b"ReShade 6.4"));
+    put("notes.b", b"x");
+    put("version.dll.bak", b"x");
+    std::fs::create_dir_all(f.game.join("folder.dll.b")).unwrap();
+    let r = build(&f.input());
+    let lines = block(&r);
+    let line = |name: &str| lines.iter().find(|l| l.ends_with(&format!("  {name}"))).unwrap_or_else(|| panic!("{name}: {lines:#?}")).clone();
+    for (name, size) in [("nvapi64.dll", 1234), ("nvapi64.dll.b", 26), ("fakenvapi.dll", 77), ("fakenvapi.ini", 32), ("nvngx.dll", 4096), ("_nvngx.dll", 10),
+        ("amd_fidelityfx_vk.dll.b", 5), ("Version.ORIG.dll", 6)] {
+        let l = line(name);
+        assert!(l.contains(&format!(" {size}  ")) && l.contains("2026-10-19 12:00:00Z"), "{l}");
+    }
+    assert!(line("<user>-backup.dll.b").contains(" 7  "), "the user name is replaced in a file name: {lines:#?}");
+    assert_eq!(lines.len(), 9, "{lines:#?}");
+    assert!(!r.summary.contains("frostling"), "{}", r.summary);
+    // names, sizes and dates only: no content anywhere, no file of its own in the zip
+    assert!(!r.files.iter().any(|(_, b)| String::from_utf8_lossy(b).contains("SECRET-CONTENT") || String::from_utf8_lossy(b).contains("force_latencyflex")));
+    assert!(!r.files.iter().any(|(n, _)| n.starts_with("game/nvapi") || n.starts_with("game/fakenvapi") || n.starts_with("game/nvngx")));
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    // a long list is cut, and says how many
+    for n in 0..60 {
+        put(&format!("backup-{n:02}.dll.b"), b"x");
+    }
+    let lines = block(&build(&f.input()));
+    assert_eq!(lines.len(), UPSCALER_FILES_MAX + 1, "{lines:#?}");
+    assert!(lines.last().unwrap().contains("and 29 more"), "{lines:#?}");
+    // a dedicated server draws nothing: nothing of it in its report
+    let mut server = f.input();
+    server.install.as_mut().unwrap().kind = GameKind::Server;
+    assert!(!build(&server).summary.contains("Upscaler files"));
+}

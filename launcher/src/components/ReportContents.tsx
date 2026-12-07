@@ -12,7 +12,7 @@ import { Banner, Button, Modal, Skeleton, fmtBytes } from "../ui";
 import "./report-contents.css";
 
 export const GROUPS: ReportFileGroup[] = ["kiln", "mods", "settings", "listings"];
-const ABOUT = new Set(["summary", "findings", "kiln-log", "proxy-log", "eml-log", "tick-stats", "greeneye-bridge", "crash", "launcher-log", "game-start", "game-log",
+const ABOUT = new Set(["summary", "findings", "kiln-log", "proxy-log", "eml-log", "tick-stats", "greeneye-bridge", "crash", "launcher-log", "game-start", "game-log", "game-graphics",
   "kiln-other", "state", "profile", "chain", "kiln-json", "receipt", "game-folder", "kiln-folder", "mod-folders", "listing", "xhl-core", "greeneye",
   "building-tools", "shroudlink", "auto-loot", "optiscaler-settings", "optiscaler-log", "mod-log", "mod-data-log"]);
 const TOKENS = ["home", "user", "host", "steam-name", "steamid", "player", "ip", "mac", "email", "redacted"];
