@@ -1076,3 +1076,17 @@ path is never reached at Kiln's pace; that the result block's +8 is the mapping'
 calling Upload from the render thread at RecordHook (between the engine's BeginFrame and EndFrame, where Upload takes
 the device's copy lock) is safe: no tile upload has ever run in a game, because the result-block overflow (above)
 crashed the first one.
+
+What the static read narrows (27093864; review-map-upload-result): Upload's own locks are the engine's spinning
+reader/writer words (writer try at 0x8bef70, back-off at 0x8c17c0; not re-entrant), taken and released inside the call:
+`owner + 0x2d0` (0x10518d0, at Upload+0xde), `owner + 0x258` (0x1051050, which 0x10518d0 calls) and the device's pending-copy
+lock `device + 0x7a0` (0x102cb90, under the enqueue at +0x154). A re-entry would hang the render thread, not crash it.
+The functions that take `device + 0x7a0` directly (0xfff850, 0x100fd40, 0x102c370, 0x102cb90 and EndFrame's flush
+0x1044fd0) release it before they return and call only list helpers, copies, the list's growth callback and (the flush)
+command recording while they hold it. RecordFrame, its caller 0x867610 and that one's callers 0x865eb0 (a vtable
+method) and 0x866050 take no lock. The game's own preview Render, which the character preview already calls at
+RecordHook, reaches Upload by direct calls (Render+0x6e3 -> 0xf7da0+0x105 -> 0xf4e90+0xcbc -> 0x10c450, when its view's
+flag 0x8000 is set -> 0x834d0, which uploads a 16-bit table with two Upload calls whose result blocks sit 0x40 bytes apart).
+Still open: the virtual calls between the engine's frame (0x90e5f0) and 0x865eb0 were not followed, and the users that
+reach `device + 0x7a0` through a pointer (0x10371a0, 0x1037430 and 0x1041820 into 0x1016890; the device vtable slots
+0xfe9440 and 0x1028cb0) were not traced.
