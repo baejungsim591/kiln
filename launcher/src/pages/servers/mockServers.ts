@@ -220,7 +220,25 @@ export const serverMockHandlers: Record<string, (args: Args) => unknown> = {
     return { path: "/home/player/srv/enshrouded/lab/enshrouded_server.json", values, schema, running: false };
   },
   server_mods: () => serverModsMockHooks.list(),
-  server_mod_enable: () => null,
+  // (dev.32.26) as kiln_manage::server::manage::switch: the mod's files (MOCK_EFFECTS by id) ask first, whatever the list
+  // said: off for a mod that changes skill costs, on for one that changes characters
+  server_mod_enable: (a) => {
+    const i = mods.findIndex((m) => m.folder === a.folder);
+    if (i < 0) return null;
+    const row = mods[i];
+    const on = !!a.enabled;
+    const yes = (a.options ?? {}) as { skillCosts?: boolean; changesCharacters?: boolean };
+    const fx = MOCK_EFFECTS[String(row.id)];
+    const name = String(row.name ?? row.id);
+    if (row.enabled !== on && !on && fx?.skillCosts && !yes.skillCosts) {
+      throw { code: "consent_required", message: `Confirm first. ${name} changes skill costs.`, detail: { byHand: [], changesCharacters: [], skillCosts: [{ id: row.id, name, where: fx.skillCosts }] } };
+    }
+    if (row.enabled !== on && on && fx?.changesCharacters && !yes.changesCharacters) {
+      throw { code: "consent_required", message: `Confirm first. ${name} changes characters when players join.`, detail: { byHand: [], skillCosts: [], changesCharacters: [{ id: row.id, name, what: fx.changesCharacters }] } };
+    }
+    mods[i] = { ...row, enabled: on };
+    return null;
+  },
   server_backups: () => backups,
   server_query: () => ({ name: "Lab server", players: 0, maxPlayers: 4, version: "0.0.15.0", pingMs: 2 }),
   server_modpack_status: () => ({ config: null, built: null, required }),

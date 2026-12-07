@@ -1507,6 +1507,12 @@ export interface ServerRemoveOptions {
   byHand?: boolean;
   skillCosts?: boolean;
 }
+/** (dev.32.26) What the player said yes to for a switch (server_mod_enable): off for a mod that changes skill costs, on
+ *  for one that changes characters when players join. Without it those refuse with `consent_required`. */
+export interface ServerSwitchOptions {
+  skillCosts?: boolean;
+  changesCharacters?: boolean;
+}
 /** (dev.32.26) A mod the launcher took off the server, as its backup holds it. */
 export interface RemovedMod {
   path: string;
@@ -2771,8 +2777,8 @@ export const serverModsUndo = (serverId: ServerId, backup: string) => call<TaskI
 export const serverModsBackups = (serverId: ServerId) => call<ServerModsBackup[]>("server_mods_backups", { serverId });
 /** (dev.32.26) "Match a profile…": the plan (nothing changes). */
 export const serverModsMatch = (serverId: ServerId, profileId: ProfileId) => call<MatchPlan>("server_mods_match", { serverId, profileId });
-export const serverModEnable = (serverId: ServerId, folder: string, enabled: boolean) =>
-  call<null>("server_mod_enable", { serverId, folder, enabled });
+export const serverModEnable = (serverId: ServerId, folder: string, enabled: boolean, options?: ServerSwitchOptions) =>
+  call<null>("server_mod_enable", options ? { serverId, folder, enabled, options } : { serverId, folder, enabled });
 export const serverBackups = (serverId: ServerId) => call<ServerBackup[]>("server_backups", { serverId });
 /** Task result: ServerBackup. */
 export const serverBackupCreate = (serverId: ServerId) => call<TaskId>("server_backup_create", { serverId });

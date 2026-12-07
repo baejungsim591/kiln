@@ -178,7 +178,8 @@ export function AskHost() {
         <Button variant={safe ? "danger" : "primary"} onClick={() => answer("yes")} data-testid="ask-yes">{go}</Button>
       </>}>
       <div className="k-stack" style={{ gap: 12 }} data-testid="mods-ask">
-        {(what === "remove" || what === "off") && costs.map((c) => (
+        {/* both kinds whatever the change: a rented change asked again by the backend may hold a removal and an add */}
+        {costs.map((c) => (
           <Banner key={c.id} tone="warn" title={t("servers.mods.ask.costsTitle", { name: c.name })}>
             <span className="k-stack" style={{ gap: 4 }}>
               <span>{t("servers.mods.ask.costsText")}</span>
@@ -186,7 +187,7 @@ export function AskHost() {
             </span>
           </Banner>
         ))}
-        {(what === "add" || what === "on") && chars.map((c) => (
+        {chars.map((c) => (
           <Banner key={c.id} tone="warn" title={t("servers.mods.ask.charsTitle", { name: c.name })}>
             <span className="k-stack" style={{ gap: 4 }}>
               <span>{c.what}</span>

@@ -8,8 +8,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { invalidateAdmin } from "../../api/admin";
 import * as api from "../../api/commands";
 import type {
-  LibraryRef, ServerAddItem, ServerAddOptions, ServerAddResult, ServerMod, ServerModTarget, ServerRemoveOptions, ServerRemoveResult, ServerUndoResult,
+  LibraryRef, ServerAddItem, ServerAddOptions, ServerAddResult, ServerMod, ServerModTarget, ServerRemoveOptions, ServerRemoveResult, ServerSwitchOptions,
+  ServerUndoResult,
 } from "../../api/commands";
+import { confirm } from "../../admin/ui";
 import { runTask, toast } from "../../ui";
 import { t } from "../../i18n";
 import { runFlow, type FlowSpec, type StepSpec } from "./serverActions";
@@ -60,6 +62,9 @@ export async function addToServer(s: ModsServer, refs: LibraryRef[]): Promise<bo
   const entries = go.map((i) => i.entry);
   const options: ServerAddOptions | undefined = askEmpty(ask) ? undefined : { replaceByHand: true, changesCharacters: a === "yes" };
   if (s.running && go.some((i) => i.live === "stop")) {
+    // a stop disconnects the players: asked first, as the drop's dialog does
+    const names = go.filter((i) => i.live === "stop").map((i) => i.name).join(", ");
+    if (!(await confirm({ title: t("servers.addMods.stopTitle"), body: t("servers.addMods.stopText", { names }), ok: t("servers.addMods.stopInstall") }))) return false;
     const ok = await runFlow(s.qc, s.id, changeFlow(s, { add: entries, addOptions: options }));
     refresh(s);
     return ok;
@@ -153,31 +158,55 @@ export async function undoRemoval(s: ModsServer, backup: string): Promise<boolea
 }
 
 /** Switches a mod on or off for the next start (asks first: off for a mod that changes skill costs, on for one that
- *  changes characters). */
+ *  changes characters; the backend checks the files again, server_mod_enable's options). */
 export async function switchMod(s: ModsServer, m: ServerMod, on: boolean, live: boolean): Promise<boolean> {
   if (!on && isAdmin(m)) { toast.info(t("servers.mods.adminStays"), t("servers.mods.adminWhy")); return false; }
   const name = modName(m);
+  const options: ServerSwitchOptions = {};
   if (!on && m.effects?.skillCosts?.length) {
     const a = await askFirst({ what: "off", server: s.name, ask: { byHand: [], skillCosts: [{ id: m.id, name, where: m.effects.skillCosts }], changesCharacters: [] }, others: 0 });
     if (a !== "yes") return false;
+    options.skillCosts = true;
   }
   if (on && m.effects?.changesCharacters) {
     const a = await askFirst({ what: "on", server: s.name, ask: { byHand: [], skillCosts: [], changesCharacters: [{ id: m.id, name, what: m.effects.changesCharacters }] }, others: 0 });
     if (a !== "yes") return false;
+    options.changesCharacters = true;
   }
+  return switchNow(s, m, on, live, options, true);
+}
+
+async function switchNow(s: ModsServer, m: ServerMod, on: boolean, live: boolean, options: ServerSwitchOptions, again: boolean): Promise<boolean> {
+  const name = modName(m);
   try {
-    await api.serverModEnable(s.id, m.folder, on);
+    await api.serverModEnable(s.id, m.folder, on, options.skillCosts || options.changesCharacters ? options : undefined);
     toast.ok(on ? t("servers.mods.litName", { name }) : t("servers.mods.putOutName", { name }), live ? t("servers.mods.restartToApply") : t("servers.mods.nextStart"));
     return true;
-  } catch (e) { toast.error(e); return false; } finally { refresh(s); }
+  } catch (e) {
+    // the mod's files say more than the page's list did: the backend asks for what it found
+    const more = askOf(e);
+    if (more && again) {
+      const a = await askFirst({ what: on ? "on" : "off", server: s.name, ask: more, others: 0 });
+      if (a !== "yes") return false;
+      return switchNow(s, m, on, live, { skillCosts: true, changesCharacters: true }, false);
+    }
+    toast.error(e);
+    return false;
+  } finally { refresh(s); }
 }
+
+/** Asks before a change of Match a profile stops the running server (players are disconnected until it is back): `why`
+ *  is what needs the stop. */
+const askStop = (why: string) =>
+  confirm({ title: t("servers.mods.stopFirst"), body: `${why} ${t("servers.mods.match.stopText")}`, ok: t("servers.mods.match.stopApply") });
 
 /** "Match a profile": the ticked removals (into the backups), then the ticked adds; a flow when the server must stop. */
 export async function applyMatch(s: ModsServer, choice: MatchApply): Promise<boolean> {
   const removeOptions: ServerRemoveOptions = { byHand: choice.removals.some((m) => m.byHand), skillCosts: choice.removals.some((m) => !!m.effects?.skillCosts?.length) };
   const addOptions: ServerAddOptions = { replaceByHand: choice.addItems.some((i) => i.byHand), changesCharacters: choice.addItems.some((i) => !!i.effects?.changesCharacters) };
-  const stop = s.running && choice.addItems.some((i) => i.live === "stop");
-  if (stop) {
+  const stopFor = s.running ? choice.addItems.filter((i) => i.live === "stop") : [];
+  if (stopFor.length) {
+    if (!(await askStop(`${stopFor.map((i) => i.name).join(", ")}: ${t("servers.addMods.itemStop")}`))) return false;
     const ok = await runFlow(s.qc, s.id, changeFlow(s, { remove: choice.remove, removeOptions, add: choice.add, addOptions }));
     refresh(s);
     return ok;
@@ -188,6 +217,8 @@ export async function applyMatch(s: ModsServer, choice: MatchApply): Promise<boo
       removed(s, r, choice.removals.map((m) => m.name || m.id).join(", "));
     } catch (e) {
       if (code(e) === "game_running") {
+        // a native or engine mod (or one Kiln.Admin can't unload) needs the server stopped: asked first
+        if (!(await askStop((e as { message?: string }).message ?? ""))) { refresh(s); return false; }
         const ok = await runFlow(s.qc, s.id, changeFlow(s, { remove: choice.remove, removeOptions, add: choice.add, addOptions }));
         refresh(s);
         return ok;

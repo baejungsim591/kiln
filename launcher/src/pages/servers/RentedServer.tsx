@@ -184,6 +184,13 @@ export default function RentedServer({ id }: { id: string }) {
       // (dev.32.26) the plan needs a yes (a copy put there by hand, a mod that changes skill costs or characters):
       // asked, then planned again as a change with the player's yes
       const more = askOf(e);
+      if (more && request?.kind === "enable") {
+        setBusy(false);
+        const a = await askFirst({ what: request.enabled ? "on" : "off", server: name, ask: more, others: 0 });
+        if (a !== "yes") return false;
+        const yes: RentedRequest = { ...request, options: { skillCosts: true, changesCharacters: true } };
+        return planWith(() => rentedPlan(id, yes));
+      }
       if (more && request && (request.kind === "add" || request.kind === "change")) {
         setBusy(false);
         const add = request.kind === "add" ? request.entries : request.add;
@@ -279,15 +286,19 @@ export default function RentedServer({ id }: { id: string }) {
   };
   const switchOne = async (m: ServerMod, on: boolean) => {
     if (!on && isAdmin(m)) { toast.info(t("servers.mods.adminStays"), t("servers.mods.adminWhy")); return; }
+    const options: { skillCosts?: boolean; changesCharacters?: boolean } = {};
     if (!on && m.effects?.skillCosts?.length) {
       const a = await askFirst({ what: "off", server: name, ask: { byHand: [], skillCosts: [{ id: m.id, name: modName(m), where: m.effects.skillCosts }], changesCharacters: [] }, others: 0 });
       if (a !== "yes") return;
+      options.skillCosts = true;
     }
     if (on && m.effects?.changesCharacters) {
       const a = await askFirst({ what: "on", server: name, ask: { byHand: [], skillCosts: [], changesCharacters: [{ id: m.id, name: modName(m), what: m.effects.changesCharacters }] }, others: 0 });
       if (a !== "yes") return;
+      options.changesCharacters = true;
     }
-    void ask({ kind: "enable", folder: m.folder, enabled: on });
+    // (the backend checks the mirror's files again: a list older than them asks in planWith)
+    void ask({ kind: "enable", folder: m.folder, enabled: on, ...(options.skillCosts || options.changesCharacters ? { options } : {}) });
   };
   const pickVersion = (title: string, nm: string, choices: { version: LibraryVersion; current: boolean }[], go: (v: LibraryVersion) => void) =>
     setVersion({ title, name: nm, choices, onPick: (v) => { setVersion(null); go(v); } });

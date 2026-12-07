@@ -167,6 +167,61 @@ test("removing a mod that changes skill costs warns first and offers to keep it"
   await expect(row).toHaveCount(1, { timeout: 8000 });
 });
 
+test("switching off a mod that changes skill costs asks first, even when the page's list did not know it yet", async ({ page }) => {
+  await open(page, "/about");
+  // the list read before the mod's files said so (no effects on the row): the backend asks on the files (dev.32.26 review)
+  await mock(page, (m) => m.serverMods.put([{
+    id: "free-airborne-architect", name: "Free Airborne Architect", version: "1.0.0", folder: "free-airborne-architect", enabled: true,
+    source: { kind: "kiln", id: "free-airborne-architect", version: "1.0.0", hash: "kdh1:" + "f".repeat(64) }, clients: "none", state: "loaded", kind: "kiln", effects: {},
+  }]));
+  await go(page, "/servers/lab/mods");
+  const row = serverRow(page, "free-airborne-architect");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('[data-effect="skill-costs"]')).toHaveCount(0);
+  const off = async () => {
+    await row.getByText("free-airborne-architect", { exact: true }).click({ button: "right" });
+    await page.getByRole("menu", { name: "More for Free Airborne Architect" }).getByRole("menuitem", { name: "Switch off", exact: true }).click();
+  };
+  await off();
+  const ask = page.getByRole("dialog", { name: "Switch off for Lab server?" });
+  await expect(ask).toBeVisible({ timeout: 8000 });
+  await expect(ask.getByTestId("mods-ask")).toContainText("Free Airborne Architect changes skill costs");
+  await expect(ask.getByTestId("ask-keep")).toHaveText("Keep it on");
+  await ask.getByTestId("ask-keep").click();
+  await expect(ask).toBeHidden();
+  const enabled = () => mock(page, (m) => (m.serverMods.list() as unknown as { id: string; enabled: boolean }[]).find((x) => x.id === "free-airborne-architect")?.enabled);
+  expect(await enabled()).toBe(true);
+  // the yes switches it off
+  await off();
+  await ask.getByTestId("ask-yes").click();
+  await expect(toastWith(page, "Put out: Free Airborne Architect")).toBeVisible({ timeout: 8000 });
+  expect(await enabled()).toBe(false);
+});
+
+test("Match a profile asks before it stops the running server for a mod that needs it stopped", async ({ page }) => {
+  await open(page, "/servers/lab/mods");
+  await page.getByTestId("match-profile").click();
+  await page.getByRole("dialog", { name: "Match a profile on Lab server" }).locator('[data-profile="vanilla-plus"]').click();
+  const preview = page.getByTestId("match-preview");
+  await expect(preview).toBeVisible({ timeout: 8000 });
+  const match = page.getByRole("dialog", { name: "Match Vanilla plus on Lab server" });
+  // FPS Unlock (a native mod) stays ticked: taking it off needs the server stopped, which disconnects its players
+  await expect(preview.locator('li[data-match="remove:fps-unlock"]').getByRole("switch")).toBeChecked();
+  await match.getByTestId("match-apply").click();
+  const stop = page.getByRole("dialog", { name: "Stop the server first" });
+  await expect(stop).toBeVisible({ timeout: 8000 });
+  await expect(stop).toContainText("players on it are disconnected until it is back");
+  await expect(stop.getByRole("button", { name: "Stop, apply, start again" })).toBeVisible();
+  await stop.getByRole("button", { name: "Cancel" }).click();
+  await expect(stop).toBeHidden();
+  // nothing changed: the server runs, its mods are as they were, the preview is still open
+  await expect(match).toBeVisible();
+  const ids = await mock(page, (m) => m.serverMods.list().map((x) => x.id));
+  expect(ids).toContain("fps-unlock");
+  expect(ids).toContain("isle-icons");
+  await expect(page.getByText("Running", { exact: true }).first()).toBeVisible();
+});
+
 test("adding a mod that changes characters when players join says what it does and asks first", async ({ page }) => {
   await open(page, "/about");
   await addKindred(page);
