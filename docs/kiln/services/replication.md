@@ -264,8 +264,8 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
   `kiln.content.missing-items`), once its first content answer is in, and the server then sends it the real ids: one item that fails
   on that client no longer empties every Kiln item there. The server blocks what such a client could do with one (use, attack, drop,
   equip, craft, put it in a station: `MissingItemsGate`, [gameplay.md](gameplay.md)); moving it within the bag, to and from chests,
-  unequipping and holding it stay allowed, and the item is never lost. `Peers.RemapByDefault` is what the remap covers:
-  `LackingContent` minus those clients. **`Peers.LackingContent` itself is unchanged** ("lacks the server's content"): a mod's own
+  unequipping and holding it stay allowed, and the item is never lost. The remap covers
+  `Peers.LackingContent` minus those clients. **`Peers.LackingContent` itself is unchanged** ("lacks the server's content"): a mod's own
   rules may still use it, and `RemapItems(Peers.LackingContent)` hides the items from a Kiln client that shows them too.
   A Kiln client that did not report is covered as before: a vanilla client, a client of an earlier build, a game that answers no
   unknown ids (`no-unknown-items`, no symbol, a failed self-check), and one that lacks more than 2048 of the server's items.
