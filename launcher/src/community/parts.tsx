@@ -147,5 +147,13 @@ export function discordWords(d: Record<string, unknown>, what: "report" | "resul
   return { title: t(`${k}.discordTitle`), text: reason ? t(`${k}.discord`, { reason }) : t(`${k}.discordNoReason`) };
 }
 
+/** The words for a refusal the relay gave that has no words of its own (`detail` of a `rejected` or `bad_request` error: a
+ *  report it would not take, such as 422 `bad-zip`; docs/kiln/launcher/discord.md). The relay answered, so this is not
+ *  "isn't answering": its reason is shown as it gave it (English), without its last full stop. */
+export function rejectedWords(d: Record<string, unknown>): { title: string; text: string } {
+  const reason = typeof d.reason === "string" ? d.reason.trim().replace(/\.$/, "") : "";
+  return { title: t("community.send.err.rejectedTitle"), text: reason ? t("community.send.err.rejected", { reason }) : t("community.send.err.rejectedNoReason", { status: typeof d.status === "number" ? d.status : 0 }) };
+}
+
 /** The post's versions line as the relay writes it: "Kiln 0.2.0 · Launcher 0.2.0 · Arch Linux · game build 1 · 12 mods on". */
 export const versionsLine = (v: [string, string][]) => v.map(([k, x]) => (k ? `${k} ${x}` : x)).join(" · ");

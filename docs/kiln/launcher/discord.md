@@ -216,13 +216,14 @@ reports with 50 replies of 4000 characters each). Headers: `User-Agent: kiln-lau
 the release version About shows, such as 0.2.0-dev.29.18, as at sign-in (nothing else about the player or the PC), `Accept: application/json`, and for the session's calls `Authorization:
 Bearer <session key>`. JSON bodies are `Content-Type: application/json`.
 
-**Errors** (`{error, message, ...}`; the launcher reads `error`, never `message`) become the kinds the UI words
+**Errors** (`{error, message, ...}`; the launcher reads `error`, and `message` only as the reason of a `rejected` refusal) become the kinds the UI words
 (`detail.kind`):
 
 | Answer | Kind | What the launcher does |
 |---|---|---|
 | no answer (DNS, refused, reset, timeout before connecting) | `offline` | "You're offline"; the draft is kept |
-| 503 `unavailable`, 5xx, 422 `bad-zip`, 409, 403 `refused`, a body that is not JSON (except 403), a redirect, an answer over its bound | `relay` | "Kiln support can't be reached"; Retry. A blocked account gets this answer too, on purpose (PLAN 7.3) |
+| 503 `unavailable`, 5xx, 408, 403 `refused` (and a JSON 403 without a reason the launcher knows), a body that is not JSON on a 5xx, a redirect, an answer over its bound | `relay` | "Kiln support can't be reached"; Retry. A blocked account gets this answer too, on purpose (PLAN 7.3) |
+| any other 4xx: 422 `bad-zip`, 409, 415, 405, a plain-text or HTML 4xx (`400 bad-request` keeps its kind `bad_request` and gains the same detail) | `rejected` (`status`, `reason`: the relay's `message`, else `reason`, else its `error` code as words; for a non-JSON body its first line unless it is a web page; one printable line, at most 200 characters) | "Kiln support didn't accept the report" and what it said, or its code when it said nothing: the relay answered, so this is not an outage and not the player's connection; the draft is kept; Retry, Save report. The page's "isn't answering" line is not shown. (Before 12-07, a 422 `bad-zip` read as "frostdev.io isn't answering": every report sent from 12-06 until the relay's fix ~11 AM on 12-07.) |
 | 403 with a non-JSON body (such as a web security HTML page); JSON 403s keep their existing reason handling | `blocked` | "The request was blocked" before reaching Kiln support; the draft is kept; try again later. Signed-out players can also sign in with Discord and send that way |
 | 502 `discord-refused` (`discordStatus`, `discordCode`, `discordMessage`) | `discord` (`limited: false`, `status`, `code`, `reason`: Discord's reason when it is one printable line of at most 160 characters) | "Discord didn't accept the report" with Discord's reason: on Kiln's side, not the player's connection; the draft is kept; Retry, Save report. Not an outage: the page's "isn't answering" line is not shown |
 | 503 `discord-rate-limited` (`retryAfter`) | `discord` (`limited: true`, `waitMin`) | "Discord asks Kiln support to wait" and when to try again; the draft is kept; Retry, Save report |
@@ -235,7 +236,7 @@ Bearer <session key>`. JSON bodies are `Content-Type: application/json`.
 | 413 `too-big` (`size`, `limit`) | `too_big` | "The report is too big to send", Send without the zip |
 | 429 `rate-limited` (`limit` hour/day/network/anonymous, `sent`, `retryAt`, `lastPost`) | `rate_limited` | "That's a lot of reports", worded for the limit (`detail.limit`): signed in, 3 in the last hour or 10 in 24 hours; Since 0.2.0-dev.32.2, without Discord, 2 an hour or 5 in 24 hours per network. The network's shared daily limit and the `anonymous` daily limit across everyone have their own words. The time until `retryAt` (minutes, else hours); Open my last post (`lastPost` only if it is a `https://discord.com/channels/...` link) |
 | 429 `slow-down` | (sign-in poll: still waiting) | |
-| 400 `bad-request` | `bad_request` | a launcher bug; shown as the relay's refusal |
+| 400 `bad-request` | `bad_request` | a launcher bug; shown as the relay's refusal, with its reason, as `rejected` |
 
 Reasons are read with dashes or underscores. The relay chose 502 and 503 for the two Discord answers so a launcher
 older than them (0.2.0-dev.29.18 and before) reads them as `relay` and keeps its old words. Ids that go into a path are `[A-Za-z0-9_-]{1,64}` (the relay's are

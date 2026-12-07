@@ -138,7 +138,12 @@ fn expect(name: &str, got: &Got) {
         "send a report (zip to the team)" => assert_eq!(got.as_ref().unwrap()["id"], SNOWFLAKE),
         "send a report, not in the server" => assert_eq!(kind(got).as_deref(), Some("not_member")),
         "send a report, account under 3 days old" => assert_eq!(kind(got).as_deref(), Some("too_young")),
-        "send a report, not one of our zips" | "send a report, Discord not answering" => assert_eq!(kind(got).as_deref(), Some("relay")),
+        "send a report, Discord not answering" => assert_eq!(kind(got).as_deref(), Some("relay")),
+        // the relay answered: its sentence is the reason, and the page's "isn't answering" line stays off
+        "send a report, not one of our zips" => {
+            let d = got.as_ref().unwrap_err();
+            assert_eq!((d["kind"].as_str(), d["status"].as_u64(), d["reason"].as_str()), (Some("rejected"), Some(422), Some("Words for people.")));
+        }
         "send a report, Discord refused it" => {
             let d = got.as_ref().unwrap_err();
             assert_eq!((d["kind"].as_str(), d["status"].as_u64(), d["code"].as_u64(), d["reason"].as_str()), (Some("discord"), Some(403), Some(50013), Some("Missing Permissions")));

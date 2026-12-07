@@ -11,7 +11,7 @@ import type { KnownAction, ReportDraft, ReportPreview } from "../api/commands";
 import { useT } from "../i18n";
 import { Banner, Button, Cones, Field, KeyValue, Modal, Skeleton, StatusPill, TextArea, TextInput, fmtBytes, toast } from "../ui";
 import { INVITE, errKind, openInDiscord, refreshCommunity, sendsAnonymously, showReport, useCommunity, useCommunityUi, useSendOpen } from "./state";
-import { KINDS, discordWords, kindKey, rateText, versionsLine } from "./parts";
+import { KINDS, discordWords, kindKey, rateText, rejectedWords, versionsLine } from "./parts";
 import { ReportContentsView, SummaryText, leftOutText, replacedInAll, replacedText } from "../components/ReportContents";
 
 const MAX = 90;
@@ -260,6 +260,15 @@ export function SendError({ err, size, retry, sendWithout, sendAnon, save, reche
     case "discord": {
       // Discord refused the post, or its rate limit holds it: frostdev.io answered, so not "can't be reached"
       const w = discordWords(d, "report");
+      return <Banner tone="warn" title={w.title} actions={<>
+        <Button size="s" onClick={retry}>{t("common.retry")}</Button>
+        <button type="button" className="k-link" onClick={save}>{t("community.send.err.saveReport")}</button>
+      </>}>{w.text}</Banner>;
+    }
+    case "rejected":
+    case "bad_request": {
+      // the relay answered with a refusal: say what it said, not "isn't answering"
+      const w = rejectedWords(d);
       return <Banner tone="warn" title={w.title} actions={<>
         <Button size="s" onClick={retry}>{t("common.retry")}</Button>
         <button type="button" className="k-link" onClick={save}>{t("community.send.err.saveReport")}</button>
