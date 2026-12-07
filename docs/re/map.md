@@ -533,8 +533,10 @@ at two cold sites instead **[dis] [emf]**.
 - The in-game menu (`0xbe87d0`) calls the map menu `0xc2e190` (once, `0xbe93d5`): "mapRoot", "[GameUi] Map Menu opened".
   Its state blocks live in the UI's hash-keyed store: the **map screen** (key `0x5fdfdfa7d03d1b65`, 0x58318 bytes) and
   the **view block** (key `0x5fd5fba7d034f674`, 0x270 bytes; the screen's `+8` points at it).
-- `UiScopeOpen` `0xa3cb10(scope, {name, len, fnv64})`: `scope[0]` = the parent node, `scope+8` = the node `0x11c4c60`
-  finds or makes for the name's hash (it lives from frame to frame); `UiNodeRect` `0x11b67d0` is `node+0x114`, the
+- `UiScopeOpen` `0xa3cb10(scope, {name, len, fnv64})`: `scope[0]` = the UI's context (`[[UiGlobal] + 0x18]`, the object
+  whose open-node stacks at `+0x4690` / `+0x4cb8` the node finder walks and the scope's close `0xa40080` pops through
+  `0x11c28d0`; not a node: corrected in the kiln#184 review, all four clients), `scope+8` = the node `0x11c4c60` finds or makes for the
+  name's hash (it lives from frame to frame) as a child of the open node; `UiNodeRect` `0x11b67d0` is `node+0x114`, the
   laid-out `{x, y, w, h}` in UI units of the frame before.
 - The map menu opens **"MapCenteringFrame"** at `rsp+0x58` (`0xc2eca8`), places it at the view's `+0x1f0/+0x1f4`, then
   calls **MapCanvas** `0xc36070(mapScreen*)` (`0xc2ece9`, its only caller) and closes the frame (`0xc2ecf3`). Its
@@ -932,23 +934,37 @@ on the four builds) and the proofs `native/core/tests/map_layers_sigdb_test.py` 
   of 0 x 0, and MapCanvas then opens `mouseZoomPivot` and `mapScaled` inside it.
 - **[I]** its laid-out rectangle (`node + 0x114`) is then `{x, y, 0, 0}`: Kiln's validity check (`w > 0 && h > 0`) refuses
   it, so `map.view.clip` never produced a clip on the game. The layout code that turns a node's fixed size into its
-  rectangle was not read; kiln.map's trace (`kiln.map trace ... 2 clip`) prints the rectangle the node really held, and
-  its parent's, so the next report settles it.
+  rectangle was not read; kiln.map's trace (`kiln.map trace ... 2 clip`) prints the rectangle the node really held, so
+  the next report settles it.
 - **What Kiln does about it** (owner's decision on kiln#184, host-tested only): `Map.View` and `HasVisibleFrame` keep
   meaning the game's own frame, so they stay false here. Map layers get a clip of their own in their frame's view (the
-  `KILN_MAP_VIEW_CLIP` flag and `clip_*`, as the ABI header says): the nearest ancestor node that has an area, the
-  centering scope object's parent first (`scope[0]`, **[dis]**: `UiScopeOpen` stores the layouter's current parent there),
-  then up the nodes' own parent pointers; and when there is none, the game window in UI units. The trace's `clip` line
-  names which one (`source=parent|ancestor|window`, `used=`). Three things in it are **[I]**: that the parent has an area
-  (the trace's `parent=` shows it), the window formula (`(0 - viewport_x) / ppu` and `(viewport_w + 2 * viewport_x) / ppu`,
-  the mapping `Map.CursorWorld` uses; the trace's `window=`), and that clipping layers to either covers what the game shows.
-  **No build has a node-to-parent pointer in sigdb** (the optional `ui/node.parent` constant is not defined anywhere, and
-  nothing in this lane found it statically), so on the real game the walk stops at the parent and the window follows;
-  the ancestor step runs only where a build gives that constant.
+  `KILN_MAP_VIEW_CLIP` flag and `clip_*`, as the ABI header says): the nearest ancestor node that has an area, its
+  parent first, up the nodes' own parent pointers where sigdb gives them (the optional constant `ui/node.parent`); and
+  when there is none, the game window in UI units. The trace's `clip` line names which one (`source=parent|ancestor|
+  window`, `used=`). **No build has `ui/node.parent` in sigdb yet**, so on the real game layers clip to the game window.
+- **The parent pointer (review of the kiln#184 fix) [dis], all four clients:** the first version of this fix read the
+  parent from the centering scope object's `[0]`. That is not a node: `UiScopeOpen` (`0xa3cb10` / `0xa43160` /
+  `0xa430d0` / `0xa43620`) stores `[[UiGlobal] + 0x18]` there, the UI's context, and passes the same pointer to the node
+  finder (`0x11c4c60` / `0x11f3600` / `0x11f40e0` / `0x11f3660`), which uses it as the owner of the open-node stacks at
+  `+0x4690` / `+0x4698` and `+0x4cb8` / `+0x4cc0` (on 26430625 the scope's close `0xa40080` pops them through
+  `0x11c28d0([scope], [scope + 8])`). Its `+0x114` is
+  no rectangle, so the review took that read out. The real parent pointer is the node's own `[0]`: the finder's
+  "child of the open node" helper (`0x11bf2e0` / `0x11edc80` / `0x11ee760` / `0x11edce0`) does `cmp [child], parent;
+  je; mov [child], parent`, then links the child in (parent `+0x18` first child, `+0x20` last child, child `+0x10` next
+  sibling, `+8` the one before it). So `ui/node.parent` would be `0x0` on all four; it is not in sigdb (a data change
+  for the owner: the build records, a definition and a proof), and until it is, the walk does nothing. **[I]** that the
+  parent of `MapCenteringFrame` has an area that matches where the map shows (the trace's `parent=` will say once the
+  constant is in).
+- The window formula is the ABI's mapping (`kiln_map.h`: a client pixel `px` is UI unit `(px - viewport_x * k) / (ppu *
+  k)` with `k = client size / (viewport size + 2 * viewport origin)`), solved for the client's edges: x from
+  `(0 - viewport_x) / ppu`, width `(viewport_w + 2 * viewport_x) / ppu`, the same for y (the trace's `window=`). **[I]**
+  that clipping layers to it covers what the game shows (next bullet).
 - What the game draws with is not a clip rectangle either: nothing in the map's draw pushes a UI clip, and the terrain
   quad is `mapScaled` itself (section 13 above), so the picture that shows is the part of it inside the game window, with
   whatever the menu draws at sub-layer 0x87 right after MapCanvas (a sub-layer push with 0x87 follows it; what is drawn
-  there was not read) on top (**[I]**).
+  there was not read) on top (**[I]**). Kiln cuts every layer tile at mapScaled's rectangle as well as at the clip
+  (`visible_rect` is their intersection), so with the window as the clip, layers show exactly where the game's own
+  terrain shows, under the same menu parts that cover it.
 - The `ui/DrawImageSubUv` prologue (`0x11d8ed0` on 27093864) reads `[[[widget + 8] + 0x50] + 0x18]`, requires `[ctx + 8] == 4`
   and takes the draw list from `[ctx + 0x6ce0]`: the same path and values as Kiln's `drawing_context` (**[dis]**, checked
   again on 27093864).

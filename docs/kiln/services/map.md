@@ -636,10 +636,11 @@ void Draw(MapLayerFrame f)
 - **The draw handler** runs on the game's main thread in its UI frame, each time the map draws while it shows the layer
   (not while the map is closed or the layer is off). `MapLayerFrame` has the map's `View`, the `VisibleWorld` (metres),
   `PixelsPerMetre` (for a level of detail), `InMenuTab` and the layer's tile `Generation`. `VisibleWorld` is the part of the
-  map the layers clip to: the game's visible frame, or where the game gives none (it sizes its `MapCenteringFrame` 0 by 0)
-  the nearest enclosing UI node with an area, else the game window; the frame's `View` carries that clip, while `Map.View`
-  and `HasVisibleFrame` keep to the game's own frame. The frame is valid only during the call; `DrawTile` throws outside it. Keep the handler short. An exception is logged under the mod and skips that
-  call; after three in a row the layer stops drawing until the next world.
+  map the layers clip to: the game's visible frame, or where the game gives none (it sizes its `MapCenteringFrame` 0 by 0,
+  so on today's game builds) the game window, always cut at the map's own edge; the frame's `View` carries that clip,
+  while `Map.View` and `HasVisibleFrame` keep to the game's own frame. The frame is valid only during the call;
+  `DrawTile` throws outside it. Keep the handler short. An exception is logged under the mod and skips that call; after
+  three in a row the layer stops drawing until the next world.
 - **`DrawTile(key, bounds)`** places the pixels of `key` over a world rectangle (x east, z north, metres). Kiln projects it
   with the map's own numbers, cuts it at the visible map's edge and crops the picture to match. It answers `Drawn`,
   `Pending` (supplied, still uploading: it shows by itself) or `Missing` (Kiln holds nothing for the key: supply it).
@@ -693,12 +694,13 @@ the in-game menu's map tab), close it, and send `kiln/logs/kiln.log`:
      map's own numbers (`view_read_ok`). No `1 link` line while the map is on screen: the link is not installed or not reached.
   2. `clip`: kiln.map's mid at the game's `MapCenteringFrame`: `centering_mid` ran, `rect_read` found the frame's node,
      `rect_valid` took its rectangle as the map's visible frame. `rect=(x,y,w,h)` is what the game's node held (also when
-     it was not taken), `parent=` its parent node's, `window=` the game window in UI units as the UI system's mapping gives
-     it, `canvas=` the UI canvas. The game gives this frame a size of 0 by 0, so `rect_valid` stays 0 and
-     `Map.View.HasVisibleFrame` is false: that is the game's own frame, and it is not what stops layers. Layers clip to
-     `used=`, from `source=`: `node` (the game's frame had an area), `parent` (its parent node's rectangle), `ancestor`
-     (the nearest node above with an area, where Kiln knows the build's node layout), or `window` (the game window). `none`
-     means no rectangle at all, the stage 3 `no_clip` stop; layers do not draw in a frame the centering mid did not run in.
+     it was not taken), `parent=` its parent node's (`none` unless Kiln knows the build's parent pointer, which no build
+     has yet), `window=` the game window in UI units as the UI system's mapping gives it, `canvas=` the UI canvas. The
+     game gives this frame a size of 0 by 0, so `rect_valid` stays 0 and `Map.View.HasVisibleFrame` is false: that is the
+     game's own frame, and it is not what stops layers. Layers clip to `used=`, from `source=`: `node` (the game's frame
+     had an area), `parent` (its parent node's rectangle) or `ancestor` (the nearest node above with an area), both only
+     where Kiln knows the parent pointer, or `window` (the game window, what today's builds use). `none` means no
+     rectangle at all, the stage 3 `no_clip` stop; layers do not draw in a frame the centering mid did not run in.
   3. `gate`: the link's own conditions, counted per call: `stopped[view=` (no map numbers this frame), `no_clip=` (stage 2
      gave no `used=` rectangle), `not_planned=` and `state_not_on=` (map layers are off or not started: `Map.LayersUnavailableReason`
      says why), `no_visible_layer=` (every layer hidden, disposed or faulted), `reached=` (went on to stage 4).
