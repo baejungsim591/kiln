@@ -311,7 +311,14 @@ internal static class SpellAnalysis
         var life = calls.Select(c => c.Life).Distinct().Count() == 1 ? calls[0].Life : null;
         var onCaster = calls.All(c => c.OnCaster);
         var buff = d.Buff(id);
-        var program = buff is { } b && b.Program != Guid.Empty ? d.Program(b.Program) : null;
+        // a buff type with no program of its own (impact empty) has nothing that could hit again: whatever damage the hit hands it,
+        // it does not deal damage over time
+        if (buff is { Program: var none } && none == Guid.Empty)
+            return new PreviewApplied(id, onCaster ? PreviewAppliedKind.Buff : PreviewAppliedKind.Debuff, life)
+            {
+                NotPeriodicWhy = "the effect runs no program of its own, so it deals no damage over time",
+            };
+        var program = buff is { } b ? d.Program(b.Program) : null;
         if (buff is not null && program is { Opaque: false })
         {
             // the effect's structure, not the neutral target's: a damage-over-time effect that only ticks on some factions is still one

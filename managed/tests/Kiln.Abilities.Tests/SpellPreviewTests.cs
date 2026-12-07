@@ -921,17 +921,30 @@ public sealed class SpellPreviewTests
         // DebuffCanBeBlocked unbound: only the plain buff runs (no damage): a debuff
         Assert.Equal(SpellAppliedEffectKind.Debuff, Assert.Single(ExplosionPreview().Applied).Kind);
         // bound true: only the buff with the hit's damage runs: periodic, its ticks unknown as its program is not readable
-        var blockable = ExplosionPreview(d => d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) });
+        var unloaded = new Guid("51a10f44-0000-0000-0000-00000000dead");
+        var blockable = ExplosionPreview(d =>
+        {
+            d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) };
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = unloaded };
+        });
         var periodic = Assert.Single(blockable.Applied);
         Assert.Equal(SpellAppliedEffectKind.Periodic, periodic.Kind);
         Assert.Contains("not readable", periodic.TickInterval.Why);
+        // an effect with no program of its own cannot deal damage over time, whatever the hit hands it (review-166-m2)
+        var none = Assert.Single(ExplosionPreview(d => d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) }).Applied);
+        Assert.Equal(SpellAppliedEffectKind.Debuff, none.Kind);
+        Assert.Contains("no program", none.TickInterval.Why);
         // a branch Kiln cannot decide leaves both calls: they disagree, so it is not called periodic, and the reason says why
-        var mixed = ExplosionPreview(d => d.Add(Explosion, Blob(Explosion, ExplosionVars, new Asm()
-            .CallKeep(ForEachCollision, Args(11, (0, 12), (1, 13))).Jump(BrT, "body").Raw(DSelf, Halt)
-            .Label("body").CallKeep(ImpactProgramModel.ApplyDamage, Args(25, (0, 8), (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(BrT, "hit").Raw(Halt)
-            .Label("hit").CallKeep(FetchAttribute, Args(3, (0, 12))).Jump(BrT, "with")
-            .Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (4, 7))).Raw(Halt)
-            .Label("with").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (2, 0), (4, 7))).Raw(Halt).Done())));
+        var mixed = ExplosionPreview(d =>
+        {
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = unloaded };
+            d.Add(Explosion, Blob(Explosion, ExplosionVars, new Asm()
+                .CallKeep(ForEachCollision, Args(11, (0, 12), (1, 13))).Jump(BrT, "body").Raw(DSelf, Halt)
+                .Label("body").CallKeep(ImpactProgramModel.ApplyDamage, Args(25, (0, 8), (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(BrT, "hit").Raw(Halt)
+                .Label("hit").CallKeep(FetchAttribute, Args(3, (0, 12))).Jump(BrT, "with")
+                .Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (4, 7))).Raw(Halt)
+                .Label("with").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (2, 0), (4, 7))).Raw(Halt).Done()));
+        });
         var unsure = Assert.Single(mixed.Applied);
         Assert.Equal(SpellAppliedEffectKind.Debuff, unsure.Kind);
         Assert.Contains("branch", unsure.TickInterval.Why);
