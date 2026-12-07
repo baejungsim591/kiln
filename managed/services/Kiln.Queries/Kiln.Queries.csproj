@@ -14,6 +14,8 @@
     <ProjectReference Include="../Kiln.World/Kiln.World.csproj" Private="false" />
     <!-- a door's DisplayName: its template's name (Spawn.Inspect) -->
     <ProjectReference Include="../Kiln.Spawn/Kiln.Spawn.csproj" Private="false" />
+    <!-- Crops is off on a game joined to a server (Client.IsRemote): planted crops are the server world's -->
+    <ProjectReference Include="../Kiln.Client/Kiln.Client.csproj" Private="false" />
     <InternalsVisibleTo Include="Kiln.Queries.Tests" />
     <InternalsVisibleTo Include="Kiln.Contract.Tests" />
     <!-- the brain's perception shares the ray's number rules (RayNumbers) -->

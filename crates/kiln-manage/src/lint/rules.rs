@@ -1564,7 +1564,7 @@ fn manifest_reader(out: &mut Out, m: &LMod, schema_errors: &HashSet<String>) {
     let known: Vec<&str> = vec![
         "$schema", "id", "name", "version", "authors", "author", "description", "license", "url", "apiVersion", "side", "clients",
         "dependencies", "loadBefore", "loadAfter", "incompatible", "features", "entryAssembly", "entryType", "exports", "advanced", "native", "tests",
-        "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "views", "gate", "icon", "built", "joinEffects",
+        "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "views", "gate", "icon", "built", "joinEffects", "changelog",
     ];
     for mem in root.as_object().into_iter().flatten().filter(|x| !known.contains(&x.key.as_str())) {
         let key = mem.key.as_str();
@@ -1617,9 +1617,39 @@ fn manifest_reader(out: &mut Out, m: &LMod, schema_errors: &HashSet<String>) {
             out.push(Diagnostic::new(&mf.display, codes::UNKNOWN_KEY, mem.key_span, w).pointer("/joinEffects"));
         }
     }
+    // a "changelog" Kiln can't read, or entries of it (since 0.2.0-dev.32.28): the mod loads, but Kiln shows no notes for those
+    // entries when the mod updates
     if let Ok(parsed) = crate::manifest::parse_kiln(text) {
+        if let Some(mem) = root.as_object().into_iter().flatten().rfind(|x| x.key == "changelog") {
+            for w in parsed.warnings.iter().filter(|w| w.starts_with("\"changelog\"")) {
+                out.push(Diagnostic::new(&mf.display, codes::UNKNOWN_KEY, mem.key_span, w).pointer("/changelog"));
+            }
+        }
+        changelog_current(out, mf, root, &parsed);
         icon_unread(out, mf, root, &parsed.warnings);
     }
+}
+
+/// KL214: a manifest with a readable changelog but no entry for its own version: players who update to this version see no
+/// notes. A manifest without a changelog (or with none Kiln can read: KL103 says so) never gets it.
+fn changelog_current(out: &mut Out, mf: &LFile, root: &Node, parsed: &crate::manifest::KilnManifest) {
+    use crate::semver::SemVersion;
+    use std::cmp::Ordering;
+    if parsed.changelog.is_empty() {
+        return;
+    }
+    let Some(own) = SemVersion::try_parse(&parsed.parsed_version) else { return };
+    if parsed.changelog.iter().any(|e| SemVersion::try_parse(&e.version).is_some_and(|v| v.compare(&own) == Ordering::Equal)) {
+        return;
+    }
+    let Some(at) = root.as_object().into_iter().flatten().rfind(|x| x.key == "version") else { return };
+    let v = &parsed.version;
+    out.push(
+        Diagnostic::new(&mf.display, codes::CHANGELOG_CURRENT, at.value.span, &format!(
+            "the changelog has no entry for version {v}: players who update to it see no notes (add {{\"version\": \"{v}\", \"notes\": [...]}} to \"changelog\")"
+        ))
+        .pointer("/version"),
+    );
 }
 
 // --------------------------------------------------------------------------------------------- mod icon ----

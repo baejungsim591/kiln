@@ -100,15 +100,19 @@ int main() {
     check(!once.first(1), "frame 1: and not the second");
     check(once.first(7) && !once.first(7) && once.first(8), "later frames the same");
 
-    // what draws: the game's own call always, except after a wrapped call of the same frame (a wrapper that tail-calls
-    // the renderer for the Settings entry gets there with the game's return address)
+    // what draws: the first Settings call of a frame, the game's own or a wrapped one (a wrapper that tail-calls the renderer
+    // for the Settings entry gets there with the game's return address; a mod's detour over the renderer that calls it twice
+    // reads the game's return address twice)
     OncePerFrame w;
-    check(draws(Call::direct, w, 3) && draws(Call::direct, w, 3), "the game's own call draws, as before, whatever the frame counter does");
+    check(draws(Call::direct, w, 3), "the game's own call draws");
+    check(!draws(Call::direct, w, 3), "a second direct call in the same frame (a detour that calls the renderer twice) does not");
     check(!draws(Call::other, w, 3), "another entry draws nothing");
+    check(!draws(Call::wrapped, w, 3), "a wrapped call after the direct one in that frame does not either");
     check(draws(Call::wrapped, w, 4), "a wrapped call draws");
     check(!draws(Call::wrapped, w, 4), "the wrapper's second call of the frame does not");
     check(!draws(Call::direct, w, 4), "nor a direct call after it in that frame");
     check(draws(Call::direct, w, 5), "the next frame's direct call draws again");
+    check(!draws(Call::direct, w, 5), "...once");
 
     std::printf("menu site: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

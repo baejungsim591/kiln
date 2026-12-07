@@ -157,6 +157,68 @@ public sealed class ManifestTests
         Assert.Equal([Manifest.JoinDescriptionWarning], m.Warnings);
     }
 
+    private static string WithChangelog(string changelog) =>
+        $$"""{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","changelog":{{changelog}}}""";
+
+    /// <summary>Half a surrogate pair in a <c>"changelog"</c> note, version or date (kiln lint refuses such a file as JSON, KL001, so
+    /// this is not a shared fixture; manifest.rs changelog_with_half_a_surrogate_pair_drops_that_entry is the Rust side): the decoder
+    /// throws on it, the manifest still loads, that entry is not read with its warning, and the other entries are.</summary>
+    [Theory]
+    [InlineData("""{"version":"1.1.0","notes":["Wards \uD800 everyone."]}""", "'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters")]
+    [InlineData("""{"version":"1.1.0\uD800","notes":["Fine."]}""", "'version' must be a semantic version such as 1.2.0")]
+    [InlineData("""{"version":"1.1.0","date":"2026-12-0\uD800","notes":["Fine."]}""", "'date' must be a day such as 2026-12-07")]
+    public void Changelog_with_half_a_surrogate_pair_drops_that_entry(string bad, string why)
+    {
+        var m = Manifest.Parse(WithChangelog($$"""[{{bad}},{"version":"1.2.0","notes":["Kept."]}]"""));
+        var kept = Assert.Single(m.Changelog);
+        Assert.Equal("1.2.0", kept.Version);
+        Assert.Null(kept.Date);
+        Assert.Equal(["Kept."], kept.Notes);
+        Assert.Equal([Manifest.ChangelogEntryWarning(1, why)], m.Warnings);
+    }
+
+    /// <summary>The limits apply from the newest entry down: the first entry that would pass 64 entries or 32768 characters of notes
+    /// is dropped with every older one, with one warning. 30 notes of 500 characters are 15000 characters, so two such entries fit
+    /// and a third does not; a short entry older than the one that broke the limit is dropped too.</summary>
+    [Fact]
+    public void Changelog_cuts_to_the_total_of_characters_from_the_newest_down()
+    {
+        var long500 = new string('x', 500);
+        string Entry(string version, int notes) => $$"""{"version":"{{version}}","notes":[{{string.Join(",", Enumerable.Repeat($"\"{long500}\"", notes))}}]}""";
+        // written oldest first; 1.0.0 would take the total to 33000 and breaks the limit, 0.9.0 alone would fit but is older
+        var m = Manifest.Parse(WithChangelog($"[{Entry("0.9.0", 1)},{Entry("1.0.0", 6)},{Entry("1.1.0", 30)},{Entry("1.2.0", 30)}]"));
+        Assert.Equal(["1.2.0", "1.1.0"], m.Changelog.Select(e => e.Version));
+        Assert.Equal([Manifest.ChangelogLimitWarning], m.Warnings);
+        // two full entries are 30000 characters, within the limit: nothing is cut and nothing is said
+        var edge = Manifest.Parse(WithChangelog($"[{Entry("1.2.0", 30)},{Entry("1.1.0", 30)}]"));
+        Assert.Equal(["1.2.0", "1.1.0"], edge.Changelog.Select(e => e.Version));
+        Assert.Empty(edge.Warnings);
+    }
+
+    /// <summary>A <c>"changelog"</c> is never a reason to refuse a mod: whatever it holds, the manifest parses and says why in its warnings.</summary>
+    [Theory]
+    [InlineData("\"x\"")]
+    [InlineData("7")]
+    [InlineData("{}")]
+    [InlineData("[1,[],null,\"v\",{}]")]
+    [InlineData("[{\"version\":\"9.9.9\",\"notes\":[\"a\"]}]")]
+    public void Changelog_never_refuses_a_mod(string changelog)
+    {
+        var m = Manifest.Parse(WithChangelog(changelog));
+        Assert.Empty(m.Changelog);
+        Assert.NotEmpty(m.Warnings);
+        Assert.All(m.Warnings, w => Assert.StartsWith("\"changelog\"", w));
+    }
+
+    /// <summary>The key is known: no "unknown key" warning.</summary>
+    [Fact]
+    public void Changelog_is_a_known_key()
+    {
+        var m = Manifest.Parse(WithChangelog("""[{"version":"1.2.0","date":"2026-12-07","notes":["a"]}]"""));
+        Assert.Empty(m.Warnings);
+        Assert.Equal("2026-12-07", Assert.Single(m.Changelog).Date);
+    }
+
     [Theory]
     [InlineData("""{"id":"Bad Id","version":"1","apiVersion":"0.1","entryAssembly":"a.dll"}""", "id")]
     [InlineData("""{"id":"kiln","version":"1","apiVersion":"0.1","entryAssembly":"a.dll"}""", "reserved")]

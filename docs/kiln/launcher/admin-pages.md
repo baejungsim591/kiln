@@ -21,7 +21,7 @@ default export also works on its own route (`withAdmin` adds a provider from `us
 | `map` | Leaflet map: tiles + WebGL relief, markers, place names, find & filter, search, players gliding with the pushes, follow, waypoints, graves, zones drawn and editable, enemies near players, routes, context menus (teleport, waypoint, protect an area) | zones_list, zones_add, zones_remove, teleport, teleport_to_player, enemies |
 | `zones` | protection zones: list, add/edit (centre from a player, picked on the map or as numbers; a radius slider, on Kilnwarden a sphere or a box with a size per side; refused actions; owners from the player picker; admins), remove, the build's hooks | zones_list, zones_add, zones_remove, gameplay_status |
 | `items` | the server's item list with icon, category and rarity; the selected item's form: give to a player (quantity and level steppers, rarity choice), drop into the world | item_search, give_item, spawn_item |
-| `spawn` | the creature picker (the server's catalog + a local catalog + types the server saw; a GUID as the raw id), any positive Int32 count next to a player or at coords, spread, labels, remove spawned | spawn, enemies, despawn_spawned, creature_catalog |
+| `spawn` | the creature picker (the server's catalog + a local catalog + types the server saw; a GUID as the raw id), any positive Int32 count next to a player or at coords, spread, Level, Health and Damage (as Raids' lines: empty is the game's own; a host's creature browser fills them with the creature; a Kiln.Admin from before them is told so in a toast), labels, remove spawned | spawn, enemies, despawn_spawned, creature_catalog |
 | `world` | time of day (presets, slider, HH:MM, game-clock reset), weather reset, broadcast, live world settings (the game's ranges), make permanent | time_get, time_set, weather_reset, broadcast, settings_get, settings_set, settings_save |
 | `combat` | players' health, heal/god/kill; any entity by id (health, damage, kill); creatures near a player or coords; deaths with the killer | health, heal, god, kill, damage, enemies, state.combatDeaths |
 | `creatures` | Kiln.Creatures: catalog search with spawn (at a player or coords, any positive Int32 count), creatures nearby, inspect (state, level, values, home, loot) with set/reset through a typed control per field and commands (stay, heal, moveto, attack, guard, stopguard; the target from a player picker); changes are Kiln.Admin's layers  | creature_status, creature_catalog, creature_near, creature_inspect, creature_set, creature_reset, creature_spawn, creature_command |
@@ -435,7 +435,8 @@ with a DOM bridge: KILN-ASK 5). Both are optional; the launcher gives neither, a
   "Browse" button in its row, after the picker's own "#" (also beside the plain text box where the server has no
   catalog; disabled with the picker). A click calls it with `{current?, byGuid, hasStrength}`: `current` the picker's
   value now (absent when empty), `byGuid` true on the Spawn page (it stores a template GUID; elsewhere a template name or
-  variant id), `hasStrength` true where the form has Level, Health and Damage (a spawner, Summon now, a group line). The
+  variant id), `hasStrength` true where the form has Level, Health and Damage (a spawner, Summon now, a group line, and, since
+  0.2.0-dev.32.28, the Spawn page). The
   answer `{template, guid, level?, health?, damage?}` goes in through the picker's own `onChange` (the template name, or
   the GUID on the Spawn page; where the answer has only the other one, it is looked up in the server's creature
   catalog). On the Spawn page, a `guid` that is a GUID is stored as it is; otherwise `template` (or, where no creature

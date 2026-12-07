@@ -166,6 +166,7 @@ public sealed class TablesTests
         // 0.2.0-dev.32.12's (freeze3212)
         ["P:Kiln.Client.ClipboardAvailable"] = "a game client with a system clipboard (ClipboardWriter.Available), no row lookup",
         ["P:Kiln.Map.GameMarkersAvailable"] = "kiln.map's state read (its hover flag, map.hover in its reason), no row lookup",
+        ["P:Kiln.Map.LayersAvailable"] = "a client check and the kiln.ui table's version (MapLayersRuntime.Available), no row the scan can show",
         ["P:Kiln.Vfx.MoveAvailable"] = "one answer on each side: the relay's listeners on the server, kiln.vfx's move on a client",
     };
 

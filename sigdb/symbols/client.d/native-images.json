@@ -1,10 +1,10 @@
 {
   "format": 1,
   "side": "client",
-  "comment": "kiln.ui.native_image v1 (kiln#184, Kiln-internal; native/services/ui/native_images.cpp, docs/re/map.md \"Kiln-owned native images\"): Kiln uploads keyed RGBA8 tiles into the game's own GPU images and hands out the game's UI image ids for them. Images: preview/ImageAllocate with the stock target description at Kiln's size, format ui/image.format_rgba8 and usage ui/image.usage_tile (transfer dst + sampled + storage), ui/ImageUpload(result, owner, &ref, 7, &0x400) -> {mapped, bytes, pitch} (its staging memory comes from render/UploadHeapAlloc, the device's upload heap [device + render/device.upload_heap], whose size limit is [heap + render/heap.limit]), preview/ImageRelease. UI ids: a widget's UI context is [[[widget + ui/scope.node] + ui/node.ui] + ui/ui.ctx], a drawing one when its dword [ctx + ui/ctx.kind] is ui/ctx.kind_draw; its draw list is [ctx + ui/ctx.draw_list] and the UI image registry is the draw list's first qword. ui/UiImageRegister(registry, &ref, origin, size, bind) -> id ((generation << 20) | index; 0 when its pool at +ui/registry.pool is full); its own bind (@ui/UiImageBind) is ui/BindImage([registry + ui/registry.owner], [registry + ui/registry.bind_base] + (id & 0xfffff), &ref) while [registry + ui/registry.bind_count] is not 0; ui/UiImageUnregister(registry, id); ui/UiRegistryDestroy(registry) (the app's teardown only; Kiln observes it, never calls it). Found on clients 26430625, 27054636, 27063612 and 27093864 (research-184, map-layer-design RE.md sections 5, 8 and 10; static reads, nothing run).",
+  "comment": "kiln.ui.native_image v1 (kiln#184, Kiln-internal; native/services/ui/native_images.cpp, docs/re/map.md \"Kiln-owned native images\"): Kiln uploads keyed RGBA8 tiles into the game's own GPU images and hands out the game's UI image ids for them. Images: preview/ImageAllocate with the stock target description at Kiln's size, format ui/image.format_rgba8 and usage ui/image.usage_tile (transfer dst + sampled + storage), ui/ImageUpload(result, owner, &ref, 7, &0x400) -> a 0x40-byte result block ({mapped, bytes, pitch} first; ui/upload.result_bytes) (its staging memory comes from render/UploadHeapAlloc, the device's upload heap [device + render/device.upload_heap], whose size limit is [heap + render/heap.limit]), preview/ImageRelease. UI ids: a widget's UI context is [[[widget + ui/scope.node] + ui/node.ui] + ui/ui.ctx], a drawing one when its dword [ctx + ui/ctx.kind] is ui/ctx.kind_draw; its draw list is [ctx + ui/ctx.draw_list] and the UI image registry is the draw list's first qword. ui/UiImageRegister(registry, &ref, origin, size, bind) -> id ((generation << 20) | index; 0 when its pool at +ui/registry.pool is full); its own bind (@ui/UiImageBind) is ui/BindImage([registry + ui/registry.owner], [registry + ui/registry.bind_base] + (id & 0xfffff), &ref) while [registry + ui/registry.bind_count] is not 0; ui/UiImageUnregister(registry, id); ui/UiRegistryDestroy(registry) (the app's teardown only; Kiln observes it, never calls it). Found on clients 26430625, 27054636, 27063612 and 27093864 (research-184, map-layer-design RE.md sections 5, 8 and 10; static reads, nothing run).",
   "symbols": {
     "ui/ImageUpload": {
-      "comment": "Upload(result, owner, &ref, 7, &access 0x400): queues a whole-image copy for the frame being built and answers where to write it ({u8* mapped, u64 bytes, u64 pitch}); a null mapped when the upload heap had no room (the copy is still queued). Called, never hooked",
+      "comment": "Upload(result, owner, &ref, 7, &access 0x400): queues a whole-image copy for the frame being built and answers where to write it; a null mapped when the upload heap had no room (the copy is still queued). The result is a 0x40-byte block (ui/upload.result_bytes) the caller must have room for: {u8* mapped +0, u64 bytes +8, u64 row pitch +0x10, u64 slice pitch +0x18, u64 total bytes +0x20, u32 width +0x28, u32 height +0x2c, u32 depth +0x30, then the image description's bytes +0x34, +0x35, +0x36 (word) and +0x38 (a byte); 0x39..0x3f never written}. Kiln reads the first three. Called, never hooked",
       "find": [
         {
           "pattern": "48 8B C4 48 89 58 18 48 89 70 20 55 57 41 54 41 56 41 57 48 8D 68 A9 48 81 EC F0 00 00 00 0F 29 70 C8 4C 8B FA 0F 29 78 B8 48 8B F1 41 0F B7 40 08"
@@ -122,6 +122,10 @@
       "value": 37,
       "comment": "VK_FORMAT_R8G8B8A8_UNORM in the image description's format byte (Worst Map's working choice; the game's own format table maps it 1:1)"
     },
+    "ui/upload.result_bytes": {
+      "value": 64,
+      "comment": "the bytes of the result block ui/ImageUpload fills through its first argument: its largest store is a byte at +0x38 on all four recorded clients, so 0x40 with the block's qword alignment. native_images.cpp keeps a buffer at least this big (kUploadRoom) and ready() turns native images off with a logged reason when this is missing or bigger (a smaller buffer let Upload's stores run over Kiln's stack frame, kiln#184); native_images_sigdb_test.py check 7 reads Upload's stores on each recorded build and requires exactly this"
+    },
     "ui/image.usage_tile": {
       "value": 70,
       "comment": "the description's usage byte 0x46: transfer dst (0x02, so Upload can write it) + sampled (0x04) + storage (0x40). native_images_sigdb_test.py checks the bit translation inside preview/VulkanCreateTexture"
@@ -162,7 +166,8 @@
         "ui/registry.bind_base",
         "ui/registry.owner",
         "ui/image.format_rgba8",
-        "ui/image.usage_tile"
+        "ui/image.usage_tile",
+        "ui/upload.result_bytes"
       ],
       "qualification": {
         "side": "client",
@@ -237,7 +242,7 @@
             }
           }
         ],
-        "runtime_requirement": "kiln.ui.native_image (native_images.cpp) requires one of these client SHAs (sigdb::qualified) as well as its anchors and these constants, render.gpu_frames (its clock) and the character preview's RecordFrame link (its pump); native_images_sigdb_test.py checks each pattern's uniqueness, these values, the UiImageBind pin's call target, the usage translation inside preview/VulkanCreateTexture and Upload's call of UploadHeapAlloc at +0xaf."
+        "runtime_requirement": "kiln.ui.native_image (native_images.cpp) requires one of these client SHAs (sigdb::qualified) as well as its anchors and these constants, render.gpu_frames (its clock) and the character preview's RecordFrame link (its pump); native_images_sigdb_test.py checks each pattern's uniqueness, these values, the UiImageBind pin's call target, the usage translation inside preview/VulkanCreateTexture, Upload's call of UploadHeapAlloc at +0xaf and the end of Upload's stores through its result (ui/upload.result_bytes)."
       }
     }
   }

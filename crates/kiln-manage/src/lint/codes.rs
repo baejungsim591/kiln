@@ -56,6 +56,7 @@ rules! {
     CLIENTS_VFX = "KL211", "clients-vfx", Error, "a new VFX or material needs \"clients\": \"mod\"";
     LOCALE_KEY = "KL212", "locale-key", Warning, "a locale file lacks texts the English file has, or has a key English lacks";
     REGISTRY_CLIENTS = "KL213", "registry-clients", Warning, "a registry-only pack's client requirement differs from its fields";
+    CHANGELOG_CURRENT = "KL214", "changelog-current", Info, "the changelog has no entry for the mod's own version";
 
     // KL3xx: ids, GUIDs and names
     DUPLICATE_GUID = "KL301", "duplicate-guid", Error, "a GUID defined twice in one mod";
@@ -128,6 +129,9 @@ rules! {
 
     // KL7xx: mods together
     DATA_CONFLICT = "KL701", "data-conflict", Warning, "two mods' data packs give one field of one game entry different values (the later mod wins)";
+
+    // KL8xx: the project's build setup
+    NUGET_SOURCE_MAPPING = "KL801", "nuget-source-mapping", Warning, "a Kiln.Sdk project whose nuget.config lets Kiln's packages come from nuget.org: none, no <clear />, or Kiln.* not mapped to a local folder only";
 
     // KL9xx: the linter itself
     NO_CATALOG = "KL901", "no-catalog", Info, "no game-data catalog: references to the game are not checked";

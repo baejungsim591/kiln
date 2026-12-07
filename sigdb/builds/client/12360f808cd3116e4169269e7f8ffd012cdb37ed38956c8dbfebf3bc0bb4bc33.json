@@ -19,7 +19,7 @@
   },
   "declared": {
     "symbols": 1940,
-    "constants": 2012,
+    "constants": 2013,
     "features": 431
   },
   "features": {
@@ -3548,6 +3548,7 @@
     "ui/ui.config": "0xc8",
     "ui/ui.ctx": "0x18",
     "ui/ui.data": "0xd0",
+    "ui/upload.result_bytes": "0x40",
     "ui/view.count": "0x10",
     "ui/view.durability": "0x18",
     "ui/view.durabilityMax": "0x1c",
@@ -7000,7 +7001,8 @@
         "ui/registry.bind_count": "static",
         "ui/registry.owner": "static",
         "ui/registry.pool": "static",
-        "ui/ui.ctx": "static"
+        "ui/ui.ctx": "static",
+        "ui/upload.result_bytes": "static"
       },
       "features": {
         "ui.native_images": "static"

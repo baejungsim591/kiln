@@ -58,6 +58,12 @@ internal sealed record ManifestTests(bool AutoRun, int TimeoutSeconds, string? F
 /// show it (kiln_manage::server::effects), and it never decides whether a mod loads.</summary>
 internal sealed record ManifestJoinEffects(IReadOnlyList<string> Changes, IReadOnlyDictionary<string, string> Description);
 
+/// <summary>One version's notes from the mod's <c>"changelog"</c> (<see cref="Manifest.ParseChangelog"/>): the version normalized
+/// (<c>1.2</c> is <c>1.2.0</c>), the release day as written (<c>yyyy-MM-dd</c>) or null, and the plain-text notes as written. Kiln.Host
+/// only reads and keeps it: Kiln.Ui's What's new shows it and ModInfo.Changelog hands it to mods; it never decides whether a mod loads.
+/// Defined here, not in Kiln.Api, because Kiln.Sdk compiles this file too.</summary>
+internal sealed record ManifestChangelogEntry(string Version, string? Date, IReadOnlyList<string> Notes);
+
 /// <summary>Where a mod's author publishes new versions (<c>"updates"</c>): a GitHub repository (<see cref="Repository"/>,
 /// <see cref="TagPattern"/>, <see cref="Asset"/>, <see cref="Channel"/>) or one file of a Nexus Mods page
 /// (<see cref="GameId"/>, <see cref="ModId"/>, <see cref="FileChainId"/>). Kiln.Host only reads and keeps it: the
@@ -100,6 +106,7 @@ internal sealed class Manifest
         "icon",  // 0.2.0-dev.32.2 UI: the mod's icon, a PNG in the mod folder (ParseIcon)
         "built",  // 0.2.0-dev.32.17: the UTC time Kiln.Sdk built the mod (artifact metadata, not game compatibility)
         "joinEffects",  // 0.2.0-dev.32.27: what the mod changes when players join (ParseJoinEffects); the launcher's asks read it
+        "changelog",  // since 0.2.0-dev.32.28: the mod's own notes per version (ParseChangelog); Kiln.Ui's What's new reads them
     ];
 
     /// <summary>The warning for a <c>"built"</c> that is not a UTC time (kiln-manage's manifest.rs has the same text).</summary>
@@ -193,6 +200,11 @@ internal sealed class Manifest
     /// <summary><c>"joinEffects"</c> (0.2.0-dev.32.27): what the mod says it changes when players join (<see cref="ParseJoinEffects"/>).
     /// Null when absent or not readable (a warning says why). Never decides whether the mod loads.</summary>
     public ManifestJoinEffects? JoinEffects { get; init; }
+
+    /// <summary><c>"changelog"</c> (since 0.2.0-dev.32.28): the mod's own notes per version, newest first, at most
+    /// <see cref="MaxChangelogEntries"/> entries (<see cref="ParseChangelog"/>). Empty when absent or not readable (a warning
+    /// says why). Never decides whether the mod loads.</summary>
+    public IReadOnlyList<ManifestChangelogEntry> Changelog { get; init; } = [];
 
     /// <summary>Non-fatal findings (unknown keys, odd values).</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
@@ -363,6 +375,10 @@ internal sealed class Manifest
             var (joinEffects, joinWarnings) = ParseJoinEffects(root);
             warnings.AddRange(joinWarnings);
 
+            // nor is "changelog": a mod whose notes Kiln can't read just has no What's new
+            var (changelog, changelogWarnings) = ParseChangelog(root, parsed);
+            warnings.AddRange(changelogWarnings);
+
             return new Manifest
             {
                 Id = id,
@@ -398,6 +414,7 @@ internal sealed class Manifest
                 Updates = updates,
                 Icon = icon,
                 JoinEffects = joinEffects,
+                Changelog = changelog,
                 Warnings = warnings,
             };
         }
@@ -623,6 +640,108 @@ internal sealed class Manifest
         }
         return into.ContainsKey("en");
     }
+
+    /// <summary>The most entries <c>"changelog"</c> may hold (the newest are kept).</summary>
+    public const int MaxChangelogEntries = 64;
+
+    /// <summary>The most notes one <c>"changelog"</c> entry may hold.</summary>
+    public const int MaxChangelogNotes = 30;
+
+    /// <summary>The longest note of a <c>"changelog"</c> entry, in characters (UTF-16 units).</summary>
+    public const int MaxChangelogNoteLength = 500;
+
+    /// <summary>The most characters (UTF-16 units) all notes of all kept <c>"changelog"</c> entries may hold together.</summary>
+    public const int MaxChangelogTotal = 32768;
+
+    /// <summary>The warning for a <c>"changelog"</c> that is not read (kiln_manage's manifest.rs has the same text).</summary>
+    internal static string ChangelogWarning(string why) =>
+        $"\"changelog\" is not read, so Kiln shows no notes for this mod's updates (the mod loads): {why}";
+
+    /// <summary>The warning for the <paramref name="n"/>th entry (1-based, as written) of <c>"changelog"</c> that is not read.</summary>
+    internal static string ChangelogEntryWarning(int n, string why) =>
+        $"\"changelog\" entry {n} is not read (the other entries are): {why}";
+
+    /// <summary>The warning for a <c>"changelog"</c> over its limits: only the newest entries are read.</summary>
+    internal const string ChangelogLimitWarning = "\"changelog\" has more than 64 entries or more than 32768 characters of notes: only the newest are read";
+
+    /// <summary>A day as <c>"changelog"</c> entries hold it (ASCII digits only, as manifest.rs reads it).</summary>
+    private static readonly Regex ChangelogDay = new(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>"changelog": a list of <c>{"version", "date", "notes"}</c> entries, the mod's own notes per version. Each element
+    /// is checked in the order written and the first rule it breaks drops that element alone, with one warning (the others are
+    /// still read); <paramref name="modVersion"/> is the manifest's own version, which no entry may exceed. The kept entries are
+    /// sorted newest first and cut to <see cref="MaxChangelogEntries"/> entries and <see cref="MaxChangelogTotal"/> characters of
+    /// notes (the newest stay). Absent or null: none and no finding. Anything that is not a list: none and the warning. The same
+    /// rules, order and texts as kiln_manage::manifest::parse_changelog; schema/fixtures/manifest/changelog*.json holds the cases
+    /// both readers are tested on. Never a reason to refuse a mod.</summary>
+    internal static (IReadOnlyList<ManifestChangelogEntry> Changelog, List<string> Warnings) ParseChangelog(JsonElement root, SemVersion modVersion)
+    {
+        if (!root.TryGetProperty("changelog", out var v) || v.ValueKind == JsonValueKind.Null) return ([], []);
+        if (v.ValueKind != JsonValueKind.Array)
+            return ([], [ChangelogWarning("it must be a list of entries such as {\"version\": \"1.2.0\", \"notes\": [\"what changed\"]}")]);
+        var warnings = new List<string>();
+        var kept = new List<(SemVersion Version, ManifestChangelogEntry Entry)>();
+        var n = 0;
+        foreach (var e in v.EnumerateArray())
+        {
+            n++;
+            var why = ChangelogEntry(e, modVersion, kept, out var version, out var entry);
+            if (why is not null) warnings.Add(ChangelogEntryWarning(n, why));
+            else kept.Add((version, entry!));
+        }
+        kept.Sort((a, b) => b.Version.CompareTo(a.Version));
+        var result = new List<ManifestChangelogEntry>();
+        var total = 0;
+        foreach (var (_, entry) in kept)
+        {
+            var size = entry.Notes.Sum(note => note.Length);
+            if (result.Count >= MaxChangelogEntries || total + size > MaxChangelogTotal)
+            {
+                warnings.Add(ChangelogLimitWarning);
+                break;
+            }
+            result.Add(entry);
+            total += size;
+        }
+        return (result, warnings);
+    }
+
+    /// <summary>One element of <c>"changelog"</c>: null and the entry when it is read, else the first rule it breaks.</summary>
+    private static string? ChangelogEntry(JsonElement e, SemVersion modVersion, List<(SemVersion Version, ManifestChangelogEntry Entry)> kept,
+        out SemVersion version, out ManifestChangelogEntry? entry)
+    {
+        version = default;
+        entry = null;
+        if (e.ValueKind != JsonValueKind.Object) return "it must be an object with \"version\" and \"notes\"";
+        if (!e.TryGetProperty("version", out var vv) || TextOf(vv) is not { } text || !SemVersion.TryParse(text, out version))
+            return "'version' must be a semantic version such as 1.2.0";
+        if (version > modVersion) return $"'version' {version} is newer than the mod's version {modVersion}";
+        string? date = null;
+        if (e.TryGetProperty("date", out var dv) && dv.ValueKind != JsonValueKind.Null)
+        {
+            date = TextOf(dv);
+            if (date is null || !ChangelogDay.IsMatch(date)
+                || !DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                return "'date' must be a day such as 2026-12-07";
+        }
+        var notes = new List<string>();
+        if (!e.TryGetProperty("notes", out var nv) || nv.ValueKind != JsonValueKind.Array || nv.GetArrayLength() is 0 or > MaxChangelogNotes)
+            return ChangelogNotesRule;
+        foreach (var item in nv.EnumerateArray())
+        {
+            if (TextOf(item) is not { } note || !ChangelogNoteOk(note)) return ChangelogNotesRule;
+            notes.Add(note);
+        }
+        var read = version;
+        if (kept.Any(k => k.Version.CompareTo(read) == 0)) return $"'version' {version} is listed twice";
+        entry = new ManifestChangelogEntry(version.ToString(), date, notes);
+        return null;
+    }
+
+    private const string ChangelogNotesRule = "'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters";
+
+    private static bool ChangelogNoteOk(string s) =>
+        !s.All(c => c is ' ' or '\t' or '\r' or '\n') && s.Length <= MaxChangelogNoteLength && !s.Any(IsJoinTextBad);
 
     /// <summary>"updates": a tagged union by <c>provider</c>, each provider with its own closed set of properties. Absent
     /// or null: no source and no finding. A value that breaks a rule: no source and the reason (the same rules, order

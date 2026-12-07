@@ -89,7 +89,7 @@ generated [../status.generated.md](../status.generated.md) (a snapshot of 2026-1
 
 ## Five-minute start
 ```sh
-dotnet new install Kiln.Templates --add-source <feed>       # once; <feed> = $KILN_OUT/nuget from managed/Kiln.Sdk/pack.sh
+dotnet new install <feed>/Kiln.Templates.<version>.nupkg  # once; <feed> = $KILN_OUT/nuget from managed/Kiln.Sdk/pack.sh (the file, never the name)
 dotnet new kiln-mod -n MyMod --feed <feed> --server ~/srv/enshrouded/labs/<lab> [--tests] [--services "Players;Chat"]
 cd MyMod
 dotnet build -t:KilnDeploy                                  # copies the mod into <server>/kiln/mods/my-mod

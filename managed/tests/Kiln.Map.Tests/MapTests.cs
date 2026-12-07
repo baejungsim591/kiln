@@ -89,6 +89,7 @@ public abstract class MapTestBase : IDisposable
         MapActionClient.ResetForTests();
         MapRuntime.ResetForTests();
         MapPopup.ResetForTests();
+        MapIdentity.SteamLookup = null;
         MapActionsLab.LabOverride = null;
         MapMenuModel.TestCaller = ("modA", "Mod A");
         MapRuntime.EnsureStarted();
@@ -102,6 +103,7 @@ public abstract class MapTestBase : IDisposable
         ClientArea.CursorOverride = null;
         MapRuntime.IsClientOverride = null;
         MapCalls.TestLog = null;
+        MapIdentity.SteamLookup = null;
         MapMenuModel.ResetForTests();
         MapRuntime.ResetForTests();
         MapPopup.ResetForTests();
@@ -571,6 +573,74 @@ public sealed class ActionTests : MapTestBase
         var no = await MapActionServer.Serve(Wire(), From(name: "Villain"), 1001);
         Assert.Equal(MapActionStatus.Refused, no.Status);
         Assert.Equal("heroes only", no.Reason);
+    }
+
+    // MapActionRequest.SteamId: the asker's SteamID64, read when the request is built from the connection's player (kiln.players
+    // says it for a live player), 0 when unknown. A mod needs no Players.Find(r.Player) of its own, which fails for a player
+    // who left while its handler waited.
+    private const ulong HeroSteam = 76561198000000042UL;
+
+    [Fact]
+    public async Task TheRequestCarriesTheAskersSteamIdForALivePlayerAndZeroForAnUnknownOne()
+    {
+        MapIdentity.SteamLookup = e => e.Value == 42 ? HeroSteam : 0;
+        var seen = new List<MapActionRequest>();
+        MapActions.Handle("act", MapPermission.AnyPlayer, r =>
+        {
+            seen.Add(r);
+            return MapActionResult.Done();
+        });
+        Assert.True((await MapActionServer.Serve(Wire(), From(), 1000)).Ok);
+        Assert.True((await MapActionServer.Serve(Wire(), From(7, "Stranger"), 1001)).Ok);
+        Assert.Equal(HeroSteam, seen[0].SteamId);
+        Assert.Equal(99ul, seen[0].AccountId);  // the game's account id is still its own field
+        Assert.Equal(0ul, seen[1].SteamId);
+        Assert.Equal("Stranger", seen[1].PlayerName);
+        // the permission check sees it too
+        MapActions.Handle("only", MapPermission.Custom(r => r.SteamId == HeroSteam ? null : "linked players only"), _ => MapActionResult.Done());
+        Assert.True((await MapActionServer.Serve(Wire(action: "only"), From(), 1002)).Ok);
+        Assert.Equal("linked players only", (await MapActionServer.Serve(Wire(action: "only"), From(7), 1003)).Reason);
+    }
+
+    [Fact]
+    public async Task TheSteamIdIsReadWhenTheRequestIsBuiltNotWhenTheHandlerLooksLater()
+    {
+        var present = true;
+        MapIdentity.SteamLookup = e => present && e.Value == 42 ? HeroSteam : 0;
+        var gate = new TaskCompletionSource();
+        ulong before = 1, after = 1;
+        MapActions.Handle("act", MapPermission.AnyPlayer, async r =>
+        {
+            before = r.SteamId;
+            await gate.Task;  // the player leaves while the handler waits (a load, a teleport)
+            after = r.SteamId;
+            Assert.Equal(0ul, MapIdentity.Steam(r.Player));  // what a mod's own Players.Find(r.Player) would say now
+            return MapActionResult.Done();
+        });
+        var run = MapActionServer.Serve(Wire(), From(), 1000);
+        present = false;
+        gate.SetResult();
+        Assert.True((await run).Ok);
+        Assert.Equal((HeroSteam, HeroSteam), (before, after));
+    }
+
+    [Fact]
+    public async Task AServiceThatCannotSayGivesZeroNotAFailedAction()
+    {
+        MapIdentity.SteamLookup = _ => throw new NotSupportedException("kiln.players is not on this build");
+        ulong steam = 1;
+        MapActions.Handle("act", MapPermission.AnyPlayer, r =>
+        {
+            steam = r.SteamId;
+            return MapActionResult.Done();
+        });
+        Assert.True((await MapActionServer.Serve(Wire(), From(), 1000)).Ok);
+        Assert.Equal(0ul, steam);
+        // nobody (no character yet) is refused before any lookup, as before
+        var asked = false;
+        MapIdentity.SteamLookup = _ => { asked = true; return HeroSteam; };
+        Assert.Equal(MapActionStatus.Refused, (await MapActionServer.Serve(Wire(), new MapSender(EntityId.None, "", 0, null, false), 1001)).Status);
+        Assert.False(asked);
     }
 
     [Fact]

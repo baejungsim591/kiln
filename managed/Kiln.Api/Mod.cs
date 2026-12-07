@@ -129,7 +129,18 @@ public sealed record ModInfo(string Id, string Name, string Version, string Dire
     /// Kiln's menus and the launcher show it. Since 0.2.0-dev.32.2.</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX033")]
     public string? Icon { get; init; }
+
+    /// <summary>The mod's notes per version from its <c>kiln.mod.json</c> <c>"changelog"</c>, newest first; empty when it has none or
+    /// none Kiln can read (kiln.log says why). Kiln's main menu shows the new entries once after the mod updates, and the Mods page
+    /// lists them all. Since 0.2.0-dev.32.28.</summary>
+    public IReadOnlyList<ModChangelogEntry> Changelog { get; init; } = [];
 }
+
+/// <summary>One version's notes from the mod's <c>kiln.mod.json</c> <c>"changelog"</c>. Since 0.2.0-dev.32.28.</summary>
+/// <param name="Version">The version, normalized (<c>1.2</c> is <c>1.2.0</c>).</param>
+/// <param name="Date">The release day as written (<c>yyyy-MM-dd</c>); null when the entry has none.</param>
+/// <param name="Notes">The notes as written, in order; plain text, one bullet each.</param>
+public sealed record ModChangelogEntry(string Version, string? Date, IReadOnlyList<string> Notes);
 
 /// <summary>Everything a mod gets from Kiln. One per loaded mod instance.</summary>
 public sealed class ModContext

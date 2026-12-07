@@ -5822,8 +5822,131 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.33",
+      "version": "0.2.0-dev.32.28",
       "status": "next",
+      "title": "Discord links, clearer refusals, chat and Keys fixes",
+      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game, and through-walls outlines no longer cost frame rate. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with a few small additions.",
+      "patch": true,
+      "features": [
+        {
+          "title": "No more crash the first time a mod puts a map layer on the map",
+          "text": "The first tile upload of a map layer (like Roads) gave the game's image upload too little room and took the game down. Layers now upload their tiles safely, and on a game build Kiln doesn't know it switches map layers off with a note in the log (kiln#184, thanks bisdat).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Through-walls outlines no longer cost frame rate",
+          "text": "Through-walls outlines, like Streamlined Logistics' chest highlights, no longer slow the game down: two outlined chests went from about 4 ms to a few microseconds per step in a Windows measurement (kiln#202, thanks Fuzen777). Outlines that use the plain box shape no longer make Kiln read the object's model every frame, so highlighting lots of chests that way costs even less.",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Building at a base with its chests linked is no longer refused",
+          "text": "Placing blocks at your base with its chests linked (for example Streamlined Logistics) is no longer refused for missing materials when the game's own count of the base comes up short (GitHub #204).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "The Discord Join buttons open the Discord app",
+          "text": "The Join and invite links after \"Send to Kiln support\" and on the Community page open the Discord app when you have it, instead of the web page. If one still opens the browser, the launcher log now says why.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Kiln support says why it turned a report down",
+          "text": "When Kiln support doesn't accept a report, the launcher shows its reason and says it isn't your connection, instead of \"isn't answering\". Your report is kept.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Chat commands work with mods that hook the game's chat",
+          "text": "Mods such as Radiance that hook the game's chat in front of Kiln stopped Kiln from seeing what you type, so //wand and /help never ran. Kiln now finds the game's own call behind them, and its chat history keeps the server's lines again.",
+          "area": "compat",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Greeneye mods' hooks run inside Kiln's own hook chain",
+          "text": "Kiln now runs Greeneye mods' hooks inside its own hook chain. Mods like Radiance, Unlock Map Markers, Hollow Halls Progression and Quick Deposit no longer hide your typed chat lines from Kiln's commands.",
+          "area": "compat",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Mods can tell planted crops from wild plants",
+          "text": "Kiln provides the framework for mods to tell crops you planted from wild plants of the same kind, and to notice when a crop is planted or grows (kiln#199). It works in a server's world.",
+          "area": "api",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
+          "title": "\"What's new\" after mod updates",
+          "text": "When a Kiln mod you have updates and its author wrote notes for the new version, the main menu shows them once, in one window for all the mods that updated. Every mod's notes are also on its Mods page under WHAT'S NEW, and you can turn the window off in Kiln settings (\"Mod changelogs\"). Mods only have notes once their authors add them.",
+          "area": "launcher",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
+          "title": "Mod lights can say how much they glow in fog",
+          "text": "Mod lights can now say how much they glow in fog and mist. Kiln adjusts one of the game's fog shaders while the game loads, and if anything about it fails the game's own shader is used. It is on by default with Kiln's overlay and can be turned off in kiln.json (kiln#203).",
+          "area": "api",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
+          "title": "Keys page: a draggable scroll bar and search",
+          "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR). A dialog that opens over a list's scroll bar no longer scrolls the list behind it when you click the dialog.",
+          "area": "launcher",
+          "kind": "improved",
+          "gamePending": true
+        },
+        {
+          "title": "A mod's own shroudtopia.dll is not Shroudtopia's loader",
+          "text": "Kiln no longer stands aside for a mod's own file named shroudtopia.dll, like the Russian voice mod's, so its F3 key keeps working with the mod switched on, and the support report no longer calls that a problem (kiln#201, thanks seredin084). A report also stops showing an old Shroudtopia step-aside as the last start's.",
+          "area": "compat",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Mods can look up game items by name on a ShroudForge start",
+          "text": "Mods that ask for an item, a template or a list of names while the game starts now get answers when the game runs through ShroudForge, as on a normal start (kiln#200, thanks Fuzen777).",
+          "area": "compat",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Spawn page: Level, Health and Damage",
+          "text": "Server owners can set a spawned creature's level, health and damage on the Admin Spawn page, as on Raids.",
+          "area": "servers",
+          "gamePending": true
+        },
+        {
+          "title": "Synced mod values reach a player after a gap",
+          "text": "A server mod's value on something removed and created again while a player's updates had a gap now reaches that player, and the server no longer logs a false \"stale component test\" warning after things are removed.",
+          "area": "servers",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Map actions know who clicked",
+          "text": "Kiln provides the framework for map-action mods to read the clicking player's Steam ID, even after they have left. Players see nothing new without a mod that uses it.",
+          "area": "api",
+          "groundwork": true
+        },
+        {
+          "title": "A warning for windows that don't choose their look",
+          "text": "Mod authors get a new build warning (KILN150) for a window or screen that doesn't say whether it uses the game look, which is what makes rebuilt mods come out about twice as large.",
+          "area": "api",
+          "kind": "improved"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0-dev.33",
+      "status": "planned",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [

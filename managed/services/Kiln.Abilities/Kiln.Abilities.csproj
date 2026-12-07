@@ -30,6 +30,8 @@
     <!-- gems: item catalog, item instances and sockets (Gems/) -->
     <ProjectReference Include="../Kiln.Items/Kiln.Items.csproj" Private="false" />
     <ProjectReference Include="../Kiln.World/Kiln.World.csproj" Private="false" />
+    <!-- Harvest: a node given as a planted crop's stage is Planted (Crops.IsPlanted) -->
+    <ProjectReference Include="../Kiln.Queries/Kiln.Queries.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Combat/Kiln.Combat.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Network/Kiln.Network.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Ui/Kiln.Ui.csproj" Private="false" />

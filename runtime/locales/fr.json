@@ -193,6 +193,14 @@
       "hidden": "{mod}   ·   absent du menu du jeu pour le moment"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "Nouveautés",
+      "whatsnew_all": "Afficher toutes les versions ({count})",
+      "whatsnew_less": "Afficher seulement la plus récente",
+      "whatsnew_after": "Afficher après les mises à jour"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "Chargé",
@@ -631,6 +639,10 @@
       "chat_log_mouse": "La touche du journal du chat ne peut pas être sur la souris ({key}) : il s'ouvre avec une touche ou un bouton de manette"
     }
   },
+  "keyspage": {
+    "search": "Rechercher par nom de mod",
+    "no_match": "Aucun mod ne correspond à la recherche."
+  },
   "network": {
     "on": "Le réseau de Kiln est actif : les mods peuvent communiquer entre ce jeu et un serveur Kiln.",
     "off": "Le réseau de Kiln ne tourne pas dans cette session.",
@@ -770,6 +782,21 @@
       "other": "{names} et {count} de plus"
     },
     "where": "Voir Mods dans le menu Kiln, ou la page Jouer du lanceur."
+  },
+  "changelog": {
+    "title": "Nouveautés",
+    "count": {
+      "one": "{count} mod mis à jour",
+      "other": "{count} mods mis à jour"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "one": "et {count} version plus ancienne : voir ce mod sur la page Mods",
+      "other": "et {count} versions plus anciennes : voir ce mod sur la page Mods"
+    },
+    "mute": "Ne plus afficher les nouveautés de ce mod",
+    "close": "Compris",
+    "where": "Désactive Nouveautés pour tous les mods dans les réglages de Kiln, sur la page Mods."
   },
   "refusal": {
     "server": "Le serveur a refusé ce jeu.",

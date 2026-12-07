@@ -282,6 +282,7 @@ internal static partial class Compiler
             Not("light.brightness", light.Brightness, 0);
             Not("light.lifetime", light.Lifetime, 0);
             Between("light.flicker", light.Flicker, 0, 1);
+            Between("light.fog", light.Fog, 0, 1);
         }
     }
 }

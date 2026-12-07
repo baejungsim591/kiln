@@ -90,7 +90,7 @@ namespace DocSnippets.docs_services_map_5
     {
         public async Task Run()
         {
-#line 257 "docs/kiln/services/map.md"
+#line 259 "docs/kiln/services/map.md"
 // a server-only mod (side "server")
 MapActions.Handle("place-altar", MapPermission.AnyOf(MapPermission.Admin, MapPermission.Node("mymod.place")),
     r => MapActionResult.Done("A Flame Altar was placed"));
@@ -116,7 +116,7 @@ namespace DocSnippets.docs_services_map_6
     {
         public async Task Run()
         {
-#line 327 "docs/kiln/services/map.md"
+#line 329 "docs/kiln/services/map.md"
 var teleport = MapMenu.AddProvider(MapScope.Ground, click =>
 [
     new MapMenuEntry("Teleport here")
@@ -147,7 +147,7 @@ namespace DocSnippets.docs_services_map_7
     {
         public async Task Run()
         {
-#line 373 "docs/kiln/services/map.md"
+#line 375 "docs/kiln/services/map.md"
 var opened = await Map.Open();
 if (opened.Ok)
 {
@@ -171,7 +171,7 @@ namespace DocSnippets.docs_services_map_8
     {
         public async Task Run()
         {
-#line 407 "docs/kiln/services/map.md"
+#line 409 "docs/kiln/services/map.md"
 if (MapFog.CanRead && MapFog.Read(here, 256) is { } near)   // on the game's main thread
     Log.Info($"explored round you: {near.ExploredFraction():P0}");
 
@@ -189,7 +189,7 @@ namespace DocSnippets.docs_services_map_9
     {
         public async Task Run()
         {
-#line 449 "docs/kiln/services/map.md"
+#line 451 "docs/kiln/services/map.md"
 if (!Map.CanSetZoomSteps) return;
 var steps = Map.SetZoomSteps(0.5f, 1f, 2f, 4f, 8f, 16f, 32f, 64f);   // farther out and closer in than the game's
 // keep it while the mod wants them: steps.Dispose() (or the mod's unload) gives the game's own steps back
@@ -211,7 +211,7 @@ namespace DocSnippets.docs_services_map_10
     {
         public async Task Run()
         {
-#line 469 "docs/kiln/services/map.md"
+#line 471 "docs/kiln/services/map.md"
 if (!MapGameMarkers.RulesAvailable) return; // MapGameMarkers.RulesUnavailableReason says why (also guards the rows)
 var rules = MapGameMarkers.SetRules(
     MapGameMarkerRule.Hide(chestType),                              // types of the game's icon catalog (Markers.Icons)
@@ -229,7 +229,7 @@ namespace DocSnippets.docs_services_map_11
     public static class MyTiles { public static IEnumerable<(ulong Key, MapWorldBounds Bounds)> Visible(MapWorldBounds visible, double pixelsPerMetre) => []; public static void PaintLater(ulong generation, ulong key) { } }
     public sealed partial class Snippet : Mod
     {
-#line 615 "docs/kiln/services/map.md"
+#line 617 "docs/kiln/services/map.md"
 MapLayer? roads;
 public override void OnLoad()
 {

@@ -79,7 +79,7 @@ test.describe("AdminHost.creatureBrowse", () => {
     await expect(line1.getByRole("textbox", { name: "Level", exact: true })).toHaveValue("");
   });
 
-  test("the Spawn page: by GUID, no strength; the creature is spawned by its GUID", async ({ page }) => {
+  test("the Spawn page: by GUID; Browse puts the creature and its strength in the form; the op gets them", async ({ page }) => {
     await host(page, { ...B, level: 50, health: 9 });
     const kap = await kapServer(page);
     await page.goto(HARNESS("spawn"));
@@ -87,9 +87,16 @@ test.describe("AdminHost.creatureBrowse", () => {
     await expect(box).toBeVisible(LOAD);
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await expect(box).toHaveValue("Creature B", LOAD);
-    expect(await asked(page)).toEqual([{ byGuid: true, hasStrength: false }]);
+    // since 0.2.0-dev.32.28 the Spawn page has Level, Health and Damage: the browser is told so
+    expect(await asked(page)).toEqual([{ byGuid: true, hasStrength: true }]);
+    await expect(page.getByRole("textbox", { name: "Level", exact: true })).toHaveValue("50");
+    await expect(page.getByRole("textbox", { name: "Health", exact: true })).toHaveValue("9");
+    await expect(page.getByRole("textbox", { name: "Damage", exact: true })).toHaveValue("");
     await page.getByRole("button", { name: "Spawn", exact: true }).click();
-    await expect.poll(() => kap.frames.filter((f) => f.t === "req" && f.op === "spawn").map((f) => (f.args as { guid: string }).guid)).toEqual([B.guid]);
+    await expect.poll(() => kap.frames.filter((f) => f.t === "req" && f.op === "spawn").map((f) => f.args)).toEqual([
+      expect.objectContaining({ guid: B.guid, count: 1, level: 50, health: 9 }),
+    ]);
+    expect((kap.frames.find((f) => f.t === "req" && f.op === "spawn")!.args as Record<string, unknown>).damage).toBeUndefined();
   });
 
   test("Spawn recovers a name in Browse's GUID field and explains an answer with no template id", async ({ page }) => {

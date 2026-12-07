@@ -780,7 +780,9 @@ internal static unsafe class ItemIcons
             Free = FreeNative;
             Session = () => ClientEvents.Session;
             ImageState = UiNative.ImageState;
-            Synchronous = false;
+            // the tests never start the worker: a thread that stays for the whole test process takes queued icons from the test
+            // that loads on its own thread and calls whatever seams the test in progress has set
+            Synchronous = true;
         }
     }
 }

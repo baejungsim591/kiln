@@ -340,9 +340,23 @@ int main() {
         CHECK((building() == std::map<uint32_t, uint32_t>{{STONE, 35}, {WOOD, 4}}));  // nowhere: every building link
         player_placed = true; g_build_dirty.store(true); build_cache_refresh(5);
         CHECK((building() == std::map<uint32_t, uint32_t>{{STONE, 5}}));              // in the base: BUILD is the base's count
-        CHECK(look(0,10,5,40)==10 && logged("refused: short count: bag 5 + base 10 + linked 5, needs 40"));
-        CHECK(look(0,10,5,20)==15);                                                     // BUILD2's 5 stone still count
-        material=WOOD;CHECK(look(0,0,0,4)==0);material=STONE;                          // BUILD's wood is the base's now
+        // the game's base count holds BUILD (30 stone, 4 wood): the links add BUILD2's 5 stone only, never BUILD's again
+        CHECK(look(0,30,5,41)==30 && logged("refused: short count: bag 5 + base 30 + linked 5, needs 41"));
+        CHECK(look(0,30,5,40)==35);                                                     // BUILD2's 5 stone still count
+        material=WOOD;CHECK(look(0,4,0,5)==4);material=STONE;                          // BUILD's 4 wood are the base's 4
+        // GitHub #204: the server world's base count is the base at the cursor, and it can be 0 (or less than BUILD holds)
+        // while the player stands in the base: BUILD's links count for what that count does not hold, with one line
+        CHECK(look(0,0,5,40)==35 && logged("counts the building links: bag 5 + base 0 + linked 35, needs 40") &&
+              logged("base count at the cursor for item 0x00000077 (player 1) is 0, below the 30 held by the building links"));
+        CHECK(look(0,10,5,40)==35);                                                     // 10 of BUILD's 30 in the count
+        material=WOOD;CHECK(look(0,0,0,4)==4);material=STONE;                          // BUILD's 4 wood, the count 0
+        CHECK(look(0,0,5,41)==0 && logged("refused: short count: bag 5 + base 0 + linked 35, needs 41"));  // 40 < 41
+        {   // review of #204: a second building link to BUILD still counts BUILD once
+            const uint64_t b3 = add(BUILD, KILN_CRAFT_SOURCE_BUILDING, 1, {STONE});
+            g_build_dirty.store(true); build_cache_refresh(5);
+            CHECK(b3 && look(0,0,5,40)==35 && look(0,0,5,41)==0);
+            t_remove_source(10, b3); g_build_dirty.store(true); build_cache_refresh(5);
+        }
         in_base = false; g_build_dirty.store(true); build_cache_refresh(6);
         CHECK((building() == std::map<uint32_t, uint32_t>{{STONE, 35}, {WOOD, 4}}));  // in no base: every link again
         CHECK(look(0,10,5,40)==45);

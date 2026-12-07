@@ -10,6 +10,8 @@ mkdir -p "$out"
 bash "$here/run-window-constraints.sh"
 # window_state and the ImGui behaviour window docking relies on (GitHub issue 149)
 bash "$here/run-window-state.sh"
+# is_window_hovered, the answer the scroll rail asks at a press (0.2.0-dev.32.28)
+bash "$here/run-window-hover.sh"
 # Kiln's graphics tools: the frame cap's pacing, kiln.json "graphics", the DLSS render size, when they step aside, NGX's
 # parameter slots (frame_pacer.h, graphics_settings.h, graphics_aside.h, ngx_param.h): plain logic
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/../../../third_party" "$here/graphics_test.cpp" -o "$out/graphics_test"
@@ -99,6 +101,20 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/guard_
 # the overlay's mode, and the player's kiln.json ui.overlay switch (overlay_mode.h, overlay_setting.h)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/../../../third_party" "$here/overlay_mode_test.cpp" -o "$out/overlay_mode_test"
 "$out/overlay_mode_test"
+# the fog shader patch (kiln#203; fog_patch.h): the SPIR-V matcher and rewriter on the fixture stand-in for the game's populate
+# pass, its refusals, Kiln's own modules, truncations and mutations, the scale it computes; spirv-val on the patched fixture
+bash "$here/fog_patch_test.sh"
+# the fog patch's Vulkan hooks (fog_shader.cpp) over a fake driver: the patched module and pipeline, the fallbacks when the driver
+# refuses either, the crash marker and the off list, the switches (fog_shader_test.cpp)
+bash "$here/fog_shader_test.sh"
+# the same patcher on every shader module of the installed game (read only, through tools/kfc): exactly one is patched, the
+# fog volume's populate pass, and it validates (fog_patch_game_test.py; skipped without KILN_GAME). fog_patch_gpu.py compiles it
+# and dispatches the fixture on a GPU (skipped without a Vulkan device; run by hand, this suite takes no GPU)
+if [[ -n ${KILN_GAME:-} ]]; then
+    PYTHONDONTWRITEBYTECODE=1 KILN_OUT=$KILN_OUT python3 -I "$here/fog_patch_game_test.py"
+else
+    echo "SKIP fog patch on the game's shaders: supply KILN_GAME (a game folder, read only)"
+fi
 # which present queue the overlay draws on, queues handed out while the device is made, one present's semaphores
 # (vk_present.h, inbox 80)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined "$here/vk_present_test.cpp" -o "$out/vk_present_test"

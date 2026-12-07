@@ -17,6 +17,8 @@
     <ProjectReference Include="../Kiln.Markers/Kiln.Markers.csproj" Private="false" />
     <!-- map actions' transport (kiln:map) and the client's state (hosting, the local player, the main thread) -->
     <ProjectReference Include="../Kiln.Network/Kiln.Network.csproj" Private="false" />
+    <!-- MapActionRequest.SteamId (Players.Find) -->
+    <ProjectReference Include="../Kiln.Players/Kiln.Players.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Client/Kiln.Client.csproj" Private="false" />
     <!-- MapPermission.Admin and MapPermission.Node -->
     <ProjectReference Include="../Kiln.Permissions/Kiln.Permissions.csproj" Private="false" />

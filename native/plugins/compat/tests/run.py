@@ -132,6 +132,14 @@ class Game:
         self.expect(not fails, f"no failed checks for {tag}: {fails}")
         self.expect(len(oks) >= minimum, f"{tag}: at least {minimum} checks passed (got {len(oks)})")
 
+    def links(self):
+        """The raw links the host's kiln.hooks stand-in placed: [{owner, label, priority, newest_first}, ...]."""
+        rows = []
+        for line in self.log.splitlines():
+            if "RESULT hooks_link " in line:
+                rows.append(dict(kv.split("=", 1) for kv in line.split("RESULT hooks_link ", 1)[1].split(" ")))
+        return rows
+
     def mod_status(self, engine, mod_id, key="id"):
         for m in self.state(engine).get("mods", []):
             if m.get(key) == mod_id:
@@ -147,6 +155,22 @@ def greeneye_mod(g, folder, mod_id, dll_src, side="both", api=2, enabled=True, d
 
 
 # ---------------------------------------------------------------------------------------------------- greeneye ------
+def greeneye_in_chain(g, mod_id, links, owned=None):
+    """A Greeneye mod's entry hooks are raw links of its own owner in kiln.hooks' chain: priority 1 and newest first (as every
+    hosted engine's mod links), label greeneye:<id>. `owned`: its hook sites in all (the redirected call is not one)."""
+    mine = [l for l in g.links() if l.get("label") == f"greeneye:{mod_id}"]
+    g.expect(len(mine) == links, f"{mod_id}: {links} link(s) in kiln.hooks' chain: {g.links()}")
+    g.expect(all(l.get("owner") == f"greeneye:{mod_id}" and l.get("priority") == "1" and l.get("newest_first") == "1" for l in mine),
+             f"{mod_id}: its own owner, priority 1, newest first: {mine}")
+    g.expect(g.result("hooks_raw_links") == str(len(g.links())) and g.result("hooks_unordered") == "0",
+             f"every link asks for priority 1 and newest-first: {g.result('hooks_raw_links')}/{g.result('hooks_unordered')}")
+    st = [m for m in g.state("greeneye").get("mods", []) if m.get("id") == mod_id]
+    g.expect(st and st[0].get("chained") == links, f"state: {mod_id} chained {links}: {st}")
+    if owned is not None:
+        g.expect(st and st[0].get("hooks") == owned, f"state: {mod_id} owns {owned} hook sites: {st}")
+    g.has(f"{mod_id.upper()}: {links} hook(s) in Kiln's hook chain")
+
+
 def greeneye_legacy_client():
     g = Game("greeneye-legacy-client")
     greeneye_mod(g, "greeneye/gtest", "gtest", "greeneye_test.dll")
@@ -177,6 +201,7 @@ def greeneye_legacy_client():
     g.expect(g.mod_status("greeneye", "gserver") == "skipped", "state: gserver skipped")
     st = g.state("greeneye")
     g.expect(any(m.get("id") == "gtest" and m.get("hooks") == 2 for m in st.get("mods", [])), "state: gtest owns 2 hook sites")
+    greeneye_in_chain(g, "gtest", 1, owned=2)  # the entry hook; the redirected call keeps its own thunk
     # the engine's word for the launcher's Engines page, the in-game Mods page and the support report (it said "?")
     g.expect((st.get("status"), st.get("started"), st.get("failed")) == ("running", 1, 3), f"state: status running, 1 started, 3 failed: {st}")
     # the start it is of, as boot.json names it (the support report compares the two; the times say nothing)
@@ -197,6 +222,7 @@ def greeneye_profile_server():
     g.has("side=2 hotReload=0")
     g.lacks("GOTHER")
     g.expect(g.result("gt_target") == "1005", "gt_target hooked once")
+    greeneye_in_chain(g, "gtest", 1)
     return g
 
 
@@ -220,7 +246,31 @@ def greeneye_hot_reload_server():
     st = g.state("greeneye")
     g.expect(any(m.get("id") == "gtest" and m.get("generation") == 2 and m.get("hooks") == 2 for m in st.get("mods", [])),
              "state: generation 2, still 2 hook sites")
+    greeneye_in_chain(g, "gtest", 1, owned=2)  # the reload bound the same place again: no second link
     return g
+
+
+def greeneye_hooks_unavailable():
+    """kiln.hooks cannot take the hook (every target slot used, or the detour refused): Greeneye's own jump, and the mod works."""
+    combined = None
+    for flag, why in (("--hooks-full", "kiln.hooks has no free target slot"), ("--hooks-refuse", "kiln.hooks refused it")):
+        g = Game("greeneye-hooks-" + flag[8:])
+        greeneye_mod(g, "greeneye/gtest", "gtest", "greeneye_test.dll")
+        g.run(g.plugin("kiln-greeneye.dll"), 300, flag)
+        g.checks_pass("greeneye:gtest", 18)
+        g.expect(g.result("gt_target") == "1005", f"{flag}: the hook still works (Greeneye's own jump): {g.result('gt_target')}")
+        g.expect(g.result("hooks_raw_links") == "0" and not g.links(), f"{flag}: no link in the chain")
+        g.expect("live_patched=yes" in g.log, f"{flag}: the live bytes are Greeneye's jump")
+        g.has("GTEST: 0 hook(s) in Kiln's hook chain, 1 with Greeneye's own jump (" + why)
+        st = [m for m in g.state("greeneye").get("mods", []) if m.get("id") == "gtest"]
+        g.expect(st and st[0].get("chained") == 0 and st[0].get("hooks") == 2, f"{flag}: state: nothing chained, 2 hook sites: {st}")
+        if flag == "--hooks-refuse":
+            g.expect(g.result("hooks_refused") not in (None, "0"), f"{flag}: the registry was asked: {g.result('hooks_refused')}")
+        if combined is None:
+            combined = g
+        else:
+            combined.failures += [g.name + ": " + f for f in g.failures]
+    return combined
 
 
 def greeneye_aside():
@@ -541,7 +591,7 @@ def shroudtopia_eml_entry_with_a_module():
 def shroudtopia_aside():
     g = Game("shroudtopia-aside")
     g.dll("shroudtopia_test.dll", "mods/shroudtopia_test.dll")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
     g.has("kiln-shroudtopia steps aside: Shroudtopia's loader is loaded")
     g.lacks("Registered mod")
@@ -551,9 +601,23 @@ def shroudtopia_aside():
 def idle_without_mods():
     g = Game("idle-without-mods")
     g.put("mods/emlmod/mod.json", {"id": "emlmod"})  # someone else's mod folder
-    g.run(g.plugin("kiln-shroudtopia.dll"), 300)
+    # the file of an earlier start, in which Shroudtopia's loader ran (kiln#201): an idle start has to replace it, or the
+    # support report reads that old step-aside as the last start's
+    g.put("kiln/state/shroudtopia.json", {"format": 1, "plugin": "kiln-shroudtopia", "steppedAside": True,
+                                          "steppedAsideReason": "Shroudtopia's loader is loaded (old.dll)", "updatedUnixMs": 1, "mods": []})
+    # the state file as it is 100 ms into the run: the game ends without unloading plugins, so what unload writes is not what a
+    # player's report reads
+    g.run(g.plugin("kiln-shroudtopia.dll"), 300, "--at", "100", "--copy", "kiln\\state\\shroudtopia.json", "state-in-run.json")
     g.has("kiln-shroudtopia 1.0.0: no Shroudtopia mods")
     g.expect(not os.path.exists(g.p("kiln", "config", "shroudtopia")), "no settings file written")
+    try:
+        with open(g.p("state-in-run.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    g.expect(st.get("steppedAside") is False and not st.get("steppedAsideReason"), f"idle state: not stepped aside ({st.get('steppedAside')})")
+    g.expect(st.get("status") == "idle" and "no Shroudtopia mods" in st.get("reason", ""), f"idle state: status idle, why ({st.get('status')}, {st.get('reason')})")
+    g.expect(st.get("mods") == [] and st.get("updatedUnixMs", 0) > 1, "idle state: rewritten for this start")
     g2 = Game("idle-without-mods-greeneye")
     g2.run(g2.plugin("kiln-greeneye.dll"), 200)
     g2.has("kiln-greeneye 1.0.0: no Greeneye mods")
@@ -713,7 +777,7 @@ def greeneye_hot_factory_faults():
 def shroudtopia_late_loader():
     g = Game("shroudtopia-late-loader")
     g.dll("shroudtopia_test.dll", "mods/test.dll")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 500, "updateDelay": 50})
     g.run(g.plugin("kiln-shroudtopia.dll"), 900, "--load-at", "100", "shroudtopia.dll")
     g.expect(g.result("late_loader") == "ok", "late real loader stand-in loaded")
@@ -835,6 +899,8 @@ def greeneye_chaining():
         g.checks_pass("greeneye:b", 25)
         g.expect(g.result("gt_target") == str(2005 + (7 if prehook else 0)), "both Greeneye hooks and host safetyhook chain")
         g.expect(g.result("gt_caller") == "208", "both call redirects chain")
+        greeneye_in_chain(g, "a", 1)
+        greeneye_in_chain(g, "b", 1)  # the newest runs first: both are links on the one function
         if prehook:
             g.expect(g.result("prehook") == "ok", "host safetyhook installed")
         if combined is None:
@@ -1131,7 +1197,7 @@ def shroudtopia_aside_profile():
     g.put("mods/sa/mod.json", {"id": "sa"})
     g.dll("shroudtopia_test.dll", "mods/sa/sa.dll")
     marker(g, "mods/sa", "shroudtopia", "sa")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.profile({"shroudtopia": [{"id": "sa", "path": winpath(g.p("library/sa"))}, {"id": "sb", "path": winpath(g.p("library/sb"))},
                                {"id": "soff", "path": winpath(g.p("library/soff")), "enabled": False}]})
     g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
@@ -1152,10 +1218,17 @@ def emf_aside_profile():
     g.profile({"emf": [{"id": "ea", "path": winpath(g.p("library/ea"))}, {"id": "eb", "path": winpath(g.p("library/eb"))},
                        {"id": "ec", "path": winpath(g.p("library/ec")), "enabled": False}]})
     g.run(g.plugin("kiln-emf.dll"), 300, "--load", "emf_core.dll")
-    g.has("kiln-emf steps aside")
-    expect_aside(g, "emf", "ea", "eb", "ec", "disabled", key="profileId")
-    a = mods_by(g, "emf", "profileId", "ea")
-    g.expect(a and "enabled=0" in a[0].get("reason", ""), f"emf: own-loader reason says EMF's switch is off: {a}")
+    # emf-nochain (17479e56): kiln-emf never steps aside for EMF's loader; it says so and hosts every profile entry itself,
+    # from the Library folder (the fixture has no mod DLLs, so the entries that are on show up "rejected", not own-loader)
+    g.has("EMF's own loader is not needed: Kiln runs EMF mods itself")
+    g.lacks("kiln-emf steps aside")
+    g.expect(g.state("emf").get("steppedAside") is False, "emf: not stepped aside")
+    for pid, status in (("ea", "rejected"), ("eb", "rejected"), ("ec", "disabled")):
+        m = mods_by(g, "emf", "profileId", pid)
+        g.expect(len(m) == 1 and m[0].get("status") == status and m[0].get("folder", "").endswith("library\\" + pid),
+                 f"emf: {pid} is hosted from the Library, {status}: {m}")
+        g.lacks(f"profile mod {pid}: own-loader")
+        g.lacks(f"profile mod {pid}: not-loaded")
     return g
 
 
@@ -1174,20 +1247,16 @@ def emf_aside_hand_copy():
                        {"id": "other-lib", "path": winpath(g.p("library/other-lib"))},
                        {"id": "nowhere", "path": winpath(g.p("library/nowhere"))}]})
     g.run(g.plugin("kiln-emf.dll"), 300, "--load", "emf_core.dll")
-    g.has("kiln-emf steps aside")
-    m = mods_by(g, "emf", "profileId", "lua")
-    g.expect(len(m) == 1 and m[0].get("status") == "own-loader", f"lua: own-loader: {m}")
-    g.expect(m and "emf\\mods\\lua" in m[0].get("reason", "") and "not Kiln's" in m[0].get("reason", "")
-             and "EMF loads that copy" in m[0].get("reason", "") and "the profile has 1.39.0" in m[0].get("reason", ""),
-             f"lua: the reason names the hand copy: {m}")
-    g.expect(m and m[0].get("folder", "").endswith("emf\\mods\\lua"), f"lua: folder is the copy that runs: {m}")
-    g.expect("[I] [emf] profile mod lua: own-loader" in g.log, "lua: an info line")
-    g.lacks("profile mod lua: not-loaded")
-    o = mods_by(g, "emf", "profileId", "other-lib")
-    g.expect(len(o) == 1 and o[0].get("status") == "not-loaded" and "holding another mod (squatter)" in o[0].get("reason", ""),
-             f"other-lib: the folder in the way is named: {o}")
-    n = mods_by(g, "emf", "profileId", "nowhere")
-    g.expect(len(n) == 1 and n[0].get("status") == "not-loaded" and "Kiln's Library" in n[0].get("reason", ""), f"nowhere: not-loaded: {n}")
+    # emf-nochain (17479e56): no own loader runs the hand copy any more. Kiln hosts the profile entries from the Library
+    # (the fixture has no mod DLLs, so they show up "rejected"), and the hand copy in emf\mods is not the profile entry
+    g.has("EMF's own loader is not needed: Kiln runs EMF mods itself")
+    g.lacks("kiln-emf steps aside")
+    for pid in ("lua", "other-lib", "nowhere"):
+        m = mods_by(g, "emf", "profileId", pid)
+        g.expect(len(m) == 1 and m[0].get("status") == "rejected" and m[0].get("folder", "").endswith("library\\" + pid),
+                 f"{pid}: hosted from the Library, not the hand copy: {m}")
+        g.lacks(f"profile mod {pid}: own-loader")
+        g.lacks(f"profile mod {pid}: not-loaded")
     return g
 
 
@@ -1304,6 +1373,51 @@ def kiln_files_not_a_loader():
     return combined
 
 
+def shroudtopia_pdb_path_not_a_loader():
+    """A DLL in the game folder whose only mention of Shroudtopia is the build path in its debug directory (a mod built in
+    a folder with that name, or a test DLL built under a lane's name) is not Shroudtopia's loader: the adapter loads the
+    mods. The same marker as file text still is one (shroudtopia-renamed-loader, kiln-files-not-a-loader)."""
+    g = Game("shroudtopia-pdb-path")
+    g.dll("shroudtopia_test.dll", "mods/test.dll")
+    g.dll("pdbpath.dll", "builder.dll")
+    g.expect(b"shroudtopia" in open(g.p("builder.dll"), "rb").read().lower(), "the fixture's build path names Shroudtopia")
+    g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 0, "updateDelay": 50,
+                                                  "mods": {"Kiln Test Mod": TEST_MOD_CONFIG}})
+    g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "builder.dll")
+    g.has("[host] preloaded builder.dll ok")
+    g.expect(g.state("shroudtopia").get("steppedAside") is not True, "not stepped aside for a build path")
+    g.lacks("steps aside")
+    g.has("Registered mod: Kiln Test Mod")
+    return g
+
+
+def shroudtopia_plain_dll_not_a_loader():
+    """A shroudtopia.dll is Shroudtopia's loader by its contents, not its name: the RU voice mod (Nexus 174) ships its own
+    shroudtopia.dll (F3, a SoundStart hook), whose text names neither CreateModInstance, Shroudtopia nor Shroudweave
+    (kiln#201). Loaded, it never makes the adapter step aside: the mods load, and with no mods the adapter idles. The
+    same name with the loader's text (shroudtopia-aside, shroudtopia-late-loader, shroudtopia-aside-profile) still does."""
+    g = Game("shroudtopia-plain-dll")
+    g.dll("shroudtopia_test.dll", "mods/test.dll")
+    g.dll("dummy.dll", "shroudtopia.dll")
+    g.expect(b"createmodinstance" not in open(g.p("shroudtopia.dll"), "rb").read().lower(), "the fixture's text lacks the entry point")
+    g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 0, "updateDelay": 50,
+                                                  "mods": {"Kiln Test Mod": TEST_MOD_CONFIG}})
+    g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
+    g.has("[host] preloaded shroudtopia.dll ok")
+    g.expect(g.state("shroudtopia").get("steppedAside") is not True, "not stepped aside for a plain shroudtopia.dll")
+    g.lacks("steps aside")
+    g.has("Registered mod: Kiln Test Mod")
+    # the voice mod's player has no Shroudtopia mods: nothing to load, so the adapter is idle, not stepped aside
+    g2 = Game("shroudtopia-plain-dll-no-mods")
+    g2.dll("dummy.dll", "shroudtopia.dll")
+    g2.run(g2.plugin("kiln-shroudtopia.dll"), 300, "--load", "shroudtopia.dll")
+    g2.has("[host] preloaded shroudtopia.dll ok")
+    g2.has("kiln-shroudtopia 1.0.0: no Shroudtopia mods")
+    g2.lacks("steps aside")
+    g.failures += [g2.name + ": " + f for f in g2.failures]
+    return g
+
+
 def wine_builtin_not_a_loader():
     """Under Wine, a native loader in the game folder under a builtin's name (winmm.dll) does not run without a DLL
     override, yet Wine's builtin reports that path: the adapters must not stand aside for it. With winmm=n it runs, and
@@ -1331,7 +1445,7 @@ def wine_builtin_not_a_loader():
 
 
 SCENARIOS = {f.__name__.replace("_", "-"): f for f in [
-    greeneye_legacy_client, greeneye_profile_server, greeneye_hot_reload_server, greeneye_aside, greeneye_nomods,
+    greeneye_legacy_client, greeneye_profile_server, greeneye_hot_reload_server, greeneye_hooks_unavailable, greeneye_aside, greeneye_nomods,
     flame_legacy, flame_profile, flame_reads_from, flame_manifest_id_differs, flame_aside,
     shroudtopia_legacy_server, shroudtopia_hooks_full, shroudtopia_hooks_refused, shroudtopia_profile_client, shroudtopia_with_an_eml_part, shroudtopia_eml_entry_with_a_module, shroudtopia_aside, idle_without_mods,
     invalid_profiles, path_boundaries, flame_dllmain_fault, flame_fault_running, flame_lifetime, flame_late_loader, flame_dependency_loader,
@@ -1340,7 +1454,7 @@ SCENARIOS = {f.__name__.replace("_", "-"): f for f in [
     greeneye_chaining, greeneye_lifetime, ancestor_symlinks, greeneye_hot_callback_faults,
     greeneye_manifest_bounds, shroudtopia_loader_named_mod, greeneye_default_dll_profile,
     greeneye_aside_profile, greeneye_aside_player_copy, flame_aside_profile, shroudtopia_aside_profile, emf_aside_profile, emf_aside_hand_copy, copy_dedupe,
-    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_preloaded_by_other_loader,
+    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_pdb_path_not_a_loader, shroudtopia_plain_dll_not_a_loader, shroudtopia_preloaded_by_other_loader,
     shroudtopia_copy_preloaded_by_other_loader, shroudtopia_original_code]}
 
 

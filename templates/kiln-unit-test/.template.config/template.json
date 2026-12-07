@@ -74,17 +74,5 @@
       "value": "(feed != \"\")"
     }
   },
-  "sources": [
-    {
-      "modifiers": [
-        {
-          "condition": "(!hasFeed)",
-          "exclude": [
-            "nuget.config"
-          ]
-        }
-      ]
-    }
-  ],
   "postActions": []
 }

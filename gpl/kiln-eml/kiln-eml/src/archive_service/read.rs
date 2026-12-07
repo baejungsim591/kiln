@@ -59,7 +59,13 @@
 //!   under 4 GiB; 8 MiB as EML writes them). ShroudForge keeps the same cache, but closes its reader after the startup
 //!   publication; a runtime (PUBLISHED) generation here keeps it as long as the generation lives;
 //! - every resource_json reply materialized for it (failures included), each up to tens of times its resource's bytes
-//!   (an array of bytes becomes one tagged node per element).
+//!   (an array of bytes becomes one tagged node per element);
+//! - the `item:` and `template:` names it scanned (`ArchiveBacking::names`): a name and a resource id per resource of
+//!   the kind (about 2 MB for the game's 4,400 items and 12,500 templates). The scan's own reader, with what it
+//!   decompressed (about 70 MB for those two kinds), goes when the scan ends;
+//! - the `names:` lists it built (`ArchiveBacking::lists`): at most 16 MiB of them, none over 4 MiB. A list of a type
+//!   reads the whole type through a scan reader as above (the game's largest named type, `keen::SoundResource`, peaks
+//!   at about 100 MB; a type without a name member, or a component no type has, reads no resource).
 //!
 //! The startup controller that authorizes generations with an archive bounds this by their lifetime: retire a
 //! generation, or authorize the next one with a fresh `ArchiveBacking`, when its reads are done.
@@ -75,21 +81,33 @@
 //! (kfc's `as_str`, as in ShroudForge): other bytes fail the reply.
 //!
 //! Named queries (`item:`, `template:`, `skill:`, `material:`) answer from a named index the startup controller gives the
-//! archive (`ArchiveBacking::with_named_index`); a kind without one is UNAVAILABLE, never another generation's or an
-//! empty answer.
+//! archive (`ArchiveBacking::with_named_index`). A generation without one still answers `item:` and `template:`
+//! (kiln#200: the startup passes give none): the archive names those resources itself, once per generation, by the
+//! BlobString member kiln-bootsnap names them by (`ItemInfo.debugName`; `TemplateResource.name`, else the GUID), over
+//! the resources this generation sees, the first in kiln-bootsnap's order winning a name two resources share (the
+//! game's archive has such template names). `skill:` and `material:` name a row inside a resource, not a resource:
+//! without an index they are UNAVAILABLE, never another generation's or an empty answer.
+//!
+//! Name lists (`names:items`, `names:templates`, `names:templates/<component>`, `names:resources/<8 hex type hash>`) are
+//! the same internal seam, the lists kiln.boot's snapshot reader answers (docs/kiln/modding/boot-gamedata.md) made from
+//! the same scan: reply `names.schema.json`, not a lossless tree. A list is the names the scan found (sorted, a name two
+//! resources share once, the record of the first in the type's order), so the snapshot's own list when every record
+//! decodes; `templates/<component>` are the names whose first record has a component of that short type name;
+//! `resources/<hash>` lists every resource of the type this generation sees by `debugName`, else `name`, else its GUID.
+//! A list is built once per generation and kept (`ArchiveBacking::lists`).
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::c_char,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use kfc::{
-    container::{KFCFile, KFCReader, KFCReaderOptions},
+    container::{KFCCursor, KFCFile, KFCReader, KFCReaderOptions},
     guid::{ContentHash, Guid, ResourceId},
-    reflection::{LookupKey, TypeHandle, TypeMetadata, TypeRegistry},
+    reflection::{LookupKey, PrimitiveType, StructFieldMetadata, TypeHandle, TypeMetadata, TypeRegistry},
     resource::mapped::{MappedStruct, MappedValue},
 };
 use kiln_abi::{
@@ -143,8 +161,36 @@ pub struct ArchiveBacking {
     live: Option<Live>,
     named: BTreeMap<(NamedIndex, String), ResourceId>,
     indexed: Vec<NamedIndex>,
+    /// The names `item:` ([0]) and `template:` ([1]) read when no index was given for them, built by the first such
+    /// query (`names`). A lock per kind: one kind's scan does not hold up the other kind's reads. A failed scan is not
+    /// kept.
+    scanned: [Mutex<Option<BTreeMap<String, ResourceId>>>; 2],
+    /// The name lists (`names:` queries) built so far, kept so a size probe and the copy after it answer the same bytes.
+    lists: Mutex<Lists>,
     /// Per resource chunk: checked once against its file and its zstd frames, before the reader decompresses it.
     checked: Vec<OnceLock<()>>,
+}
+
+/// The name lists kept for a generation: at most this many bytes in all, a list over `LIST_KEPT_MAX` (the most a mod may
+/// read in one result) not at all.
+const LISTS_KEPT_BYTES: usize = 16 << 20;
+const LIST_KEPT_MAX: usize = 4 << 20;
+
+#[derive(Default)]
+struct Lists {
+    bytes: usize,
+    bodies: BTreeMap<Names, Arc<str>>,
+}
+
+/// kiln.boot's name lists as kiln-eml's own query forms (the mod-facing forms of boot-gamedata.md, a type by its hash).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Names {
+    /// `names:items`, `names:templates`
+    Kind(NamedIndex),
+    /// `names:templates/<component>`: the templates that have a component of this short type name
+    Component(String),
+    /// `names:resources/<8 hex type hash>`: every resource of the type
+    Resources(u32),
 }
 
 /// A LIVE backing's published index (`<stem>.kfc`), the keys it reads, and its own per-chunk checks.
@@ -264,6 +310,8 @@ impl ArchiveBacking {
             live: None,
             named: BTreeMap::new(),
             indexed: Vec::new(),
+            scanned: Default::default(),
+            lists: Mutex::default(),
             checked,
         })
     }
@@ -372,6 +420,19 @@ impl ArchiveBacking {
         id: &ResourceId,
         size: u64,
     ) -> Result<Vec<u8>, String> {
+        self.read_with(index, checked, &mut None, id, size)
+    }
+
+    /// `read_file` through `cursor`, a cursor of `index` opened by the first read and kept for the next (a name scan
+    /// reads thousands of resources: one open file, not one per resource). A failed read drops it.
+    fn read_with<'a>(
+        &self,
+        index: &'a KFCReader,
+        checked: &[OnceLock<()>],
+        cursor: &mut Option<KFCCursor<&'a KFCReader>>,
+        id: &ResourceId,
+        size: u64,
+    ) -> Result<Vec<u8>, String> {
         let what = || format!("resource {}", key_text(id));
         let file = index.file();
         let entry = file
@@ -403,13 +464,20 @@ impl ArchiveBacking {
         data.try_reserve_exact(usize::try_from(size).map_err(|_| format!("{}: too large", what()))?)
             .map_err(|e| format!("{}: {e}", what()))?;
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<bool, String> {
-            let mut cursor = index
-                .new_cursor()
-                .map_err(|e| format!("could not open {}.kfc_resources: {e}", self.stem))?;
+            let open = match cursor.take() {
+                Some(open) => open,
+                None => index
+                    .new_cursor()
+                    .map_err(|e| format!("could not open {}.kfc_resources: {e}", self.stem))?,
+            };
             cursor
+                .insert(open)
                 .read_resource_into(id, &mut data)
                 .map_err(|e| format!("reading {}: {e}", what()))
         }));
+        if !matches!(read, Ok(Ok(true))) {
+            *cursor = None;
+        }
         match read {
             Ok(Ok(true)) if data.len() as u64 == size => Ok(data),
             Ok(Ok(true)) => Err(format!("{}: read {} of its {size} bytes", what(), data.len())),
@@ -507,11 +575,390 @@ impl ArchiveBacking {
         Ok(data)
     }
 
-    fn named(&self, kind: NamedIndex, name: &str) -> Result<Option<ResourceId>, ()> {
-        if !self.indexed.contains(&kind) {
-            return Err(());
+    /// The resource a named query reads: the given index's, else (`item:`, `template:`) the archive's own names.
+    /// `Err(None)`: this kind has no names to read; `Err(Some(cause))`: the names could not be read (not cached).
+    fn named(
+        &self,
+        kind: NamedIndex,
+        name: &str,
+        registry: &TypeRegistry,
+    ) -> Result<Option<ResourceId>, Option<String>> {
+        if self.indexed.contains(&kind) {
+            return Ok(self.named.get(&(kind, name.to_owned())).copied());
         }
-        Ok(self.named.get(&(kind, name.to_owned())).copied())
+        self.with_names(kind, registry, |names| names.get(name).copied())
+    }
+
+    /// `use_names` over the names of `kind`: the given index's, else the archive's own (scanned once, under the kind's
+    /// lock). `Err(None)`: this kind has no names to read; `Err(Some(cause))`: the scan failed (not kept).
+    fn with_names<R>(
+        &self,
+        kind: NamedIndex,
+        registry: &TypeRegistry,
+        use_names: impl FnOnce(&BTreeMap<String, ResourceId>) -> R,
+    ) -> Result<R, Option<String>> {
+        if self.indexed.contains(&kind) {
+            let given = self
+                .named
+                .iter()
+                .filter(|((of, _), _)| *of == kind)
+                .map(|((_, name), id)| (name.clone(), *id))
+                .collect();
+            return Ok(use_names(&given));
+        }
+        let slot = match kind {
+            NamedIndex::Item => &self.scanned[0],
+            NamedIndex::Template => &self.scanned[1],
+            NamedIndex::Skill | NamedIndex::Material => return Err(None),
+        };
+        let mut names = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if names.is_none() {
+            *names = Some(self.names(kind, registry)?);
+        }
+        Ok(use_names(names.as_ref().expect("scanned above")))
+    }
+
+    /// Every `kind` resource this generation sees, by name: the reference's in its type bundle's order (the order
+    /// kiln-bootsnap's kinds read them in, so of two resources with one name the snapshot's is the one kept), then the
+    /// live index's own and the staged ones, as `find` reads them; the first wins a name twice. Read through readers of
+    /// its own (`each_of_type`): the chunks it decompresses are not kept for the generation's life.
+    fn names(&self, kind: NamedIndex, registry: &TypeRegistry) -> Result<BTreeMap<String, ResourceId>, Option<String>> {
+        let (type_name, member, guid_when_empty) = match kind {
+            NamedIndex::Item => ("keen::ItemInfo", "debugName", false),
+            NamedIndex::Template => ("keen::ecs::TemplateResource", "name", true),
+            NamedIndex::Skill | NamedIndex::Material => return Err(None),
+        };
+        let root = registry.get_by_name(LookupKey::Qualified(type_name)).ok_or(None)?;
+        let at = blob_string_member(registry, root, member).ok_or(None)?;
+        let mut names = BTreeMap::new();
+        self.each_of_type(root.qualified_hash, true, |id, bytes| {
+            let mut name = blob_string(bytes, at);
+            if name.is_empty() && guid_when_empty {
+                name = guid_text(id);
+            }
+            if !name.is_empty() {
+                names.entry(name).or_insert(*id);
+            }
+        })
+        .map_err(|e| Some(format!("reading the names of {type_name}: {e}")))?;
+        Ok(names)
+    }
+
+    /// Every resource of one type this generation sees, in the order `names` takes them (the reference's type bundle,
+    /// then the live index's own, then the staged ones; each once), with its bytes (none when `with_bytes` is false: a
+    /// caller that only needs the ids), through readers of its own, which go when the scan ends.
+    fn each_of_type(
+        &self,
+        type_hash: u32,
+        with_bytes: bool,
+        mut visit: impl FnMut(&ResourceId, &[u8]),
+    ) -> Result<(), String> {
+        let of_type = |id: &&ResourceId| id.type_hash() == type_hash;
+        let (reference, reference_checked) = self.scratch("kfc.bak")?;
+        if !reference.file().bundles_in_range() {
+            return Err(format!("{}.kfc.bak: a type bundle lies outside its index", self.stem));
+        }
+        let live_keys: BTreeSet<ResourceId> = self
+            .live
+            .iter()
+            .flat_map(|live| live.keys.iter().filter(of_type))
+            .copied()
+            .collect();
+        let live = match live_keys.is_empty() {
+            true => None,
+            false => Some(self.scratch("kfc")?),
+        };
+        let mut ids: Vec<ResourceId> = reference.file().resources_by_type(type_hash).copied().collect();
+        ids.extend(live_keys.iter().copied());
+        ids.extend(self.transaction.keys().filter(of_type).copied());
+        let (mut reference_cursor, mut live_cursor) = (None, None);
+        let mut seen = BTreeSet::new();
+        for id in ids.into_iter().filter(|id| seen.insert(*id)) {
+            if !with_bytes {
+                visit(&id, &[]);
+                continue;
+            }
+            let read;
+            let bytes: &[u8] = match (self.transaction.get(&id), &live) {
+                (Some(staged), _) => staged,
+                (None, Some((index, checked))) if live_keys.contains(&id) => {
+                    let Some(size) = index.resource_size(&id) else { continue };
+                    read = self.read_with(index, checked, &mut live_cursor, &id, size)?;
+                    &read
+                }
+                _ => {
+                    let Some(size) = reference.resource_size(&id) else {
+                        continue;
+                    };
+                    read = self.read_with(&reference, &reference_checked, &mut reference_cursor, &id, size)?;
+                    &read
+                }
+            };
+            visit(&id, bytes);
+        }
+        Ok(())
+    }
+
+    /// The body of a `names:` reply (everything of it after the pin, `list_body`), built once per generation and kept
+    /// (a size probe and the copy after it answer the same bytes). `Ok(None)`: no resource of the type (NOT_FOUND);
+    /// `Err(None)`: this archive cannot say (no such type or member in the registry); `Err(Some(cause))`: the scan failed
+    /// (not kept).
+    pub(super) fn name_list(&self, list: &Names, registry: &TypeRegistry) -> Result<Option<Arc<str>>, Option<String>> {
+        let kept = |lists: &Lists| lists.bodies.get(list).cloned();
+        if let Some(body) = kept(&self.lists.lock().unwrap_or_else(|poisoned| poisoned.into_inner())) {
+            return Ok(Some(body));
+        }
+        let body = match list {
+            Names::Kind(kind) => Some(self.with_names(*kind, registry, |names| {
+                list_body(0, names.keys().map(String::as_str), None)
+            })?),
+            Names::Component(component) => Some(self.component_list(component, registry)?),
+            Names::Resources(hash) => self.resource_list(*hash, registry)?,
+        };
+        let Some(body) = body else { return Ok(None) };
+        let body: Arc<str> = Arc::from(body);
+        if body.len() > LIST_KEPT_MAX {
+            return Ok(Some(body));
+        }
+        let mut lists = self.lists.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(first) = kept(&lists) {
+            return Ok(Some(first));
+        }
+        if lists.bytes + body.len() > LISTS_KEPT_BYTES {
+            *lists = Lists::default();
+        }
+        lists.bytes += body.len();
+        lists.bodies.insert(list.clone(), body.clone());
+        Ok(Some(body))
+    }
+
+    /// `names:templates/<component>`: the templates (by the names `template:` reads them under) whose record's own
+    /// `components` array holds a component of the short type name `component` (kiln-bootsnap's
+    /// `"components"[].$type`, tools/bootsnap/bootdata/live.py: a stored type hash 0 is an empty slot).
+    fn component_list(&self, component: &str, registry: &TypeRegistry) -> Result<String, Option<String>> {
+        let root = registry
+            .get_by_name(LookupKey::Qualified("keen::ecs::TemplateResource"))
+            .ok_or(None)?;
+        let field = field_of(registry, root, "components").ok_or(None)?;
+        let array = through_typedefs(registry, registry.get(field.r#type).ok_or(None)?).ok_or(None)?;
+        let element = array.inner_type.and_then(|inner| registry.get(inner));
+        let element = element
+            .and_then(|element| through_typedefs(registry, element))
+            .ok_or(None)?;
+        if array.primitive_type != PrimitiveType::BlobArray {
+            return Err(None);
+        }
+        // the types a variant slot may name that read as a struct of that short name (a typedef reads as its target)
+        let accepted: HashSet<u32> = match element.primitive_type {
+            PrimitiveType::BlobVariant => registry
+                .iter()
+                .filter(|t| {
+                    through_typedefs(registry, t).is_some_and(|r| {
+                        r.primitive_type == PrimitiveType::Struct && brief(&r.qualified_name) == component
+                    })
+                })
+                .map(|t| t.qualified_hash)
+                .collect(),
+            _ => HashSet::new(),
+        };
+        if accepted.is_empty() {
+            // no type of that short name (a typo, another game build's component): no template has one, nothing is read
+            return Ok(list_body(0, std::iter::empty(), None));
+        }
+        let stride = if element.size == 0 { 12 } else { element.size as usize };
+        let winners: HashMap<ResourceId, String> = self.with_names(NamedIndex::Template, registry, |names| {
+            names.iter().map(|(name, id)| (*id, name.clone())).collect()
+        })?;
+        let mut found = BTreeSet::new();
+        self.each_of_type(root.qualified_hash, true, |id, bytes| {
+            if let Some(name) = winners.get(id)
+                && has_component(bytes, field.data_offset as usize, stride, &accepted)
+            {
+                found.insert(name.clone());
+            }
+        })
+        .map_err(|e| Some(format!("reading the components of keen::ecs::TemplateResource: {e}")))?;
+        Ok(list_body(0, found.iter().map(String::as_str), None))
+    }
+
+    /// `names:resources/<hash>`: every resource of the type this generation sees: `names` the distinct names (the
+    /// GUID text where a resource has none), sorted; `resources` each one as {resourceId, part, name}, sorted by
+    /// (name, GUID, part). A name is the root struct's BlobString `debugName`, else `name`; a type without one (or one
+    /// the registry lacks) names nothing and is listed by GUID.
+    fn resource_list(&self, type_hash: u32, registry: &TypeRegistry) -> Result<Option<String>, Option<String>> {
+        let at = registry
+            .get_by_hash(LookupKey::Qualified(type_hash))
+            .and_then(|ty| name_member(registry, ty));
+        let mut rows: Vec<(String, String, u32)> = Vec::new();
+        self.each_of_type(type_hash, at.is_some(), |id, bytes| {
+            let name = at.map(|at| blob_string(bytes, at)).unwrap_or_default();
+            rows.push((name, guid_text(id), id.part_index()));
+        })
+        .map_err(|e| Some(format!("reading the names of resources of type {type_hash:08x}: {e}")))?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        rows.sort();
+        let mut names: Vec<&str> = rows
+            .iter()
+            .map(|(name, guid, _)| if name.is_empty() { guid } else { name }.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        Ok(Some(list_body(type_hash, names.into_iter(), Some(&rows))))
+    }
+
+    /// A reader of its own over this generation's reference (`kfc.bak`) or live (`kfc`) index, with its own chunk
+    /// checks: what a scan decompresses through it goes when it does. Refused as `open` and `open_live` refuse an
+    /// index.
+    fn scratch(&self, extension: &str) -> Result<(KFCReader, Vec<OnceLock<()>>), String> {
+        let reader = KFCReader::new_with_options(
+            &self.dir,
+            &self.stem,
+            KFCReaderOptions {
+                kfc_extension: extension,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| format!("could not read {}.{extension}: {e}", self.stem))?;
+        if !chunks_fit(&reader) {
+            return Err(format!("{}.{extension}: a resource chunk's range overflows", self.stem));
+        }
+        if reader.file().game_version() != self.game_version() {
+            return Err(format!("{}.{extension} is of another game version now", self.stem));
+        }
+        let checked = (0..reader.file().resource_chunks().len())
+            .map(|_| OnceLock::new())
+            .collect();
+        Ok((reader, checked))
+    }
+}
+
+/// A root struct's member, its base chain's fields included (at most 16 bases, as the live reader's reflection reads
+/// them).
+fn field_of<'r>(registry: &'r TypeRegistry, root: &'r TypeMetadata, member: &str) -> Option<&'r StructFieldMetadata> {
+    let mut at = Some(root);
+    for _ in 0..16 {
+        let t = at?;
+        if let Some(field) = t.struct_fields.get(member) {
+            return Some(field);
+        }
+        at = t.inner_type.and_then(|base| registry.get(base));
+    }
+    None
+}
+
+/// A type through its typedefs (at most 16), as the live reader resolves one.
+fn through_typedefs<'r>(registry: &'r TypeRegistry, mut of: &'r TypeMetadata) -> Option<&'r TypeMetadata> {
+    for _ in 0..16 {
+        if of.primitive_type != PrimitiveType::Typedef {
+            return Some(of);
+        }
+        of = registry.get(of.inner_type?)?;
+    }
+    None
+}
+
+/// The offset of a root struct's BlobString member, its base chain's fields included. The member's type may be a typedef
+/// of it (`TemplateResource.name` is a `keen::string`).
+fn blob_string_member(registry: &TypeRegistry, root: &TypeMetadata, member: &str) -> Option<usize> {
+    let field = field_of(registry, root, member)?;
+    let of = through_typedefs(registry, registry.get(field.r#type)?)?;
+    (of.primitive_type == PrimitiveType::BlobString).then_some(field.data_offset as usize)
+}
+
+/// Where a resource type's name is: its root struct's BlobString `debugName`, else `name`
+/// (tools/bootsnap/bootdata/kinds.py `name_member`).
+fn name_member(registry: &TypeRegistry, ty: &TypeMetadata) -> Option<usize> {
+    let root = through_typedefs(registry, ty).filter(|root| root.primitive_type == PrimitiveType::Struct)?;
+    ["debugName", "name"]
+        .into_iter()
+        .find_map(|member| blob_string_member(registry, root, member))
+}
+
+/// "keen::ecs::LifeTime" -> "LifeTime"; a template keeps its arguments (live.py `brief_of`).
+fn brief(qualified: &str) -> &str {
+    let end = qualified.find('<').unwrap_or(qualified.len());
+    qualified[..end]
+        .rfind("::")
+        .map_or(qualified, |at| &qualified[at + 2..])
+}
+
+/// A resource's GUID as kiln-bootsnap writes it: canonical lower-case text.
+fn guid_text(id: &ResourceId) -> String {
+    id.guid().to_string().to_ascii_lowercase()
+}
+
+/// Whether the BlobArray of BlobVariants at `at` (`stride` bytes each: {u32 type hash, i32 offset, u32 size}) holds a
+/// variant of a type in `accepted`, as the live reader reads one: a count over 1,000,000 reads as no array, at most
+/// 100,000 elements are read, a stored hash 0 is an empty slot, a head that lies outside the bytes reads as none.
+fn has_component(bytes: &[u8], at: usize, stride: usize, accepted: &HashSet<u32>) -> bool {
+    let word = |at: usize| {
+        let end = at.checked_add(4)?;
+        Some(u32::from_le_bytes(bytes.get(at..end)?.try_into().ok()?))
+    };
+    let (Some(offset), Some(count)) = (word(at), word(at.saturating_add(4))) else {
+        return false;
+    };
+    let count = count as usize;
+    let offset = offset as i32;
+    if offset == 0 || count == 0 || count > 1_000_000 {
+        return false;
+    }
+    let Ok(data) = usize::try_from(at as i64 + i64::from(offset)) else {
+        return false;
+    };
+    (0..count.min(100_000)).any(|i| {
+        let head = data.saturating_add(i.saturating_mul(stride));
+        head.checked_add(12).is_some_and(|end| end <= bytes.len())
+            && word(head).is_some_and(|hash| hash != 0 && accepted.contains(&hash))
+    })
+}
+
+/// The body of a `names:` reply, after its schema version and pin: `typeHash` (0 for a kind's list), `names`, and for a
+/// type's list `resources` as {resourceId, part, name}. Schema: schema/sfi/eml-archive/names.schema.json.
+fn list_body<'a>(
+    type_hash: u32,
+    names: impl Iterator<Item = &'a str>,
+    resources: Option<&[(String, String, u32)]>,
+) -> String {
+    let text = |s: &str| serde_json::to_string(s).expect("a string is JSON");
+    let mut out = format!("\"typeHash\":{type_hash},\"names\":[");
+    for (n, name) in names.enumerate() {
+        out.push_str(if n == 0 { "" } else { "," });
+        out.push_str(&text(name));
+    }
+    out.push(']');
+    if let Some(rows) = resources {
+        out.push_str(",\"resources\":[");
+        for (n, (name, guid, part)) in rows.iter().enumerate() {
+            out.push_str(if n == 0 { "" } else { "," });
+            out.push_str(&format!(
+                "{{\"resourceId\":{},\"part\":{part},\"name\":{}}}",
+                text(guid),
+                text(name)
+            ));
+        }
+        out.push(']');
+    }
+    out
+}
+
+/// The live reader's BlobString: "" unless `{i32 rel != 0, u32 len 1..=512}` at `at` points at printable ASCII.
+fn blob_string(bytes: &[u8], at: usize) -> String {
+    let head = bytes.get(at..).and_then(|b| b.get(..8));
+    let Some(head) = head else { return String::new() };
+    let rel = i32::from_le_bytes(head[..4].try_into().unwrap());
+    let len = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+    let text = (at as i64 + rel as i64)
+        .try_into()
+        .ok()
+        .and_then(|start: usize| bytes.get(start..start.checked_add(len)?));
+    match text {
+        Some(text) if rel != 0 && (1..=512).contains(&len) && text.iter().all(|c| (0x20..0x7f).contains(c)) => {
+            String::from_utf8_lossy(text).into_owned()
+        }
+        _ => String::new(),
     }
 }
 
@@ -868,6 +1315,7 @@ fn neutral_tree(registry: &Registry, r#type: &TypeMetadata, bytes: Vec<u8>) -> R
 enum Query {
     Resource(ResourceId),
     Named(NamedIndex, String),
+    Names(Names),
 }
 
 fn hex_run(s: &[u8], n: usize, lower_only: bool) -> bool {
@@ -887,7 +1335,9 @@ fn name_ok(s: &[u8], dots: bool) -> bool {
 /// kiln.boot's query grammar as the header gives it (boot_service.cpp:210-251): `resource:<lowercase canonical
 /// GUID>/<8 hex qualified type hash>/<decimal part>` (part <= INT32_MAX, no leading zeros), `skill:0x<8 hex>`,
 /// `item:`/`template:` names (1..128 ASCII alnum, underscore, dot, hyphen, no `..`), `material:` names (1..128 ASCII
-/// alnum, underscore). Anything else (boot's `names:` forms included) is malformed.
+/// alnum, underscore). Boot's name lists: `names:items`, `names:templates`, `names:templates/<component>` (1..96 ASCII
+/// alnum or underscore) and `names:resources/<8 hex qualified type hash>` (the type's name is the caller's to hash, as for
+/// `resource:`); `names:skills` and `names:materials` have no such list here. Anything else is malformed.
 fn parse_query(q: &[u8]) -> Option<Query> {
     let colon = q.iter().position(|&c| c == b':')?;
     let (form, arg) = (&q[..colon], &q[colon + 1..]);
@@ -898,6 +1348,25 @@ fn parse_query(q: &[u8]) -> Option<Query> {
         b"material" if name_ok(arg, false) => Some(Query::Named(NamedIndex::Material, text(arg)?)),
         b"skill" if arg.len() == 10 && arg.starts_with(b"0x") && hex_run(&arg[2..], 8, false) => {
             Some(Query::Named(NamedIndex::Skill, text(arg)?.to_ascii_lowercase()))
+        }
+        b"names" => {
+            let (kind, rest) = match arg.iter().position(|&c| c == b'/') {
+                Some(slash) => (&arg[..slash], Some(&arg[slash + 1..])),
+                None => (arg, None),
+            };
+            match (kind, rest) {
+                (b"items", None) => Some(Query::Names(Names::Kind(NamedIndex::Item))),
+                (b"templates", None) => Some(Query::Names(Names::Kind(NamedIndex::Template))),
+                (b"templates", Some(c))
+                    if (1..=96).contains(&c.len()) && c.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_') =>
+                {
+                    Some(Query::Names(Names::Component(text(c)?)))
+                }
+                (b"resources", Some(t)) if hex_run(t, 8, false) => Some(Query::Names(Names::Resources(
+                    u32::from_str_radix(std::str::from_utf8(t).ok()?, 16).ok()?,
+                ))),
+                _ => None,
+            }
         }
         b"resource" => {
             let mut parts = arg.splitn(3, |&c| c == b'/');
@@ -1378,10 +1847,25 @@ pub(super) unsafe extern "C" fn resource_json(
         let Some(backing) = generation.archive.clone() else {
             return record.finish(KILN_ERR_UNAVAILABLE, 0, 0);
         };
+        let registry = generation
+            .registry
+            .as_ref()
+            .expect("a generation with an archive keeps its registry");
         let id = match parsed {
             Query::Resource(id) => id,
-            Query::Named(kind, name) => match backing.named(kind, &name) {
-                Err(()) => return record.finish(KILN_ERR_UNAVAILABLE, 0, 0),
+            Query::Names(list) => {
+                let body = match backing.name_list(&list, registry) {
+                    Err(None) => return record.finish(KILN_ERR_UNAVAILABLE, 0, 0),
+                    Err(Some(text)) => return failed(&record, KILN_ERR_INTERNAL, owner, view, cause(text)),
+                    Ok(None) => return record.finish(KILN_ERR_NOT_FOUND, 0, 0),
+                    Ok(Some(body)) => body,
+                };
+                let reply = format!("{{\"schema_version\":1,\"pin\":{},{body}}}", generation.pin_json);
+                return deliver(&record, reply.as_bytes(), json, capacity, required);
+            }
+            Query::Named(kind, name) => match backing.named(kind, &name, registry) {
+                Err(None) => return record.finish(KILN_ERR_UNAVAILABLE, 0, 0),
+                Err(Some(text)) => return failed(&record, KILN_ERR_INTERNAL, owner, view, cause(text)),
                 Ok(None) => return record.finish(KILN_ERR_NOT_FOUND, 0, 0),
                 Ok(Some(id)) => id,
             },
@@ -1390,16 +1874,19 @@ pub(super) unsafe extern "C" fn resource_json(
         match &*reply {
             Reply::NotFound => record.finish(KILN_ERR_NOT_FOUND, 0, 0),
             Reply::Failed(rc, text) => failed(&record, *rc, owner, view, text.clone()),
-            Reply::Json(bytes) => {
-                unsafe { required.write_unaligned(bytes.len()) };
-                if capacity < bytes.len() {
-                    return record.finish(KILN_ERR_BUFFER_TOO_SMALL, 0, 0);
-                }
-                unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), json.cast::<u8>(), bytes.len()) };
-                record.finish(KILN_OK, 0, 0)
-            }
+            Reply::Json(bytes) => deliver(&record, bytes, json, capacity, required),
         }
     })
+}
+
+/// resource_json's answer: the reply's length in `required`, and the reply itself when the caller's buffer holds it.
+fn deliver(record: &ErrorOut, reply: &[u8], json: *mut c_char, capacity: usize, required: *mut usize) -> KilnResult {
+    unsafe { required.write_unaligned(reply.len()) };
+    if capacity < reply.len() {
+        return record.finish(KILN_ERR_BUFFER_TOO_SMALL, 0, 0);
+    }
+    unsafe { std::ptr::copy_nonoverlapping(reply.as_ptr(), json.cast::<u8>(), reply.len()) };
+    record.finish(KILN_OK, 0, 0)
 }
 
 // ---- kiln.eml.values' RESOURCE roots ----
@@ -1494,8 +1981,77 @@ mod tests {
         assert!(zstd_output_bound(&frame(&[(3, 0, b"")], None)).is_err());
     }
 
+    // A template's components as the live reader lists them (tools/bootsnap/bootdata/live.py `elements`, `deref`): the
+    // BlobArray at `at` holds `count` variants of 12 bytes {type hash, offset, size} from its offset; a stored hash 0 is
+    // an empty slot, a count over 1,000,000 reads as no array, at most 100,000 elements are read, an element whose
+    // head is not wholly in the bytes reads as none.
+    #[test]
+    fn components_are_read_as_the_live_reader_reads_them() {
+        let array = |offset: i32, count: u32, hashes: &[u32]| {
+            let mut bytes = Vec::new();
+            bytes.extend_from_slice(&offset.to_le_bytes());
+            bytes.extend_from_slice(&count.to_le_bytes());
+            for hash in hashes {
+                bytes.extend_from_slice(&hash.to_le_bytes());
+                bytes.extend_from_slice(&[0; 8]);
+            }
+            bytes
+        };
+        let accepted = |hashes: &[u32]| hashes.iter().copied().collect::<HashSet<u32>>();
+        let three = array(8, 3, &[0, 0xaa, 0xbb]);
+        assert!(has_component(&three, 0, 12, &accepted(&[0xbb])));
+        assert!(has_component(&three, 0, 12, &accepted(&[0xaa, 0xcc])));
+        assert!(
+            !has_component(&three, 0, 12, &accepted(&[0xcc])),
+            "a type that is not a component's"
+        );
+        assert!(
+            !has_component(&three, 0, 12, &accepted(&[0])),
+            "a stored hash 0 is an empty slot, whatever is accepted"
+        );
+        assert!(!has_component(&three, 0, 12, &HashSet::new()));
+        // where the array is: the array at 4 (after a word), a stride the registry gives, no array, no elements
+        let mut shifted = vec![9, 9, 9, 9];
+        shifted.extend_from_slice(&array(8, 2, &[0xaa, 0xbb]));
+        assert!(has_component(&shifted, 4, 12, &accepted(&[0xbb])));
+        assert!(
+            !has_component(&shifted, 4, 16, &accepted(&[0xbb])),
+            "the stride moves the second head"
+        );
+        assert!(!has_component(&array(0, 3, &[0xaa]), 0, 12, &accepted(&[0xaa])));
+        assert!(!has_component(&array(8, 0, &[0xaa]), 0, 12, &accepted(&[0xaa])));
+        assert!(
+            !has_component(&array(-100, 1, &[0xaa]), 0, 12, &accepted(&[0xaa])),
+            "an offset before the bytes"
+        );
+        assert!(
+            !has_component(&[1, 2, 3], 0, 12, &accepted(&[0xaa])) && !has_component(&[], 4, 12, &accepted(&[0xaa]))
+        );
+        // a count over 1,000,000 reads as no array; a head cut short reads as none, the elements before it still read
+        assert!(!has_component(&array(8, 1_000_001, &[0xaa]), 0, 12, &accepted(&[0xaa])));
+        let mut cut = array(8, 3, &[0xaa, 0xbb, 0xcc]);
+        cut.truncate(8 + 2 * 12 + 11);
+        assert!(has_component(&cut, 0, 12, &accepted(&[0xbb])) && !has_component(&cut, 0, 12, &accepted(&[0xcc])));
+        // at most 100,000 elements are read
+        let mut many = array(8, 100_001, &vec![1; 100_000]);
+        many.extend_from_slice(&0xaau32.to_le_bytes());
+        many.extend_from_slice(&[0; 8]);
+        assert!(has_component(&many, 0, 12, &accepted(&[1])) && !has_component(&many, 0, 12, &accepted(&[0xaa])));
+    }
+
+    // live.py `brief_of`: the name after the last "::" before any template arguments, which it keeps.
+    #[test]
+    fn a_type_has_its_short_name_as_the_live_reader_gives_it() {
+        assert_eq!(brief("keen::ecs::LifeTime"), "LifeTime");
+        assert_eq!(brief("LifeTime"), "LifeTime");
+        assert_eq!(brief("keen::ecs::Handle<keen::Thing>"), "Handle<keen::Thing>");
+        assert_eq!(brief("Handle<keen::Thing>"), "Handle<keen::Thing>");
+        assert_eq!(brief(""), "");
+    }
+
     // The header's grammar, exactly: lowercase canonical GUIDs, 8 hex type hashes, decimal parts without leading zeros
-    // up to INT32_MAX, skill hashes, item/template/material names; anything else (boot's names: forms) is malformed.
+    // up to INT32_MAX, skill hashes, item/template/material names and boot's name lists (a type by its 8 hex hash); anything
+    // else is malformed.
     #[test]
     fn queries_follow_the_header_grammar() {
         let ok = |q: &str| parse_query(q.as_bytes()).is_some();
@@ -1522,7 +2078,34 @@ mod tests {
             ok("item:Sword_01.a-b") && !ok("item:a..b") && !ok("item:") && !ok(&format!("item:{}", "a".repeat(129)))
         );
         assert!(ok("template:x") && ok("material:Iron_2") && !ok("material:Iron.2"));
-        assert!(!ok("names:items") && !ok("item:a/b") && !ok("item:a\0b") && !ok("resource") && !ok(""));
+        assert!(!ok("item:a/b") && !ok("item:a\0b") && !ok("resource") && !ok(""));
+        let list = |q: &str| match parse_query(q.as_bytes()) {
+            Some(Query::Names(list)) => Some(list),
+            _ => None,
+        };
+        assert_eq!(list("names:items"), Some(Names::Kind(NamedIndex::Item)));
+        assert_eq!(list("names:templates"), Some(Names::Kind(NamedIndex::Template)));
+        assert_eq!(
+            list("names:templates/MiningNode"),
+            Some(Names::Component("MiningNode".into()))
+        );
+        assert_eq!(list("names:resources/0A0b0c0d"), Some(Names::Resources(0x0a0b_0c0d)));
+        let long = format!("names:templates/{}", "a".repeat(97));
+        for bad in [
+            "names:",
+            "names:skills",
+            "names:materials",
+            "names:items/x",
+            "names:templates/",
+            "names:templates/a-b",
+            "names:templates/a/b",
+            "names:resources/keen::SceneResource",
+            "names:resources/0a0b0c0",
+            "names:resources/",
+            &long,
+        ] {
+            assert!(parse_query(bad.as_bytes()).is_none(), "{bad}");
+        }
         match parse_query(b"skill:0xDEADBEEF") {
             Some(Query::Named(NamedIndex::Skill, name)) => assert_eq!(name, "0xdeadbeef"),
             _ => panic!("skill"),

@@ -49,6 +49,7 @@ internal static unsafe class RenderNative
     // ---- outlines (v2, 0.2.0-dev.30.3) ----
     public const uint OutlinePulse = 1;
     public const uint OutlineThroughWalls = 2;  // 0.2.0-dev.30.5 (kiln.render v3)
+    public const uint OutlineNoShapes = 4;      // 0.2.0-dev.32.28 (kiln.render v9): no model shape is read for the request
     public const uint OutlineWaiting = 0, OutlineShown = 1, OutlineGame = 2, OutlineEnded = 3;
 
     /// <summary>KilnRenderOutline (24 bytes).</summary>
@@ -303,6 +304,9 @@ internal static unsafe class RenderNative
     public static bool HasOutlines => T2 != null;
     /// <summary>kiln.render v3 (0.2.0-dev.30.5): through-walls requests and outline_info's position.</summary>
     public static bool HasThroughWalls => T2 != null && T->Header.Version >= 3;
+    /// <summary>kiln.render v9 (0.2.0-dev.32.28): <see cref="OutlineNoShapes"/>, a through-walls request that skips the model
+    /// shape's reads. A kiln-core before v9 refuses an unknown flag (INVALID_ARGUMENT): send it only when this is true.</summary>
+    public static bool HasOutlineNoShapes => T2 != null && T->Header.Version >= 9;
 
     /// <summary>The v4 table (game text styles), or null without its complete, non-null tail.</summary>
     public static TableV4* T4

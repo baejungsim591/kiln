@@ -75,18 +75,6 @@
       "value": "(server != \"\")"
     }
   },
-  "sources": [
-    {
-      "modifiers": [
-        {
-          "condition": "(!hasFeed)",
-          "exclude": [
-            "nuget.config"
-          ]
-        }
-      ]
-    }
-  ],
   "postActions": [],
   "guids": [
     "e3a5c1d7-48b2-4f69-9a0e-6b7d2c5f8a13",

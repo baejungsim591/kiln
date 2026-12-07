@@ -194,7 +194,7 @@ and `content_entry`.
 | items (Ops.Items.cs) | `inventory` | entity |
 | | `give_item` (async) | entity, item, count?, level?, rarity? |
 | | `item_search` | q, ids? (up to 50 numeric item IDs matched by the client's localized names, best match first). Returns up to 50 distinct items from the server's text search and candidate IDs present in its catalog. Results are `{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}`; `category` and `rarity` are the game's names, e.g. `Weapons`, `Rare`, or a number as text for a value Kiln has no name for. The fields after `gear` are available since 0.2.0-dev.31.34. Older servers ignore `ids` and search by `q` alone. |
-| spawn (Ops.Spawn.cs) | `spawn` (async) | guid, count?, x?, y?, z?, spread? |
+| spawn (Ops.Spawn.cs) | `spawn` (async) | guid, count?, x?, y?, z?, spread?, level? (a whole number from 1), health? (above 0), damage? (above 0) (since 0.2.0-dev.32.28; as `creature_spawn`) -> {spawned, failed, reason, level, health, damage} (the last three what was applied, null the game's own) |
 | | `spawn_item` (async) | item, amount?, x, y, z |
 | | `despawn_spawned` | - |
 | settings (Ops.Settings.cs) | `settings_get` | paths? |
@@ -413,7 +413,7 @@ Kilnwarden only: the Kiln Launcher does not show these; its `@kiln/admin-ui` pag
   total, killed, failed, error, endReason, endedAt}` (times in Unix milliseconds).
 - **Budget.** Spawners and raids spawn at most 16 a second, without refusing the rest or limiting how many stay alive. Their creatures
   are Transient (never written to the save) and go when Kiln.Admin unloads (a reload leaves none behind).
-- **Level, health, damage** (spawners, group lines, `creature_spawn`). Level and damage (and a line's loot) go into a
+- **Level, health, damage** (spawners, group lines, `creature_spawn`, and `spawn`, the Spawn page's op, since 0.2.0-dev.32.28). Level and damage (and a line's loot) go into a
   private creature variant Kiln.Admin registers for each distinct setting (no Kiln-side session quota). Health, which the
   game derives and does not let anyone write, is a factor on the damage of every hit the creature takes: health ×2 takes
   half of each hit (the fraction carries to the next hit), ×0.5 twice as much. It applies in Kiln.Combat's
@@ -423,6 +423,12 @@ Kilnwarden only: the Kiln Launcher does not show these; its `@kiln/admin-ui` pag
   shows the game's maximum. A server without Kiln.Combat's hits refuses a health factor (level and damage still
   work). Health and damage 1 mean the game's. The factors end when Kiln.Admin unloads (creatures `creature_spawn`
   keeps then take full damage).
+  `spawn` without the three is still the plain template spawn (`Spawn.Group`, tagged `admin`); given any of them (1 for
+  health or damage is the game's own, as in a group line) it makes each creature as `creature_spawn` does, on the same
+  circle of the spread, and `despawn_spawned` takes them away too. It needs Kiln.Creatures and refuses the fields without
+  it (`level, health and damage need Kiln.Creatures`) instead of ignoring them; a value that means nothing is refused
+  before the first creature. A Kiln.Admin from before these fields ignores them and answers without `level`, `health`
+  and `damage`, which is how the Spawn page says that a server's Kiln is too old for what it asked.
   Since 0.2.0-dev.32.17 Kiln.Admin puts no ends of its own on these (before: level 1-100, health 0.25-10, damage
   0.1-10, at most 1024 creatures with a health factor): a level is any whole number from 1 (the game keeps a creature
   at most at its template's Level_Max), health any factor above 0, damage any factor above 0 up to ×1000, for any number

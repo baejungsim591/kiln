@@ -549,6 +549,127 @@ pub fn parse_join_effects(root: &Node) -> (Option<JoinEffects>, Vec<String>) {
     (Some(JoinEffects { changes, description }), warnings)
 }
 
+/// One version's notes from the mod's `"changelog"` (since 0.2.0-dev.32.28): the version normalized (`1.2` is `1.2.0`, the same text
+/// as `parsedVersion`), the release day as written (`yyyy-MM-dd`) and the plain-text notes as written. Kiln.Ui's What's new shows it
+/// and `ModInfo.Changelog` hands it to mods; it never decides whether a mod loads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelogEntry {
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    pub notes: Vec<String>,
+}
+
+/// The most entries `"changelog"` may hold (the newest are kept).
+pub const MAX_CHANGELOG_ENTRIES: usize = 64;
+/// The most notes one `"changelog"` entry may hold.
+pub const MAX_CHANGELOG_NOTES: usize = 30;
+/// The longest note of a `"changelog"` entry, in characters (UTF-16 units, as .NET counts them).
+pub const MAX_CHANGELOG_NOTE_LENGTH: usize = 500;
+/// The most characters (UTF-16 units) all notes of all kept `"changelog"` entries may hold together.
+pub const MAX_CHANGELOG_TOTAL: usize = 32768;
+
+/// The warning for a `"changelog"` that is not read (Manifest.cs ChangelogWarning has the same text).
+pub fn changelog_warning(why: &str) -> String {
+    format!("\"changelog\" is not read, so Kiln shows no notes for this mod's updates (the mod loads): {why}")
+}
+
+/// The warning for the `n`th entry (1-based, as written) of `"changelog"` that is not read.
+pub fn changelog_entry_warning(n: usize, why: &str) -> String {
+    format!("\"changelog\" entry {n} is not read (the other entries are): {why}")
+}
+
+/// The warning for a `"changelog"` over its limits: only the newest entries are read.
+pub const CHANGELOG_LIMIT_WARNING: &str = "\"changelog\" has more than 64 entries or more than 32768 characters of notes: only the newest are read";
+
+const CHANGELOG_NOTES_RULE: &str = "'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters";
+
+/// A day as `"changelog"` entries hold it: `yyyy-MM-dd` with ASCII digits, a real calendar day from year 0001 on.
+fn is_changelog_day(d: &str) -> bool {
+    let b = d.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, &c)| if matches!(i, 4 | 7) { c == b'-' } else { c.is_ascii_digit() })
+        && !d.starts_with("0000-")
+        && {
+            let stamp = format!("{d}T00:00:00Z");
+            crate::util::parse_rfc3339(&stamp).is_some_and(|s| crate::util::rfc3339(s) == stamp)
+        }
+}
+
+fn changelog_note_ok(s: &str) -> bool {
+    !blank(s) && s.encode_utf16().count() <= MAX_CHANGELOG_NOTE_LENGTH && !s.chars().any(is_join_text_bad)
+}
+
+/// One element of `"changelog"`: the entry (with its version) when it is read, else the first rule it breaks.
+fn changelog_entry(e: &Node, mod_version: &SemVersion, kept: &[(SemVersion, ChangelogEntry)]) -> std::result::Result<(SemVersion, ChangelogEntry), String> {
+    if !e.is_object() {
+        return Err("it must be an object with \"version\" and \"notes\"".into());
+    }
+    let Some(version) = e.get("version").and_then(Node::as_str).and_then(SemVersion::try_parse) else {
+        return Err("'version' must be a semantic version such as 1.2.0".into());
+    };
+    if version.compare(mod_version) == std::cmp::Ordering::Greater {
+        return Err(format!("'version' {version} is newer than the mod's version {mod_version}"));
+    }
+    let date = match e.get("date").filter(|n| !n.is_null()) {
+        None => None,
+        Some(n) => match n.as_str().filter(|d| is_changelog_day(d)) {
+            Some(d) => Some(d.to_string()),
+            None => return Err("'date' must be a day such as 2026-12-07".into()),
+        },
+    };
+    let Some(items) = e.get("notes").filter(|n| n.is_array()).map(Node::elements).filter(|i| (1..=MAX_CHANGELOG_NOTES).contains(&i.len())) else {
+        return Err(CHANGELOG_NOTES_RULE.into());
+    };
+    let mut notes = Vec::with_capacity(items.len());
+    for item in items {
+        match item.node.as_str().filter(|s| changelog_note_ok(s)) {
+            Some(note) => notes.push(note.to_string()),
+            None => return Err(CHANGELOG_NOTES_RULE.into()),
+        }
+    }
+    if kept.iter().any(|(k, _)| k.compare(&version) == std::cmp::Ordering::Equal) {
+        return Err(format!("'version' {version} is listed twice"));
+    }
+    let text = version.to_string();
+    Ok((version, ChangelogEntry { version: text, date, notes }))
+}
+
+/// `"changelog"` as both manifest readers take it (Manifest.cs ParseChangelog has the same rules, order and texts; the cases are
+/// schema/fixtures/manifest/changelog*.json). A list of `{"version", "date", "notes"}` entries: each element is checked in the
+/// order written and the first rule it breaks drops that element alone, with one warning (the others are still read);
+/// `mod_version` is the manifest's own version, which no entry may exceed. The kept entries are sorted newest first and cut to
+/// [`MAX_CHANGELOG_ENTRIES`] entries and [`MAX_CHANGELOG_TOTAL`] characters of notes (the newest stay). Absent or null: none,
+/// no finding. Anything that is not a list: none and the warning. Never a reason to refuse a mod.
+pub fn parse_changelog(root: &Node, mod_version: &SemVersion) -> (Vec<ChangelogEntry>, Vec<String>) {
+    let Some(v) = root.get("changelog").filter(|n| !n.is_null()) else { return (Vec::new(), Vec::new()) };
+    if !v.is_array() {
+        return (Vec::new(), vec![changelog_warning("it must be a list of entries such as {\"version\": \"1.2.0\", \"notes\": [\"what changed\"]}")]);
+    }
+    let mut warnings = Vec::new();
+    let mut kept: Vec<(SemVersion, ChangelogEntry)> = Vec::new();
+    for (i, e) in v.elements().iter().enumerate() {
+        match changelog_entry(&e.node, mod_version, &kept) {
+            Ok(entry) => kept.push(entry),
+            Err(why) => warnings.push(changelog_entry_warning(i + 1, &why)),
+        }
+    }
+    kept.sort_by(|a, b| b.0.compare(&a.0));
+    let mut result = Vec::new();
+    let mut total = 0usize;
+    for (_, entry) in kept {
+        let size: usize = entry.notes.iter().map(|n| n.encode_utf16().count()).sum();
+        if result.len() >= MAX_CHANGELOG_ENTRIES || total + size > MAX_CHANGELOG_TOTAL {
+            warnings.push(CHANGELOG_LIMIT_WARNING.to_string());
+            break;
+        }
+        result.push(entry);
+        total += size;
+    }
+    (result, warnings)
+}
+
 /// `"updates"` as both manifest readers take it (Manifest.cs ParseUpdates has the same rules, order and texts; the
 /// cases are schema/fixtures/manifest/updates-*.json). Absent or null: no source, no finding. A value that breaks a
 /// rule gives no source and the reason: the caller warns and goes on, a manifest is never refused for it.
@@ -675,6 +796,11 @@ pub struct KilnManifest {
     /// pack-on-server asks read it (kiln_manage::server::effects).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join_effects: Option<JoinEffects>,
+    /// `"changelog"` (since 0.2.0-dev.32.28): the mod's own notes per version, newest first ([`parse_changelog`]); empty when
+    /// absent or not readable (a warning says why). Never decides whether the mod loads: Kiln.Ui's What's new reads it
+    /// (Manifest.cs, ModInfo.Changelog).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changelog: Vec<ChangelogEntry>,
     /// Non-fatal findings (unknown keys), same texts as Manifest.cs.
     pub warnings: Vec<String>,
 }
@@ -687,11 +813,11 @@ const RESERVED: [&str; 6] = ["kiln", "kiln.api", "game", "enshrouded", "native",
 /// Manifest.NativeNamespacePrefix: kiln.mod-values gives every native owner "native." plus a hash of its name as its
 /// namespace, and a mod's manifest id is its namespace, so ids starting with it are refused.
 const NATIVE_NAMESPACE_PREFIX: &str = "native.";
-const KNOWN: [&str; 34] = [
+const KNOWN: [&str; 35] = [
     "$schema", "id", "name", "version", "authors", "author", "description", "license", "url", "apiVersion", "side",
     "clients", "dependencies", "loadBefore", "loadAfter", "incompatible", "features", "entryAssembly", "entryType", "exports",
     "advanced", "native", "tests", "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "gate", "views", "icon",
-    "built", "joinEffects",
+    "built", "joinEffects", "changelog",
 ];
 
 /// The warning for a `"built"` that is not a UTC time (Manifest.cs has the same text); the mod loads.
@@ -1021,6 +1147,9 @@ pub fn parse_kiln(text: &str) -> Result<KilnManifest> {
     // nor is "joinEffects": what the mod says it changes when players join is read by the launcher's asks only
     let (join_effects, join_warnings) = parse_join_effects(&root);
     warnings.extend(join_warnings);
+    // nor is "changelog": a mod whose notes Kiln can't read just has no What's new
+    let (changelog, changelog_warnings) = parse_changelog(&root, &parsed);
+    warnings.extend(changelog_warnings);
     // the object initializer's order (Manifest.cs): name, entryType, description, license, url, incompatible,
     // features, tests
     let name = str_of(&root, "name")?.unwrap_or_else(|| id.clone());
@@ -1062,6 +1191,7 @@ pub fn parse_kiln(text: &str) -> Result<KilnManifest> {
         updates,
         icon,
         join_effects,
+        changelog,
         warnings,
     })
 }
@@ -1909,6 +2039,55 @@ mod tests {
             assert_eq!(join.changes, ["characters"], "{je}");
             assert!(join.description.is_empty(), "{je}");
             assert_eq!(m.warnings, [JOIN_DESCRIPTION_WARNING], "{je}");
+        }
+    }
+
+    /// Half a surrogate pair in a `"changelog"` note or version (kiln lint refuses such a file as JSON, KL001, so this is not a
+    /// shared fixture; ManifestTests.Changelog_with_half_a_surrogate_pair is the C# side): that entry is not read, with its warning,
+    /// and the other entries are.
+    #[test]
+    fn changelog_with_half_a_surrogate_pair_drops_that_entry() {
+        for (bad, why) in [
+            (r#"{"version":"1.1.0","notes":["Wards \uD800 everyone."]}"#, CHANGELOG_NOTES_RULE),
+            (r#"{"version":"1.1.0\uD800","notes":["Fine."]}"#, "'version' must be a semantic version such as 1.2.0"),
+            (r#"{"version":"1.1.0","date":"2026-12-0\uD800","notes":["Fine."]}"#, "'date' must be a day such as 2026-12-07"),
+        ] {
+            let m = parse_kiln(&format!(r#"{{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","changelog":[{bad},{{"version":"1.2.0","notes":["Kept."]}}]}}"#)).unwrap();
+            assert_eq!(m.changelog, [ChangelogEntry { version: "1.2.0".into(), date: None, notes: vec!["Kept.".into()] }], "{bad}");
+            assert_eq!(m.warnings, [changelog_entry_warning(1, why)], "{bad}");
+        }
+    }
+
+    /// The limits apply from the newest entry down (ManifestTests.Changelog_cuts_to_the_total_of_characters_from_the_newest_down is
+    /// the C# side): the first entry that would pass 64 entries or 32768 characters of notes is dropped with every older one, with
+    /// one warning. 30 notes of 500 characters are 15000 characters, so two such entries fit and a third does not.
+    #[test]
+    fn changelog_cuts_to_the_total_of_characters_from_the_newest_down() {
+        let note = format!("\"{}\"", "x".repeat(500));
+        let entry = |version: &str, notes: usize| format!(r#"{{"version":"{version}","notes":[{}]}}"#, vec![note.as_str(); notes].join(","));
+        let parse = |entries: &[String]| parse_kiln(&format!(r#"{{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","changelog":[{}]}}"#, entries.join(","))).unwrap();
+        // written oldest first; 1.0.0 would take the total to 33000 and breaks the limit, 0.9.0 alone would fit but is older
+        let m = parse(&[entry("0.9.0", 1), entry("1.0.0", 6), entry("1.1.0", 30), entry("1.2.0", 30)]);
+        assert_eq!(m.changelog.iter().map(|e| e.version.as_str()).collect::<Vec<_>>(), ["1.2.0", "1.1.0"]);
+        assert_eq!(m.warnings, [CHANGELOG_LIMIT_WARNING]);
+        // two full entries are 30000 characters, within the limit: nothing is cut and nothing is said
+        let edge = parse(&[entry("1.2.0", 30), entry("1.1.0", 30)]);
+        assert_eq!(edge.changelog.iter().map(|e| e.version.as_str()).collect::<Vec<_>>(), ["1.2.0", "1.1.0"]);
+        assert!(edge.warnings.is_empty());
+        // an astral character counts 2 (UTF-16), so 250 of them are one full note and 251 are too long
+        let fire = |n: usize| "\u{1F525}".repeat(n);
+        let one = |n: usize| parse(&[format!(r#"{{"version":"1.2.0","notes":["{}"]}}"#, fire(n))]);
+        assert_eq!(one(250).changelog.len(), 1);
+        assert!(one(251).changelog.is_empty());
+    }
+
+    /// A `"changelog"` is never a reason to refuse a mod, whatever it holds (ManifestTests.Changelog_never_refuses_a_mod).
+    #[test]
+    fn changelog_never_refuses_a_mod() {
+        for changelog in [r#""x""#, "7", "{}", r#"[1,[],null,"v",{}]"#, r#"[{"version":"9.9.9","notes":["a"]}]"#] {
+            let m = parse_kiln(&format!(r#"{{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","changelog":{changelog}}}"#)).unwrap();
+            assert!(m.changelog.is_empty(), "{changelog}");
+            assert!(!m.warnings.is_empty() && m.warnings.iter().all(|w| w.starts_with("\"changelog\"")), "{changelog}: {:?}", m.warnings);
         }
     }
 

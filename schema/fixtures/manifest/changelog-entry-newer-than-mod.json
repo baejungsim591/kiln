@@ -1,0 +1,44 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"1.3.0\",\"notes\":[\"from the future\"]},{\"version\":\"1.2.0\",\"notes\":[\"current\"]},{\"version\":\"1.2.1-beta.1\",\"notes\":[\"a pre-release of a newer patch\"]},{\"version\":\"1.2.0+build.7\",\"notes\":[\"same version, other build\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" entry 1 is not read (the other entries are): 'version' 1.3.0 is newer than the mod's version 1.2.0",
+        "\"changelog\" entry 3 is not read (the other entries are): 'version' 1.2.1-beta.1 is newer than the mod's version 1.2.0",
+        "\"changelog\" entry 4 is not read (the other entries are): 'version' 1.2.0+build.7 is listed twice"
+      ],
+      "changelog": [
+        {
+          "version": "1.2.0",
+          "date": null,
+          "notes": [
+            "current"
+          ]
+        }
+      ]
+    }
+  }
+}

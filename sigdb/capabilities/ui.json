@@ -232,13 +232,13 @@
         {
           "symbol": "chat/ChatLogAdd",
           "mode": "observe",
-          "at": "native/services/ui/chat_log.cpp:127"
+          "at": "native/services/ui/chat_log.cpp:160"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_log.cpp:127",
-        "native/services/ui/chat_log.cpp:85",
-        "native/services/ui/chat_log.cpp:78"
+        "native/services/ui/chat_log.cpp:160",
+        "native/services/ui/chat_log.cpp:117",
+        "native/services/ui/chat_log.cpp:81"
       ],
       "confidence": "guess",
       "note": "the chat log's store (GitHub #44 phase 4): a raw link on ChatLogAdd, after every other link, that calls the original first and keeps a copy of a line the client's server-line handler (chatui/ClientReceiveAddLine) added; memory only. Open: that hosted and offline worlds' lines come through that handler (CLIENT-TEST)"
@@ -392,11 +392,11 @@
       "writes": [
         {
           "what": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook",
-          "at": "native/core/abi/services/kiln_ui.h:1647"
+          "at": "native/core/abi/services/kiln_ui.h:1660"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1647"
+        "native/core/abi/services/kiln_ui.h:1660"
       ],
       "confidence": "guess",
       "note": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook"
@@ -417,11 +417,11 @@
       "writes": [
         {
           "what": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives",
-          "at": "native/core/abi/services/kiln_ui.h:55"
+          "at": "native/core/abi/services/kiln_ui.h:56"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:55"
+        "native/core/abi/services/kiln_ui.h:56"
       ],
       "confidence": "guess",
       "note": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives. Not split from its game-UI hooks (12-01): those are rows already (ui.main_menu, ui.screens, ui.popups, ui.menu_page, ui.crafting, ...; each checks its own feature in native/services/ui/game.cpp:589-617), but the overlay left over still steers the game's input from hooks sigdb does not name (the window procedure kept from the game while Kiln captures, the SetCursorPos/ClipCursor import slots, SendInput: native/services/ui/input.cpp:5-30) beside the Vulkan present hook, so an overlay row of its own would be class 3 with site hooks, which a port never proves, and the rows reading through it would stay off"
@@ -843,7 +843,7 @@
         ]
       },
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1616"
+        "native/core/abi/services/kiln_ui.h:1629"
       ],
       "confidence": "guess",
       "note": "kiln.ui's UI tick after the game's UI frame (a callback point, no game writes of its own)"
@@ -1452,7 +1452,7 @@
         {
           "symbol": "ui/UiRegistryDestroy",
           "mode": "observe",
-          "at": "native/services/ui/native_images.cpp:399"
+          "at": "native/services/ui/native_images.cpp:416"
         }
       ],
       "writes": [
@@ -1463,7 +1463,7 @@
             "ui/ImageUpload",
             "preview/ImageRelease"
           ],
-          "at": "native/services/ui/native_images.cpp:163-171"
+          "at": "native/services/ui/native_images.cpp:176-184"
         },
         {
           "what": "entries of the game's UI image registry for those images: registered once, bound on every use, unregistered after the GPU is done (on the UI thread)",
@@ -1472,14 +1472,14 @@
             "ui/BindImage",
             "ui/UiImageUnregister"
           ],
-          "at": "native/services/ui/native_images.cpp:198-212"
+          "at": "native/services/ui/native_images.cpp:211-225"
         }
       ],
       "api": [
         "kiln_native_image.h (Kiln-internal: kiln.map's layers)"
       ],
       "evidence": [
-        "native/services/ui/native_images.cpp:347-359",
+        "native/services/ui/native_images.cpp:364-376",
         "native/services/ui/character_preview.cpp:672-680",
         "native/services/ui/game.cpp:542"
       ],
@@ -1794,7 +1794,7 @@
         }
       ],
       "evidence": [
-        "native/services/ui/outline.cpp:149",
+        "native/services/ui/outline.cpp:156",
         "native/services/ui/outline.cpp:683"
       ],
       "confidence": "guess",
@@ -1815,11 +1815,11 @@
       "writes": [
         {
           "what": "see ui.world_outline",
-          "at": "managed/services/Kiln.Ui/UiWorldOutline.cs:337"
+          "at": "managed/services/Kiln.Ui/UiWorldOutline.cs:339"
         }
       ],
       "evidence": [
-        "managed/services/Kiln.Ui/UiWorldOutline.cs:337"
+        "managed/services/Kiln.Ui/UiWorldOutline.cs:339"
       ],
       "confidence": "guess",
       "note": "outline drawn through walls (a variant of ui.world_outline)"

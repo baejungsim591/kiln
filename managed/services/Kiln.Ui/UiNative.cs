@@ -1116,6 +1116,40 @@ internal static unsafe class UiNative
         return f != null && f() == Ok;
     }
 
+    /// <summary>The tail after draw_scope_end (0.2.0-dev.32.28): is_window_hovered at 1128 (the table is 1136 bytes).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct TableWindowHover
+    {
+        public UiNativeDrawScope.TableDrawScope Base;
+        public delegate* unmanaged[Cdecl]<byte> IsWindowHoveredFn;
+    }
+
+    /// <summary>kiln.ui's is_window_hovered slot, or null on a table without it (a kiln-ui.dll older than 0.2.0-dev.32.28).
+    /// Tests: <see cref="WindowHoveredOverride"/>.</summary>
+    internal static delegate* unmanaged[Cdecl]<byte> WindowHoveredSlot
+    {
+        get
+        {
+            if (WindowHoveredOverride != null) return WindowHoveredOverride;
+            var t = T;
+            if (t == null || t->Header.Size < (uint)sizeof(TableWindowHover)) return null;
+            return ((TableWindowHover*)t)->IsWindowHoveredFn;
+        }
+    }
+
+    /// <summary>Tests: an is_window_hovered slot in place of kiln.ui's.</summary>
+    internal static delegate* unmanaged[Cdecl]<byte> WindowHoveredOverride;
+
+    /// <summary>Whether the window being drawn (inside a child region, that child region) is the one under the pointer, a
+    /// child window of its own counting, no other window over it and no open popup (Dear ImGui's IsWindowHovered with
+    /// ChildWindows and NoPopupHierarchy; kiln.ui's is_window_hovered; false outside a frame callback). Null when kiln.ui has no
+    /// such slot (an older kiln-ui.dll): the caller then goes by the raw pointer, as before the slot.</summary>
+    internal static bool? IsWindowHovered()
+    {
+        var f = WindowHoveredSlot;
+        return f == null ? null : f() != 0;
+    }
+
     /// <summary>The window <paramref name="name"/> (its ImGui name; empty: the window being drawn) as ImGui has it now; null
     /// when kiln.ui has no window_state slot, outside a frame, or when ImGui does not know the window.</summary>
     internal static WindowState? ReadWindowState(string name)
@@ -1302,14 +1336,21 @@ internal static unsafe class UiNative
         _blocksTried = table != null;
     }
 
-    /// <summary>Forgets the cached tables (tests swap the backend).</summary>
-    internal static void ResetForTests()
+    /// <summary>Tests: forgets only the kiln.ui tables read from the backend (T, T2, T3, T4, T6), which the next use reads
+    /// again. A fake table a test frees must not stay cached: the next test would read freed memory.</summary>
+    internal static void ForgetTables()
     {
         _table = null;
         _table2 = null;
         _table3 = null;
         _table4 = null;
         _table6 = null;
+    }
+
+    /// <summary>Forgets the cached tables (tests swap the backend).</summary>
+    internal static void ResetForTests()
+    {
+        ForgetTables();
         _blocks = null;
         _blocksTried = false;
         _input = null;
@@ -1317,6 +1358,7 @@ internal static unsafe class UiNative
         ImageExOverride = null;
         WindowStateOverride = null;
         ClaimBackOverride = null;
+        WindowHoveredOverride = null;
         UiNativeDrawScope.ResetForTests();
 
         SetTextsOverride = null;

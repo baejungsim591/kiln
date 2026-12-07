@@ -137,6 +137,10 @@ export interface SpawnResult {
   spawned: number;
   failed: number;
   reason: string | null;
+  /** What was applied (null: the game's own); absent from a Kiln.Admin from before level, health and damage were taken. */
+  level?: number | null;
+  health?: number | null;
+  damage?: number | null;
 }
 
 // settings / time

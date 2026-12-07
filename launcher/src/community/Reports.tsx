@@ -84,7 +84,7 @@ function ReportRow({ p, net }: { p: AnonReport; net: boolean }) {
     {expanded && <div className="kc-report-body">
       <ReportReplies report={p} />
       <div className="k-row" style={{ gap: 10 }}>
-        <Button size="s" onClick={() => { api.appOpenUrl(INVITE).catch((e) => toast.error(e)); }}>{t("community.join")}</Button>
+        <Button size="s" onClick={() => openInDiscord(INVITE)}>{t("community.join")}</Button>
         <Button size="s" onClick={() => openInDiscord(p.url)}>{t("community.posts.open")}</Button>
       </div>
     </div>}

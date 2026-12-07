@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Kiln.Api: a placeholder that only holds the name on nuget.org. It has no code, no build files and no
+       dependencies on purpose; pack it with ../pack.sh (see ../README.md, which is the package's readme). -->
+  <PropertyGroup>
+    <PackageId>Kiln.Api</PackageId>
+    <Version>0.0.0-placeholder</Version>
+    <Authors>Frostdev</Authors>
+    <Description>This name is reserved for Kiln (Frostdev). Kiln's packages come with the Kiln MDK, not from nuget.org: https://frostdev.io/kiln/wiki/dev-kit (docs: https://frostdev.io/kiln/api/modding/mdk.html).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://frostdev.io/kiln/wiki/dev-kit</PackageProjectUrl>
+
+    <!-- Nothing is compiled (the empty build is not packed), so there is nothing to restore either: this packs without any network. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);CS2008;CS8021;NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

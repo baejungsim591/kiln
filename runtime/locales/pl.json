@@ -435,6 +435,10 @@
       "by_version": "Autor: {author}   ·   Wersja {version}",
       "by": "Autor: {author}",
       "version": "Wersja {version}",
+      "whatsnew": "Co nowego",
+      "whatsnew_all": "Pokaż wszystkie wersje ({count})",
+      "whatsnew_less": "Pokaż tylko najnowszą",
+      "whatsnew_after": "Pokaż po aktualizacjach",
       "installation": "Instalacja",
       "runs_on": "Działa na",
       "load_order": "Kolejność wczytywania",
@@ -1043,6 +1047,8 @@
   },
   "keyspage": {
     "title": "Funkcje przycisków",
+    "search": "Szukaj według nazwy modu",
+    "no_match": "Żaden mod nie pasuje do wyszukiwania.",
     "caption": "Przypisania akcji",
     "kiln": "Kiln",
     "menu": "Otwórz menu Kiln",
@@ -1255,6 +1261,25 @@
       "other": "{names} i jeszcze {count}"
     },
     "where": "Zobacz Mody w menu Kiln lub stronę Graj w launcherze."
+  },
+  "changelog": {
+    "title": "Co nowego",
+    "count": {
+      "one": "{count} mod zaktualizowany",
+      "few": "{count} mody zaktualizowane",
+      "many": "{count} modów zaktualizowanych",
+      "other": "{count} moda zaktualizowanego"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "one": "i jeszcze {count} starsza wersja: zobacz ten mod na stronie Mody",
+      "few": "i jeszcze {count} starsze wersje: zobacz ten mod na stronie Mody",
+      "many": "i jeszcze {count} starszych wersji: zobacz ten mod na stronie Mody",
+      "other": "i jeszcze {count} starszej wersji: zobacz ten mod na stronie Mody"
+    },
+    "mute": "Nie pokazuj więcej nowości tego moda",
+    "close": "Rozumiem",
+    "where": "Wyłącz Co nowego dla wszystkich modów w ustawieniach Kiln na stronie Mody."
   },
   "refusal": {
     "server": "Serwer odrzucił tę grę.",

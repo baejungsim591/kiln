@@ -53,7 +53,8 @@ fail a run.
 - Outside a mod: `kiln-modpack.json` and `*.kschem` are linted on their own.
 - A Kiln.Sdk project (`<Project Sdk="Kiln.Sdk/...">`) generates its manifest at build time, so kiln lint reads the newest
   `obj/**/kiln.mod.json` and reports its findings on the `.csproj`. Fix those with the project's properties
-  ([mdk.md](mdk.md)). Not built yet: [KL904](#kl904-manifest-not-built).
+  ([mdk.md](mdk.md)). Not built yet: [KL904](#kl904-manifest-not-built). It also looks at the project's `nuget.config`
+  ([KL801](#kl801-nuget-source-mapping)).
 
 ## Output
 
@@ -461,6 +462,20 @@ and recipe tweaks. See [registry client requirements](registries/README.md#regis
 
 Code mods, mixed packs, raw edits and unknown fields are not grounds for lowering a requirement, so this rule does
 not guess for them. `unknown` read timing remains a mapping refusal, not a reason to tell players rejoining will fix it.
+
+### KL214 changelog-current
+
+Info (since 0.2.0-dev.32.28). The manifest has a readable [`changelog`](manifest.md#changelog) but no entry for its own `version`:
+players who update to this version see no notes in Kiln's What's new window, because the window shows the entries newer than
+the version they last had. A manifest without a `changelog` never gets this finding (a mod may skip notes), and neither does one
+whose `changelog` Kiln cannot read at all ([KL103](#kl103-unknown-key) says why).
+```json
+{ "version": "1.4.0", "changelog": [ { "version": "1.3.0", "notes": ["First Kiln release."] } ] }
+```
+```text
+kiln.mod.json:3:14: info KL214: the changelog has no entry for version 1.4.0: players who update to it see no notes (add {"version": "1.4.0", "notes": [...]} to "changelog")
+```
+Fix: add an entry for the version you publish. There is no quick fix, because the notes are yours to write.
 
 ### KL209 manifest-refused
 Error. The real manifest reader refuses the file for a reason the schema cannot express. It is reported only when the
@@ -1079,6 +1094,24 @@ content/loot.json:3:5: warning KL701: items Material_T1_Twigs.maxStackSize: big-
 ```
 Fix: if the later value is what you want, nothing (a pack layer loads last on purpose); otherwise leave the field to
 one mod. `kilnctl pack check` lists every such field of a pack (Crucible shows them under "Checks").
+
+## KL8xx: the project's build setup
+
+### KL801 nuget-source-mapping
+Warning. A Kiln.Sdk project (`<Project Sdk="Kiln.Sdk/...">`) restores `Kiln.Sdk` and `Kiln.Api` (and `Kiln.TestKit` in a test
+project) from NuGet. Those packages are not on nuget.org: they come with the Kiln MDK, from a folder. If the project's
+nearest `nuget.config` (the one next to the project, else the nearest one in a folder above it) does not keep them there,
+NuGet also asks nuget.org, and anyone can publish a package under a Kiln name. `Kiln.Sdk` is an MSBuild SDK: its code runs
+when you build. KL801 says so when that file is missing, has no `<clear />` in `<packageSources>`, or does not send `Kiln.*`
+to a folder source only (a package source mapping, [mdk.md](mdk.md#package-sources)). Projects made from the templates since
+0.2.0-dev.32.28 have the right file; older projects need it added. `kiln build` prints the same warning (and never stops
+for it); the build itself runs as before.
+```text
+MyMod.csproj:1:1: warning KL801: no nuget.config next to this project or in a folder above it, so NuGet may restore Kiln.Sdk, Kiln.Api or Kiln.TestKit from nuget.org instead of your MDK folder (Kiln's packages are not on nuget.org, and anyone can publish one under that name). Add a nuget.config with `<clear />` in `<packageSources>`, your MDK folder as a source, and a `<packageSourceMapping>` that sends `Kiln.*` to that folder only: https://frostdev.io/kiln/api/modding/mdk.html#package-sources
+```
+Fix: put the file from [mdk.md](mdk.md#package-sources) next to the project (or in a folder above it) and set `kiln-local`
+to your MDK folder. A project with no source that is not a folder (only local folders after `<clear />`) needs no mapping
+and gets no warning. Turn it off with `--off KL801`.
 
 ## KL9xx: the linter itself
 

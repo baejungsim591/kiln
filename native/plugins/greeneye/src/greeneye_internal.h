@@ -10,6 +10,10 @@
 
 #include "kiln_api.h"
 
+// Greeneye's hooks at a function's start are links in kiln.hooks' chain (SetChain below, hot.cpp ChainHook). The host tests build
+// their chain wiring only when this is defined, so they run Greeneye's own jump on a base without it.
+#define KILN_GREENEYE_HAS_CHAIN 1
+
 namespace kgreeneye {
 
 constexpr const char* kPluginId = "kiln-greeneye";
@@ -39,6 +43,7 @@ struct ModState {
     unsigned generation = 0;  // the active generation, 0 = none
     unsigned generations = 0; // generations loaded (never unloaded)
     size_t hooks = 0;         // hook sites the mod owns
+    size_t chained = 0;       // of them, the hooks that are links in kiln.hooks' chain (the rest are Greeneye's own jumps and calls)
     bool hotApi = false;      // exports GreeneyeModHot
 };
 
@@ -91,6 +96,21 @@ void SetRevoke(RevokeFn fn);
 // the main menu to KilnApi.run_idle again (bridge.h IdleRevokes). Set before the first StartMod.
 using RetryFn = void (*)();
 void SetRetry(RetryFn fn);
+
+// How a hook at a function's start becomes a raw link in kiln.hooks' chain (plugin.cpp, over chain_place.h). `place`: a link of
+// mod `mod_id`'s owner (the loader's own safe point is the id ""), `fn` its entry; KILN_OK has written *original (the link's
+// continuation, before the link can be reached) and *link. Anything else says in *why (static text) why the hook keeps
+// Greeneye's own jump; KILN_ERR_REVOKED (the mod's owner was revoked) refuses the hook instead. `revoke` takes a link out
+// again (a start that did not finish). Either may be called from any thread that starts a generation, with no lock of the hook
+// owner held. Set before the first StartMod; null: every hook is Greeneye's own jump.
+using PlaceFn = KilnResult (*)(const std::string& mod_id, uintptr_t target, void* fn, void** original, KilnHandle* link,
+                               const char** why);
+using RevokeLinkFn = void (*)(KilnHandle link);
+struct ChainFns {
+    PlaceFn place;
+    RevokeLinkFn revoke;
+};
+void SetChain(const ChainFns* fns);
 
 // Test hooks for the conformance host: the GreeneyeHost functions, reachable without a mod.
 uint8_t* FindForTest(const char* pattern);

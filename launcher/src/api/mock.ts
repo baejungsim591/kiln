@@ -88,6 +88,14 @@ const peer = {
 };
 /** Every URL app_open_url was asked to open (tests: `__kilnMock.opened()`). */
 const openedUrls: string[] = [];
+/** kiln_manage::community::open::app_link, and where the link opened: the app link with `?discordapp=1`, else `fallback`. */
+function mockDiscordOpen(url: string, fallback: string): "app" | "web" {
+  const m = /^https:\/\/discord\.com\/channels\/(\d{1,24}(?:\/\d{1,24}){0,2})$/.exec(url), inv = /^https:\/\/(?:discord\.gg|discord\.com\/invite)\/([\w-]{2,32})$/.exec(url);
+  const app = m ? `discord://-/channels/${m[1]}` : inv ? `discord://-/invite/${inv[1]}` : null;
+  if (app && typeof location !== "undefined" && new URLSearchParams(location.search).has("discordapp")) { openedUrls.push(app); return "app"; }
+  openedUrls.push(fallback);
+  return "web";
+}
 /** Deterministic IPC delays/failures for browser regressions; each plan is consumed by one call. */
 /** `gate`: the call waits until a test opens that gate (`__kilnMock.openGate(name)`), for an order that must not
  *  depend on timing. */
@@ -1531,15 +1539,18 @@ const handlers: Record<string, Handler> = {
   app_open_path: (a) => { openedPaths.push(S(a.path)); return null; },
   // the browser has no desktop apps: always "opened" (a test plans `{ shownInFolder: true }` with planCommand)
   app_open_file: (a): OpenedFile => { openedFiles.push(S(a.path)); return { shownInFolder: false }; },
-  app_open_url: (a) => { if (!S(a.url).startsWith("https://")) reject("refused", "Only https links open."); openedUrls.push(S(a.url)); return null; },
+  // a Discord link goes the way app_open_discord opens it (the backend's app_open_url hands it over), whichever button asked
+  app_open_url: (a) => {
+    const url = S(a.url);
+    if (!url.startsWith("https://")) reject("refused", "Only https links open.");
+    if (/^https:\/\/discord\.(gg|com)\//.test(url)) mockDiscordOpen(url, url); else openedUrls.push(url);
+    return null;
+  },
   // the Discord app is "installed" with ?discordapp=1 (kiln_manage::community::open: the app link, else the web link)
   app_open_discord: (a) => {
     const url = S(a.url), fallback = a.fallback ? S(a.fallback) : url;
     if (!url.startsWith("https://") || !fallback.startsWith("https://")) reject("refused", "Only https links open.");
-    const m = /^https:\/\/discord\.com\/channels\/(\d{1,24}(?:\/\d{1,24}){0,2})$/.exec(url);
-    if (m && typeof location !== "undefined" && new URLSearchParams(location.search).has("discordapp")) { openedUrls.push(`discord://-/channels/${m[1]}`); return "app"; }
-    openedUrls.push(fallback);
-    return "web";
+    return mockDiscordOpen(url, fallback);
   },
   task_list: () => [...tasks.values()],
   task_get: (a) => tasks.get(S(a.taskId)) ?? reject("not_found", "No such task."),

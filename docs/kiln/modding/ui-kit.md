@@ -317,7 +317,11 @@ size already; `k.TextGrow` is how much to grow the height of rows that hold text
   fitted in the motif; Kiln's emblem for null.
 - `k.Badge(right, cy, text, tone)` places a state badge by its right edge, sized to its words at the player's text scale
   (`k.BadgeWidth(text)` is its width; `maxWidth:` cuts the words with "…" past that many pixels); `k.ScrollRail` is the
-  thin rail for a region you scroll yourself.
+  thin rail for a region you scroll yourself: call it last inside the region's own child window (`NoScrollbar`) with its
+  `ScrollY` and `ScrollMaxY`, and the player can drag the thumb or click the track above or below it to page, as on
+  Kiln's pages (the wheel and navigation scroll the region as ever). A press counts only when the region's window is the one
+  under the pointer: a window lying over the rail's strip, such as a confirmation dialog, takes the press, and the list
+  behind it neither pages nor drags (since 0.2.0-dev.32.28; on an older Kiln the rail follows the raw pointer).
 
 ## Names, pickers and the controller
 

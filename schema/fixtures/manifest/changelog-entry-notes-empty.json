@@ -1,0 +1,79 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"1.0.0\",\"notes\":[]},{\"version\":\"1.0.1\"},{\"version\":\"1.0.2\",\"notes\":\"one text\"},{\"version\":\"1.0.3\",\"notes\":[\"\"]},{\"version\":\"1.0.4\",\"notes\":[\" \\t\\r\\n\"]},{\"version\":\"1.0.5\",\"notes\":[\"fine\",5]},{\"version\":\"1.0.6\",\"notes\":[\"n0\",\"n1\",\"n2\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\",\"n9\",\"n10\",\"n11\",\"n12\",\"n13\",\"n14\",\"n15\",\"n16\",\"n17\",\"n18\",\"n19\",\"n20\",\"n21\",\"n22\",\"n23\",\"n24\",\"n25\",\"n26\",\"n27\",\"n28\",\"n29\",\"n30\"]},{\"version\":\"1.0.7\",\"notes\":[null]},{\"version\":\"1.0.8\",\"notes\":{\"en\":\"x\"}},{\"version\":\"1.1.0\",\"notes\":[\"n0\",\"n1\",\"n2\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\",\"n9\",\"n10\",\"n11\",\"n12\",\"n13\",\"n14\",\"n15\",\"n16\",\"n17\",\"n18\",\"n19\",\"n20\",\"n21\",\"n22\",\"n23\",\"n24\",\"n25\",\"n26\",\"n27\",\"n28\",\"n29\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" entry 1 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 2 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 3 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 4 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 5 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 6 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 7 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 8 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters",
+        "\"changelog\" entry 9 is not read (the other entries are): 'notes' must be a list of 1 to 30 texts of 1 to 500 characters with no control or text-direction characters"
+      ],
+      "changelog": [
+        {
+          "version": "1.1.0",
+          "date": null,
+          "notes": [
+            "n0",
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5",
+            "n6",
+            "n7",
+            "n8",
+            "n9",
+            "n10",
+            "n11",
+            "n12",
+            "n13",
+            "n14",
+            "n15",
+            "n16",
+            "n17",
+            "n18",
+            "n19",
+            "n20",
+            "n21",
+            "n22",
+            "n23",
+            "n24",
+            "n25",
+            "n26",
+            "n27",
+            "n28",
+            "n29"
+          ]
+        }
+      ]
+    }
+  }
+}

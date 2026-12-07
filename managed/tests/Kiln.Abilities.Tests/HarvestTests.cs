@@ -35,6 +35,8 @@ public sealed class HarvestTests : IDisposable
         public readonly Dictionary<EntityId, HarvestResource?> Nodes = [];  // value null: unreadable
         public readonly Dictionary<EntityId, EntityId> Stages = [];
         public readonly HashSet<EntityId> Offers = [];
+        public readonly HashSet<EntityId> Planted = [];  // a planted crop's stage or root, as Crops.IsPlanted answers
+        public bool PlantedUnknown;  // queries.crops is off here: Crops cannot tell
         public readonly List<(EntityId Target, EntityId Player)> Hits = [];
 
         public bool IsJoinedClient => Joined;
@@ -62,6 +64,7 @@ public sealed class HarvestTests : IDisposable
         }
 
         public EntityId? Stage(EntityId e) => Stages.TryGetValue(e, out var s) ? s : null;
+        public bool? IsPlanted(EntityId e) => PlantedUnknown ? null : Planted.Contains(e);
         public bool HasOffer(EntityId e) => Offers.Contains(e);
 
         public string? Hit(EntityId target, EntityId player, out EntityId impact)
@@ -87,6 +90,8 @@ public sealed class HarvestTests : IDisposable
         _w.Names[AloeStage] = "Scatter_Loot_Steppes_Above_Aloe_01_c_harvest";
         _w.Stages[Aloe] = AloeStage;
         _w.Nodes[AloeStage] = HarvestResource.Wood;
+        _w.Planted.Add(Aloe);
+        _w.Planted.Add(AloeStage);
         _w.Names[Tree] = "Tree_Birch_01";
         _w.Nodes[Tree] = HarvestResource.Wood;
         _w.Names[Rock] = "Rock_Copper_01";
@@ -128,6 +133,23 @@ public sealed class HarvestTests : IDisposable
         Assert.Equal((Aloe, AloeStage, true, HarvestResource.Wood), (r.Entity, r.Target, r.Planted, r.Resource));
         Assert.Equal("Scatter_Loot_Steppes_Above_Aloe_01_c_harvest", r.TemplateName);
         Assert.Contains("the stage of", r.ToString());
+    }
+
+    [Fact]
+    public void A_planted_crops_stage_given_as_the_stage_itself_is_planted_too()
+    {
+        // the stage, not the root: its hit lands on it, and Planted comes from the crop answer (Crops.IsPlanted), not a guess
+        var r = Harvesting.TargetOf(AloeStage);
+        Assert.Equal(HarvestStatus.Ok, r.Status);
+        Assert.Equal((AloeStage, AloeStage, true, HarvestResource.Wood), (r.Entity, r.Target, r.Planted, r.Resource));
+        // a wild node of the same kind is not planted
+        Assert.False(Harvesting.TargetOf(Rock).Planted);
+        // when the crop answer cannot be told (queries.crops off), the stage reads as before: not planted
+        _w.PlantedUnknown = true;
+        var unknown = Harvesting.TargetOf(AloeStage);
+        Assert.Equal((HarvestStatus.Ok, AloeStage, false), (unknown.Status, unknown.Target, unknown.Planted));
+        // the root still resolves to its stage, and that is a planted crop's stage whatever the crop answer says
+        Assert.True(Harvesting.TargetOf(Aloe).Planted);
     }
 
     [Fact]

@@ -15,7 +15,7 @@ Unsubscribe before revoking the owner and unloading native code to drain in-flig
 | Layer | Where |
 |---|---|
 | C# | `managed/services/Kiln.Ui/Render.cs` (`RenderFrameEvent`, `RenderDraw`, `WorldDraw`, `RenderCamera`, `Render`), `RenderDispatch.cs`; outlines: `UiWorldOutline.cs` (`Ui.World`, `WorldOutline`, `OutlineOptions`) |
-| C table | `native/core/abi/services/kiln_render.h` (`kiln.render` v8: drawing and camera, outlines appended in 0.2.0-dev.30.3, game-style text in 0.2.0-dev.32.2, through-walls model shapes (v5) in 0.2.0-dev.32.14, `image_quad` and render textures (v6) in 0.2.0-dev.32.14, world faces (v7) in 0.2.0-dev.32.16, the GPU frame clock (v8) in 0.2.0-dev.32.17), registered by `kiln-ui.dll` |
+| C table | `native/core/abi/services/kiln_render.h` (`kiln.render` v9: drawing and camera, outlines appended in 0.2.0-dev.30.3, game-style text in 0.2.0-dev.32.2, through-walls model shapes (v5) in 0.2.0-dev.32.14, `image_quad` and render textures (v6) in 0.2.0-dev.32.14, world faces (v7) in 0.2.0-dev.32.16, the GPU frame clock (v8) in 0.2.0-dev.32.17, the outline flag `KILN_RENDER_OUTLINE_NO_SHAPES` (v9, no new member) in 0.2.0-dev.32.28), registered by `kiln-ui.dll` |
 | Native | `native/services/ui/render.cpp`, projection `render_math.h`; outlines `outline.cpp`, `outline_core.h` |
 | Camera hook | `sigdb/symbols/client.d/render.json` (feature `render.camera`); RE: [../re/client-render.md](../re/client-render.md#the-camera) |
 | Outline hooks | `sigdb/symbols/client.d/outline.json` (feature `ui.world_outline`); RE: [../re/client-render.md](../re/client-render.md#highlight-groups-outlines) |
@@ -292,7 +292,7 @@ if (_found is { State: OutlineState.Waiting, Reason: OutlineReason.NoModel }) Hu
 | `Priority` | among mods' outlines on the same entity: the highest wins; on a tie, the newest. When more than two colours are in use, the colours of the highest-priority outlines keep the two groups |
 | `Duration` | null (the default): until disposed. Otherwise above zero and at most `uint.MaxValue` ms (`ArgumentOutOfRangeException`) |
 | `ThroughWalls` | (0.2.0-dev.30.5, mod API 0.2.14) also seen through walls: Kiln draws its own screen-space silhouette on its UI layer every frame, projected with the camera world labels use, as a soft halo, a soft fill and an edge in `Color`, breathing with `Pulse`, ending with the outline. Its shape is `Silhouette`'s. Row `ui.world_outline.through_walls` (`Ui.World.ThroughWallsAvailable`); asking while it is off throws `KilnUnavailableException` with that row's reason. Only a `Shown` outline draws a silhouette; suppression and priority follow the normal outline |
-| `Silhouette` | (since 0.2.0-dev.32.13) the through-walls silhouette's shape; no effect without `ThroughWalls`. `SilhouetteShape.Auto` (the default): the hull of the entity's own model, placed, turned and scaled as the game draws it, and the box while that shape is not known (being read, a model Kiln cannot read, or the row `ui.world_outline.mesh` off). `Box`: always the box, about 1.2 m wide and high at the entity's position (the look before 0.2.0-dev.32.13). `Mesh`: only the model's shape, nothing while it is not known; asking for it while `Ui.World.MeshSilhouettesAvailable` is false throws `KilnUnavailableException` with the row's reason |
+| `Silhouette` | (since 0.2.0-dev.32.13) the through-walls silhouette's shape; no effect without `ThroughWalls`. `SilhouetteShape.Auto` (the default): the hull of the entity's own model, placed, turned and scaled as the game draws it, and the box while that shape is not known (being read, a model Kiln cannot read, or the row `ui.world_outline.mesh` off). `Box`: always the box, about 1.2 m wide and high at the entity's position (the look before 0.2.0-dev.32.13); since 0.2.0-dev.32.28 Kiln also tells kiln.render not to read the entity's model for the request (`KILN_RENDER_OUTLINE_NO_SHAPES`, on a kiln.render v9 or later), so a Box silhouette costs no model reads each client step. `Mesh`: only the model's shape, nothing while it is not known; asking for it while `Ui.World.MeshSilhouettesAvailable` is false throws `KilnUnavailableException` with the row's reason |
 | `GlowIntensity` | (since 0.2.0-dev.32.13) how strongly the silhouette glows: its halo, fill and edge at this share of `Color`'s alpha. Above 0 and at most 1 (`ArgumentOutOfRangeException`), default 1. The game's highlight on the model is not changed |
 
 ### States
@@ -357,6 +357,11 @@ var found = Ui.World.Outline(chest, new OutlineOptions
   game-memory read fault switches only mesh silhouettes off (`ui.world_outline.mesh`, reason `faulted`); regular
   outlines and their boxes keep working. The approach follows
   GreeneyeDS' Quick Deposit and Find (MIT), whose "smooth silhouettes" draw the same hull ([CREDITS.md](../../CREDITS.md)).
+  **A Box silhouette skips these reads (since 0.2.0-dev.32.28).** Kiln.Ui sends `KILN_RENDER_OUTLINE_NO_SHAPES` with a
+  through-walls request whose `Silhouette` is `Box` (on a kiln.render v9 or later; an older kiln-core refuses an unknown flag, so
+  it is not sent there, and the request is read as before): kiln.render reads no instance, resource, pose or model for it,
+  `outline_shape` answers `KILN_RENDER_SHAPE_NONE`, and the position for the box is read as for any through-walls request. An
+  entity another live request names with `Auto` or `Mesh` is still read, for that request.
   Not yet seen in a running game client. The silhouette follows the native outline's suppression and winner: only
   `Shown` draws, never `Waiting` or `GameHighlight`. Turning outlines off hides it too. New requests are refused with
   the `ui.world_outline.through_walls` capability's reason when that row is unavailable; existing requests draw no
@@ -378,7 +383,7 @@ Every function works on any thread.
 
 | Function | What |
 |---|---|
-| `outline(owner, entity, opts, out)` | a new request; `opts` is `KilnRenderOutline` (`size`, `rgba` 0xRRGGBBAA, `priority`, `flags` `KILN_RENDER_OUTLINE_PULSE`, `duration_ms` 0 = until removed, `reserved` 0). `KILN_ERR_UNAVAILABLE` (a server, the feature off, the mechanism failed), `KILN_ERR_INVALID_ARGUMENT`, `KILN_ERR_BUFFER_TOO_SMALL` (1024 live requests per owner) |
+| `outline(owner, entity, opts, out)` | a new request; `opts` is `KilnRenderOutline` (`size`, `rgba` 0xRRGGBBAA, `priority`, `flags` `KILN_RENDER_OUTLINE_PULSE`, `_THROUGH_WALLS` (v3 and later) and `_NO_SHAPES` (v9 and later, since 0.2.0-dev.32.28: with `THROUGH_WALLS`, no model shape is read for the request; check `header.version >= 9`, an older core refuses the flag), `duration_ms` 0 = until removed, `reserved` 0). `KILN_ERR_UNAVAILABLE` (a server, the feature off, the mechanism failed), `KILN_ERR_INVALID_ARGUMENT`, `KILN_ERR_BUFFER_TOO_SMALL` (1024 live requests per owner) |
 | `outline_info(handle, out)` | `KilnRenderOutlineInfo`: `state` (`KILN_RENDER_OUTLINE_WAITING`, `_SHOWN`, `_GAME`, `_ENDED`), `reason`, `entity`, `group` (4 or 5, 0 when none), `merged`. Also after the request ended, until the owner's next `outline_clear` |
 | `outline_remove(handle)` | ends one request |
 | `outline_clear(owner)` | ends every request of the owner; call it when your plugin unloads |
@@ -485,7 +490,9 @@ capability row:
   upload heap's limit a frame, at least one tile up to half of it; a tile larger than half the largest limit seen is
   refused (`TooLarge`). Each tile goes into one of the game's images (a kept one of its size, or a new one) with the
   game's own upload, and shows from the next frame. When the game's upload gives no memory the tile goes back to
-  Missing and its layer supplies it again.
+  Missing and its layer supplies it again. The game's upload fills a 0x40-byte result block (docs/re/map.md section 14,
+  sigdb `ui/upload.result_bytes`); Kiln gives it a larger buffer, and if that value is missing or bigger than the buffer
+  native images stay off with a logged reason and a supply is deferred (`NotReady`), so the game's upload is never called.
 - **Draw** (the game's main thread, inside the map's draw): the image is registered in the game's UI image registry once,
   bound again on every use, and its last use stamped with the GPU frame clock's next frame plus one (a UI frame may be
   built ahead of the render thread), read again after the bind (the render thread may move on meanwhile).
@@ -504,3 +511,102 @@ capability row:
   Tests: `native/services/ui/tests/native_images_test.cpp` (state machine, clock rule, pacing, eviction, threads),
   `native_images_map_test.cpp` (kiln.map's layers over these real images: a layer's tiles, ready or pending),
   `native_images_sigdb_test.py`. Not yet tried in a real game.
+
+## The fog shader patch (kiln#203)
+A cooked light (`kiln_light`, a `light` in a VFX block) can say how much of the game's volumetric fog it lights: `fog` from 0 to
+1 ([modding/vfx.md](modding/vfx.md#lights-and-fog)). The game has no such switch: its fog pass adds every visible point light's
+radiance to a froxel's in-scattered light and reads a light's `flags` word for bit 0 (shadowed) and bit 1 (spot) only. kiln.ui
+therefore hands the driver a changed copy of that one shader. The cook stores `round((1 - fog) * 255)` in bits 8-15 of the light's
+`flags` (`KL_FLAGS`, `KL_FOG_SHIFT` in `kiln_vfx_params.h`); the copy multiplies each light's radiance by `(255 - cut) / 255` before
+it is added to the sum. At cut 0 (a light with no `fog`, and every light of the game's own) the factor is exactly 1.0 and the fog
+looks as before.
+
+**With Kiln's overlay off, a light's `fog` has no effect and the fog looks as it does today.** The patch is installed together with
+the overlay's Vulkan hooks (`"ui": {"overlay": "off"}`, `KILN_UI_OVERLAY=0`, frame generation or another reason the overlay does not
+draw: [ui.md](ui.md#frame-generation-mods-and-drawing-off)), so when those are not installed nothing is hooked and the game's own
+shader runs. There is no installer for the patch alone. The hooks are installed by one function, `prepare_fog_shader_hooks` in
+`vk.cpp`, which a later change could call by itself.
+
+**Switch.** `"ui": {"fogPatch": false}` in `kiln.json`, or `KILN_FOG_PATCH=0` (`KILN_FOG_PATCH=1` turns it on over `kiln.json`; the
+variable wins). On by default, read once at start ([client.md](client.md)). With it off nothing is hooked for the patch and the game
+makes its shader as it always did.
+
+### What it finds
+`native/services/ui/fog_patch.{h,cpp}` is plain C++ with no Windows or Vulkan headers and no data about any one game build. It reads
+a SPIR-V module's words and looks for the shape of that loop:
+- **Which module.** A compute shader with one entry point `cs_main`, a 3D storage image, and the int32 constants 52 (a light's size)
+  and 44 (the offset of `flags`). That test (`candidate`) reads the header and the part before the first function and is all that
+  runs for each of the game's other shaders.
+- **The flags word F.** An `OpLoad` of a `uint` from `lights[0][(i * 52 + 44) >> 2]`, a runtime array in a StorageBuffer.
+- **The sum S.** An `OpFAdd` of a float3 whose operands are a loop-header `OpPhi` and the radiance R, with S one of that phi's
+  incoming values. The loop header must dominate F's block, F's block must dominate S's block (F earlier when in the same block),
+  and all of it must be reachable from the entry point.
+- **Reserved bits.** Every use of F must be an `OpBitwiseAnd` with a constant whose bits 8-15 are clear. A future build that reads
+  those bits itself is left alone.
+- Exactly one such pair, or the answer is `no_site` (none), `ambiguous` (more than one), `reserved_bits`, or `malformed`.
+
+The change is 3 constants and 6 instructions before S and S's R operand redirected to the scaled value (+41 words, the id bound up by
+9). The result is run through the matcher once more, and anything it does not recognise is `refused` and the game's code is used. The
+code that is read is a copy: the game's bytes are copied under an SEH guard and never changed.
+
+### Where it hooks
+`native/services/ui/fog_shader.{h,cpp}`. `vkCreateShaderModule` and `vkCreateComputePipelines` are hooked the way `vkQueuePresentKHR` is:
+the proc-address wrappers on Windows (`swap_in`), inline hooks on winevulkan's exports on Wine/Proton, both from `vk.cpp`.
+The game makes this shader at container load, on one of its seven `Task-Shader` threads: it creates the module, makes the pipeline
+and destroys the module on that thread ([re/shaders.md](../re/shaders.md#5-where-a-compute-shader-is-made-fog-patch-kiln203-dis-spv-hyp)).
+- A module that is not a candidate goes to the driver as it came: one thread-local test and the driver's own function.
+- A candidate is looked up in a cache of up to 16 entries (code size, FNV-1a-64, and a `memcmp` against the stored original), so the
+  seven threads and a second device patch the code once. More than 16 candidates is not a case a game has: the others are left alone
+  with one log line.
+- The patched code is passed to the real `vkCreateShaderModule` in a copy of the create info (flags and `pNext` unchanged).
+- The pipeline made from it is the one place the driver can still say no. `fog-patch.trying` is written before that call and removed
+  after it. On an error below 0 the pipeline is made again, in the same call, from the game's own code, and the shader goes on
+  `fog-patch.off`. `VK_ERROR_DEVICE_LOST` is returned as it came.
+- The patched module is not in the game's pipeline cache the first time, so one start pays one compile of it (a measured 135-228 ms
+  on NVIDIA and 56-93 ms on RADV, on a shader thread), and it is cached after that.
+
+### When it leaves the game's shader alone
+Each of these is one kiln.log line and nothing else changes; the player sees the fog as it is today.
+- The matcher's answers other than `patched` for a candidate, and the 600th present with no candidate seen at all (a game build
+  where the shader is not recognisable).
+- The driver refusing the patched module or its pipeline: that shader is added to `kiln/state/fog-patch.off` as
+  `<size>-<fnv64 hex16> v<patch version>` and is not tried again on this machine. The patch version is bumped when the matcher or the
+  inserted code changes, so a Kiln update tries a shader again that an older patch failed on.
+- A game that ended while `fog-patch.trying` existed (the driver crashed inside the compile): at the next start the marker becomes
+  an `.off` entry.
+- A state folder Kiln cannot write: the marker cannot be written, so the game's own shader is used for that start.
+- The switch, or the overlay off (above).
+
+Delete `kiln/state/fog-patch.off` to let Kiln try again.
+
+### kiln.log
+Every line starts `ui: fog patch: `.
+- At start: `on (kiln.json "ui": {"fogPatch": false} or KILN_FOG_PATCH=0 turns it off)`, or `off (KILN_FOG_PATCH=0)`,
+  `off (kiln.json ui.fogPatch)`, `off (Kiln's overlay hooks are off: <reason>)`.
+- `patched the fog volume's light loop (shader N B, set S binding B): mod lights' "fog" is honoured`
+- `a fog-volume shader (N B) was left as the game made it: <why>`, and the same with `it is on kiln/state/fog-patch.off (delete the file
+  to try again)`.
+- `the driver refused the patched fog shader (<VkResult>): the game's own is used, and stays so for this shader`
+- `the game ended while its patched fog shader was being compiled last time: that shader stays as the game made it (delete
+  kiln/state/fog-patch.off to try again)`
+- `kiln/state/fog-patch.trying cannot be written: the game's own fog shader is used for this start`
+- `more than 16 fog-volume shaders: the others stay as the game made them`
+- `the fog shader's light loop was not found on this game build: mod lights' "fog" has no effect (vanilla fog)`
+
+### Tests
+`native/services/ui/tests/run.sh` runs them; each is also a script of its own.
+- `fog_patch_test.sh`: the matcher under ASan and UBSan on fixtures built from `fixtures/fog_min.hlsl` (`spirv-val` on the result,
+  every truncation of a module, thousands of random mutations, the scale curve over cuts 0-255, and the `no_site`, `ambiguous` and
+  `reserved_bits` cases).
+- `fog_patch_game_test.py` (needs `KILN_GAME`): the installed game's shader containers, read with `tools/kfc`, so that exactly one
+  module of its 1,502 is patched and it validates.
+- `fog_patch_gpu.py` (needs a Vulkan device): under the Khronos validation layer, the game's fog shader and its patched copy both
+  compile with the game's own pipeline layout (needs `KILN_GAME`), and the fixture is run vanilla and patched on three lights
+  (fog 1, fog 0 and fog 0.5): the sums are (8, 8, 8) and (8, 0, 3.98).
+- `fog_shader_test.sh`: the hooks over a fake driver and a temporary state folder, 13 cases in forked processes (patch and marker, the
+  cache, the module and pipeline fallbacks, `DEVICE_LOST`, an old-version record, a crash marker at start, an unwritable folder,
+  threads, the 600th present, the switches).
+- Sources: `fog_patch.{h,cpp}`, `fog_shader.{h,cpp}`, `vk.cpp` (`prepare_fog_shader_hooks`, the two `hk_*`), `ui.cpp` (`fog_shader_start`).
+
+Not yet tried in a real game: the hooks in a Windows and a Wine/Proton client, how a `fog` 0 light looks, Windows AMD and Intel
+drivers, and the exact point in start-up where the game opens the fog shader container.

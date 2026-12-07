@@ -1309,6 +1309,61 @@ fn shroudlink_aside_without_a_core_path_does_not_guess_from_the_reason() {
     assert!(!o.text.contains("Remove shroudlink_core.dll from the game folder") && !o.text.contains("client addon loaded"), "{}", o.text);
 }
 
+/// kiln#201 (7 Dec 2026): the summary said "kiln-shroudtopia stood aside at the last start: Shroudtopia's own loader runs in the
+/// game" and no such loader ran: that start had no Shroudtopia mod, kiln-shroudtopia stayed idle and wrote no state file, and
+/// the file there was the one of a start 40 minutes before. A state file written before the last start began says nothing
+/// about it (the Engines list still shows it, marked); one that start wrote does. boot.json: `bootStarted` 16:03:14, or, in
+/// an older Kiln's, `written` less `bootMs`.
+#[test]
+fn an_engine_state_file_from_an_earlier_start_is_not_the_last_starts() {
+    let f = Fx::healthy("old-engine-state");
+    let boot = |extra: serde_json::Value| {
+        let mut b = serde_json::json!({"format": 1, "kiln": "0.2.0-dev.32.26", "pid": 8460, "written": "2026-12-07T16:03:21Z", "bootMs": 6818.1,
+            "side": "client", "exe": {"name": "enshrouded.exe", "verified": true}, "policy": "verified-only", "hooks": true,
+            "profile": {"mode": "active", "id": "my-mods", "generation": 3}, "paths": {}, "chain": [], "plugins": [], "errors": []});
+        b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        f.w("kiln/state/boot.json", serde_json::to_vec(&b).unwrap());
+    };
+    let aside = |at: i64| format!(r#"{{"format":1,"plugin":"kiln-shroudtopia","steppedAside":true,"updatedUnixMs":{at},"mods":[],
+        "steppedAsideReason":"Shroudtopia's loader is loaded (S:\\Kiln\\library\\native\\shroudtopia\\shroudtopia.dll)"}}"#);
+    let (before, during) = (1796657037923_i64, 1796659401160_i64); // 15:23:57Z, 16:03:21Z
+    for extra in [serde_json::json!({"bootStarted": "2026-12-07T16:03:14.606Z"}), serde_json::json!({})] {
+        boot(extra.clone());
+        f.w("kiln/state/shroudtopia.json", aside(before).as_bytes());
+        let r = build(&f.input());
+        assert!(!r.findings.iter().any(|x| x.id == "own-loader") && !r.summary.contains("kiln-shroudtopia stood aside"), "{extra}: {:#?}", r.findings);
+        let n = finding(&r, "engine-state-old");
+        assert!(n.level == Level::Info && n.text.starts_with("kiln-shroudtopia's state file is from an earlier start (written 2026-12-07T15:23:57Z"), "{}", n.text);
+        assert!(r.summary.contains("from an earlier start"), "{}", r.summary);
+        // that start's own file
+        f.w("kiln/state/shroudtopia.json", aside(during).as_bytes());
+        let r = build(&f.input());
+        assert!(finding(&r, "own-loader").text.starts_with("kiln-shroudtopia stood aside at the last start: "), "{extra}");
+        assert!(!r.findings.iter().any(|x| x.id == "engine-state-old"), "{extra}");
+    }
+    // the idle start's own file (kiln-shroudtopia 1.0.0, dev.32.28): the plugin did not step aside, and says why it ran nothing
+    boot(serde_json::json!({"bootStarted": "2026-12-07T16:03:14.606Z"}));
+    f.w("kiln/state/shroudtopia.json", format!(r#"{{"format":1,"plugin":"kiln-shroudtopia","steppedAside":false,"status":"idle",
+        "reason":"no Shroudtopia mods (profile 'my-mods': 0 listed)","updatedUnixMs":{during},"mods":[]}}"#).as_bytes());
+    let r = build(&f.input());
+    assert!(!ids(&r).contains(&"own-loader") && !r.findings.iter().any(|x| x.id == "engine-state-old"), "{:#?}", r.findings);
+    assert!(r.summary.contains("kiln-shroudtopia   idle: no Shroudtopia mods"), "{}", r.summary);
+    // a failure in a file of an earlier start is not "failed at the last start"; a file without a time is the last start's, as before
+    let failed = |at: &str| format!(r#"{{"format":1,"plugin":"kiln-greeneye","status":"running","steppedAside":false{at},"mods":[{{"id":"sit","status":"failed","reason":"did not start"}}]}}"#);
+    f.w("kiln/state/greeneye.json", failed(r#","updatedUnixMs":1796657037923"#).as_bytes());
+    assert!(!ids(&build(&f.input())).contains(&"mod-failed"));
+    f.w("kiln/state/greeneye.json", failed("").as_bytes());
+    assert!(ids(&build(&f.input())).contains(&"mod-failed"));
+    // a boot.json with no start time and no `bootMs`: `written` alone is not when the start began (the plugins write before
+    // it), so a file 3 s older is not taken as an earlier start's
+    f.w("kiln/state/greeneye.json", b"{}");
+    boot(serde_json::json!({"bootMs": null}));
+    f.w("kiln/state/shroudtopia.json", aside(during - 3000).as_bytes());
+    let r = build(&f.input());
+    // (the profile lists no Shroudtopia mod, so the stood-aside finding is a note: `ids` leaves notes out)
+    assert!(r.findings.iter().any(|x| x.id == "own-loader") && !r.findings.iter().any(|x| x.id == "engine-state-old"), "{:#?}", r.findings);
+}
+
 /// A player's report of 13 Nov 2026 (Steam Deck): Kiln hosted ShroudForge, kiln-eml stood aside for it as designed, and
 /// the summary said "EML's own loader runs in the game" as a problem. No such loader ran. `Fx::healthy`'s boot.json
 /// names pid 412: the two state files are of the last start when they name it too.
@@ -1668,6 +1723,44 @@ fn native_mod_that_is_an_engines_own_loader() {
     // switched off in the profile: nothing to say
     f.profile(serde_json::json!(true), serde_json::json!({"native": [{"id": "powrprof-00d1b1", "version": "0.0.0", "path": native.display().to_string(), "enabled": false}]}));
     assert!(!ids(&build(&f.input())).contains(&"native-loader"));
+}
+
+/// kiln#201: the RU voice mod (Nexus 174) ships its own shroudtopia.dll, which kiln-shroudtopia took for Shroudtopia's
+/// loader and stood aside for. The report called that a problem, and support told the player to switch the DLL off, which
+/// broke the voice mod. A plugin that stood aside while the profile has no Shroudtopia mod switched on left nothing
+/// unloaded: a note, and no advice to switch anything off. With Shroudtopia mods in the profile it is the problem it was.
+#[test]
+fn shroudtopia_aside_with_no_shroudtopia_mods_in_the_profile_is_a_note() {
+    let f = Fx::healthy("st-aside-note");
+    f.w("kiln/state/shroudtopia.json", br#"{"format":1,"plugin":"kiln-shroudtopia","steppedAside":true,
+        "steppedAsideReason":"Shroudtopia's loader is loaded (S:\\Enshrouded\\shroudtopia.dll)","mods":[]}"#);
+    let note = |f: &Fx| {
+        let r = build(&f.input());
+        let n = finding(&r, "own-loader").clone();
+        assert_eq!(n.level, Level::Info, "{}", n.text);
+        assert!(!ids(&r).contains(&"own-loader") && !r.summary.contains("own loader runs in the game"), "{}", r.summary);
+        assert!(n.text.starts_with("kiln-shroudtopia stood aside at the last start: Shroudtopia's loader is loaded (")
+            && n.text.contains("shroudtopia.dll") && n.text.contains("The profile has no Shroudtopia mods"), "{}", n.text);
+        let lower = n.text.to_lowercase();
+        assert!(!["switch", "remove", "delete", "disable", "turn"].iter().any(|w| lower.contains(w)), "no advice to switch it off: {}", n.text);
+    };
+    // the voice mod's player: the profile has Kiln mods and no Shroudtopia mod
+    note(&f);
+    // one that is switched off: nothing was left unloaded either
+    f.profile(serde_json::json!(false), serde_json::json!({"shroudtopia": [{"id": "sa", "path": r"S:\library\sa", "enabled": false}]}));
+    note(&f);
+    // one that is on did not load through Kiln: the problem
+    f.profile(serde_json::json!(false), serde_json::json!({"shroudtopia": [{"id": "sa", "path": r"S:\library\sa"}]}));
+    let r = build(&f.input());
+    let n = finding(&r, "own-loader");
+    assert_eq!(n.level, Level::Problem);
+    assert!(n.text.starts_with("kiln-shroudtopia stood aside at the last start: Shroudtopia's own loader runs in the game.")
+        && n.text.contains("The Shroudtopia mods in the profile did not load through Kiln"), "{}", n.text);
+    assert!(ids(&r).contains(&"own-loader"), "{:?}", ids(&r));
+    // no profile file to say there is none: as before
+    f.rm("kiln/profile.json");
+    let r = build(&f.input());
+    assert_eq!(finding(&r, "own-loader").level, Level::Problem);
 }
 
 #[test]
@@ -3633,4 +3726,151 @@ fn upscaler_leftovers_are_listed_by_name_size_and_time_never_content() {
     let mut server = f.input();
     server.install.as_mut().unwrap().kind = GameKind::Server;
     assert!(!build(&server).summary.contains("Upscaler files"));
+}
+
+// ---------------------------------------------------------------- the relay's zip check on a real report
+
+/// A log with the numbers real ones carry, so it compresses about 4 to 1 as they do.
+#[cfg(feature = "zip")]
+fn busy_log(tag: &str, lines: usize) -> String {
+    let mut x = 0x9e37_79b9u32;
+    (0..lines).map(|n| {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        format!("[I 12:{:02}:{:02},{:03}] [{tag}] step {n} took {} us, handle {x:08x}\n", n / 60 % 60, n % 60, n % 1000, x % 9000)
+    }).collect()
+}
+
+/// Kinds of file `file_kind` names that the fixture below does not make, each with its reason.
+#[cfg(feature = "zip")]
+const NOT_IN_THE_RELAY_FIXTURE: [(&str, &str); 2] = [
+    ("kiln-other", "a fallback of file_kind: no collector writes another file under kiln/logs/ today"),
+    ("listing", "a fallback of file_kind: only the three named listings are written"),
+];
+
+/// 12-06..12-07: the relay refused every launcher report, because reports had gained mod-data/ logs, `.log.old`,
+/// `kiln/state/overlay-start.guard` and logs that compress far (XHL-Core's host log, 142 to 1), and the relay's zip check
+/// (kilnbot, relay/zipcheck.mjs) knew none of them; players read "frostdev.io isn't answering". This builds a report with
+/// the launcher's own builder from an install holding every kind of file a report carries today, zips it as "Send to Kiln
+/// support" does ([`zip_bytes`]) and runs that check on it with node.
+///
+/// `KILNBOT_DIR` is the kilnbot checkout (the folder holding relay/zipcheck.mjs). Without it the test says so and passes;
+/// tools/check.sh's optional `relay` stage runs it when it is set, and a release check should set it. A report that gains a new kind of file
+/// adds one to this fixture: the last assertion names the kinds `file_kind` knows that the fixture lacks.
+#[cfg(feature = "zip")]
+#[test]
+fn a_real_report_passes_the_relays_zip_check() {
+    let Some(kilnbot) = std::env::var_os("KILNBOT_DIR").filter(|d| !d.is_empty()) else {
+        eprintln!("relay zipcheck: SKIPPED, KILNBOT_DIR is not set (the kilnbot checkout: the test runs its relay/zipcheck.mjs on a real report's zip)");
+        return;
+    };
+    let check = Path::new(&kilnbot).join("relay").join("zipcheck.mjs");
+    assert!(check.is_file(), "KILNBOT_DIR={kilnbot:?} has no relay/zipcheck.mjs");
+
+    let f = Fx::healthy("relay-zipcheck");
+    let mod_entry = |id: &str| serde_json::json!({"id": id, "version": "1.0.0", "path": "p", "enabled": true});
+    f.profile(serde_json::json!(false), serde_json::json!({"kiln": [mod_entry("chat-plus"), mod_entry("kiln-auto-loot")]}));
+    // the mods' own logs (mod-data/), with the rotated one (.log.old)
+    f.w("kiln/data/kiln-auto-loot/kiln-auto-loot.log", busy_log("auto-loot", 1500));
+    f.w("kiln/data/kiln-auto-loot/kiln-auto-loot.log.old", busy_log("auto-loot", 800));
+    // Kiln's overlay start guard (.guard), the logs and state beside it
+    f.w("kiln/state/overlay-start.guard", "5 1 3 3 1 0 0.2.0-dev.32.27 w2-1f2e\n");
+    f.w("kiln/logs/kiln.log", format!("{}{}", std::fs::read_to_string(f.game.join("kiln/logs/kiln.log")).unwrap(), busy_log("kiln", 3000)));
+    f.w("kiln/logs/eml.log", busy_log("eml", 300));
+    f.w("kiln/logs/tick-stats.jsonl", (0..200).map(|n| format!("{{\"world\":\"w1\",\"minute\":{n},\"preUs\":{},\"postUs\":{}}}\n", n * 7 % 90, n * 13 % 120)).collect::<String>());
+    f.w("kiln/logs/greeneye-loader.log", "[10:00:00.000] kiln-greeneye 1.0.0 (GreeneyeHost API 2) on the client\n");
+    f.w("kiln/crash-reports/crash-20261206T230500Z.txt", "Kiln crash report\nthread 'tick' panicked\n");
+    f.w("kiln/chain.ini", "[Chain]\nnext=none\n");
+    f.w("kiln/kiln.json", br#"{"format":1}"#);
+    // the game's own log: the GPU lines at its start (the startup graphics file), then a long session
+    f.w("enshrouded.log", startup_log(3000));
+    // XHL-Core's plugin host log: one line over and over, about 140 to 1
+    let xhl: String = (0..3800).map(|n| format!("[XHL-Native-Host] plugin tick {}: BuildingTools ok\n", n % 80)).collect();
+    f.w("XHL-Native-Plugin-Host.log", &xhl);
+    f.w("kiln/chain/xhl-core/xhl-core.dll", b"MZ");
+    f.w("kiln/chain/xhl-core/XHL-Native-Plugin-Host.log", &xhl);
+    // other mods' logs in the game folder, OptiScaler's ini and log (a graphics tool beside the game)
+    for log in ["BuildingTools.log", "BuildingTools.prev.log", "shroudlink.log", "shroudlink_client.log", "auto-loot-plus.log", "AdvancedTerrainEdit/AdvancedTerrainEdit.log", "OptiScaler.log"] {
+        f.w(log, busy_log("mod", 200));
+    }
+    f.w("OptiScaler.ini", "[Menu]\nOverlayMenu=auto\n");
+    f.w("winmm.dll", crate::pe::build_test_dll(&["timeGetTime"], b"OptiScaler.ini"));
+    // a Greeneye mod's logs and status file (greeneye-mods/), the launcher's own log (launcher/)
+    f.w("greeneye/unlock-map-markers/mod.json", br#"{"id":"unlock-map-markers"}"#);
+    f.w("greeneye/unlock-map-markers/unlock_map_markers.log", busy_log("greeneye", 100));
+    f.w("greeneye/unlock-map-markers/UnlockMapMarkers.status", "running\n");
+    f.w("greeneye/loader.log", "Greeneye Loader 1.2.2\n");
+    f.w("kiln/state/greeneye.json", serde_json::to_vec(&serde_json::json!({"format": 1, "plugin": "kiln-greeneye", "status": "running", "steppedAside": false, "pid": 412,
+        "mods": [{"id": "unlock-map-markers", "status": "started", "folder": f.game.join("greeneye/unlock-map-markers").display().to_string()}]})).unwrap());
+    std::fs::create_dir_all(f.root.join("data/logs")).unwrap();
+    std::fs::write(f.root.join("data/logs/launcher.log"), busy_log("launcher", 400)).unwrap();
+
+    // a custom folder started directly (Proton): the launcher's game-start.log (launcher/)
+    let mut input = f.input();
+    input.tool = "kiln-launcher 0.2.0-dev.32.27".into();
+    let mut inst = f.install(Platform::Proton);
+    inst.source = "manual".into();
+    input.install = Some(inst.clone());
+    let dirs = input.dirs.clone().unwrap();
+    std::fs::create_dir_all(dirs.logs()).unwrap();
+    std::fs::write(crate::launch::direct_log(&dirs, &inst), busy_log("wine", 300)).unwrap();
+    let r = build(&input);
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    let zip = zip_bytes(&r).unwrap();
+
+    // the fixture holds what the old relay refused: each of the five folders, .log.old, .guard, a log over the old limit of 50 to 1
+    let names: Vec<&str> = r.files.iter().map(|(n, _)| n.as_str()).collect();
+    for needed in ["mod-data/kiln-auto-loot/kiln-auto-loot.log", "mod-data/kiln-auto-loot/kiln-auto-loot.log.old", "game/kiln/state/overlay-start.guard",
+        "game/enshrouded-startup-graphics.txt", "game/XHL-Native-Plugin-Host.log", "greeneye-mods/unlock-map-markers/game/UnlockMapMarkers.status",
+        "launcher/launcher.log", "listings/game-folder.txt"] {
+        assert!(names.contains(&needed), "{needed} is not in the report: {names:?}");
+    }
+    let mut a = zip::ZipArchive::new(std::io::Cursor::new(&zip)).unwrap();
+    let x = a.by_name("game/XHL-Native-Plugin-Host.log").unwrap();
+    let ratio = x.size() / x.compressed_size().max(1);
+    assert!((70..1000).contains(&ratio), "XHL-Core's log should compress 70 to 1000 to 1 here, not {ratio} to 1");
+    drop(x);
+
+    // every kind of file `file_kind` names is in this report
+    let src = include_str!("report.rs");
+    let named: std::collections::BTreeSet<&str> = {
+        let body = &src[src.find("pub fn file_kind").unwrap()..src.find("pub fn excludable").unwrap()];
+        let mut kinds = std::collections::BTreeSet::new();
+        // every group: a new FileGroup does not build until it is named here, so its kinds can't go unseen
+        let groups = [FileGroup::Kiln, FileGroup::Settings, FileGroup::Listings, FileGroup::Mods].map(|g| match g {
+            FileGroup::Kiln | FileGroup::Settings | FileGroup::Listings | FileGroup::Mods => format!("{g:?}"),
+        });
+        for group in groups {
+            for part in body.split(&format!("({group}, \"")).skip(1) {
+                kinds.insert(part.split('"').next().unwrap());
+            }
+        }
+        kinds
+    };
+    let present: std::collections::BTreeSet<&str> = names.iter().map(|n| file_kind(n).1).collect();
+    let missing: Vec<&&str> = named.difference(&present).filter(|k| !NOT_IN_THE_RELAY_FIXTURE.iter().any(|(n, _)| n == *k)).collect();
+    assert!(missing.is_empty(), "add a file of each of these kinds to the fixture of this test (or to NOT_IN_THE_RELAY_FIXTURE with the reason): {missing:?}");
+
+    // the relay's own check, in node, on that zip
+    const RUN: &str = r#"import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [, check, zip] = process.argv;
+const { checkReportZip, ZipProblem } = await import(pathToFileURL(check).href);
+try {
+  const z = checkReportZip(fs.readFileSync(zip));
+  console.log(`relay zipcheck: ok (${z.files.length} files, ${z.size} bytes, ${z.uncompressed} unpacked)`);
+} catch (e) {
+  if (!(e instanceof ZipProblem)) throw e;
+  console.log(`relay zipcheck: REFUSED: ${e.problem}`);
+  process.exit(1);
+}"#;
+    let path = f.root.join("report.zip");
+    std::fs::write(&path, &zip).unwrap();
+    // only node and the named checkout's file: no preloads or module paths from the environment
+    let out = std::process::Command::new("node").env_remove("NODE_OPTIONS").env_remove("NODE_PATH")
+        .args(["--input-type=module", "-e", RUN]).arg(&check).arg(&path).output()
+        .expect("node runs the relay's zip check (KILNBOT_DIR is set, so node is needed)");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    eprint!("{said}");
+    assert!(out.status.success() && said.contains("relay zipcheck: ok"),
+        "the relay would refuse a report this launcher builds (players would read \"frostdev.io isn't answering\"): change the relay's zip check, or the report, before releasing: {said}");
 }

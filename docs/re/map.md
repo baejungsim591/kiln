@@ -1002,8 +1002,8 @@ C `5d9ef2f1…` / `9dc2f50d…` / `20f1d447…` / `12360f80…`, RVAs in that or
   0x02 transfer dst, 0x04 sampled, 0x08 colour attachment, 0x10 or 0x20 depth-stencil, 0x40 storage. The character
   preview's 0x4c has no transfer dst, so an image made like a preview target cannot take an upload; 0x46 (transfer dst,
   sampled, storage) can.
-- **Upload(result, owner, &ref, 7, &access 0x400) → {u8\* mapped, u64 bytes, u64 pitch}.** The caller copies rows at
-  `pitch`. The copy is queued for the frame being built, after all earlier GPU work, and replaces the whole image. At
+- **Upload(result, owner, &ref, 7, &access 0x400) → a 0x40-byte result block** (layout below; its first three qwords
+  are `{u8\* mapped, u64 bytes, u64 pitch}`). The caller copies rows at `pitch`. The copy is queued for the frame being built, after all earlier GPU work, and replaces the whole image. At
   +0xaf it calls allocateDynamicUploadMemory, which takes the staging memory from the device's upload heap
   `[device + render/device.upload_heap]`; the heap's allocator compares a request with `[heap + render/heap.limit]`
   (+0x10) and logs `[graphics] cannot allocate` past it (whether that field is free room or a size limit is open: Kiln
@@ -1013,6 +1013,35 @@ C `5d9ef2f1…` / `9dc2f50d…` / `20f1d447…` / `12360f80…`, RVAs in that or
   releases the image only after the GPU frame clock (render.gpu_frames) says the last frame that drew it finished.
 - These run where the character preview already calls ImageAllocate and ImageRelease (its RecordFrame link, the render
   thread); Upload queues its copy on the device's pending-copy list under the device's lock.
+
+### Upload's result block **[dis]** (all four clients, the same stores at the same offsets)
+Upload fills the whole block through its first argument (`rcx`, kept in `rsi` from +0x29 on). Its stores, at
+Upload+0x227..+0x269 on every client (the largest is the byte at +0x38, so the block is 0x40 bytes; the game's own
+caller, read at 27093864 0xa551fe, gives it about 0x78 bytes):
+
+| result + | size | what |
+|---|---|---|
+| +0x00 | u64 | `mapped`: where to write the rows (null when the upload heap had no room) |
+| +0x08 | u64 | `bytes`: the size of the staging memory at `mapped` (Kiln bounds its copy by it; the first 16 bytes of the block are copied from a local the heap-allocation step fills, so the meaning of +8 is read from Kiln's use, not proven in a game) |
+| +0x10 | u64 | row pitch, the first of the pitch helper's three qwords (0x8902f0 on 27093864: row pitch, slice pitch, total) |
+| +0x18 | u64 | slice pitch (row pitch x height) |
+| +0x20 | u64 | total bytes (slice pitch x depth) |
+| +0x28 / +0x2c / +0x30 | u32 each | width, height, depth: copied from the image's description in the owner's table |
+| +0x34 | u8 | description byte +0x14 (the kind byte, 1 for the tiles) |
+| +0x35 | u8 | description byte +0x15 (the format) |
+| +0x36 | u16 | description word +0x10 (flags) |
+| +0x38 | u8 | description byte +0x12 (flags, third byte) |
+| +0x39..+0x3f | | never written (padding) |
+
+Kiln reads the first three (+0, +8, +0x10), which it checks Upload stores. **The buffer is the lesson of kiln#184:**
+0.2.0-dev.32.27's `seh_upload` gave Upload 24 bytes, three qwords. The stores through +0x38 then overwrote the rest of
+Kiln's frame (the spilled out pointer, the saved RBP, the low byte of the return address), and the first tile upload
+after any `MapLayer.Supply` crashed the game on the render thread, on Windows and under Proton alike. Kiln now gives
+Upload `kUploadRoom` (0x80) bytes, sigdb `ui/upload.result_bytes` records the block (0x40), `ready()` leaves native images
+off with a logged reason when that value is missing or larger than the room, and `native_images_sigdb_test.py` check 7
+reads Upload's stores on each recorded client and requires the buffer, the recorded value and the three fields to
+agree. The other wrappers' buffers (ImageAllocate's 16-byte result, ImageRelease's 16-byte reference, the preview
+factory's 0x20 result, Render's 16-byte target read) were checked the same way and fit.
 
 ### The UI image registry **[dis]**
 | | UiImageRegister | UiImageUnregister | UiRegistryDestroy | BindImage | bind count / base |
@@ -1043,4 +1072,21 @@ C `5d9ef2f1…` / `9dc2f50d…` / `20f1d447…` / `12360f80…`, RVAs in that or
 That the UI may run a frame ahead of the render thread (Kiln stamps `next + 1` and waits for `completed`); that a
 display or graphics change replaces the render-graph owner (Kiln forgets its images without a game call then; their UI
 ids stay registered); the registry's size packing (above); the upload heap limit's meaning; that Upload's null-buffer
-path is never reached at Kiln's pace.
+path is never reached at Kiln's pace; that the result block's +8 is the mapping's size (Kiln's use, above); that
+calling Upload from the render thread at RecordHook (between the engine's BeginFrame and EndFrame, where Upload takes
+the device's copy lock) is safe: no tile upload has ever run in a game, because the result-block overflow (above)
+crashed the first one.
+
+What the static read narrows (27093864; review-map-upload-result): Upload's own locks are the engine's spinning
+reader/writer words (writer try at 0x8bef70, back-off at 0x8c17c0; not re-entrant), taken and released inside the call:
+`owner + 0x2d0` (0x10518d0, at Upload+0xde), `owner + 0x258` (0x1051050, which 0x10518d0 calls) and the device's pending-copy
+lock `device + 0x7a0` (0x102cb90, under the enqueue at +0x154). A re-entry would hang the render thread, not crash it.
+The functions that take `device + 0x7a0` directly (0xfff850, 0x100fd40, 0x102c370, 0x102cb90 and EndFrame's flush
+0x1044fd0) release it before they return and call only list helpers, copies, the list's growth callback and (the flush)
+command recording while they hold it. RecordFrame, its caller 0x867610 and that one's callers 0x865eb0 (a vtable
+method) and 0x866050 take no lock. The game's own preview Render, which the character preview already calls at
+RecordHook, reaches Upload by direct calls (Render+0x6e3 -> 0xf7da0+0x105 -> 0xf4e90+0xcbc -> 0x10c450, when its view's
+flag 0x8000 is set -> 0x834d0, which uploads a 16-bit table with two Upload calls whose result blocks sit 0x40 bytes apart).
+Still open: the virtual calls between the engine's frame (0x90e5f0) and 0x865eb0 were not followed, and the users that
+reach `device + 0x7a0` through a pointer (0x10371a0, 0x1037430 and 0x1041820 into 0x1016890; the device vtable slots
+0xfe9440 and 0x1028cb0) were not traced.

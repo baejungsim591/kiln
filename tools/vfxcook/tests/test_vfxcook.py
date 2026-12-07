@@ -13,6 +13,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -468,7 +469,7 @@ class FieldValues(Base):
             self.assertAlmostEqual(g, want, 5)
 
     def test_light_fields(self):
-        _, v, d = self.one({"light": {"color": "#ffffff", "radius": 6, "brightness": 4, "lifetime": 2, "fadeIn": 0.25, "fadeOut": 0.5, "flicker": 0.5, "offset": [1, 2, 3]}})
+        _, v, d = self.one({"light": {"color": "#ffffff", "radius": 6, "brightness": 4, "lifetime": 2, "fadeIn": 0.25, "fadeOut": 0.5, "flicker": 0.5, "offset": [1, 2, 3], "fog": 0.25}})
         self.assertEqual(len(v["particles"]), 1)
         self.assertEqual(v["emitterCount"], 0)
         p = v["particles"][0]
@@ -482,6 +483,34 @@ class FieldValues(Base):
         self.assertEqual(self.f(d, 0, "KL_FLICKER"), 0.5)
         self.assertEqual(struct.unpack_from("<3f", d, P["KL_OFFSET"]), (1.0, 2.0, 3.0))
         self.assertEqual(struct.unpack_from("<3f", d, P["KL_COLOR"]), (1.0, 1.0, 1.0))
+        self.assertEqual(self.u(d, 0, "KL_FLAGS"), 191 << P["KL_FOG_SHIFT"], "fog 0.25 is round(0.75 * 255) = 191 in bits 8-15")
+
+    def test_light_fog(self):
+        """kiln#203: light.fog is how much the light lights the game's volumetric fog, stored as round((1 - fog) * 255) in bits 8-15 of
+        PointLightData.flags (read only by kiln.ui's fog patch). Fog 1 and no field are what a light always was: flags 0, the same bytes."""
+        shift = P["KL_FOG_SHIFT"]
+        header = (SHADERS / "kiln_vfx_params.h").read_text()
+        mask = re.search(r"#define KL_FOG_MASK\s+(0x[0-9a-fA-F]+)", header)
+        bits = int(mask.group(1), 16)
+        self.assertEqual((shift, bits), (8, 0xff00))
+        base = {"color": "#ffffff", "radius": 6, "brightness": 4}
+
+        def light(name, **kw):
+            c = cook(Mod(self.tmp / name, "m", {"x": {"light": dict(base, **kw)}}), tmp=self.tmp / name)
+            return checks.resource_data(c.decoded(c.blocks()["x"]["guid"], "keen::VfxResource"))
+
+        plain = light("plain")
+        self.assertEqual(self.u(plain, 0, "KL_FLAGS"), 0)
+        self.assertEqual(light("one", fog=1), plain, "fog 1 is the default: the block is byte-identical to one with no field")
+        at = P["KL_FLAGS"]
+        for i, (fog, cut) in enumerate(((0, 255), (0.5, 128), (0.25, 191), (0.998, 1), (0.999, 0), (0.004, 254), (0.001, 255))):
+            with self.subTest(fog=fog):
+                d = light(f"f{i}", fog=fog)
+                flags = self.u(d, 0, "KL_FLAGS")
+                self.assertEqual(flags, cut << shift)
+                self.assertEqual(flags & ~bits, 0, "nothing outside bits 8-15: the game's own bits 0 and 1 stay clear")
+                self.assertEqual(d[:at] + d[at + 4:], plain[:at] + plain[at + 4:], "no other field moves")
+        self.assertEqual(self.u(light("zero", fog=0), 0, "KL_FLAGS"), 0xff00)
 
     def test_kill_time_covers_the_longest_life(self):
         _, v, _ = self.one({"particles": [{"burst": 1, "lifetime": 25.5}], "light": {"fadeOut": 2}})
@@ -643,6 +672,9 @@ class Mistakes(Base):
             ({"particles": [{"burst": 1, "lifetime": 1e39}]}, "particles[0].lifetime"),
             ({"light": {"radius": 0}}, "light.radius"),
             ({"light": {"flicker": 2}}, "light.flicker"),
+            ({"light": {"fog": 2}}, "light.fog: 2 is more than 1"),
+            ({"light": {"fog": -0.5}}, "light.fog: -0.5 is less than 0"),
+            ({"light": {"fog": "a lot"}}, "light.fog: expected a number"),
             ({"light": {"offset": [1, 2]}}, "light.offset"),
             ({}, "nothing to draw"),
             ({"particles": [{"burst": 1}] * 28}, "too many"),
@@ -1232,7 +1264,7 @@ class Schema(Base):
         for block in ({"particles": [{"burst": 1, "typo": 1}]}, {"typo": 1, "light": {}}, {}, {"particles": [{}]}, {"particles": [{"burst": 1, "lifetime": 0}]},
                       {"particles": [{"burst": 1, "spread": "sideways"}]}, {"particles": [{"burst": 1, "color": "red"}]}, {"particles": [{"burst": 1, "alpha": 2}]},
                       {"particles": [{"burst": 1, "texture": "a.tga"}]}, {"particles": [{"burst": 1, "blend": "multiply"}]}, {"particles": [{"burst": 1, "mesh": "teapot"}]},
-                      {"light": {"radius": 0}}, {"light": {"flicker": 2}}, {"light": {"offset": [1, 2]}}, {"particles": [{"burst": 1}] * 28}):
+                      {"light": {"radius": 0}}, {"light": {"flicker": 2}}, {"light": {"fog": 2}}, {"light": {"fog": -1}}, {"light": {"offset": [1, 2]}}, {"particles": [{"burst": 1}] * 28}):
             with self.subTest(block):
                 self.assertTrue(self.check({"x": block}))
         self.assertTrue(self.check({"bad name": {"light": {}}}))
@@ -1243,7 +1275,7 @@ class Schema(Base):
                                 "color": {"keys": [[0, "#fff"], [1, "000000"]]}, "intensity": 2, "texture": {"file": "t.png", "linear": True}, "sampler": "mirror",
                                 "flipbook": {"columns": 2, "rows": 2, "fps": 1}, "blend": "alpha", "lit": False, "mesh": "quad-xz", "faceCamera": True, "depthFade": 1, "emissive": 1,
                                 "comment": "x"}],
-                 "light": {"color": "#fff", "radius": 1, "brightness": 1, "lifetime": 1, "fadeIn": 1, "fadeOut": 1, "flicker": 1, "offset": [0, 0, 0], "comment": 1},
+                 "light": {"color": "#fff", "radius": 1, "brightness": 1, "lifetime": 1, "fadeIn": 1, "fadeOut": 1, "flicker": 1, "offset": [0, 0, 0], "fog": 0.5, "comment": 1},
                  "sound": "s", "cullDistance": 9, "was": "old", "comment": "y"}
         self.assertEqual(self.check({"x": block}), [])
         c = cook(Mod(self.tmp / "m", "m", {"x": block}, files={"t.png": png(8, 8)}), tmp=self.tmp / "m")

@@ -9,7 +9,8 @@
 //   4 ANNOUNCE C->S str repl.ext (the client's extensions, as its handshake property; sent when they change, e.g. a hot
 //                   reload; added in dev.31 under v1's rule that new ids are added and none changes)
 // createTick is the entity's generation for that peer: the server tick of the create message the peer got (0: the
-// entity was created before the server began tracking; the client applies it to the generation it has).
+// entity was created before the server began tracking, or a GAP made the server drop its trust in the generations; the
+// client applies it to the generation it has).
 namespace Kiln;
 
 internal static class SidecarWire

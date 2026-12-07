@@ -490,6 +490,10 @@ void graphics_overlay();          // render thread, inside the ImGui frame: the 
 KilnResult graphics_set(const KilnUiGraphics* settings);  // any thread (Kiln.Ui; ui.cpp refuses native plugins)
 KilnResult graphics_status(KilnUiGraphicsStatus* out);     // any thread
 
+// ---- fog_shader.cpp (kiln#203: the fog shader patch; its Vulkan hooks are declared in fog_shader.h, which needs the Vulkan headers) ----
+void fog_shader_start();  // plugin main, right after overlay_guard_start: kiln.json ui.fogPatch, KILN_FOG_PATCH, the state files
+bool fog_shader_on();     // the patch is on: vk.cpp hands the game its two hooks (never while Kiln's overlay hooks are off)
+
 // ---- upscale.cpp (phase B): declared in upscale.h, which needs the Vulkan headers ----
 
 // ---- vk.cpp ----

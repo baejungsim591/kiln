@@ -108,6 +108,33 @@ public sealed class OfferServerTests : MapTestBase
     }
 
     [Fact]
+    public void TheOfferCheckAndTheProviderRunSeeTheSteamIdOfThePlayerTheyAreFor()
+    {
+        MapIdentity.SteamLookup = e => e.Value == 1 ? 76561198000000001UL : 0;
+        var checks = new List<(uint Player, ulong Steam)>();
+        MapActions.Handle("place", MapPermission.Custom(r =>
+        {
+            checks.Add((r.Player.Value, r.SteamId));
+            return null;
+        }), _ => MapActionResult.Done());
+        MapActions.Offer("place", new MapOffer("Place"));
+        var provided = new List<ulong>();
+        MapActions.OfferProvider("place", r =>
+        {
+            provided.Add(r.SteamId);
+            return [new MapOffer("ok")];
+        });
+        OT.Joined = [Joined(1, "Ana", 7), Joined(2, "Bo", 8)];
+        MapOfferServer.Tick();
+        Assert.Contains((1u, 76561198000000001UL), checks);
+        Assert.Contains((2u, 0UL), checks);
+        var w = new MapProvideWire(1, 0, 0, null, 2, 0, null, [("modA", "place")]);
+        MapOfferServer.ServeProvide(w, Joined(1, "Ana", 7), 1000);
+        MapOfferServer.ServeProvide(w, Joined(2, "Bo", 8), 1001);
+        Assert.Equal([76561198000000001UL, 0UL], provided);
+    }
+
+    [Fact]
     public void SentAtJoinAndAgainOnlyWhenSomethingChanged()
     {
         var a = Joined(1, "Ana", 7);

@@ -57,7 +57,9 @@ static_assert(offsetof(KilnUiApi, chat_lines) == offsetof(KilnUiApi, claim_back)
 // draw_scope_begin and draw_scope_end (0.2.0-dev.32.17, Dear ImGui errors) after it
 static_assert(offsetof(KilnUiApi, draw_scope_begin) == offsetof(KilnUiApi, chat_lines) + sizeof(void*));
 static_assert(offsetof(KilnUiApi, draw_scope_end) == offsetof(KilnUiApi, draw_scope_begin) + sizeof(void*));
-static_assert(sizeof(KilnUiApi) == offsetof(KilnUiApi, draw_scope_end) + sizeof(void*));
+// is_window_hovered (0.2.0-dev.32.28, the scroll rail's press) after them
+static_assert(offsetof(KilnUiApi, is_window_hovered) == offsetof(KilnUiApi, draw_scope_end) + sizeof(void*));
+static_assert(sizeof(KilnUiApi) == offsetof(KilnUiApi, is_window_hovered) + sizeof(void*));
 int main() {
     // Drawing off: no frame/context, just as KILN_UI_OVERLAY=0. Must not enter ImGui.
     kui_draw::t_set_next_window_size_constraints(300, 0, 300, 918);

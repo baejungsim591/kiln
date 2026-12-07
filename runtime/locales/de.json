@@ -193,6 +193,14 @@
       "hidden": "{mod}   ·   gerade nicht im Menü des Spiels"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "Was ist neu",
+      "whatsnew_all": "Alle Versionen anzeigen ({count})",
+      "whatsnew_less": "Nur die neueste anzeigen",
+      "whatsnew_after": "Nach Updates anzeigen"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "Geladen",
@@ -633,6 +641,10 @@
       "chat_log_mouse": "Die Taste des Chatprotokolls kann nicht auf der Maus liegen ({key}): Es öffnet sich über eine Taste oder eine Controller-Taste"
     }
   },
+  "keyspage": {
+    "search": "Nach Mod-Namen suchen",
+    "no_match": "Keine Mod passt zur Suche."
+  },
   "network": {
     "on": "Kilns Netzwerk ist an: Mods können zwischen diesem Spiel und einem Kiln-Server Daten austauschen.",
     "off": "Kilns Netzwerk läuft in dieser Sitzung nicht.",
@@ -772,6 +784,21 @@
       "other": "{names} und {count} weitere"
     },
     "where": "Siehe Mods im Kiln-Menü oder die Seite Spielen im Launcher."
+  },
+  "changelog": {
+    "title": "Was ist neu",
+    "count": {
+      "one": "{count} Mod aktualisiert",
+      "other": "{count} Mods aktualisiert"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "one": "und {count} ältere Version: siehe dieses Mod auf der Seite Mods",
+      "other": "und {count} ältere Versionen: siehe dieses Mod auf der Seite Mods"
+    },
+    "mute": "Updates dieses Mods nicht mehr anzeigen",
+    "close": "Verstanden",
+    "where": "Das Fenster „Was ist neu“ schaltest du für alle Mods in den Kiln-Einstellungen auf der Seite Mods aus."
   },
   "refusal": {
     "server": "Der Server hat dieses Spiel abgewiesen.",

@@ -342,6 +342,29 @@ One slot after `popups`, a size-guarded tail: `window_state` at byte 1088; the t
   ask it for the current window. Tests: `native/services/ui/tests/window_state_test.cpp` plays ImGui frames headless with
   real drags and resizes.
 
+## Is the window under the pointer: is_window_hovered (since 0.2.0-dev.32.28)
+
+One slot after `draw_scope_end`, a size-guarded tail: `is_window_hovered` at byte 1128; the table is 1136 bytes (1128 before).
+Check `header.size >= offsetof(KilnUiApi, is_window_hovered) + sizeof(void*)` and the pointer. `KILN_UI_VERSION` stays 7.
+
+- `bool is_window_hovered(void)`: is the window being drawn (inside a child region, that child region) the window under the
+  pointer? Dear ImGui's `IsWindowHovered(ChildWindows | NoPopupHierarchy)`, read now, changing nothing; frame callbacks
+  only (false elsewhere). True while the pointer is over the window or over a child window of its own, with no other window
+  over that spot. A popup the window opened is another window, not its child, and while a popup or a modal has the focus the
+  windows under it are not hovered (the call never lets a press through a popup). False while an item is held (Dear ImGui's
+  active item, except the window's own move), for a window drawn with `KILN_UI_WINDOW_NO_INPUTS` (Dear ImGui skips it when it
+  looks for the hovered window; its child regions are windows of their own), and when the pointer is not over the overlay.
+- Why: Kiln.Ui's scroll rail (`UiKit.ScrollRail`: the Keys, Server, Tools, Conflicts and Commands pages and every UiKit body)
+  read the raw pointer, so a press on a window lying over the rail's strip, such as a confirmation dialog, also paged or
+  dragged the list behind it. The rail now reacts to a press only when this says its window is the hovered one, and asks it
+  once per press that lands on its strip, not every frame. Keyboard and controller navigation are unchanged: the rail adds
+  no item of its own.
+- A caller that finds no slot (a kiln.ui older than 0.2.0-dev.32.28) goes by the raw pointer, as before; Kiln.Ui does, and logs
+  nothing for it. `UiNative.IsWindowHovered()` answers null then.
+- Tests: `native/services/ui/tests/window_hover_test.cpp` (`run-window-hover.sh`) plays ImGui frames headless with a dialog,
+  a popup, a child window under the strip, a list drawn with NoInputs and a held item; `ScrollRailTests` (Kiln.Ui.Tests) plays
+  the rail with the slot's answers and without the slot.
+
 ## The overlay's drawing off: kiln.json and a session that turned it off (0.2.0-dev.29.18)
 
 No table change. Player side: [ui.md](../ui.md#frame-generation-mods-and-drawing-off).

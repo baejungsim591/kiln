@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // `kiln lint --json` report: spans are UTF-8 byte offsets, line/col are 1-based
 // with columns in code points. Codes: KL0xx syntax, KL1xx schema, KL2xx manifest, KL3xx ids, KL4xx game ids,
-// KL5xx assets/cook, KL6xx licences, KL9xx internal.
+// KL5xx assets/cook, KL6xx licences, KL8xx build setup (NuGet sources), KL9xx internal.
 import { ByteMapper, lineColToIndex } from "./utf8";
 
 export type Severity = "error" | "warning" | "info" | "hint";

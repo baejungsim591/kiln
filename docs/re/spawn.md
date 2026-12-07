@@ -126,6 +126,52 @@ steps).
   (0.3 m) and creatures/NPCs within 8 m of the last known position.
 - After a cleanup and the next save, a restart shows nothing of Kiln's left (`after cleanup + save + restart: no ...`).
 
+## What a crop's growth spawns (server 27094742; kiln#199, `Crops`)
+
+A planted crop is two entities. The **root** (a template with the game's `Growth` and `Upgrade`: 66 of them, such as
+`T1_Plant_Growth_Cattails`, `T4_Plant_Growth_Aloe`) is saved. The **stage** is what the game's `upgrade` program spawns for the
+root's current level (`Upgrade.levels[]`, each with the stage's template and its level). The root names it forward in
+`DynamicUpgrade` (`entityId` = the stage, `spawnedLevel` = that level, `shouldPlayAnimation`); the program (server `0x958c0`,
+disassembly) gives the spawned stage these links back, in this order:
+
+| Link on the stage | Value | Site |
+|---|---|---|
+| `OwnerRelationship.ownerEntityId` | the root | `0x95cb4` |
+| `DespawnLink` `{parentEntityId, despawnOnDeath}` | the root, 0 | `0x95f60` |
+| the spawn request's parent (the entity record's `+0x14`) | the root | `0x961bd` |
+| `DoNotSave`, per entity | set, always | `0x95fd6` |
+
+The root's `DynamicUpgrade` is written in the same step (`0x961f3`, `0x9625c`, `0x9628e`). No stage template carries those
+links itself (280 stage levels of the 66 roots checked in the data), so a **wild** `Scatter_Loot_*` entity of the same template
+has no root that names it: the marks come from the spawn, not the template. The game keeps no "planted" flag. The Flame
+Altar's level models are made by the same program and carry the same links, but the altar's template has no `Growth`:
+`Crops.Of` tells them apart by that (`queries.crops`, docs/kiln/services/queries.md#crops).
+
+- **Save and load** (from the program's code; **not seen in a lab**, see below). The stage is never saved (per-entity
+  `DoNotSave`); the root is. After a load the root's current stage would be spawned again by the same program, with the same
+  links and a new entity id; for a short time after a load a root has no stage. Per-crop data belongs on the root.
+- **The `growth` program** (server `0xf9dc0`) destroys a root whose `DynamicUpgrade.entityId` names an entity that no longer
+  exists (`0xf9f14`-`0xf9fc7`), and also on one soil result (`0xf9f7f`): a one-shot crop's ripe stage is removed by its
+  `DestroyOnLoot`, then the root removes itself; a refill stage (`..._PlayerPlanted_Refill`) stays, so its root does.
+- **Replication.** `DynamicUpgrade` has no client-world reader, so it is the server world that can answer: `Crops` is off on a
+  game joined to a server.
+- **Seen in the lab** (dedicated server on a copy of the lab2 save, no player, `plantGrowthSpeedFactor` 10; `mods/tests/crops-test`,
+  Kiln 0.2.0-dev.32.27 plus the crops-199 commits, core and services from one build):
+  - A root spawned with `Spawn.Entity("T1_Plant_Growth_Cattails")` on soil material 12 had its `DynamicUpgrade` name a stage in
+    the next step: `T1_Plant_Growth_Cattails_Seedling_0`, level 1 (stage 1 of 6). The stage's `DespawnLink` was `{root, 0}`,
+    its `OwnerRelationship` the root, its record parent the root, and it had no `DynamicUpgrade`; the root had no
+    `DespawnLink` or `OwnerRelationship`. A wild plant spawned from the stage's own template had none of these links.
+  - A tracked write of `Level.dataStorage[0] = 3` on the root made the game's program spawn the next stage
+    (`Scatter_Loot_Grassland_Cattails_01_growth_b`, level 3, stage 3 of 6) with the same links, and the first stage was gone
+    in the same step: a new entity every time.
+  - The lab world had no world-placed plants in its loaded part, so "the game's own plants all read as `None`" was not
+    checked against any; only the spawned wild plant was.
+  - **Restart: not seen.** After a stop (saved) and start of the lab, nothing Kiln had spawned was in the world, a barrel
+    control included, at two places (the flat plateau, and next to the base): the world held the same 1301 entities as
+    before and the spawn sidecar found "0 of N tracked records live". So the lab world does not keep entities Kiln spawns,
+    and whether a root is saved and its stage made again could not be checked there. It needs a root the game saved
+    itself, or a player planting one in a world that keeps it.
+
 ## Open questions
 
 - Ground placement: entities are placed exactly where asked; there is no ground snap (EMF's admin spawn runs the

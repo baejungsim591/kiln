@@ -691,6 +691,10 @@ pub async fn app_open_url(url: String) -> Result<(), Error> {
     if !url.starts_with("https://") {
         return Err(Error::new(ErrorCode::Refused, "Only https links open.").with_detail(url));
     }
+    // a Discord link (the invite, a post, an event) goes the way "Open in Discord" goes, whichever button asked
+    if kiln_manage::community::open::is_discord_link(&url) {
+        return crate::state::blocking(move || open_discord_link(&url, None).map(|_| ())).await;
+    }
     crate::state::open_external(std::ffi::OsStr::new(&url))
 }
 
@@ -709,20 +713,20 @@ pub async fn app_open_discord(url: String, fallback: Option<String>) -> Result<S
 /// May this Discord link open in the Discord app: it has an app link, this is no Game Mode session, and the
 /// `discord:` scheme is registered (asked each time: the app may have been installed or removed since).
 pub fn discord_app_usable(url: &str) -> bool {
-    kiln_manage::community::open::app_link(url).is_some() && !crate::deck::detect::current().gamescope && discord_scheme_registered()
+    discord_route(url) == kiln_manage::community::open::Route::App
 }
 
-/// [`app_open_discord`] without the command (also a reply notification's Open, community/posts.rs). Blocks a few
-/// seconds at most.
+fn discord_route(url: &str) -> kiln_manage::community::open::Route {
+    kiln_manage::community::open::route(url, crate::deck::detect::current().gamescope, discord_scheme_registered)
+}
+
+/// [`app_open_discord`] without the command (also a reply notification's Open, community/posts.rs, and every Discord
+/// link `app_open_url` is given). Blocks a few seconds at most; one launcher.log line says where it opened and why.
 pub fn open_discord_link(url: &str, fallback: Option<&str>) -> Result<kiln_manage::community::open::Opened, Error> {
     use kiln_manage::community::open;
-    let usable = discord_app_usable(url);
-    let r = open::open_with(url, fallback, usable, |t| open_checked(std::ffi::OsStr::new(t)))?;
-    launcher_log("community", match r {
-        open::Opened::App => "opened a Discord link in the Discord app",
-        open::Opened::Web if usable => "opened a Discord link in the browser (the Discord app did not take it)",
-        open::Opened::Web => "opened a Discord link in the browser (no Discord app for discord: links here, or Game Mode)",
-    });
+    let route = discord_route(url);
+    let r = open::open_with(url, fallback, route == open::Route::App, |t| open_checked(std::ffi::OsStr::new(t)))?;
+    launcher_log("community", &open::log_line(url, route, r));
     Ok(r)
 }
 
@@ -750,8 +754,13 @@ fn discord_scheme_registered() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        kiln_manage::hostenv::command("xdg-mime").args(["query", "default", "x-scheme-handler/discord"])
-            .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()
+        // at most 3 seconds (a desktop's mime tools can stall; every Join waits on this): no answer by then is "no"
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(kiln_manage::hostenv::command("xdg-mime").args(["query", "default", "x-scheme-handler/discord"])
+                .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(3)).ok().and_then(Result::ok)
             .filter(|o| o.status.success())
             .is_some_and(|o| kiln_manage::community::open::xdg_handler(&String::from_utf8_lossy(&o.stdout)).is_some())
     }

@@ -717,10 +717,13 @@ lines, then one every 10 s); at debug level why a press stayed the game's.
   materials" when they fall short of the blocks it needs. Kiln adds the building links' count of that material when they
   fall short. The server's own check (which decides the placement) counts the links itself; a Kiln client's cursor counts
   them from a snapshot the server sends (`kiln:craftstock`, `required: false`: what the player's building links hold
-  per item, again when a count changes, about every 1.2 s). A link to a Magic chest of the base the player stands in is
-  left out of both counts: the game counts that chest as the base's already, and the payment takes it as the base's, so
-  a player who links every chest does not see it counted twice. At a base's border, where the cursor is in another base than the player, the two can still differ for a
-  moment: the payment decides.
+  per item, again when a count changes, about every 1.2 s). A link to a Magic chest of the base the player stands in counts
+  only for what the game's own base count does not hold, so a player who links every chest does not see a chest counted
+  twice: a Kiln client's cursor and build menu leave such a link to the game's count of that base, and the payment takes
+  the chest as the base's. The server's check counts the base at the cursor, which can hold less than the player's base or
+  nothing (for example at the base's border): since 0.2.0-dev.32.28 (GitHub #204) those links count there for the
+  difference, with a kiln.log line (`base count at the cursor ... below the ... held by the building links`). Where the
+  cursor is in another base than the player, the check and the payment can still differ: the payment decides.
 - **The payment** (`ApplyMaterials` -> `InventoryPay` in the blueprint program): the bag and the base's Magic chests pay
   first, in the game's own order (for a placement: the base's chests, then the bag), then the building links for what is
   still missing, in the placement's own all-or-nothing payment. Short, refused or faulting: nothing is placed and nothing

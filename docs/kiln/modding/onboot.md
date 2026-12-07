@@ -122,6 +122,10 @@ foreach (var r in scenes.Data!.Value.GetProperty("resources").EnumerateArray())
 Bulk asset types (animations, meshes, world chunks, effects) are listed but their values are not in the snapshot: a
 `resource:` read of one is unavailable. The list is in [boot-gamedata.md](boot-gamedata.md).
 
+- With ShroudForge on Kiln's own interpreter (kiln mode) `OnBoot` reads the game data kiln-eml committed for this start
+  instead: `item:`, `template:`, `resource:` and the `names:` lists of items, templates and resources answer, `skill:`,
+  `material:`, `names:skills` and `names:materials` answer unavailable with the reason
+  ([boot-gamedata.md](boot-gamedata.md), "In a ShroudForge kiln-mode start").
 - Without a snapshot of this game build, `mods.boot.game_data` is unavailable and `Read` throws
   `KilnUnavailableException`. The row's reason says what to run.
 - One record is at most 4 MiB; one mod reads at most 16 MiB in all.

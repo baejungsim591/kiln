@@ -8,8 +8,9 @@
 // read, 7 clear) for the scrollback panel attached to the game's chat field (slice S4.2).
 //
 // The link takes a line only when the game's call comes from the client's server-line handler (chatui/
-// ClientReceiveAddLine: every line a server sends this client, the in-process server's too) or while a ChatLogLocalLine
-// lives on the calling thread (a line Kiln adds on this client itself), and only after the game took it. It runs after
+// ClientReceiveAddLine: every line a server sends this client, the in-process server's too; behind another module's detour
+// over ChatLogAdd too, from_client_receive) or while a ChatLogLocalLine lives on the calling thread (a line Kiln adds on
+// this client itself), and only after the game took it. It runs after
 // every other link on ChatLogAdd (kiln.chat's, kiln-emf's, mods' through their engines), so a line one of them consumes
 // (EMF's #!emf1 protocol lines) never gets here. It never changes a line: it calls the original first.
 //
@@ -26,6 +27,7 @@
 #include <string_view>
 
 #include "chat_log.h"
+#include "kiln_call_site.hpp"
 #include "kiln_hook.hpp"
 #include "ui.h"
 
@@ -62,6 +64,7 @@ std::atomic<bool> g_on{false};
 std::atomic<uint32_t> g_changes{0};
 kiln::RawHook g_add_hook;
 uintptr_t g_client_ret = 0;
+uintptr_t g_add_fn = 0;  // ChatLogAdd itself: the game's call is the E8 that targets it
 thread_local int t_local = 0;
 
 uint64_t unix_ms() {
@@ -81,12 +84,41 @@ void add(uint8_t type, const char* text, size_t len, uint32_t tag1, uint32_t tag
     }
 }
 
+// Is this the client's server-line handler's call? ret: caller(), read before the original (kiln_hook.hpp: right whatever
+// link ran before this one). Another module's detour over ChatLogAdd's entry that CALLS its trampoline (a Greeneye mod's,
+// Radiance's in report ewabsgm-1207) makes it that module's address: then the game's call is looked for behind that code
+// on this thread's stack, as kiln.chat does (kiln_call_site.hpp: unwind data on every frame in between, the exe file's
+// bytes there a direct call of ChatLogAdd), never guessed; otherwise the line is not kept, as before. The frames above
+// this hook are the same after the original returned. Each such caller is named in kiln.log once (a line Kiln adds through
+// the rest of the chain carries the thread's earlier record, which is not on the stack then: "no game call ... behind it").
+bool from_client_receive(uintptr_t ret) {
+    if (ret == g_client_ret) return true;
+    const auto* h = kiln::hooks_v2(g_api);
+    const bool readable = h && h->header.size >= offsetof(KilnHooksApi, read_original) + sizeof(h->read_original) && h->read_original;
+    const uintptr_t site = kiln::game_call_of(ret, g_add_fn, [&](uintptr_t at, void* out, size_t n) {
+        return readable && h->read_original(at, out, n) == KILN_OK;
+    });
+    if (site == ret) return false;  // the game's own call (or no record): not the client's server-line handler
+    static kiln::FirstCallers<8> noted;
+    if (noted.first(ret, site != 0)) {
+        char name[64];
+        kiln::module_name(ret, name, sizeof name);
+        if (site)
+            logf(KILN_LOG_INFO, "ui: chat log: ChatLogAdd is entered through %s's code; the game's call behind it is found on "
+                 "the stack", name);
+        else
+            logf(KILN_LOG_INFO, "ui: chat log: ChatLogAdd is called from %s with no game call of it that Kiln can trace behind "
+                 "it on the stack: the chat log does not keep such a line", name);
+    }
+    return site == g_client_ret;
+}
+
 // The game's return address is read before anything else (kiln_hook.hpp: right whatever link ran before this one).
 uint8_t* __fastcall hk_chat_log_add(uint8_t* out, uint8_t* sys, uint8_t type, const StrView* text, uint32_t tag1, uint32_t tag2,
                                     uint32_t handle, uint64_t account, const void* time) {
     const uintptr_t caller = g_add_hook.caller();
     uint8_t* const r = g_add_hook.call<uint8_t*>(out, sys, type, text, tag1, tag2, handle, account, time);
-    if (!g_on.load(std::memory_order_relaxed) || !(caller == g_client_ret || t_local > 0)) return r;
+    if (!g_on.load(std::memory_order_relaxed) || !(t_local > 0 || from_client_receive(caller))) return r;
     uint8_t code = 1;
     StrView v{};
     if (!seh_copy(&code, out, 1) || code != 0) return r;  // the game refused it: not in its chat either
@@ -118,6 +150,7 @@ bool chat_log_install() {
         logf(KILN_LOG_INFO, "ui: chat log off: this game build lacks feature chat.ui.log");
         return false;
     }
+    g_add_fn = add_fn;
     const long long lines = chat_kiln_json_number("chatLogLines", static_cast<long long>(cl::kDefaultLines));
     const size_t capacity = cl::Store::clamp_capacity(lines < 0 ? 0 : static_cast<size_t>(lines));
     {

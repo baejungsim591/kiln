@@ -52,3 +52,14 @@ test("creature batches have distinct IDs, editable homes and independent reset s
   expect(near()).toEqual([ids[50]]);
   expect(w.run("creature_status", {})).toMatchObject({ entities: 52, layers: 0 });
 });
+
+test("the summary spawn op takes level, health and damage as Kiln.Admin does and answers what it applied", () => {
+  const w = new MockWorld(fixture as unknown as Fixture);
+  expect(w.op_spawn({ ...req, count: 2, level: 12, health: 2.5, damage: 0.5 })).toEqual({ spawned: 2, failed: 0, reason: null, level: 12, health: 2.5, damage: 0.5 });
+  // 1 is the game's own, as an empty box: answered empty; and without them the answer has them empty (the key says the server knows them)
+  expect(w.op_spawn({ ...req, health: 1, damage: null })).toMatchObject({ spawned: 1, level: null, health: null, damage: null });
+  expect(w.op_spawn(req)).toMatchObject({ level: null, health: null, damage: null });
+  for (const bad of [{ level: 0 }, { level: 1.5 }, { level: -2 }, { health: 0 }, { health: -1 }, { damage: 0 }, { damage: -0.1 }]) expect(() => w.op_spawn({ ...req, ...bad })).toThrow(OpError);
+  expect(() => w.op_spawn({ ...req, level: "high" })).toThrow(OpError);
+  expect(w.state().spawned).toBe(2 + 1 + 1);  // a refused spawn made nothing
+});

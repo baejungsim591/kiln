@@ -15,7 +15,9 @@
 //  palette the colour the renderer gets for one of Kiln's groups this frame (the render thread).
 //  shapes  (kiln.render v5, 0.2.0-dev.32.13) a through-walls request's model shape: read_shape copies the model instance's
 //          pose and its model head through a MemIo (outline.cpp's guarded reads, a fake in the host test) with the layout
-//          sigdb and kiln.types give for the build; the Book keeps the latest per entity and answers outline_shape.
+//          sigdb and kiln.types give for the build; the Book keeps the latest per entity and answers outline_shape. A
+//          request with KILN_RENDER_OUTLINE_NO_SHAPES (v9, 0.2.0-dev.32.28: Kiln.Ui's Box silhouette) wants none: its
+//          entity's shape is read only while another live request on it does (Request::wants_shape, reads_shape).
 // No windows.h, no game memory.
 #pragma once
 #include <algorithm>
@@ -36,6 +38,9 @@
 
 namespace kout {
 
+// The flag bits outline_add takes (an older kiln-core refuses a later one: KILN_ERR_INVALID_ARGUMENT)
+inline constexpr uint32_t kKnownFlags =
+    KILN_RENDER_OUTLINE_PULSE | KILN_RENDER_OUTLINE_THROUGH_WALLS | KILN_RENDER_OUTLINE_NO_SHAPES;
 inline constexpr uint8_t kGroups[2] = {4, 5};  // keen::HighlightColorIndex Group1, Group2: transparent and unused in the game
 inline constexpr uint32_t kMaxPerOwner = 1024;
 inline constexpr size_t kEndedKeep = 4096;
@@ -105,6 +110,10 @@ struct Request {
     uint32_t group = 0;
     uint32_t merged = 0;
     bool pulse() const { return (flags & KILN_RENDER_OUTLINE_PULSE) != 0; }
+    // The stage reads the entity's model shape for this request: through walls, and not asked to skip it (the Box skip).
+    bool wants_shape() const {
+        return (flags & KILN_RENDER_OUTLINE_THROUGH_WALLS) && !(flags & KILN_RENDER_OUTLINE_NO_SHAPES);
+    }
 };
 
 // What the stage applies: one model per outlined entity and the group it should show.
@@ -112,7 +121,7 @@ struct Target {
     KilnEntity entity = 0;
     uint32_t model = 0;  // keen::ecs::ModelComponent.modelHandle; 0 = none known
     uint8_t group = 0;
-    bool wall = false;   // a live THROUGH_WALLS request names the entity: the stage reads its shape (v5)
+    bool wall = false;   // a live THROUGH_WALLS request without NO_SHAPES names the entity: the stage reads its shape (v5)
 };
 struct Plan {
     uint64_t generation = 0;
@@ -136,6 +145,9 @@ inline void slice_targets(const Plan& plan, const void* ids, uint32_t count, uin
 
 // What the stage found for plan.targets[i].
 enum Result : uint8_t { kNone = 0, kShown = 1, kGame = 2, kNoModel = 3 };
+// Whether the stage reads this target's shape this step (outline.cpp read_shapes): the plan marks it and its outline shows.
+// A target only NO_SHAPES requests name (the Box skip) is never read: no read of the instance, resource, pose or model.
+inline bool reads_shape(const Target& t, uint8_t result) { return t.wall && result == kShown; }
 
 // The renderer as apply() sees it (the game's through outline.cpp, a fake in the host test).
 struct RendererIo {
@@ -406,7 +418,8 @@ public:
     }
 
     // ---- positions for through-walls requests (0.2.0-dev.30.5) ----
-    // The entities of live requests with KILN_RENDER_OUTLINE_THROUGH_WALLS (sorted, once each).
+    // The entities of live requests with KILN_RENDER_OUTLINE_THROUGH_WALLS (sorted, once each); NO_SHAPES ones too: the box
+    // is drawn at the entity's position.
     std::vector<KilnEntity> wall_entities() const {
         std::lock_guard lk(mu_);
         std::vector<KilnEntity> v;
@@ -434,12 +447,15 @@ public:
     }
 
     // ---- shapes of through-walls requests (v5, 0.2.0-dev.32.13) ----
-    // The shapes the stage read at its latest step (entity -> shape); entities it did not read have none.
-    void set_shapes(std::unordered_map<KilnEntity, Shape> shapes) {
+    // The shapes the stage read at its latest step (entity -> shape); entities it did not read have none, or with
+    // keep_unread (a step cut short by kiln.ui's frame-read budget: review-outline-read) the shape they had.
+    void set_shapes(std::unordered_map<KilnEntity, Shape> shapes, bool keep_unread = false) {
         std::lock_guard lk(mu_);
+        if (keep_unread)  // insert keeps the ones read now; kMaxShapes heads at most, as a whole step's
+            for (auto it = shapes_.begin(); it != shapes_.end() && shapes.size() < kMaxShapes; ++it) shapes.insert(*it);
         std::erase_if(shapes, [&](const auto& kv) {
             return std::none_of(live_.begin(), live_.end(), [&](const Request& r) {
-                return r.entity == kv.first && (r.flags & KILN_RENDER_OUTLINE_THROUGH_WALLS);
+                return r.entity == kv.first && r.wants_shape();
             });
         });
         shapes_ = std::move(shapes);
@@ -453,7 +469,8 @@ public:
         std::lock_guard lk(mu_);
         const Request* r = find_any(h);
         if (!r) return KILN_ERR_NOT_FOUND;
-        if (!(r->flags & KILN_RENDER_OUTLINE_THROUGH_WALLS) || r->state != KILN_RENDER_OUTLINE_SHOWN) return KILN_OK;
+        // a request that asked for no shapes (NO_SHAPES) has none, even while another request on its entity has them read
+        if (!r->wants_shape() || r->state != KILN_RENDER_OUTLINE_SHOWN) return KILN_OK;
         if (off) {
             out->state = KILN_RENDER_SHAPE_OFF;
             return KILN_OK;
@@ -551,10 +568,10 @@ public:
             auto [it, fresh] = win.try_emplace(live_[i].entity, i);
             if (!fresh && better(live_[i], live_[it->second])) it->second = i;
         }
-        std::unordered_set<KilnEntity> walls;  // entities a live THROUGH_WALLS request names (their shapes are read)
+        std::unordered_set<KilnEntity> walls;  // entities a live request that wants a shape names (their shapes are read)
         for (Request& r : live_) {
             r.group = r.merged = 0;
-            if (r.flags & KILN_RENDER_OUTLINE_THROUGH_WALLS) walls.insert(r.entity);
+            if (r.wants_shape()) walls.insert(r.entity);
         }
         if (setting == kOff) {
             for (Request& r : live_) set_state(r, KILN_RENDER_OUTLINE_WAITING, KILN_RENDER_OUTLINE_SWITCHED_OFF);
@@ -701,9 +718,9 @@ private:
         r.reason = reason;
         r.group = r.merged = 0;
         live_.erase(live_.begin() + static_cast<ptrdiff_t>(i));
-        if ((r.flags & KILN_RENDER_OUTLINE_THROUGH_WALLS) &&
+        if (r.wants_shape() &&
             std::none_of(live_.begin(), live_.end(), [&](const Request& other) {
-                return other.entity == r.entity && (other.flags & KILN_RENDER_OUTLINE_THROUGH_WALLS);
+                return other.entity == r.entity && other.wants_shape();
             })) shapes_.erase(r.entity);
         ended_.push_back(r);
         while (ended_.size() > kEndedKeep) ended_.pop_front();

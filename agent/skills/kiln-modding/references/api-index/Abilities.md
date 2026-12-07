@@ -561,7 +561,7 @@ enum: Other, Wood, Stone
 - `Entity { get; } -> EntityId` — The entity you asked about.
 - `Impact { get; init; } -> EntityId` — The short-lived impact entity that delivers the hit (`Harvesting.Hit`; it removes itself about a second later).
 - `Ok { get; } -> bool` — True when the hit was sent to the game (`Harvesting.Hit`) or the entity can be harvested now (`Harvesting.TargetOf`).
-- `Planted { get; init; } -> bool` — The target's growth stage belongs to a growing plant (`HarvestResult.Entity` is the planted crop).
+- `Planted { get; init; } -> bool` — The target is a planted crop's growth stage: `HarvestResult.Entity` is the planted crop (its growth root), or the...
 - `Reason { get; } -> string?` — Why not; null when `HarvestResult.Ok`.
 - `Resource { get; init; } -> HarvestResource` — What the target gives when hit (the game's kind); `HarvestResource.Other` when there is no target.
 - `Status { get; } -> HarvestStatus` — How it went.

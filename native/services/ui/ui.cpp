@@ -841,9 +841,10 @@ static_assert(offsetof(KilnUiApi, chat_lines) == 1104 && sizeof(KilnUiChatLines)
                   offsetof(KilnUiChatLines, data_len) == 20 && offsetof(KilnUiChatLines, data) == 24 &&
                   offsetof(KilnUiChatLines, reason) == 32,
               "kiln.ui appends chat_lines after claim_back (issue #44 phase 2, internal; UiNative.TableChatLines)");
-static_assert(offsetof(KilnUiApi, draw_scope_begin) == 1112 && offsetof(KilnUiApi, draw_scope_end) == 1120 &&
-                  sizeof(KilnUiApi) == 1128,
+static_assert(offsetof(KilnUiApi, draw_scope_begin) == 1112 && offsetof(KilnUiApi, draw_scope_end) == 1120,
               "kiln.ui appends draw_scope_begin and draw_scope_end after chat_lines (0.2.0-dev.32.17; UiNativeDrawScope.Table)");
+static_assert(offsetof(KilnUiApi, is_window_hovered) == 1128 && sizeof(KilnUiApi) == 1136,
+              "kiln.ui appends is_window_hovered after draw_scope_end (0.2.0-dev.32.28; UiNative.TableWindowHover)");
 static_assert(offsetof(KilnUiApi, window_state) == 1088 && sizeof(KilnUiWindowState) == 24 &&
                   offsetof(KilnUiWindowState, x) == 8 && offsetof(KilnUiWindowState, height) == 20,
               "kiln.ui appends window_state after popups (issue 149; UiNative.TableWindowState)");
@@ -929,6 +930,7 @@ const KilnUiApi kTable = {
     &t_claim_back,  // the Kiln shell handles Escape and B itself (0.2.0-dev.32.2)
     &t_chat_lines,  // issue #44 phase 2 internal rich chat lines
     &t_draw_scope_begin, &t_draw_scope_end,  // Dear ImGui errors name the mod and end what it left open (0.2.0-dev.32.17)
+    &t_is_window_hovered,  // the scroll rail's press counts only in the hovered window (0.2.0-dev.32.28)
 };
 
 // kiln.ui.blocks (kiln_ui_blocks.h, 0.2.0-dev.31): the richer UI blocks' slots, a table of its own while kiln.ui is frozen.
@@ -1016,6 +1018,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
              "shown in the game%s", imerr::mode_name(g_imgui_errors),
              g_imgui_errors == imerr::Mode::Break ? "; with a debugger attached, Kiln breaks at each new one" : "");
     overlay_guard_start();
+    fog_shader_start();  // kiln#203: the fog shader patch's switch and state files; its Vulkan hooks ride the overlay's install (vk.cpp)
     {
         // Kiln's own graphics tools: kiln.json "graphics" and what they step aside for (graphics.cpp)
         bool optiscaler = false, streamline = false;

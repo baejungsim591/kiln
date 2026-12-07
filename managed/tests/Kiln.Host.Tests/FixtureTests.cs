@@ -57,8 +57,8 @@ public sealed class FixtureTests
 
     /// <summary>A manifest as the fixtures describe it (every parsed field, normalized). "updates" is listed only when the
     /// manifest has a readable one, "steamMessages" only when it is true and "views" only when it is "advanced" and "icon" only when
-    /// the manifest has a readable one, and "built" only when it has a readable one, and "joinEffects" only when it has a readable one, so a fixture without them reads as it did
-    /// before the keys existed.</summary>
+    /// the manifest has a readable one, and "built" only when it has a readable one, and "joinEffects" only when it has a readable one, and "changelog"
+    /// only when it has at least one readable entry, so a fixture without them reads as it did before the keys existed.</summary>
     internal static JsonObject Describe(Manifest m)
     {
         var o = DescribeFields(m);
@@ -72,6 +72,11 @@ public sealed class FixtureTests
             foreach (var (tag, text) in join.Description) description[tag] = text;
             o["joinEffects"] = new JsonObject { ["changes"] = Strings(join.Changes), ["description"] = description };
         }
+        if (m.Changelog.Count > 0)
+            o["changelog"] = new JsonArray([.. m.Changelog.Select(e => (JsonNode)new JsonObject
+            {
+                ["version"] = e.Version, ["date"] = e.Date, ["notes"] = Strings(e.Notes),
+            })]);
         if (m.Updates is { Provider: "github" } g)
             o["updates"] = new JsonObject
             {

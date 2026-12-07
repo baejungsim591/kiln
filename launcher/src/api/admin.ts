@@ -296,8 +296,8 @@ export interface AdminCreatureBrowseContext {
   /** the picker stores a template GUID (the Spawn page) instead of a template name or variant id (a spawner, Summon
    *  now, a raid group's line) */
   byGuid: boolean;
-  /** the picker's form has Level, Health and Damage (a spawner, Summon now, a raid group's line): the answer's level,
-   *  health and damage go into them. False: they are ignored (the Spawn page has none) */
+  /** the picker's form has Level, Health and Damage (a spawner, Summon now, a raid group's line, and, since the release
+   *  after 0.2.0-dev.32.27, the Spawn page): the answer's level, health and damage go into them. False: they are ignored */
   hasStrength: boolean;
 }
 

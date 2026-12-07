@@ -17,6 +17,7 @@
 #ifndef KILN_CALL_SITE_HPP
 #define KILN_CALL_SITE_HPP
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -43,6 +44,27 @@ uintptr_t game_call_through_foreign(const uintptr_t* frames, size_t n, uintptr_t
     }
     return 0;  // the walk ended (code without unwind data, or the stack's end) before the game's code
 }
+
+// Which callers a hook already named in kiln.log, for a hook that runs on every call of a game function (kiln.chat's and
+// kiln.ui's on ChatLogAdd): first(ret, traced) is true once per recorded return address and outcome, for at most N of
+// each, then never again. No lock, no allocation and no module lookup on the call: the caller resolves the module's name
+// (module_name) only when first() said yes.
+template <size_t N>
+class FirstCallers {
+public:
+    bool first(uintptr_t ret, bool traced) noexcept {
+        if (!ret) return false;
+        for (auto& slot : seen_[traced ? 1 : 0]) {
+            uintptr_t v = slot.load(std::memory_order_acquire);
+            if (v == 0 && slot.compare_exchange_strong(v, ret, std::memory_order_acq_rel)) return true;
+            if (v == ret) return false;  // named already (by this thread or the one that won the slot)
+        }
+        return false;  // N callers of this outcome named: enough for the log
+    }
+
+private:
+    std::atomic<uintptr_t> seen_[2][N] = {};
+};
 
 // The target of a direct call (E8 rel32) whose 5 bytes are `call` and which returns to ret; 0 when it is not one.
 inline uintptr_t call_target(const uint8_t call[5], uintptr_t ret) {
@@ -101,6 +123,20 @@ uintptr_t game_call_of(uintptr_t ret, uintptr_t target, ReadOriginal&& read_orig
         return r >= 5 && read_original(r - 5, call, sizeof call) ? call_target(call, r) : 0;
     };
     return game_call_through_foreign(frames, n, ret, target, in_game, original);
+}
+
+// game_call_of for a hook of kiln.hooks: ret is the caller() the hook read (before it called its original), target the function
+// the hook is on. `hooks` is the kiln.hooks table (KilnHooksApi): null, or a table without read_original, cannot read the exe
+// file's bytes, so a caller that is not in the game's code gives 0. Costs nothing while ret is in the game's code, which it is
+// for every hook of the same function in Kiln's chain, Greeneye mods' links included (greeneye-chain); the walk is for what
+// still enters through another module's code: Creative Mode's own detour, a loader running itself, a redirected call.
+template <class HooksApi>
+uintptr_t game_caller(const HooksApi* hooks, uintptr_t ret, uintptr_t target) noexcept {
+    const bool readable = hooks && hooks->header.size >= offsetof(HooksApi, read_original) + sizeof(hooks->read_original) &&
+                          hooks->read_original;
+    return game_call_of(ret, target, [&](uintptr_t at, void* out, size_t n) {
+        return readable && hooks->read_original(at, out, n) == 0;  // KILN_OK
+    });
 }
 
 // The file name of the module that holds code address a ("BuildingTools.dll"), or "another module".

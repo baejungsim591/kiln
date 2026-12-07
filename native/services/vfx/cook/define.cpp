@@ -520,7 +520,7 @@ void parse_light(P& p, const ojson& v, const std::string& path, LightDef* d) {
         p.err(path, "expected an object, got " + v.dump());
         return;
     }
-    p.unknown(v, path, {"color", "radius", "brightness", "lifetime", "fadeIn", "fadeOut", "flicker", "offset", "comment"});
+    p.unknown(v, path, {"color", "radius", "brightness", "lifetime", "fadeIn", "fadeOut", "flicker", "fog", "offset", "comment"});
     auto at = [&](const char* k) { return path + "." + k; };
     auto it = find(v, "color");
     if (it != v.end()) p.colour(*it, at("color"), d->color);
@@ -534,6 +534,7 @@ void parse_light(P& p, const ojson& v, const std::string& path, LightDef* d) {
     if ((it = find(v, "fadeIn")) != v.end()) p.number(*it, at("fadeIn"), 0.f, 86400.f, &d->fade_in);
     if ((it = find(v, "fadeOut")) != v.end()) p.number(*it, at("fadeOut"), 0.f, 86400.f, &d->fade_out);
     if ((it = find(v, "flicker")) != v.end()) p.number(*it, at("flicker"), 0.f, 1.f, &d->flicker);
+    if ((it = find(v, "fog")) != v.end()) p.number(*it, at("fog"), 0.f, 1.f, &d->fog);
     if ((it = find(v, "offset")) != v.end()) p.vec3(*it, at("offset"), -kHuge, kHuge, d->offset);
 }
 

@@ -50,6 +50,7 @@ var burst = Blocks.Define("frost_burst", new VfxBlock
 - **A burst or a rate.** A particle block needs one. `burst` throws them once; `rate` keeps going until the effect stops, unless you give it a `duration`.
 - **Curves** (`size`, `alpha`) are a number, `{"linear": [start, end]}`, a list, or `{"keys": [[t, value], ...]}`. **Colours** are one, a list, or keys.
 - **Renames.** Ids come from your mod's id and the block's name. After a rename say `"was": "old_name"`.
+- **A light** is one point light for the life of the effect: `color`, `radius`, `brightness`, `lifetime`, `fadeIn`, `fadeOut`, `flicker`, `offset`, and `fog`, which says how much it lights the game's fog ([Lights and fog](#lights-and-fog)).
 
 ### Where particles start, and which way they go
 `"shape"` places each new particle in the effect's space (its scale and rotation apply): `{"sphere": 2}` (add `"inner": 1` for a hollow
@@ -132,6 +133,15 @@ All mods share what the game has left. Past a limit the game would abort, so Kil
 | Particles alive in one block | 4,096 | | |
 
 `kiln lint --profile <profile>` counts a whole mod list. The VS Code hover on a block's name shows what your mod uses.
+
+### Lights and fog
+The game lights its volumetric fog (the haze and mist in the air) with every point light, Kiln's included, so each light shows as a soft glow, brightest at the light itself. A light's `fog` (C#: `LightBlock.Fog`) says how much of that glow it makes, from 0 to 1. The default, 1, is how every game light behaves. `"fog": 0` makes no glow in fog or mist, and the light still lights the room and everything in it the same. `"fog": 0.5` makes a glow about half as strong.
+```jsonc
+"light": { "color": "#ffb060", "radius": 8, "brightness": 3, "fog": 0 }
+```
+`fog` needs Kiln's fog patch: while the game loads, kiln.ui changes the one game shader that adds the lights up in the fog. The patch is on by default, and a player can turn it off with `"ui": {"fogPatch": false}` in `kiln.json` or `KILN_FOG_PATCH=0` ([client.md](../client.md)). For a player who has it off, or on a game build where Kiln doesn't find that shader (it leaves the game's shader alone and kiln.log says so), the light glows as every light does, so `fog` is a request and not a promise. A light with no `fog` field, or `"fog": 1`, is cooked byte for byte as before. Nobody has seen a `fog` 0 light in a client yet, so check the look before you rely on it.
+
+Where `fog` doesn't apply, two workarounds still help. Both are **untested**: nobody has tried them in the game yet; they come from reading the game's shaders. First, for fill light, use fewer, dimmer lights with a larger radius: each glow scales with its light's brightness, so a few wide lights make fewer and fainter glows than many small ones. Second, keep lights out of open air where you can: Kiln lights cast no shadows, so a light set 0.5 to 1 m inside a ceiling or wall still lights the room, while the bright centre of its glow stays hidden in the rock (the ceiling itself stays dark).
 
 ## Check your work
 | Tool | Says |

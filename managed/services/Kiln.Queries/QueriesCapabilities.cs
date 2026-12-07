@@ -31,6 +31,10 @@ internal static unsafe class QueriesCaps
     /// <summary><see cref="Kiln.Doors"/> and <see cref="VoxelSightOptions.SeeDoors"/>: the game's doors through kiln.world,
     /// their state found by name in kiln.types. Needs no kiln.queries table.</summary>
     public const string Doors = "queries.doors";
+    /// <summary><see cref="Kiln.Crops"/> and <see cref="CropStageEvent"/>: the game's planted crops through kiln.world by component
+    /// name (and template reads), their layout found by name in kiln.types. Needs no kiln.queries table. Off on a game joined to
+    /// a server.</summary>
+    public const string Crops = "queries.crops";
 
     private const string World = "kiln.world";
     private const string WorldEntities = "world.entities", WorldFind = "world.find";
@@ -49,7 +53,13 @@ internal static unsafe class QueriesCaps
         ServiceCaps.Static(Reachability, here && Capabilities.Is(Path), CapabilityReason.ServiceMissing, missing, Service, Path);
         ServiceCaps.Static(OverlapOrigins, here && Capabilities.Is(World) && Capabilities.Is(WorldEntities) && Capabilities.Is(WorldFind), CapabilityReason.ServiceMissing, missing, Service, World, WorldEntities, WorldFind);
         ServiceCaps.Static(Doors, DoorsOn(), CapabilityReason.SymbolMissing, DoorReads.Why, World, WorldEntities, WorldFind, Types);
+        var crops = CropsUnavailable();
+        ServiceCaps.Static(Crops, crops is null, crops?.Reason ?? CapabilityReason.None, crops?.Text ?? "", World, WorldEntities, WorldFind, Types);
     }
+
+    // the crops read kiln.world only (components by name, template reads), and need the growth data's fields from kiln.types
+    // (CropLayouts.Layout); a game joined to a server has none of its own (WrongSide)
+    internal static CropsOff? CropsUnavailable() => CropReads.World.Unavailable();
 
     // the doors read kiln.world only, by component name, and need the toggle's field from kiln.types (DoorReads.Layout)
     private static bool DoorsOn() =>
@@ -57,6 +67,7 @@ internal static unsafe class QueriesCaps
 
     // A composed row may still read on after one of its dependencies went off: check every current input too.
     private static bool OnNow(string capability) => capability == Doors ? Capabilities.Is(Doors) && DoorsOn() :
+        capability == Crops ? Capabilities.Is(Crops) && CropsUnavailable() is null :
         QueriesNative.T != null && Capabilities.Is(Service) && Capabilities.Is(capability) &&
         (capability is not (Ground or LineOfSight) || Capabilities.Is(VoxelRay)) &&
         (capability is not (LineOfSight or OverlapOrigins) || (Capabilities.Is(World) && Capabilities.Is(WorldEntities))) &&
