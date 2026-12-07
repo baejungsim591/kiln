@@ -462,6 +462,20 @@ and recipe tweaks. See [registry client requirements](registries/README.md#regis
 Code mods, mixed packs, raw edits and unknown fields are not grounds for lowering a requirement, so this rule does
 not guess for them. `unknown` read timing remains a mapping refusal, not a reason to tell players rejoining will fix it.
 
+### KL214 changelog-current
+
+Info (since 0.2.0-dev.32.28). The manifest has a readable [`changelog`](manifest.md#changelog) but no entry for its own `version`:
+players who update to this version see no notes in Kiln's What's new window, because the window shows the entries newer than
+the version they last had. A manifest without a `changelog` never gets this finding (a mod may skip notes), and neither does one
+whose `changelog` Kiln cannot read at all ([KL103](#kl103-unknown-key) says why).
+```json
+{ "version": "1.4.0", "changelog": [ { "version": "1.3.0", "notes": ["First Kiln release."] } ] }
+```
+```text
+kiln.mod.json:3:14: info KL214: the changelog has no entry for version 1.4.0: players who update to it see no notes (add {"version": "1.4.0", "notes": [...]} to "changelog")
+```
+Fix: add an entry for the version you publish. There is no quick fix, because the notes are yours to write.
+
 ### KL209 manifest-refused
 Error. The real manifest reader refuses the file for a reason the schema cannot express. It is reported only when the
 schema found no error in the file.

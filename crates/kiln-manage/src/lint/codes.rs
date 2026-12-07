@@ -56,6 +56,7 @@ rules! {
     CLIENTS_VFX = "KL211", "clients-vfx", Error, "a new VFX or material needs \"clients\": \"mod\"";
     LOCALE_KEY = "KL212", "locale-key", Warning, "a locale file lacks texts the English file has, or has a key English lacks";
     REGISTRY_CLIENTS = "KL213", "registry-clients", Warning, "a registry-only pack's client requirement differs from its fields";
+    CHANGELOG_CURRENT = "KL214", "changelog-current", Info, "the changelog has no entry for the mod's own version";
 
     // KL3xx: ids, GUIDs and names
     DUPLICATE_GUID = "KL301", "duplicate-guid", Error, "a GUID defined twice in one mod";
