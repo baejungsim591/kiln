@@ -32,7 +32,7 @@ enum: Unknown, None, Stage, Crop
 ## CropStageCause `upcoming` — Why a crop's stage appeared (`CropStageEvent.Cause`).
 enum: Appeared, Grew, Respawned
 
-## CropStageEvent `upcoming` — A planted crop's growth stage appeared: a crop was planted, grew to its next stage, or got its stage again (after a load, its area coming back, or being set back).
+## CropStageEvent `upcoming` — A planted crop's growth stage appeared: a crop was planted, grew to its next stage, got its stage again (set back), or was there when the world was loaded.
 - `CropStageEvent(CropResult stage, CropStageCause cause)` — Makes the event (Kiln posts it; a mod or a test may make one to test its handler).
 - `Cause { get; } -> CropStageCause` — Why the stage appeared.
 - `Crop { get; } -> EntityId` — The planted crop (its growth root, which keeps its id): key a mod's per-crop data on it.
@@ -41,10 +41,10 @@ enum: Appeared, Grew, Respawned
 - `Info { get; } -> CropResult` — The new stage as `Crops.Of` answers for it: its crop, level, place among the crop's stages, templates and name.
 - `Involves(EntityId entity) -> bool`
 - `IsLastStage { get; } -> bool` — True when the stage is the crop's last (the ripe one for most crops); false also when not known.
-- `Level { get; } -> int` — The game's level of `CropStageEvent.Stage` (a cattail's six stages are levels 1 to 6).
 - `Stage { get; } -> EntityId` — The crop's new growth stage entity: the one players see, loot and harvest.
 - `StageCount { get; } -> int` — How many stages the crop has; 0 when Kiln cannot tell.
 - `StageIndex { get; } -> int` — The stage's place among the crop's stages, 0 for the first; -1 when Kiln cannot tell.
+- `StageLevel { get; } -> int` — The game's level of `CropStageEvent.Stage` (a cattail's six stages are levels 1 to 6), as `CropResult.StageLevel`.
 
 ## DoorOpenState `0.2.40` — What Kiln knows of a door's state.
 enum: Unknown, Closed, Open
