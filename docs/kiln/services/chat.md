@@ -252,6 +252,14 @@ second hook placed in front of `kiln.chat`'s, such as `kiln-emf`'s, made it see 
 longer recognised players' lines.) `kiln-emf`'s client hook is ordered after `kiln.chat`'s. An EMF mod's `hook("ChatLogAdd", ...)` or a Shroudtopia mod's
 `CreateDetour` is a link of its own and runs before both.
 
+A module that patches the function's entry **outside** the chain (a plain inline hook put over Kiln's, as Radiance's on
+`ChatLogAdd` is in a player's `state/hooks.json`) and **calls** its trampoline makes `caller()` that module's return
+address, not the game's. `kiln.chat` then looks for the game's call behind that code on this thread's stack
+(`kiln_call_site.hpp`), and takes it only when every frame in between has unwind data and the exe file's bytes there are a
+direct call of `ChatLogAdd`. Each such module is named once in `kiln.log`: "ChatLogAdd is entered through another module's
+code (...)", or "... could not be traced" when the stack cannot be followed (the line is then not held back). Without this
+step the module hid players' lines from `kiln.chat`: typed and shown in the chat, but no command ran.
+
 A line that nobody consumes (an ordinary line, or a slash line naming no Kiln command) is added back in the same Pre,
 before the frame's send step, with every original argument (text, type, tags, connection, account and the game's time)
 through the rest of the chain, so the game gets exactly what it would have got without Kiln (since 0.2.0-dev.29.17 the
@@ -262,7 +270,7 @@ game called, and not again. A link that reads `caller()` in that call gets the
 record of the earlier game call on the same thread, not a new one. `state/hooks.json` lists the links: labels `chat/ChatLogAdd` and `chat/ChatReceive`.
 
 Evidence: `native/services/chat/tests/run.sh` (Wine, no game) builds the real `kiln.chat` and `kiln-emf` hook code on one
-function in the real chain, in four install orders (including an EMF mod's hook in front, added first or last): a typed line is held back and
+function in the real chain, in four install orders (including an EMF mod's hook in front, added first or last) and with another module's detour over the entry (`foreign`, with and without unwind data): a typed line is held back and
 delivered, other call sites are not, 4 threads x 50 lines are told apart per thread, and an unknown slash line that
 the subscriber leaves alone reaches the game in the same Pre with the same arguments as the same line with nobody
 subscribed (a link in front sees it once). Managed: `Kiln.Api.Tests` `CommandsTests` (pass-through, the setting, known

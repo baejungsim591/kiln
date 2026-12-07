@@ -18,6 +18,7 @@
 //   chat_layers_test.exe front-last         the same link added last, to a live chain (an EMF mod loads after both)
 //   chat_layers_test.exe foreign            another module's detour over the function's entry that CALLS its trampoline
 //                                           (Radiance, Map Teleport: player report ewabsgm-1207): caller() is its code
+//   chat_layers_test.exe foreign-bare       the same without unwind data: the game's call cannot be traced, nothing is held
 #include <windows.h>
 
 #include <algorithm>
@@ -415,7 +416,7 @@ ChatResult* front_hook(ChatResult* out, uint8_t* sys, uint8_t type, const StrVie
 // unwind data, passes its nine arguments on and CALLS its trampoline (the trampoline jumps into whatever the entry held
 // before it: here Kiln's registry stub). The stub then records the detour's return address as caller(), not the game's.
 int* g_foreign_hits = nullptr;  // in the detour's page: how often it ran
-bool install_foreign(uintptr_t target) {
+bool install_foreign(uintptr_t target, bool unwind_data) {
     uint8_t* page = nullptr;
     for (uintptr_t a = (g_image_hi + 0xFFFF) & ~uintptr_t{0xFFFF}; !page && a < g_image_hi + (256u << 20); a += 0x10000)
         page = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
@@ -450,7 +451,9 @@ bool install_foreign(uintptr_t target) {
     std::memcpy(page + 0x200, unwind, 8);
     const uint32_t rf[3] = {0, static_cast<uint32_t>(c.size()), 0x200};
     std::memcpy(page + 0x300, rf, 12);
-    if (!RtlAddFunctionTable(reinterpret_cast<PRUNTIME_FUNCTION>(page + 0x300), 1, reinterpret_cast<DWORD64>(page))) return false;
+    if (unwind_data &&
+        !RtlAddFunctionTable(reinterpret_cast<PRUNTIME_FUNCTION>(page + 0x300), 1, reinterpret_cast<DWORD64>(page)))
+        return false;
     const intptr_t rel = reinterpret_cast<intptr_t>(page) - static_cast<intptr_t>(target + 5);
     if (rel != static_cast<int32_t>(rel)) return false;
     DWORD old = 0;
@@ -546,12 +549,24 @@ int main(int argc, char** argv) {
     st.size = sizeof st;
     check(chat->status(&st) == KILN_OK && st.receive_hooked == 1 && st.subscribers == 1, "kiln.chat reports receive hooked");
     check(g_pre != nullptr, "kiln.chat subscribed to Pre");
-    if (mode == "foreign") check(install_foreign(add), "another module's detour goes over the function's entry, after Kiln's chain");
+    const bool foreign = mode == "foreign" || mode == "foreign-bare";
+    if (foreign)
+        check(install_foreign(add, mode == "foreign"), "another module's detour goes over the function's entry, after Kiln's chain");
+    if (mode == "foreign-bare") {  // its code has no unwind data: the stack walk stops there, so the line is NOT held back
+        game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello there"), 0, 0x41);
+        int untraced = 0;
+        for (const auto& l : g_kiln_log) untraced += l.find("could not be traced") != std::string::npos;
+        check(*g_foreign_hits == 1 && inbox_size() == 1 && untraced == 1,
+              "no unwind data behind the foreign code: nothing is guessed, the line goes to the game as before; logged once",
+              "inbox " + std::to_string(inbox_size()) + ", logged " + std::to_string(untraced));
+        std::printf("%d passed, %d failed\n", g_pass, g_fail);
+        return g_fail ? 1 : 0;
+    }
 
     // ---- 1. a player's line through the receive loop is held back, handed to the mod, then added ----
     const uintptr_t r1 = game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello there"), 0, 0x41);
     check(r1 == 1000, "the receive loop got its success result", std::to_string(r1));
-    if (mode == "foreign")
+    if (foreign)
         check(g_foreign_hits && *g_foreign_hits == 1, "the foreign detour ran for it (caller() is its code, not the game's)");
     check(inbox_size() == 0 && g_heard.empty(),
           "player line held back: kiln.chat saw the receive loop as the caller (caller(), not _ReturnAddress())",
@@ -719,7 +734,7 @@ int main(int argc, char** argv) {
             if (l[0] == 'E') bad = true, std::printf("  unexpected kiln.log: %s\n", l.c_str());
         }
         check(on, "kiln.chat logged its hooks line");
-        if (mode == "foreign") {
+        if (foreign) {
             int noted = 0;
             for (const auto& l : g_kiln_log) noted += l.find("another module's code") != std::string::npos;
             check(noted == 1, "kiln.chat says once that another module's code stands between it and the game's call",
