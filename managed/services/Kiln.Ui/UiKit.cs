@@ -393,22 +393,6 @@ public sealed partial class UiKit
     private const float BadgeChrome = 2 * 9 + 11 + 7;
     private float BadgeTextSize => 17 * (Tokens.TextScale > 0 ? Tokens.TextScale : 1);
 
-    /// <summary>The thin scroll rail with the game's gold thumb at <paramref name="x"/> (its left) beside a region you scroll
-    /// yourself, from <paramref name="y0"/> to <paramref name="y1"/>; nothing when <paramref name="scrollMax"/> is 0. A
-    /// <see cref="UiScrollList"/> draws its own.</summary>
-    public void ScrollRail(float x, float y0, float y1, float scroll, float scrollMax)
-    {
-        if (scrollMax <= 0.5f || y1 <= y0) return;
-        var w = U(4);
-        Rect(x, y0, x + w, y1, TokenColor(UiToken.Field));
-        var view = y1 - y0;
-        var thumb = Math.Max(U(36), view * view / (view + scrollMax));
-        var t = y0 + (view - thumb) * Math.Clamp(scroll / scrollMax, 0, 1);
-        var art = UiGameLook.Art(UiArt.ScrollThumb);
-        if (!(art is { State: UiArtState.Ready } && Draw.NineSlice(art, x - U(2), t, x + w + U(2), t + thumb, TokenColor(UiToken.ScrollThumb))))
-            Rect(x, t, x + w, t + thumb, TokenColor(UiToken.ScrollThumb));
-    }
-
     /// <summary>
     /// A clickable area over (<paramref name="x0"/>, <paramref name="y0"/>)-(<paramref name="x1"/>, <paramref name="y1"/>)
     /// screen pixels that draws nothing itself (you draw the row, then <see cref="Focus"/>): mouse, keyboard and controller
