@@ -29,7 +29,7 @@ static Entry key_line(uint32_t id = 0x80000001u, std::string_view binding = "kil
 }
 int main() {
     static_assert(KILN_UI_CHAT_LINES_KEYLABELS == 4);
-    static_assert(sizeof(KilnUiChatLines) == 40 && sizeof(KilnUiApi) == 1128);  // draw scopes after chat_lines (0.2.0-dev.32.17)
+    static_assert(sizeof(KilnUiChatLines) == 40 && sizeof(KilnUiApi) == 1136);  // draw scopes after chat_lines (0.2.0-dev.32.17), then is_window_hovered (0.2.0-dev.32.28)
     KeyLabels labels;
     auto w = table("kiln.commands", "Ctrl+K");
     CHECK(chat_rich_test::hex(w.b) == "01000d6b696c6e2e636f6d6d616e6473064374726c2b4b");

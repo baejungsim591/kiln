@@ -3,7 +3,7 @@
 One line per row: header, `Table.row`, @offset, mod API, comment (native.md says more).
 
 ## services/kiln_ui.h — service `kiln.ui`, `kiln.ui.tick`, `kiln.craftmenu`
-### KilnUiApi — 1128 bytes
+### KilnUiApi — 1136 bytes
 - kiln_ui.h `KilnUiApi.status` @8
 - kiln_ui.h `KilnUiApi.subscribe_frame` @16
 - kiln_ui.h `KilnUiApi.subscribe_key` @24
@@ -144,6 +144,7 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_ui.h `KilnUiApi.chat_lines` @1104 `0.2.39` — Additive size-guarded tail (GitHub issue 44 phase 2; check header.size >= offsetof(KilnUiApi, chat_lines)...
 - kiln_ui.h `KilnUiApi.draw_scope_begin` @1112 `0.2.45` — Additive size-guarded tail (0.2.0-dev.32.17; check header.size >= offsetof(KilnUiApi, draw_scope_end) +...
 - kiln_ui.h `KilnUiApi.draw_scope_end` @1120 `0.2.45`
+- kiln_ui.h `KilnUiApi.is_window_hovered` @1128 `upcoming` — Additive size-guarded tail (0.2.0-dev.32.28; check header.size >= offsetof(KilnUiApi, is_window_hovered) +...
 ### KilnUiTickApi — 32 bytes
 - kiln_ui.h `KilnUiTickApi.subscribe` @8
 - kiln_ui.h `KilnUiTickApi.unsubscribe` @16

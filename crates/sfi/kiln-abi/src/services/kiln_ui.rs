@@ -958,6 +958,7 @@ pub struct KilnUiApi {
     pub chat_lines: Option<unsafe extern "C" fn(*mut KilnUiChatLines) -> KilnResult>,
     pub draw_scope_begin: Option<unsafe extern "C" fn(KilnOwner) -> u64>,
     pub draw_scope_end: Option<unsafe extern "C" fn(u64)>,
+    pub is_window_hovered: Option<unsafe extern "C" fn() -> bool>,
 }
 
 #[repr(C)]
