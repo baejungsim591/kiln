@@ -2070,6 +2070,77 @@ void gate_writes_over_the_cap() {
     g_stage_extra = {};
 }
 
+// review-gate-writes: a registry transaction begun while a Gate mod's writes wait (kiln.registry.live's commit or revert, another
+// mod's or its own; Registry.Reauthor's landing) lands them first, as each write was its own turn before it. Their turn inside the
+// transaction was refused (UNAVAILABLE): every write went to the code band, one turn each, and each turn left its draft behind
+// (an owner's 16 open drafts, then everyone's 64: begin refused from then on).
+void gate_writes_before_a_transaction() {
+    bench_world(4);
+    g_fell.clear();
+    uint64_t h = 0;
+    RegistryLiveReply reply;
+    const std::string ir = R"({"ir":1,"mod":"other","stage":"alter","edits":[{"registry":"items","select":{"id":"game:bench_0001"},"field":"maxStack","op":42}]})";
+    check(registry_live_begin(78, "other", KILN_REGISTRY_LIVE_MANUAL, &h) == KILN_OK && registry_live_submit(78, h, ir, &reply, nullptr) == KILN_OK,
+          "another mod's live change, begun and submitted");
+    put(77, bench_name(0), 300), put(77, bench_name(1), 301), put(77, bench_name(2), 302);
+    const KilnResult rc = registry_live_commit(78, h, &reply);
+    uint32_t drafts = registry_live_status().drafts;
+    check(rc == KILN_OK && reply.outcome == RegistryLiveOutcome::Applied && bench_at(0) == 300 && bench_at(1) == 42 && bench_at(2) == 302 &&
+              g_fell.empty() && drafts == 0,
+          "its commit lands the waiting writes first, as registry edits (its own change on top: 42): rc " + std::to_string(rc) + ", " +
+              std::to_string(bench_at(0)) + " " + std::to_string(bench_at(1)) + ", " + std::to_string(g_fell.size()) + " to the code band, " +
+              std::to_string(drafts) + " draft(s) left");
+    put(77, bench_name(3), 303);
+    const KilnResult rrc = registry_live_revert(78, h, &reply);
+    drafts = registry_live_status().drafts;
+    check(rrc == KILN_OK && bench_at(3) == 303 && bench_at(1) == 301 && g_fell.empty() && drafts == 0,
+          "its revert lands them first too (77's 301 beneath it again): rc " + std::to_string(rrc) + ", " + std::to_string(bench_at(3)) + " " +
+              std::to_string(bench_at(1)) + ", " + std::to_string(g_fell.size()) + " to the code band, " + std::to_string(drafts) + " draft(s) left");
+    codefront::forget(77);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// review-gate-writes: a client-only field's edit on a server is skipped (registry::CLIENT_ONLY_SKIP_REASON: it applies on each
+// player's own game), not refused: as before the deferral it stays the owner's edit and never goes to the code band, whether its
+// turn lands (the change's skip row) or another edit's refusal sends the turn round again (the submit report's "skipped" rows).
+void gate_writes_client_only_skip() {
+    bench_world(4);
+    g_fell.clear();
+    // items.rarity as a client-only field on this server (as unmapped.h's guard skips one; recipes.unlock is such a field)
+    g.in->check = [](registry::Batch* b, std::vector<registry::Refusal>* refused) {
+        std::erase_if(b->edits, [&](const registry::Edit& e) {
+            if (e.field != "rarity") return false;
+            refused->push_back({b->mod, b->source, b->stage, e.n, registry::CLIENT_ONLY_SKIP_REASON, "", e.registry, e.select.id, e.field});
+            return true;
+        });
+    };
+    std::string why;
+    const auto rarity = [&](size_t i) {
+        const codefront::Burst burst(77);  // as kiln.content's t_set
+        return codefront::defer(77, "change", "items", bench_name(i), "rarity", codefront::ojson("Epic"), fell(bench_name(i)), &why);
+    };
+    const auto fallen = [] {
+        std::string s;
+        for (const auto& [entry, reason] : g_fell) s += " " + entry + " (" + reason + ")";
+        return s;
+    };
+    put(77, bench_name(0), 300);
+    const bool deferred = rarity(1);
+    codefront::flush(77);
+    check(deferred && bench_at(0) == 300 && g_fell.empty(), "a landed turn's skipped client-only edit is no refusal:" + fallen());
+    put(77, bench_name(2), 3, "itemLevelRange.minLevel");  // refused (the base did not read it): the turn goes round again without it
+    rarity(3);
+    put(77, bench_name(0), 310);
+    codefront::flush(77);
+    check(bench_at(0) == 310 && g_fell.size() == 1 && g_fell.count(bench_name(2)),
+          "a refused turn sends only the refused write to the code band, not the skipped one:" + fallen());
+    g.in->check = {};
+    codefront::forget(77);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
 // P2: an explicit retained live change, reverted by handle, must compose over packs and never overtake code.
 void live_transactions() {
     world();
@@ -3301,6 +3372,8 @@ int main() {
         {"fix-gate-writes gate_writes_coalesce", gate_writes_coalesce},
         {"fix-gate-writes gate_writes_over_the_cap", gate_writes_over_the_cap},
         {"fix-gate-writes gate_writes_cost", gate_writes_cost},
+        {"review-gate-writes gate_writes_before_a_transaction", gate_writes_before_a_transaction},
+        {"review-gate-writes gate_writes_client_only_skip", gate_writes_client_only_skip},
         {"callback_order_survives_reloads", callback_order_survives_reloads},
         {"live_recipe_report", live_recipe_report},
         {"live_formula_report", live_formula_report},
