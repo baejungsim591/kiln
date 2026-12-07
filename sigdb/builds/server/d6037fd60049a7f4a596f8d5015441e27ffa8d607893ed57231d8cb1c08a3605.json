@@ -46,9 +46,9 @@
     }
   },
   "declared": {
-    "symbols": 1119,
-    "constants": 1143,
-    "features": 271
+    "symbols": 1122,
+    "constants": 1147,
+    "features": 272
   },
   "features": {
     "abilities.attributes": true,
@@ -95,6 +95,7 @@
     "content.loot": true,
     "content.loot_new": true,
     "content.loot_roll": true,
+    "content.loot_slots": true,
     "content.new": true,
     "content.recipes": true,
     "content.reflection": true,
@@ -442,6 +443,7 @@
     "content/LevelClamp": "0x1b00a4",
     "content/LootContainerGenerate": "0x170080",
     "content/LootContextBuilt": "0x17015b",
+    "content/LootFill": "0x16e200",
     "content/LootFind": "0x940c30",
     "content/LootItems": "0x94e6c0",
     "content/LootStackBuilder": "0x16e9c0",
@@ -1222,6 +1224,10 @@
     "content/items.started": "0x321",
     "content/loot.accepted_host.rsp": "0x3508",
     "content/loot.context.rbp_disp8": "0x80",
+    "content/loot.inputs.cap": "0xa",
+    "content/loot.inputs.max": "0x9",
+    "content/loot.inputs.min": "0x8",
+    "content/loot.inputs.players": "0xb",
     "content/loot.items": "0x14",
     "content/loot.level.base": "0x3c0",
     "content/loot.level.offset": "0x3c4",
@@ -4123,21 +4129,29 @@
       "evidence": "resolved offline (tools/sigport/build_record.py)",
       "symbols": {
         "@content/LootContextBuilt.call": "static",
+        "@content/LootContextBuilt.fill": "static",
+        "@content/LootContextBuilt.inputs": "static",
         "@content/LootContextBuilt.levels": "static",
         "content/LootContainerGenerate": "static",
         "content/LootContextBuilt": "static",
+        "content/LootFill": "static",
         "content/LootStackBuilder": "static"
       },
       "constants": {
         "content/loot.accepted_host.rsp": "static",
         "content/loot.context.rbp_disp8": "static",
+        "content/loot.inputs.cap": "static",
+        "content/loot.inputs.max": "static",
+        "content/loot.inputs.min": "static",
+        "content/loot.inputs.players": "static",
         "content/loot.level.base": "static",
         "content/loot.level.offset": "static",
         "content/loot.level.range_max": "static",
         "content/loot.level.range_min": "static"
       },
       "features": {
-        "content.loot_roll": "static"
+        "content.loot_roll": "static",
+        "content.loot_slots": "static"
       }
     },
     "net": {

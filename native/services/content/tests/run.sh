@@ -24,7 +24,14 @@ bash "$here/loot_test.sh"  # kiln.loot's pure listener loop and owner snapshots,
 echo "== loot_sigdb_test.py"
 if [[ -n ${KILN_CLIENT_EXE:-} && -n ${KILN_SERVER_EXE:-} ]]; then
   python3 -I "$here/altar_ui_guard_sigdb_test.py" --client "$KILN_CLIENT_EXE" --server "$KILN_SERVER_EXE"
-  python3 -I "$here/loot_sigdb_test.py" --client "$KILN_CLIENT_EXE" --server "$KILN_SERVER_EXE"
+  # KILN_LOOT_ALSO_SERVER_EXES / KILN_LOOT_ALSO_CLIENT_EXES (':'-separated static copies): the other recorded builds, which get
+  # kiln.loot v2's input checks too (the fill reads min/max/cap/players from the producer's record).
+  also=()
+  IFS=: read -ra servers <<<"${KILN_LOOT_ALSO_SERVER_EXES:-}"
+  IFS=: read -ra clients <<<"${KILN_LOOT_ALSO_CLIENT_EXES:-}"
+  for exe in "${servers[@]}"; do [[ -n $exe ]] && also+=(--also-server "$exe"); done
+  for exe in "${clients[@]}"; do [[ -n $exe ]] && also+=(--also-client "$exe"); done
+  python3 -I "$here/loot_sigdb_test.py" --client "$KILN_CLIENT_EXE" --server "$KILN_SERVER_EXE" "${also[@]}"
 else
   echo "SKIP altar UI guard and loot context signatures: supply KILN_CLIENT_EXE and KILN_SERVER_EXE static copies"
 fi

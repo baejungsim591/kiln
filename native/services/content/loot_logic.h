@@ -122,23 +122,39 @@ struct Levels {
 };
 static_assert(sizeof(Levels) == 16 && offsetof(Levels, range_max) == 12);
 
+// v2: the four bytes of the game's generation inputs that decide how many random items the container gets. They are
+// contiguous in the producer's record; native installation verifies all four captured offsets before it hands out a
+// pointer to them. Only min and max are ever written back: cap and players are read-only for every listener.
+struct Slots {
+    uint8_t slots_min, slots_max, slots_cap, players;
+};
+static_assert(sizeof(Slots) == 4 && offsetof(Slots, players) == 3);  // kiln-game-value: not a game value: Kiln's own 4-byte view; the game's offsets are sigdb's content/loot.inputs.*
+static_assert(offsetof(KilnLootRoll, slots_min) == KILN_LOOT_ROLL_V1_SIZE && sizeof(KilnLootRoll) == KILN_LOOT_ROLL_V2_SIZE &&
+              offsetof(KilnLootRoll, players) - offsetof(KilnLootRoll, slots_min) == offsetof(Slots, players));
+
 inline bool same(const Levels& a, const Levels& b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+inline bool same_count(const Slots& a, const Slots& b) { return a.slots_min == b.slots_min && a.slots_max == b.slots_max; }
 inline bool server_world(uint8_t kind) { return kind == KILN_WORLD_SERVER; }
 
 // A fresh local record per listener makes all identity fields read-only even if a native listener clobbers them.
 // Invoke returns false when the production SEH guard (or the host fault flag) fired. Only a successful finite answer
 // replaces the previous values. The final assignment is the only game-memory write; count it only after it succeeds.
+// slots null: this build's inputs are not verified, so the listener gets the v1-sized record (size 36) and nothing of
+// the count is read or written. Otherwise it gets the v2 record, and only slots_min and slots_max of its answer count.
 template <class Invoke>
 void apply(Levels& levels, KilnEntity source, KilnEntity opener, uint32_t scene_node,
-           const ListenerList& listeners, Counters& counters, Invoke&& invoke) {
+           const ListenerList& listeners, Counters& counters, Invoke&& invoke, Slots* slots = nullptr) {
     if (listeners.empty()) return;
     counters.calls.fetch_add(1, std::memory_order_relaxed);
     const Levels original = levels;
+    const Slots original_slots = slots ? *slots : Slots{};
     Levels chosen = original;
+    Slots chosen_slots = original_slots;
     for (const auto& l : listeners) {
         if (!l->live.load(std::memory_order_seq_cst)) continue;
-        KilnLootRoll roll{sizeof(KilnLootRoll), source, opener, scene_node, KILN_LOOT_CONTAINER,
-                          chosen.base_level, chosen.level_offset, chosen.range_min, chosen.range_max};
+        KilnLootRoll roll{slots ? KILN_LOOT_ROLL_V2_SIZE : KILN_LOOT_ROLL_V1_SIZE, source, opener, scene_node,
+                          KILN_LOOT_CONTAINER, chosen.base_level, chosen.level_offset, chosen.range_min, chosen.range_max,
+                          chosen_slots.slots_min, chosen_slots.slots_max, chosen_slots.slots_cap, chosen_slots.players};
         if (!invoke(*l, roll)) {
             counters.faults.fetch_add(1, std::memory_order_relaxed);
             continue;
@@ -149,11 +165,19 @@ void apply(Levels& levels, KilnEntity source, KilnEntity opener, uint32_t scene_
             continue;
         }
         chosen = {roll.base_level, roll.level_offset, roll.range_min, roll.range_max};
+        if (slots) {  // cap and players stay what the game built, whatever the listener wrote there
+            chosen_slots.slots_min = roll.slots_min;
+            chosen_slots.slots_max = roll.slots_max;
+        }
     }
-    if (!same(chosen, original)) {
-        levels = chosen;
-        counters.changed.fetch_add(1, std::memory_order_relaxed);
+    const bool levels_differ = !same(chosen, original);
+    const bool count_differs = slots && !same_count(chosen_slots, original_slots);
+    if (levels_differ) levels = chosen;
+    if (count_differs) {
+        slots->slots_min = chosen_slots.slots_min;
+        slots->slots_max = chosen_slots.slots_max;
     }
+    if (levels_differ || count_differs) counters.changed.fetch_add(1, std::memory_order_relaxed);
 }
 
 }  // namespace kiln::loot
