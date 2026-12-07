@@ -92,7 +92,25 @@ pack "$repo/managed/Kiln.Sdk/Kiln.Sdk.csproj" -p:KilnAnalyzersStage="$analyzers"
 tkstage=$out/testkit-stage
 rm -rf "$tkstage" && mkdir -p "$tkstage"
 dotnet build "$repo/managed/Kiln.TestKit/Kiln.TestKit.csproj" -c Release -o "$tkstage" --artifacts-path "$out/dotnet" -v q -nologo -p:KilnPackNoWarn='CS1591%3BCS1573' >/dev/null
-pack "$repo/managed/Kiln.TestKit/pack/Kiln.TestKit.Pack.csproj" -p:KilnTestKitStage="$tkstage" -p:RestoreAdditionalProjectSources="$feed"
+# Kiln.TestKit depends on Kiln.Api [this version]. That restore uses a NuGet config of its own (RestoreConfigFile): the feed
+# being built and nuget.org, with every Kiln.* id mapped to the feed only, so a package a stranger published on nuget.org
+# under a Kiln id and this version can never be taken (kiln#205). Everything else comes from nuget.org.
+restore_cfg=$out/mdk-pack.nuget.config
+{
+  echo '<?xml version="1.0" encoding="utf-8"?>'
+  echo '<configuration>'
+  echo '  <packageSources>'
+  echo '    <clear />'
+  printf '    <add key="kiln-local" value="%s" />\n' "${feed//&/&amp;}"
+  echo '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />'
+  echo '  </packageSources>'
+  echo '  <packageSourceMapping>'
+  echo '    <packageSource key="kiln-local"><package pattern="Kiln.*" /></packageSource>'
+  echo '    <packageSource key="nuget.org"><package pattern="*" /></packageSource>'
+  echo '  </packageSourceMapping>'
+  echo '</configuration>'
+} >"$restore_cfg"
+pack "$repo/managed/Kiln.TestKit/pack/Kiln.TestKit.Pack.csproj" -p:KilnTestKitStage="$tkstage" -p:RestoreConfigFile="$restore_cfg"
 # The templates, staged with their Kiln.Sdk default set to this version (a new project restores the packages of this pack).
 # The stage keeps the repository's layout, for Kiln.Templates.csproj's import of Kiln.Version.props.
 tstage=$out/mdk-templates
