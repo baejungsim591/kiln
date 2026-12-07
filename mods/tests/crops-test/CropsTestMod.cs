@@ -197,10 +197,12 @@ public sealed class CropsTestMod : Mod
         Check(_events.Any(e => e.Crop == r && e.Stage == stage && e.Cause == CropStageCause.Appeared), "crops.event", $"{_events.Count} event(s); first for this crop: {_events.FirstOrDefault(e => e.Crop == r)}");
 
         // the same template, nobody planted it
+        var wildEntity = EntityId.None;
         var stageTemplate = Spawn.Inspect(stage)?.Template;
         if (stageTemplate is { } guid)
         {
             var wild = await Spawn.Entity(guid, new WorldPosition(X + 3, y + 0.05, Z));
+            wildEntity = wild;
             await Steps(24);
             var w = Crops.Of(wild);
             Raw("the wild plant", wild);
@@ -212,6 +214,11 @@ public sealed class CropsTestMod : Mod
         var parts = worldPlaced.Select(e => Crops.Of(e).Part).GroupBy(p => p).Select(g => $"{g.Key}={g.Count()}").ToList();
         Info($"world-placed 'Cattails' entities: {worldPlaced.Count} -> {string.Join(", ", parts)}");
         Check(worldPlaced.All(e => Crops.Of(e).Part != CropPart.Stage || Crops.Of(e).Crop == r), "crops.world-placed", string.Join(", ", parts));
+        // every plant the world itself placed (the loaded part of it): none may read as a stage of a crop that is not ours
+        var scatter = Spawn.FindByName("Scatter_Loot", null, 0, 500).Where(e => e != wildEntity).ToList();
+        var scatterParts = scatter.Select(e => Crops.Of(e)).ToList();
+        var byPart = scatterParts.GroupBy(c => c.Part).Select(g => $"{g.Key}={g.Count()}");
+        Check(scatterParts.All(c => c.Part != CropPart.Stage || c.Crop == r), "crops.world-scatter", $"{scatter.Count} 'Scatter_Loot' entities in the loaded world: {string.Join(", ", byPart)}");
 
         // growth: raise the root's Level by a tracked write; the game's upgrade program spawns the next stage (a new entity),
         // and the event says Grew
