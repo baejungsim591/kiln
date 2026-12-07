@@ -78,11 +78,12 @@ Turn commit(KilnOwner owner, Owner& o, const std::map<Key, json>& edits, std::st
         *why = "the registry refused it";
         if (r.is_object() && r.contains("refused") && r["refused"].is_array() && !r["refused"].empty() && r["refused"][0].contains("reason"))
             *why = r["refused"][0]["reason"].get<std::string>();
-        for (const char* rows : {"refused", "skipped"})
-            if (r.is_object() && r.contains(rows) && r[rows].is_array())
-                for (const auto& row : r[rows])
-                    if (row.is_object() && row.contains("n") && row["n"].is_number_unsigned() && row.contains("reason") && row["reason"].is_string())
-                        name(row["n"].get<uint32_t>(), row["reason"].get<std::string>());
+        // its "refused" rows only: a "skipped" one is a client-only field on a server (registry::CLIENT_ONLY_SKIP_REASON), the
+        // owner's edit all the same, never a refusal (review-gate-writes)
+        if (r.is_object() && r.contains("refused") && r["refused"].is_array())
+            for (const auto& row : r["refused"])
+                if (row.is_object() && row.contains("n") && row["n"].is_number_unsigned() && row.contains("reason") && row["reason"].is_string())
+                    name(row["n"].get<uint32_t>(), row["reason"].get<std::string>());
         return Turn::Refused;
     }
     KilnResult rc = KILN_OK;

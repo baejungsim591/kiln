@@ -5824,7 +5824,8 @@ std::vector<std::pair<uint32_t, std::string>> registry_live_change_refused(KilnO
     std::vector<std::pair<uint32_t, std::string>> out;
     const auto it = g.changes.find(handle);
     if (it == g.changes.end() || it->second.owner != owner) return out;
-    for (const auto& row : it->second.refused) out.emplace_back(row.n, row.reason);
+    for (const auto& row : it->second.refused)
+        if (!registry::client_only_skip(row)) out.emplace_back(row.n, row.reason);  // a skip is no refusal (review-gate-writes)
     return out;
 }
 
