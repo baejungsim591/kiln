@@ -162,14 +162,16 @@ line from Kiln.Chat. The same holds for every other Kiln site that tells calls o
   engines. A mod that hooks one function twice runs its second hook first. Its owner is the mod's Gate sub-owner
   `greeneye:<id>` (label `greeneye:<id>`; the loader's own safe point is `greeneye:loader`), so `state/hooks.json` lists it there, `code_state` answers `MANAGED`, and Kiln logs no "hooked over" line for it.
 - **Order with Kiln.** A mod that hooks first and a Kiln service that hooks later (and the other way round) give the same
-  chain: the mod's link, then Kiln's. Before, Kiln chained over the mod's jump and ran first.
+  chain: the mod's link, then Kiln's (a Kiln link that asks to run first, at a priority above 1, still does). Before,
+  Kiln chained over the mod's jump and ran first.
 - **What stays Greeneye's own jump** (the mod works as before; the per-mod line in `kiln.log` says how many and why,
   `N hook(s) in Kiln's hook chain, M with Greeneye's own jump (why)`): a `hook()` at an address inside a function; a
   `prologue` that is not the game's bytes (a deliberate rewrite that Kiln's relocation would drop; kiln.log names the mod
   and the place once); `redirectCall`; a function `kiln.hooks` does not take (the code is protected, the registry has no
   free target slot, or only the last 128 are left: those are kept for Kiln's own hooks, and a function that has a Kiln
-  detour already still takes a link). In those cases Kiln's links on the function still see the mod's address as
-  `caller()`; the stack walk (`kiln::game_caller`, `kiln_call_site.hpp`) is what the Kiln sites that use it fall back to.
+  detour already still takes a link). Where such a jump goes over a Kiln detour that was there first, Kiln's links on the
+  function still see the mod's address as `caller()`; the stack walk (`kiln::game_caller`, `kiln_call_site.hpp`) is what
+  the Kiln sites that use it fall back to. A Kiln hook placed after the jump chains over it and runs first, as before.
   A mod whose Kiln owner was revoked is refused the hook (its start is declined).
 - **Reloads** are unchanged. The link's entry is the slot's thunk, and a swap only stores the thunk's destination. A place a
   new generation hooks for the first time is a link from the start, passing straight through until the swap makes it call
