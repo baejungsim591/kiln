@@ -62,9 +62,11 @@ internal static class MissingItems
 
     /// <summary>The client's report. Its ids are kept when the server's registry has the item and it is no game item (a client
     /// cannot lack a game item, and a report must not make the server block one), at most <see cref="ContentSync.MissingItemsMsg.MaxMissing"/>.</summary>
-    internal static void OnMissing(ContentSync.MissingItemsMsg m, NetContext ctx)
+    internal static void OnMissing(ContentSync.MissingItemsMsg m, NetContext ctx) => Set(ctx.Sender, m);
+
+    /// <summary>Keeps <paramref name="p"/>'s report (tests call it without a channel).</summary>
+    internal static void Set(NetPeer p, ContentSync.MissingItemsMsg m)
     {
-        var p = ctx.Sender;
         var ids = m.Ids.Where(id => !IsGameItem(id) && ServerHas(id)).Take(ContentSync.MissingItemsMsg.MaxMissing).ToArray();
         var answering = (m.Flags & ContentSync.MissingItemsMsg.FlagAnswering) != 0;
         var overflow = (m.Flags & ContentSync.MissingItemsMsg.FlagOverflow) != 0;
@@ -104,6 +106,52 @@ internal static class MissingItems
         {
             if (Peers.Count > 0) _generation++;
             Peers.Clear();
+        }
+    }
+
+    /// <summary>Subscriptions that exist only while some client shows items it lacks (<see cref="Any"/>): subscribing to some events
+    /// (a toss, a container transfer) holds the game's action one step for every player, which a server where nobody lacks anything
+    /// has no reason to pay. Checked at each service tick, and only when <see cref="Generation"/> moved; the handlers run on the tick
+    /// thread as Kiln (no current mod).</summary>
+    internal sealed class WhileAny : IDisposable
+    {
+        private readonly Func<IReadOnlyList<IDisposable>> _subscribe;
+        private readonly IDisposable _tick;
+        private IReadOnlyList<IDisposable>? _subs;
+        private ulong _seen = ulong.MaxValue;
+
+        /// <param name="name">The service tick's name.</param>
+        /// <param name="subscribe">Makes the subscriptions (each <c>Events.On</c> in its own try: one a build lacks is skipped).</param>
+        internal WhileAny(string name, Func<IReadOnlyList<IDisposable>> subscribe)
+        {
+            _subscribe = subscribe;
+            _tick = ServiceTick.Add(name, (in TickInfo _) => Step());
+        }
+
+        /// <summary>The subscriptions exist now.</summary>
+        internal bool Subscribed => _subs != null;
+
+        /// <summary>One look (a service tick does it; tests call it).</summary>
+        internal void Step()
+        {
+            var generation = Generation;
+            if (generation == _seen) return;
+            _seen = generation;
+            var any = Any;
+            if (any && _subs == null) _subs = _subscribe();
+            else if (!any && _subs != null) Drop();
+        }
+
+        private void Drop()
+        {
+            foreach (var s in _subs!) s.Dispose();
+            _subs = null;
+        }
+
+        public void Dispose()
+        {
+            _tick.Dispose();
+            if (_subs != null) Drop();
         }
     }
 }

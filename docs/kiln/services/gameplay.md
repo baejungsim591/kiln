@@ -217,6 +217,21 @@ not be judged (it ran as the game sent it; kiln.log names it), or with a kiln-ga
 `KilnGameplayProtectStatus.held_inputs`. What a vanilla client shows for a move the server refused a step later is a
 manual test.
 
+**Kiln's own gate for "Missing mod item"** (null-item): while a Kiln client shows an item it lacks as the null item
+([content.md](content.md), [replication.md](replication.md#vanilla-safety)), Kiln.Gameplay itself listens for `ItemTossEvent` and
+`ContainerTransferEvent` (and Kiln.Players' `PlayerActionEvent`, Kiln.Items' `PlayerEquippingEvent`, `CraftEvent`; Kiln.Abilities'
+`GemCraftingEvent`), so the actions above are held for every player for that time. The subscriptions are made when the first such client
+reports and dropped when the last is gone (the service tick looks whenever a report changed), so a server where no client lacks
+anything pays nothing. They cancel, for the acting player's own client only and only for an item that client lacks: an attack, a use,
+a tool or an ability, a throw or a drop from the hand, a quick-use or a consumable; a toss or discard; an equip that puts the item in
+(one slot, a collection swap, a set; unequipping is allowed); a craft or trade whose recipe names it as an input; a move into a station,
+an altar or an NPC, or into an equipment slot; a forge's socket, unsocket, upgrade or recycle. kiln.log: `gate: <player> can't use
+0x... (their game lacks it ...)`, once a minute per player and item. Allowed, so nothing is lost and nobody is put in danger: moving it in the bag
+and to and from chests, picking it up, holding it, block, parry, dodge, glider, jump, climb and interact. Not covered: a craft with a category
+input ("any wood") takes the game's own choice of stacks; building costs and a station's own fuel or ammunition draw; bait and arrows are
+used up as a side effect of an allowed action. A Kiln client that reports it shows no item it lacks (an older build, answers off, more than
+2048 lacking) has the items remapped instead (replication.md), so there is nothing to gate.
+
 ## Protected objects (since mod API 0.2.30)
 
 ```csharp
