@@ -16,6 +16,10 @@
 //   chat_layers_test.exe emf-first          kiln-emf's link first (its `after kiln.chat` puts kiln.chat in front)
 //   chat_layers_test.exe front              an extra link (an EMF mod's hook) in front of both, installed first
 //   chat_layers_test.exe front-last         the same link added last, to a live chain (an EMF mod loads after both)
+//   chat_layers_test.exe greeneye           a Greeneye mod hooks ChatLogAdd last (greeneye_mod.cpp: hot.cpp, the production
+//                                           hook owner), after a Kiln link that reads caller() ahead of kiln.chat's. Its hook
+//                                           is a link of its own, so kiln.chat and that Kiln link see the receive loop's call
+//   chat_layers_test.exe greeneye-first     the Greeneye mod hooks before kiln.chat and kiln-emf install
 #include <windows.h>
 
 #include <algorithm>
@@ -35,6 +39,7 @@
 #include "net_bridge.h"
 #include "kiln_hook.hpp"
 #include "services/hooks_chain.h"
+#include "greeneye_mod.h"
 #include "services/kiln_chat.h"
 
 namespace chain = kiln::hooks::chain;
@@ -211,6 +216,7 @@ chain::Order order_of(const KilnHookOrder* o) {
     chain::Order r;
     if (o && o->size >= sizeof(KilnHookOrder)) {
         r.priority = o->priority;
+        r.newest_first = o->size >= offsetof(KilnHookOrder, flags) + sizeof(o->flags) && (o->flags & KILN_HOOK_NEWEST_FIRST);
         r.label = std::string(o->label.ptr ? o->label.ptr : "", o->label.ptr ? o->label.len : 0);
         r.before = std::string(o->before.ptr ? o->before.ptr : "", o->before.ptr ? o->before.len : 0);
         r.after = std::string(o->after.ptr ? o->after.ptr : "", o->after.ptr ? o->after.len : 0);
@@ -218,6 +224,14 @@ chain::Order order_of(const KilnHookOrder* o) {
     return r;
 }
 uintptr_t g_image_lo = 0, g_image_hi = 0;
+uint8_t* g_text = nullptr;
+std::vector<uint8_t> g_text_file;  // .text as the exe file has it (the live bytes before any hook): the registry's file view
+bool file_bytes(uintptr_t a, uint8_t* out, size_t n) {
+    const auto lo = reinterpret_cast<uintptr_t>(g_text);
+    if (a < lo || a + n > lo + g_text_file.size()) return false;
+    std::memcpy(out, g_text_file.data() + (a - lo), n);
+    return true;
+}
 KilnResult KILN_CALL t_raw_detour(KilnOwner owner, uintptr_t target, const KilnHookOrder* order, void* fn, void** original,
                                   KilnHandle* out) {
     if (!fn || target < g_image_lo || target >= g_image_hi) return KILN_ERR_INVALID_ARGUMENT;
@@ -225,6 +239,18 @@ KilnResult KILN_CALL t_raw_detour(KilnOwner owner, uintptr_t target, const KilnH
 }
 uintptr_t KILN_CALL t_caller(KilnHandle h) { return chain::caller_of(h); }
 KilnResult KILN_CALL t_revoke(KilnHandle h) { return chain::revoke(h); }
+KilnResult KILN_CALL t_stats(KilnHooksStats* out) {
+    if (!out || out->size < offsetof(KilnHooksStats, targets_cap) + sizeof(out->targets_cap)) return KILN_ERR_INVALID_ARGUMENT;
+    const chain::Stats s = chain::stats();
+    out->targets = s.targets;
+    out->targets_cap = s.targets_cap;
+    return KILN_OK;
+}
+KilnResult KILN_CALL t_code_state(uintptr_t address, size_t, uint32_t* state, uint64_t* generation) {
+    *state = chain::chain_of(address).empty() ? KILN_CODE_ORIGINAL : KILN_CODE_MANAGED;
+    *generation = 0;
+    return KILN_OK;
+}
 KilnOwnerRetiringFn g_retiring = nullptr;  // kiln.chat's owner-retiring observer (bugs-1206)
 KilnResult KILN_CALL t_subscribe_owner_retiring(KilnOwner, KilnOwnerRetiringFn fn, void*, KilnHandle* out) {
     g_retiring = fn;
@@ -238,13 +264,15 @@ KilnHooksApi make_hooks() {
     t.raw_detour = &t_raw_detour;
     t.caller = &t_caller;
     t.revoke = &t_revoke;
+    t.stats = &t_stats;
+    t.code_state = &t_code_state;
     t.subscribe_owner_retiring = &t_subscribe_owner_retiring;
     return t;
 }
 const KilnHooksApi g_hooks_table = make_hooks();
 
 std::map<KilnOwner, std::string> g_owner_names = {{0, "kiln"}, {1, "service:kiln-chat.dll"}, {2, "plugin:kiln-emf.dll"},
-                                                  {3, "emf:frontmod"}};
+                                                  {3, "emf:frontmod"}, {4, "greeneye:gtest"}};
 std::string owner_name(KilnOwner o) {
     auto it = g_owner_names.find(o);
     return it == g_owner_names.end() ? "(revoked)" : it->second;
@@ -420,8 +448,17 @@ int main(int argc, char** argv) {
     g_image_lo = reinterpret_cast<uintptr_t>(base);
     g_image_hi = g_image_lo + nt->OptionalHeader.SizeOfImage;
 
+    size_t text_size = 0;
+    {
+        const auto* sec = IMAGE_FIRST_SECTION(nt);
+        for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec)
+            if (std::memcmp(sec->Name, ".text", 5) == 0) g_text = base + sec->VirtualAddress, text_size = sec->Misc.VirtualSize;
+        if (!g_text) return std::puts("FAIL no .text"), 1;
+        g_text_file.assign(g_text, g_text + text_size);  // before any hook
+    }
     chain::Env env;
     env.owner_name = &owner_name;
+    env.file_bytes = &file_bytes;
     env.image_lo = g_image_lo;
     env.image_hi = g_image_hi;
     if (!chain::init(env)) {
@@ -445,15 +482,21 @@ int main(int argc, char** argv) {
 
     // ---- install order: the three modes ----
     KilnHandle front_handle = 0;
+    // The Greeneye modes' probe: a Kiln link at priority 0 (kiln.ui's chat log is one) that reads caller() ahead of kiln.chat's
+    // link, which is installed after it
+    const bool greeneye = mode == "greeneye" || mode == "greeneye-first";
     auto install_front = [&] {
         KilnHookOrder o{};
         o.size = sizeof o;
-        o.priority = 5;
-        o.label = KilnStr{"emfmod/ChatLogAdd", 17};
-        check(chain::install_raw(3, add, order_of(&o), reinterpret_cast<void*>(&front_hook), &g_front_original, &front_handle) ==
-                  KILN_OK,
-              "an EMF mod's hook (priority 5) goes in front");
+        o.priority = greeneye ? 0 : 5;
+        o.label = greeneye ? KilnStr{"kiln/probe", 10} : KilnStr{"emfmod/ChatLogAdd", 17};
+        check(chain::install_raw(greeneye ? 1 : 3, add, order_of(&o), reinterpret_cast<void*>(&front_hook), &g_front_original,
+                                 &front_handle) == KILN_OK,
+              greeneye ? "a Kiln link (priority 0) that reads caller() goes in" : "an EMF mod's hook (priority 5) goes in front");
         g_front_handle = front_handle;
+    };
+    auto install_greeneye = [&] {
+        check(greeneye_mod::start(&g_hooks_table, reinterpret_cast<uint8_t*>(add)), "a Greeneye mod hooks ChatLogAdd (hot.cpp)");
     };
     auto install_chat = [&] {
         KilnPluginInfo info{};
@@ -464,6 +507,8 @@ int main(int argc, char** argv) {
         check(kemf::net_client_install(), "kiln-emf installs its client hooks (ChatLogAdd, ClientOutboxFlush)");
     };
     if (mode == "front") install_front();
+    if (mode == "greeneye-first") install_greeneye();
+    if (greeneye) install_front();
     if (mode == "emf-first") {
         install_emf();
         install_chat();
@@ -472,11 +517,23 @@ int main(int argc, char** argv) {
         install_emf();
     }
     if (mode == "front-last") install_front();
-    const bool front = mode == "front" || mode == "front-last";
-    const std::string want_order = front ? "emfmod/ChatLogAdd,chat/ChatLogAdd,emf/ChatLogAdd"
-                                                   : "chat/ChatLogAdd,emf/ChatLogAdd";
-    check(order_labels() == want_order, "chain on ChatLogAdd: kiln.chat's link, then kiln-emf's (after kiln.chat)",
+    if (mode == "greeneye") install_greeneye();
+    const bool front = mode == "front" || mode == "front-last" || greeneye;
+    const std::string want_order = mode == "greeneye" || mode == "greeneye-first"
+                                       ? "greeneye:gtest,kiln/probe,chat/ChatLogAdd,emf/ChatLogAdd"
+                                   : front ? "emfmod/ChatLogAdd,chat/ChatLogAdd,emf/ChatLogAdd"
+                                           : "chat/ChatLogAdd,emf/ChatLogAdd";
+    check(order_labels() == want_order,
+          greeneye ? "chain on ChatLogAdd: the Greeneye mod's own link first, then the Kiln links in their order"
+                   : "chain on ChatLogAdd: kiln.chat's link, then kiln-emf's (after kiln.chat)",
           order_labels());
+    if (greeneye) {
+        // nobody's jump is over Kiln's detour, and Kiln did not find another module's hook when it hooked the function
+        chain::check_foreign();
+        check(chain::stats().foreign_over == 0, "no other module hooked over Kiln's detour", std::to_string(chain::stats().foreign_over));
+        check(chain::stats().foreign_before == 0, "no other module's hook was on the function when Kiln hooked it",
+              std::to_string(chain::stats().foreign_before));
+    }
 
     const auto* chat = static_cast<const KilnChatApi*>(g_chat_table);
     KilnHandle sub = 0;
@@ -503,10 +560,15 @@ int main(int argc, char** argv) {
     }
 
     // ---- 2. other call sites are never held back ----
+    const int mod_calls = greeneye_mod::calls.load();
     game_chat_notice(g_sys, "Bob joined.", 4);
     game_chat_notice(g_sys, "typed somewhere else", 0);
     check(inbox_size() == 3 && inbox_text(1) == "Bob joined." && inbox_text(2) == "typed somewhere else" && g_heard.size() == 1,
           "notices and type-0 lines from other call sites pass straight through");
+    if (greeneye)
+        check(greeneye_mod::calls.load() == mod_calls + 2 && inbox_size() == 3,
+              "the Greeneye detour ran once per call and each notice reached the game once",
+              std::to_string(greeneye_mod::calls.load() - mod_calls));
 
     // ---- 3. a subscriber consumes a line ----
     game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("please swallow this"), 0, 0x41);

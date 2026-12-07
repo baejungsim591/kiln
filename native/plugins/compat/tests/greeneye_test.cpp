@@ -188,15 +188,17 @@ GREENEYE_MOD_START {
             CloseHandle(wrong);
         }
         check("hook_from_other_thread_refused", result == 0);
-        uint8_t liveBefore[12] = {};
-        std::memcpy(liveBefore, target, sizeof liveBefore);
+        // what a call of the target gives while this generation starts (another mod's hook may be live): its own hook must not change it
+        const int viaBefore = reinterpret_cast<int (*)(int, int)>(target)(2, 3);
         host->read(target, g_expectedRead, sizeof g_expectedRead);
         g_orig = reinterpret_cast<int (*)(int, int)>(host->hook(target, reinterpret_cast<void*>(&detour), 12, nullptr, 0));
         check("hook", g_orig != nullptr);
         uint8_t before[12] = {};
         host->read(target, before, sizeof before);
         check("read_before_hooks", !std::memcmp(before, g_expectedRead, sizeof before));
-        check("unpublished_while_starting", !std::memcmp(liveBefore, target, sizeof liveBefore));
+        // the hook is not published until the start has finished: the call gives what it gave (the hook's place in kiln.hooks'
+        // chain, written at once when the function is new to it, passes calls straight through until the swap)
+        check("unpublished_while_starting", reinterpret_cast<int (*)(int, int)>(target)(2, 3) == viaBefore);
         check("find_after_hook", host->find(kTargetPattern, nullptr) == target);
     }
     uint8_t* marker = host->find("B8 DE C0 A7 7E E8", nullptr);

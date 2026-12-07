@@ -132,6 +132,14 @@ class Game:
         self.expect(not fails, f"no failed checks for {tag}: {fails}")
         self.expect(len(oks) >= minimum, f"{tag}: at least {minimum} checks passed (got {len(oks)})")
 
+    def links(self):
+        """The raw links the host's kiln.hooks stand-in placed: [{owner, label, priority, newest_first}, ...]."""
+        rows = []
+        for line in self.log.splitlines():
+            if "RESULT hooks_link " in line:
+                rows.append(dict(kv.split("=", 1) for kv in line.split("RESULT hooks_link ", 1)[1].split(" ")))
+        return rows
+
     def mod_status(self, engine, mod_id, key="id"):
         for m in self.state(engine).get("mods", []):
             if m.get(key) == mod_id:
@@ -147,6 +155,22 @@ def greeneye_mod(g, folder, mod_id, dll_src, side="both", api=2, enabled=True, d
 
 
 # ---------------------------------------------------------------------------------------------------- greeneye ------
+def greeneye_in_chain(g, mod_id, links, owned=None):
+    """A Greeneye mod's entry hooks are raw links of its own owner in kiln.hooks' chain: priority 1 and newest first (as every
+    hosted engine's mod links), label greeneye:<id>. `owned`: its hook sites in all (the redirected call is not one)."""
+    mine = [l for l in g.links() if l.get("label") == f"greeneye:{mod_id}"]
+    g.expect(len(mine) == links, f"{mod_id}: {links} link(s) in kiln.hooks' chain: {g.links()}")
+    g.expect(all(l.get("owner") == f"greeneye:{mod_id}" and l.get("priority") == "1" and l.get("newest_first") == "1" for l in mine),
+             f"{mod_id}: its own owner, priority 1, newest first: {mine}")
+    g.expect(g.result("hooks_raw_links") == str(len(g.links())) and g.result("hooks_unordered") == "0",
+             f"every link asks for priority 1 and newest-first: {g.result('hooks_raw_links')}/{g.result('hooks_unordered')}")
+    st = [m for m in g.state("greeneye").get("mods", []) if m.get("id") == mod_id]
+    g.expect(st and st[0].get("chained") == links, f"state: {mod_id} chained {links}: {st}")
+    if owned is not None:
+        g.expect(st and st[0].get("hooks") == owned, f"state: {mod_id} owns {owned} hook sites: {st}")
+    g.has(f"{mod_id.upper()}: {links} hook(s) in Kiln's hook chain")
+
+
 def greeneye_legacy_client():
     g = Game("greeneye-legacy-client")
     greeneye_mod(g, "greeneye/gtest", "gtest", "greeneye_test.dll")
@@ -177,6 +201,7 @@ def greeneye_legacy_client():
     g.expect(g.mod_status("greeneye", "gserver") == "skipped", "state: gserver skipped")
     st = g.state("greeneye")
     g.expect(any(m.get("id") == "gtest" and m.get("hooks") == 2 for m in st.get("mods", [])), "state: gtest owns 2 hook sites")
+    greeneye_in_chain(g, "gtest", 1, owned=2)  # the entry hook; the redirected call keeps its own thunk
     # the engine's word for the launcher's Engines page, the in-game Mods page and the support report (it said "?")
     g.expect((st.get("status"), st.get("started"), st.get("failed")) == ("running", 1, 3), f"state: status running, 1 started, 3 failed: {st}")
     # the start it is of, as boot.json names it (the support report compares the two; the times say nothing)
@@ -197,6 +222,7 @@ def greeneye_profile_server():
     g.has("side=2 hotReload=0")
     g.lacks("GOTHER")
     g.expect(g.result("gt_target") == "1005", "gt_target hooked once")
+    greeneye_in_chain(g, "gtest", 1)
     return g
 
 
@@ -220,7 +246,31 @@ def greeneye_hot_reload_server():
     st = g.state("greeneye")
     g.expect(any(m.get("id") == "gtest" and m.get("generation") == 2 and m.get("hooks") == 2 for m in st.get("mods", [])),
              "state: generation 2, still 2 hook sites")
+    greeneye_in_chain(g, "gtest", 1, owned=2)  # the reload bound the same place again: no second link
     return g
+
+
+def greeneye_hooks_unavailable():
+    """kiln.hooks cannot take the hook (every target slot used, or the detour refused): Greeneye's own jump, and the mod works."""
+    combined = None
+    for flag, why in (("--hooks-full", "kiln.hooks has no free target slot"), ("--hooks-refuse", "kiln.hooks refused it")):
+        g = Game("greeneye-hooks-" + flag[8:])
+        greeneye_mod(g, "greeneye/gtest", "gtest", "greeneye_test.dll")
+        g.run(g.plugin("kiln-greeneye.dll"), 300, flag)
+        g.checks_pass("greeneye:gtest", 18)
+        g.expect(g.result("gt_target") == "1005", f"{flag}: the hook still works (Greeneye's own jump): {g.result('gt_target')}")
+        g.expect(g.result("hooks_raw_links") == "0" and not g.links(), f"{flag}: no link in the chain")
+        g.expect("live_patched=yes" in g.log, f"{flag}: the live bytes are Greeneye's jump")
+        g.has("GTEST: 0 hook(s) in Kiln's hook chain, 1 with Greeneye's own jump (" + why)
+        st = [m for m in g.state("greeneye").get("mods", []) if m.get("id") == "gtest"]
+        g.expect(st and st[0].get("chained") == 0 and st[0].get("hooks") == 2, f"{flag}: state: nothing chained, 2 hook sites: {st}")
+        if flag == "--hooks-refuse":
+            g.expect(g.result("hooks_refused") not in (None, "0"), f"{flag}: the registry was asked: {g.result('hooks_refused')}")
+        if combined is None:
+            combined = g
+        else:
+            combined.failures += [g.name + ": " + f for f in g.failures]
+    return combined
 
 
 def greeneye_aside():
@@ -835,6 +885,8 @@ def greeneye_chaining():
         g.checks_pass("greeneye:b", 25)
         g.expect(g.result("gt_target") == str(2005 + (7 if prehook else 0)), "both Greeneye hooks and host safetyhook chain")
         g.expect(g.result("gt_caller") == "208", "both call redirects chain")
+        greeneye_in_chain(g, "a", 1)
+        greeneye_in_chain(g, "b", 1)  # the newest runs first: both are links on the one function
         if prehook:
             g.expect(g.result("prehook") == "ok", "host safetyhook installed")
         if combined is None:
@@ -1331,7 +1383,7 @@ def wine_builtin_not_a_loader():
 
 
 SCENARIOS = {f.__name__.replace("_", "-"): f for f in [
-    greeneye_legacy_client, greeneye_profile_server, greeneye_hot_reload_server, greeneye_aside, greeneye_nomods,
+    greeneye_legacy_client, greeneye_profile_server, greeneye_hot_reload_server, greeneye_hooks_unavailable, greeneye_aside, greeneye_nomods,
     flame_legacy, flame_profile, flame_reads_from, flame_manifest_id_differs, flame_aside,
     shroudtopia_legacy_server, shroudtopia_hooks_full, shroudtopia_hooks_refused, shroudtopia_profile_client, shroudtopia_with_an_eml_part, shroudtopia_eml_entry_with_a_module, shroudtopia_aside, idle_without_mods,
     invalid_profiles, path_boundaries, flame_dllmain_fault, flame_fault_running, flame_lifetime, flame_late_loader, flame_dependency_loader,
