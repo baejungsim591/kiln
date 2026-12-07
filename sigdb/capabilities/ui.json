@@ -1452,7 +1452,7 @@
         {
           "symbol": "ui/UiRegistryDestroy",
           "mode": "observe",
-          "at": "native/services/ui/native_images.cpp:399"
+          "at": "native/services/ui/native_images.cpp:416"
         }
       ],
       "writes": [
@@ -1463,7 +1463,7 @@
             "ui/ImageUpload",
             "preview/ImageRelease"
           ],
-          "at": "native/services/ui/native_images.cpp:163-171"
+          "at": "native/services/ui/native_images.cpp:176-184"
         },
         {
           "what": "entries of the game's UI image registry for those images: registered once, bound on every use, unregistered after the GPU is done (on the UI thread)",
@@ -1472,14 +1472,14 @@
             "ui/BindImage",
             "ui/UiImageUnregister"
           ],
-          "at": "native/services/ui/native_images.cpp:198-212"
+          "at": "native/services/ui/native_images.cpp:211-225"
         }
       ],
       "api": [
         "kiln_native_image.h (Kiln-internal: kiln.map's layers)"
       ],
       "evidence": [
-        "native/services/ui/native_images.cpp:347-359",
+        "native/services/ui/native_images.cpp:364-376",
         "native/services/ui/character_preview.cpp:672-680",
         "native/services/ui/game.cpp:542"
       ],

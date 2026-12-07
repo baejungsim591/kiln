@@ -38,6 +38,13 @@
 namespace {
 constexpr char kRow[] = "ui.native_images";
 constexpr size_t kDescRoom = 0x30;  // kiln-game-value: sigdb preview/image_desc.bytes (checked at ready)
+// kiln-game-value: sigdb ui/upload.result_bytes (checked at ready: the game's block must fit, native_images_sigdb_test.py check 7)
+constexpr size_t kUploadRoom = 0x80;
+// the first three qwords of Upload's result block (its +0, +8 and +0x10): the staging memory, its bytes and the row pitch
+struct UploadHead {
+    uint8_t* mapped;
+    uint64_t bytes, pitch;
+};
 
 struct Sites {
     uintptr_t allocate = 0, release = 0, upload = 0, reg = 0, bind = 0, unreg = 0, destroy = 0;
@@ -108,12 +115,18 @@ bool seh_release(uintptr_t fn, uintptr_t owner, knimg::ImageRef* ref) {
 }
 bool seh_upload(uintptr_t fn, uintptr_t owner, const knimg::ImageRef* ref, knimg::Mapped* out) {
     __try {
-        alignas(16) uint64_t result[3] = {};  // {u8* mapped, u64 bytes, u64 pitch}
-        alignas(8) uint64_t access = 0x400;   // the game's own callers' access (RE.md 8)
+        // Upload fills a whole result block through its first argument, not just the three qwords Kiln reads: on every
+        // client build it stores through +0x38 (0x40 bytes: docs/re/map.md section 14). A buffer of the three qwords let
+        // those stores run over this frame's saved registers and return address (kiln#184). kUploadRoom is checked
+        // against sigdb ui/upload.result_bytes at ready.
+        alignas(16) uint8_t result[kUploadRoom] = {};
+        UploadHead head;
+        alignas(8) uint64_t access = 0x400;  // the game's own callers' access (RE.md 8)
         reinterpret_cast<UploadFn>(fn)(result, reinterpret_cast<void*>(owner), ref, 7, &access);
-        out->data = reinterpret_cast<uint8_t*>(result[0]);
-        out->bytes = result[1];
-        out->pitch = result[2];
+        std::memcpy(&head, result, sizeof head);
+        out->data = head.mapped;
+        out->bytes = head.bytes;
+        out->pitch = head.pitch;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -322,6 +335,10 @@ bool resolve(char (&why)[160]) {
     uint32_t desc_bytes = 0;
     if (!cst("preview/image_desc.bytes", &desc_bytes, why)) return false;
     if (desc_bytes > kDescRoom) return std::snprintf(why, sizeof why, "preview/image_desc.bytes is larger than Kiln's room"), false;
+    uint32_t result_bytes = 0;
+    char unresolved[160] = "";
+    const bool have_result = cst("ui/upload.result_bytes", &result_bytes, unresolved);
+    if (!knimg::upload_room_fits(have_result, result_bytes, kUploadRoom, why)) return false;  // Upload is never called
     kpreview::TargetSlots ts;
     if (!cst("preview/target.desc", &ts.desc, why) || !cst("preview/target.width", &ts.width, why) ||
         !cst("preview/target.height", &ts.height, why) || !cst("preview/target.depth", &ts.depth, why) ||
