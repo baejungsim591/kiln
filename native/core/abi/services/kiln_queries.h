@@ -34,6 +34,7 @@
  * Capabilities: "kiln.queries" (this table), "queries.voxel_ray" (ray_voxels; a sigdb feature), "queries.water" (water;
  * a sigdb feature, since 0.2.0-dev.32.14), "queries.water_write" (water_add, water_remove, water_clear_box; a sigdb
  * feature, since 0.2.0-dev.32.17). Door control/persistence capabilities and direct KilnResult answers are documented below.
+ * "queries.playable_bounds" (playable_bounds) and "queries.shroud" (shroud_sample): sigdb features (kiln#142 G2).
  */
 #ifndef KILN_QUERIES_H
 #define KILN_QUERIES_H
@@ -311,9 +312,50 @@ typedef struct KilnQueryDoor {
     char display_name[128];
 } KilnQueryDoor;
 
+/* ---- the playable area and the shroud (kiln#142 G2) ---------------------------------------------------------------
+ * Two read-only answers for kiln-emf's ground_at (EMF's checks of a map teleport's landing). The sites are EMF's
+ * (matenm and the EMF contributors, MIT; sigdb/symbols/server.d/queries-ground.json).
+ * playable_bounds: the scene's reset box as the game last set it. The game sends a player who leaves its x/z sides
+ *   back to their altar; max.y is its top. Kiln copies box 0 from the game's own setter (an observer hook), so it is
+ *   known only after the game set it while kiln.queries was loaded; it is forgotten when the server world stops.
+ *   "Box 0" is the source's worldMin/worldMax; the further boxes the game adds (the scene's marked playable areas) and
+ *   which realm or world the setter served are not read.
+ * shroud_sample: the game's own shroud sampler at a point (FogSample): whether the fog there is loaded, and the 18
+ *   weights the game classifies a place by, with the server world's progress level (a fog level above it is deadly).
+ *   Kiln gives the game's numbers; it does not classify them. */
+#define KILN_QUERY_SHROUD_WEIGHTS 18u /* [0] no fog, [1] to [16] fog levels 0 to 15, [17] removed fog */
+
+typedef struct KilnQueryPlayableBounds { /* 88 bytes */
+    uint32_t size;      /* set by the caller: sizeof(KilnQueryPlayableBounds) */
+    uint32_t ok;        /* 1: min, max and the margins are the box; 0: reason */
+    KilnStr reason;     /* ok = 0: "NotSet" (the game has not set its reset box since kiln.queries hooked the setter, or
+                           the server world that had it stopped), "WorldNotReady" (no server world) */
+    uint32_t sets;      /* how many times the game set its reset box in this process (saturated at UINT32_MAX) */
+    uint32_t reserved;  /* 0 */
+    KilnVec3 min, max;  /* box 0 in metres (the game's 32.32 fixed point converted) */
+    float margin_horizontal, margin_vertical; /* the source's margins (keen::SceneResetPlayersOutOfBounds), as the
+                                                 game gave them; not applied to min and max */
+} KilnQueryPlayableBounds;
+
+typedef struct KilnQueryShroudRequest { /* 32 bytes */
+    uint32_t size;     /* sizeof(KilnQueryShroudRequest) */
+    uint32_t reserved; /* 0 */
+    KilnVec3 at;       /* metres; finite, and inside the game's 32.32 coordinate range */
+} KilnQueryShroudRequest;
+
+typedef struct KilnQueryShroudResult { /* 104 bytes */
+    uint32_t size;     /* set by the caller: sizeof(KilnQueryShroudResult) */
+    uint32_t ok;       /* 1: loaded, progress and weights are the game's answer; 0: reason */
+    KilnStr reason;
+    uint32_t loaded;   /* 1: the fog at `at` is loaded and `weights` is its sample; 0: the game says it is not loaded
+                          yet (weights 0; ask again in a later step) */
+    uint32_t progress; /* the server world's progress level (keen::ecs::ServerProgressSystem.progressLevel) */
+    float weights[KILN_QUERY_SHROUD_WEIGHTS];
+} KilnQueryShroudResult;
+
 typedef struct KilnQueriesApi {
-    KilnServiceHeader header; /* { sizeof(KilnQueriesApi) = 160 (104 before 0.2.47, 80 before 0.2.0-dev.32.17, 72 before 0.2.0-dev.32.14,
-                                 56 before 0.2.0-dev.32), KILN_QUERIES_VERSION } */
+    KilnServiceHeader header; /* { sizeof(KilnQueriesApi) = 176 (160 before kiln#142 G2, 104 before 0.2.47, 80 before
+                                 0.2.0-dev.32.17, 72 before 0.2.0-dev.32.14, 56 before 0.2.0-dev.32), KILN_QUERIES_VERSION } */
     KilnResult(KILN_CALL* ray_voxels)(const KilnQueryRayRequest* request, KilnQueryRayResult* out);
     KilnResult(KILN_CALL* entities)(const KilnQueryEntityRequest* request, KilnEntity* out, uint32_t capacity,
                                     KilnQueryEntityResult* result);
@@ -390,6 +432,21 @@ typedef struct KilnQueriesApi {
     KilnResult(KILN_CALL* door_set)(KilnOwner owner, KilnEntity entity, uint32_t open, uint32_t side);
     KilnResult(KILN_CALL* door_lock)(KilnOwner owner, KilnEntity entity, uint32_t locked);
     KilnResult(KILN_CALL* door_release_owner)(KilnOwner owner);
+    /* ---- kiln#142 G2. Check header.size before calling them. ----
+     * playable_bounds: any thread (a copy of what the game's setter last gave). KILN_OK with ok = 1: the box; ok = 0:
+     * reason (above). KILN_ERR_INVALID_ARGUMENT: out NULL or short. KILN_ERR_UNAVAILABLE: "queries.playable_bounds" is
+     * off (not on this build: the setter, its captures or kiln.types' keen::SceneResetPlayersOutOfBounds missing or
+     * disagreeing, or its hook did not go in).
+     * shroud_sample: tick thread, between steps (as ray_voxels). KILN_OK with ok = 1: loaded, progress and weights.
+     * KILN_OK with ok = 0: "WorldNotReady" (no server world, or before its first published step), "NoFog" (the server
+     * world has no FogQuery, FogVoxelMapping or ServerProgressSystem singleton, or no fog world yet), "FrameBudget"
+     * (over `owner`'s strict frame-read budget: one read a call, as water; owner 0 counts for nobody; the game is not
+     * asked). KILN_ERR_INVALID_ARGUMENT: a request or result NULL or short, `at` not finite or out of range, reserved
+     * not 0. KILN_ERR_WRONG_THREAD: not the tick thread; reason "InsideProgram" inside a Kiln world program's update, a
+     * wrap stage or a system hook. KILN_ERR_UNAVAILABLE: "queries.shroud" is off (not on this build, a FogQuery whose
+     * mapping is not the world's FogVoxelMapping, or the game's sampler faulted: off for the process). */
+    KilnResult(KILN_CALL* playable_bounds)(KilnQueryPlayableBounds* out);
+    KilnResult(KILN_CALL* shroud_sample)(KilnOwner owner, const KilnQueryShroudRequest* request, KilnQueryShroudResult* out);
 } KilnQueriesApi;
 
 #ifdef __cplusplus

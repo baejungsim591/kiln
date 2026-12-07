@@ -27,6 +27,7 @@ pub const KILN_QUERY_PATH_NO_GAME_RESULT: u32 = 4294967295;
 pub const KILN_QUERY_RAY_MAX_LENGTH: f64 = 256.0;
 pub const KILN_QUERY_SHAPE_BOX: u32 = 1;
 pub const KILN_QUERY_SHAPE_SPHERE: u32 = 0;
+pub const KILN_QUERY_SHROUD_WEIGHTS: u32 = 18;
 pub const KILN_QUERY_WATER_F_SPHERE: u32 = 1;
 pub const KILN_QUERY_WATER_MAX_RISE: f64 = 16.0;
 pub const KILN_QUERY_WATER_PROBES_PER_STEP: u32 = 4096;
@@ -280,6 +281,39 @@ pub struct KilnQueryDoor {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct KilnQueryPlayableBounds {
+    pub size: u32,
+    pub ok: u32,
+    pub reason: KilnStr,
+    pub sets: u32,
+    pub reserved: u32,
+    pub min: KilnVec3,
+    pub max: KilnVec3,
+    pub margin_horizontal: f32,
+    pub margin_vertical: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KilnQueryShroudRequest {
+    pub size: u32,
+    pub reserved: u32,
+    pub at: KilnVec3,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KilnQueryShroudResult {
+    pub size: u32,
+    pub ok: u32,
+    pub reason: KilnStr,
+    pub loaded: u32,
+    pub progress: u32,
+    pub weights: [f32; 18],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct KilnQueriesApi {
     pub header: KilnServiceHeader,
     pub ray_voxels: Option<unsafe extern "C" fn(*const KilnQueryRayRequest, *mut KilnQueryRayResult) -> KilnResult>,
@@ -301,4 +335,6 @@ pub struct KilnQueriesApi {
     pub door_set: Option<unsafe extern "C" fn(KilnOwner, KilnEntity, u32, u32) -> KilnResult>,
     pub door_lock: Option<unsafe extern "C" fn(KilnOwner, KilnEntity, u32) -> KilnResult>,
     pub door_release_owner: Option<unsafe extern "C" fn(KilnOwner) -> KilnResult>,
+    pub playable_bounds: Option<unsafe extern "C" fn(*mut KilnQueryPlayableBounds) -> KilnResult>,
+    pub shroud_sample: Option<unsafe extern "C" fn(KilnOwner, *const KilnQueryShroudRequest, *mut KilnQueryShroudResult) -> KilnResult>,
 }

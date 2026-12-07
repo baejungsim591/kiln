@@ -21,7 +21,7 @@
     "native/services/decisions/decisions.cpp:596": "if (!g_api->feature(",
     "native/services/gameplay/gameplay.cpp:538-544": "cst(\"gameplay/events.map.count",
     "native/services/gameplay/gameplay.cpp:541": "if (feat(\"gameplay.emit",
-    "native/services/queries/queries.cpp:294": "if (!g_world || !g_transform_hash ||",
+    "native/services/queries/queries.cpp:295": "if (!g_world || !g_transform_hash ||",
     "native/services/saves/saves.cpp:1099-1100": "uintptr_t wait = 0;",
     "native/services/spawn/spawn.cpp:1583": "if (!api->feature(KilnStr",
     "native/services/tools/hooks/presentation.cpp:287-296": "if(!brush_frames.empty",
