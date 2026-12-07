@@ -961,6 +961,7 @@
       "removed": "{n} retiré(s)",
       "countRange": "De 1 à {max} à la fois.",
       "notGuid": "Ce n'est pas un GUID de modèle de créature.",
+      "strengthIgnored": "Le Kiln de ce serveur est trop ancien pour fixer le niveau, la santé ou les dégâts à l'apparition : elles sont donc apparues sans. Mettez à jour Kiln sur le serveur.",
       "spawned": "{spawned} × {label} apparu(s)",
       "spawnedFailed": "{spawned} × {label} apparu(s), {failed} échec(s)",
       "title": "Apparition",

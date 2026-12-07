@@ -961,6 +961,7 @@
       "removed": "{n} removidos",
       "countRange": "Gere de 1 a {max} por vez.",
       "notGuid": "Isso não é um GUID de template de criatura.",
+      "strengthIgnored": "O Kiln deste servidor é antigo demais para definir nível, vida ou dano ao gerar, então foram gerados sem eles. Atualize o Kiln no servidor.",
       "spawned": "Gerado {spawned} × {label}",
       "spawnedFailed": "Gerado {spawned} × {label}, {failed} falharam",
       "title": "Gerar",

@@ -957,6 +957,7 @@
       "removed": "已移除 {n} 个",
       "countRange": "每次可生成 1～{max} 个。",
       "notGuid": "无效的生物模板 GUID。",
+      "strengthIgnored": "此服务器的 Kiln 版本过旧，无法在生成时设置等级、生命值或伤害，因此已按默认值生成。请更新服务器上的 Kiln。",
       "spawned": "已生成 {spawned} × {label}",
       "spawnedFailed": "已生成 {spawned} × {label}，失败 {failed} 个",
       "title": "生成",
