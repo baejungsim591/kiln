@@ -464,8 +464,8 @@ void trace() {
     }
 
     // The shape the real game gave on 32.25 (kiln#184): MapCenteringFrame is a zero-size anchor, so its rectangle is no game
-    // clip (rect_valid=0, as before); layers clip to its parent's rectangle, and each stage's line says what it saw. (The
-    // choice of the rectangle: anchor() below.)
+    // clip (rect_valid=0, as before); no build gives a node's parent pointer yet, so layers clip to the game window,
+    // and each stage's line says what it saw. (The choice of the rectangle: anchor() below.)
     reset();
     g_trace_switch = true;
     fake::logs.clear();
@@ -473,8 +473,9 @@ void trace() {
         FakeGame g;
         const float anchor[4] = {960, 540, 0, 0};
         std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
-        const float parent[4] = {0, 0, 1920, 1080};
-        std::memcpy(g.node_parent + 0x114, parent, sizeof parent);  // the scope object's [0] is node_parent
+        // the scope object's [0] is the UI's context, not a node: numbers at its + 0x114 are never a parent's rectangle
+        const float not_a_rect[4] = {20, 30, 1880, 1020};
+        std::memcpy(g.ui_ctx + 0x114, not_a_rect, sizeof not_a_rect);
         Seen s;
         KilnHandle h = 0;
         create(&s, &h);
@@ -492,15 +493,16 @@ void trace() {
                           draw = last_log(" 4 draw:"), lay5 = last_log(" 5 layers:");
         CHECK(has(link, "[M map #1,") && has(link, "frames=11 link_calls=22 first_calls=11 view_read_ok=11"),
               "stage 1: the draw link ran in all 11 frames (two passes each) and read the view (%s)", link.c_str());
-        CHECK(has(clip, "centering_mid=11 rect_read=11 rect_valid=0 rect=(960.0,540.0,0.0,0.0) parent=(0.0,0.0,1920.0,1080.0)"),
-              "stage 2: the clip mid ran, read the zero-size rect, took no clip; the parent's rect is shown (%s)", clip.c_str());
+        CHECK(has(clip, "centering_mid=11 rect_read=11 rect_valid=0 rect=(960.0,540.0,0.0,0.0) parent=none"),
+              "stage 2: the clip mid ran, read the zero-size rect, took no clip; no parent pointer, no parent (%s)",
+              clip.c_str());
         CHECK(has(clip, "window=(0.0,0.0,1920.0,1080.0) canvas=1920x1080"),
               "stage 2: the game window in UI units and the canvas are there for the next decision (%s)", clip.c_str());
         CHECK(has(gate, "calls=22 stopped[view=0 no_clip=0 not_planned=0 state_not_on=0 no_visible_layer=0] reached=22 "
                         "(planned=1 state=1 layers=1)"),
-              "stage 3: every call passed the clip gate on the parent's rectangle (%s)", gate.c_str());
-        CHECK(has(clip, "source=parent used=(0.0,0.0,1920.0,1080.0)"), "stage 2 names where the layers' clip came from (%s)",
-              clip.c_str());
+              "stage 3: every call passed the clip gate on the window's rectangle (%s)", gate.c_str());
+        CHECK(has(clip, "source=window used=(0.0,0.0,1920.0,1080.0)"),
+              "stage 2 names where the layers' clip came from (%s)", clip.c_str());
         CHECK(has(draw, "calls=22 view_open=22 view_clip=22 context_ok=22") && has(lay5, "passes=22") &&
                   s.frames.size() == 22,
               "stages 4 and 5 ran, and the callbacks with them (%s | %s)", draw.c_str(), lay5.c_str());
@@ -656,15 +658,19 @@ void trace() {
 
 // ---- the real game's zero-size MapCenteringFrame (kiln#184): the clip map layers get ----
 // The frame is a point at the view's centre (the game sizes it 0 x 0), so its rectangle is no clip. Layers clip to the nearest
-// ancestor node that has an area (the parent first), else to the game window; Map.View (HasVisibleFrame) is not touched.
+// ancestor node that has an area (the parent first), through the node's own parent pointer where sigdb gives it
+// ("ui/node.parent"; no build does yet), else to the game window; Map.View (HasVisibleFrame) is not touched. The scope
+// object's [0] is the UI's context, never read as a node.
 void anchor() {
     env().map_trace = +[] { return g_trace_switch; };
     struct Want {
         const char* name;
         const char* source;
+        const char* parent;                 // the trace's parent= (the parent node's rectangle, or none)
         double min_x, max_x, min_z, max_z;  // the visible world the callback got (metres)
     };
-    const auto run_case = [&](const Want& w, int shape) {
+    enum Shape { kToday, kParent, kGrandparent, kNothing, kLoop };
+    const auto run_case = [&](const Want& w, Shape shape) {
         reset();
         g_trace_switch = true;
         fake::logs.clear();
@@ -672,16 +678,25 @@ void anchor() {
         FakeGame g;
         const float anchor[4] = {960, 540, 0, 0};  // MapCenteringFrame: a point at the centre
         std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
-        if (shape == 0) {  // a parent with an area
+        // numbers that would pass as a rectangle in the UI's context at the scope object's [0]: never taken
+        const float not_a_rect[4] = {10, 10, 500, 500};
+        std::memcpy(g.ui_ctx + 0x114, not_a_rect, sizeof not_a_rect);
+        if (shape != kToday) {
+            // a build that gives the parent pointer, at node + 0 (where the four clients keep it): 0 is an offset,
+            // not "unknown"
+            fake::constants["ui/node.parent"] = 0;
+            FakeGame::put(g.node_clip, 0, reinterpret_cast<uintptr_t>(g.node_parent));
+        }
+        if (shape == kParent) {  // a parent with an area
             const float parent[4] = {20, 30, 1880, 1020};
             std::memcpy(g.node_parent + 0x114, parent, sizeof parent);
-        } else if (shape == 1) {  // a zero-size parent, a grandparent with an area (the build knows the parent pointer)
-            fake::constants["ui/node.parent"] = 0x40;
-            FakeGame::put(g.node_parent, 0x40, reinterpret_cast<uintptr_t>(grand));
+        } else if (shape == kGrandparent) {  // a zero-size parent, a grandparent with an area
+            FakeGame::put(g.node_parent, 0, reinterpret_cast<uintptr_t>(grand));
             const float gp[4] = {50, 40, 1800, 1000};
             std::memcpy(grand + 0x114, gp, sizeof gp);
-        } else {  // a zero-size parent, nothing above it with an area: the window
-            fake::constants["ui/node.parent"] = 0x40;
+        } else if (shape == kLoop) {  // a parent chain that loops (a bad read): the walk is bounded, then the window
+            FakeGame::put(g.node_parent, 0, reinterpret_cast<uintptr_t>(grand));
+            FakeGame::put(grand, 0, reinterpret_cast<uintptr_t>(g.node_parent));
         }
         Seen s;
         KilnHandle h = 0;
@@ -708,16 +723,19 @@ void anchor() {
         fake::ticks = 602500;
         frame(g);
         const std::string clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:");
-        char src[48];
+        char src[48], par[64];
         std::snprintf(src, sizeof src, "source=%s", w.source);
-        CHECK(has(clip, src) && has(clip, "rect_valid=0"), "%s: the trace's clip line names the source (%s)", w.name,
-              clip.c_str());
+        std::snprintf(par, sizeof par, "parent=%s", w.parent);
+        CHECK(has(clip, src) && has(clip, par) && has(clip, "rect_valid=0"),
+              "%s: the trace's clip line names the source and the parent (%s)", w.name, clip.c_str());
         CHECK(has(gate, "no_clip=0") && has(gate, "reached=2"), "%s: the gate let both calls through (%s)", w.name,
               gate.c_str());
     };
-    run_case({"parent first", "parent", 1680, 9200, 1240, 5320}, 0);
-    run_case({"sized grandparent", "ancestor", 1800, 9000, 1280, 5280}, 1);
-    run_case({"no sized ancestor: the window", "window", 1600, 9280, 1120, 5440}, 2);
+    run_case({"the game today (no parent pointer): the window", "window", "none", 1600, 9280, 1120, 5440}, kToday);
+    run_case({"parent first", "parent", "(20.0,30.0,1880.0,1020.0)", 1680, 9200, 1240, 5320}, kParent);
+    run_case({"sized grandparent", "ancestor", "(0.0,0.0,0.0,0.0)", 1800, 9000, 1280, 5280}, kGrandparent);
+    run_case({"no sized ancestor: the window", "window", "(0.0,0.0,0.0,0.0)", 1600, 9280, 1120, 5440}, kNothing);
+    run_case({"a looping parent chain: the window", "window", "(0.0,0.0,0.0,0.0)", 1600, 9280, 1120, 5440}, kLoop);
     g_trace_switch = false;
     env().map_trace = nullptr;
 }

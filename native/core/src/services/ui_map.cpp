@@ -11,7 +11,8 @@
 //   mid ui/MapCenteringOpen                     right after the map menu opened "MapCenteringFrame" (rsp +
 //                                                map/centering.scope is the scope object on the stack, its node at
 //                                                + ui/scope.node): that node's rectangle is where the map shows (feature
-//                                                map.view.clip);
+//                                                map.view.clip; the game sizes it 0 x 0, so on the game there is
+//                                                none and map layers clip to the game window: kiln#184);
 //   raw link on ui/MapCanvasDraw                void(UiScope* scope, const MapViewBlock* view), called once per frame
 //                                                with the "mapScaled" scope the game just sized to the whole world: its
 //                                                node's rectangle (the frame before's layout, UI units), the view's
@@ -72,7 +73,8 @@ constexpr const char* kClipRow = "map.view.clip";
 
 struct MapLayout {
     int64_t scope_node = 0, node_rect = 0, zoom = 0, size = 0, cursor = 0, centering_scope = 0;
-    int64_t node_parent = 0;  // a node's pointer to its parent: optional (sigdb "ui/node.parent"), 0 = not known on this build
+    int64_t node_parent = 0;  // a node's pointer to its parent: optional (sigdb "ui/node.parent")
+    bool parent_known = false;  // node_parent is that offset on this build
     int64_t frame_arg = 0, viewport = 0, ppu = 0, canvas_w = 0, canvas_h = 0;
     bool clip = false;
     // map.hover: the map screen's tooltip entry, and the list entry's fields (sigdb, per build)
@@ -126,52 +128,63 @@ bool finite_all(const float* v, int n) {
 }
 bool in_range(float v, float lo, float hi) { return std::isfinite(v) && v >= lo && v <= hi; }
 
-// The scope's node rectangle as the game keeps it (guarded reads), whatever it holds.
-bool node_rect_raw(uintptr_t scope, float out[4]) {
+// A scope's node (guarded read; 0 when there is none) and a node's rectangle as the game keeps it, whatever it holds.
+uintptr_t scope_node_of(uintptr_t scope) {
     uintptr_t node = 0;
-    if (!scope || !game_read(scope + static_cast<uintptr_t>(g_ml.scope_node), &node) || !node) return false;
-    return env().read(out, node + static_cast<uintptr_t>(g_ml.node_rect), sizeof(float) * 4);
+    if (!scope || !game_read(scope + static_cast<uintptr_t>(g_ml.scope_node), &node)) return 0;
+    return node;
+}
+bool node_rect_at(uintptr_t node, float out[4]) {
+    return node && env().read(out, node + static_cast<uintptr_t>(g_ml.node_rect), sizeof(float) * 4);
 }
 bool node_rect_ok(const float out[4]) {
     return finite_all(out, 4) && out[2] > 0 && out[3] > 0 && in_range(out[0], -1e6f, 1e6f) &&
            in_range(out[1], -1e6f, 1e6f) && out[2] < 1e7f && out[3] < 1e7f;
 }
-bool node_rect_of(uintptr_t scope, float out[4]) { return node_rect_raw(scope, out) && node_rect_ok(out); }
+bool node_rect_of(uintptr_t scope, float out[4]) {
+    return node_rect_at(scope_node_of(scope), out) && node_rect_ok(out);
+}
+// A node's parent (guarded read; 0 when unknown on this build or there is none).
+uintptr_t parent_of(uintptr_t node) {
+    uintptr_t parent = 0;
+    if (!node || !g_ml.parent_known || !game_read(node + static_cast<uintptr_t>(g_ml.node_parent), &parent)) return 0;
+    return parent;
+}
 
 // MapCenteringFrame is a point (the game sizes it 0 x 0), so no frame to clip to: map layers use the nearest ancestor with
-// an area, its parent first (the scope object's [0]), then up the node's own parent pointers where the build gives them.
+// an area, its parent first, up the nodes' own parent pointers where the build gives them (sigdb "ui/node.parent"; no
+// build does yet, so on the game today this finds nothing and layers go on to the window).
 void clip_from_ancestors(MapCollect* c, uintptr_t node) {
-    // kiln-game-value: not a game value: Kiln's bound on how far up it looks
+    // kiln-game-value: not a game value: Kiln's bound on how far up it looks (also ends a parent chain that loops)
     constexpr int kUp = 8;
-    for (int depth = 0; node && depth < kUp; ++depth) {
+    for (int depth = 0; depth < kUp && (node = parent_of(node)) != 0; ++depth) {
         float r[4];
-        if (env().read(r, node + static_cast<uintptr_t>(g_ml.node_rect), sizeof r) && node_rect_ok(r)) {
+        if (node_rect_at(node, r) && node_rect_ok(r)) {
             std::memcpy(c->alt_rect, r, sizeof r);
             c->alt_src = depth ? kClipAncestor : kClipParent;
             return;
         }
-        if (!g_ml.node_parent || !game_read(node + static_cast<uintptr_t>(g_ml.node_parent), &node)) return;
     }
 }
 
 // The scope object itself is in the map menu's frame at rsp + map/centering.scope (`lea rcx, [rsp+d8]` before
-// UiScopeOpen, which fills it: [0] the parent node, + ui/scope.node the frame's own node), as MapCanvasDraw's argument is
-// the address of mapScaled's: so its address goes to node_rect_of, nothing is read from that slot first.
+// UiScopeOpen, which fills it: + ui/scope.node the frame's own node; its [0] is the UI's context, not a node, and is
+// not read), as MapCanvasDraw's argument is the address of mapScaled's: so its address goes to scope_node_of, nothing
+// is read from that slot first.
 void KILN_CALL on_centering(KilnRegisters* r, void*) {
     MapCollect* c = t_map;
     if (!c || !r || !r->rsp) return;
-    float rect[4];
-    const uintptr_t scope = r->rsp + static_cast<uintptr_t>(g_ml.centering_scope);
-    const bool read = node_rect_raw(scope, rect);
+    float rect[4] = {};
+    const uintptr_t node = scope_node_of(r->rsp + static_cast<uintptr_t>(g_ml.centering_scope));
+    const bool read = node_rect_at(node, rect);
     c->clip = read && node_rect_ok(rect);
     c->centered = true;
+    c->alt_src = kClipNone;
     if (c->clip) std::memcpy(c->clip_rect, rect, sizeof rect);
-    uintptr_t parent = 0;  // the scope object's [0] is the parent node, its rectangle sits at the same offset as any node's
-    const bool have_parent = (!c->clip || map_trace_on()) && game_read(scope, &parent) && parent;
-    if (have_parent && !c->clip) clip_from_ancestors(c, parent);
+    else clip_from_ancestors(c, node);
     if (map_trace_on()) {  // the trace's: what the game's node held (also when it is no clip), and its parent's rectangle
         float prect[4] = {};
-        const bool pread = have_parent && env().read(prect, parent + static_cast<uintptr_t>(g_ml.node_rect), sizeof prect);
+        const bool pread = node_rect_at(parent_of(node), prect);
         map_trace_centering(read, rect, pread, prect, c->clip);
     }
 }
@@ -315,8 +328,9 @@ bool window_of(const KilnMapView& v, float out[4]) {
 }
 
 // What map layers clip to in this frame, and where it came from: the game's own frame when it has an area; else (the game
-// sizes MapCenteringFrame 0 x 0) the nearest ancestor with one that the centering mid read; else, in a frame that mid ran in,
-// the game window. Only the layers' view gets it: Map.View and HasVisibleFrame keep the game's own frame (kiln#184).
+// sizes MapCenteringFrame 0 x 0) the nearest ancestor with one that the centering mid read (only where the build gives
+// the parent pointer); else, in a frame that mid ran in, the game window. Only the layers' view gets it: Map.View and
+// HasVisibleFrame keep the game's own frame (kiln#184).
 ClipSource layer_clip_of(const MapCollect& c, const KilnMapView& v, float out[4]) {
     if (c.clip) {
         std::memcpy(out, c.clip_rect, sizeof c.clip_rect);
@@ -1241,8 +1255,10 @@ bool plan_map() {
     l.clip = env().row_available && env().row_available(kClipRow) &&
              env().symbol("ui/MapCenteringOpen", &sites.centering) &&
              env().constant("map/centering.scope", &l.centering_scope) && small(l.centering_scope, 0x1000);
-    // optional, not in sigdb yet (kiln#184): without it map layers look at the centering frame's parent, then the window
-    if (!env().constant("ui/node.parent", &l.node_parent) || !small(l.node_parent, 0x1000)) l.node_parent = 0;
+    // optional, in no build's sigdb yet (kiln#184): without it map layers go from the centering frame to the window
+    l.parent_known =
+        env().constant("ui/node.parent", &l.node_parent) && small(l.node_parent, 0x1000) && !(l.node_parent & 7);
+    if (!l.parent_known) l.node_parent = 0;
     plan_hover(&l, &sites);
     g_ml = l;
     g_sites = sites;
