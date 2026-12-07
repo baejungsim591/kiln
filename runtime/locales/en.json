@@ -871,7 +871,12 @@
         "switch": "Nintendo Switch"
       },
       "language_caption": "Language",
-      "language": "Language"
+      "language": "Language",
+      "overlay_caption": "Kiln's menus",
+      "memory_check": "Graphics memory check for Kiln's menus",
+      "memory_check_about": "Kiln checks there is graphics memory left before its menus use more, and turns its menus off for the session when there isn't. Off: no check, so a card that is truly out of memory can make the game stutter or crash. Applies at the next game start. The KILN_UI_MEMORY_CHECK variable, where it is set, wins over this setting.",
+      "memory_check_forced_on": "KILN_UI_MEMORY_CHECK=1 is set on this PC, and it wins over this setting: the check stays on.",
+      "memory_check_forced_off": "KILN_UI_MEMORY_CHECK=0 is set on this PC, and it wins over this setting: the check stays off."
     },
     "graphics": {
       "name": "Graphics",

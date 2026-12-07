@@ -243,6 +243,15 @@ internal static class SettingsOwners
                 Default = KilnText.Auto, Choices = langIds.Zip(langLabels, (i, l) => new SettingChoice(i, l)).ToArray(),
                 RawId = "kiln.json · ui.language",
             });
+            // the overlay's graphics-memory check (kiln.json ui.overlayMemoryCheck, read by kiln.ui at start; the variable wins)
+            var forced = OverlayMemoryCheck.Forced();
+            var about = KilnText.T("settingspage.kiln.memory_check_about");
+            if (forced is { } forcedOn) about += " " + (forcedOn ? KilnText.T("settingspage.kiln.memory_check_forced_on") : KilnText.T("settingspage.kiln.memory_check_forced_off"));
+            fields.Add(Toggle("overlay.memory_check", "settingspage.kiln.memory_check", "settingspage.kiln.memory_check_about",
+                KilnText.T("settingspage.kiln.overlay_caption"), OverlayMemoryCheck.Current(), true, "ui." + OverlayMemoryCheck.Key) with
+            {
+                Description = about,
+            });
             // Kiln's own configs, each under its name
             foreach (var f in ConfigFields.Of(files, BlurKey, captionFiles: true)) fields.Add(f);
             return new SettingsOwner(KilnId, KilnText.T("settingspage.kiln.name"), SettingsOwnerKind.Kiln, fields, KilnId);
@@ -288,6 +297,12 @@ internal static class SettingsOwners
                 "look.language" when value is string l => cur with { Language = l },
                 _ => null,
             };
+            if (key == "overlay.memory_check")
+            {
+                if (value is not bool on) return false;
+                OverlayMemoryCheck.Change(on);
+                return true;
+            }
             if (next is null) return false;
             PlayerLook.Change(next);
             return true;

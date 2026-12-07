@@ -202,9 +202,13 @@ https only); read by Kiln.Ui when kiln.json changes, shown in the launcher's Set
 `"ui": {"overlay": "off"}` (0.2.0-dev.29.18): Kiln's overlay drawing off, as `KILN_UI_OVERLAY=0` (which wins where it
 is set); `"auto"` by default; read by kiln.ui at start (top level only), shown in the launcher's Settings
 ([ui.md](ui.md#frame-generation-mods-and-drawing-off)).
-`"ui": {"overlayMemoryCheck": false}` (the hotfix after 0.2.0-dev.32.28): the overlay's graphics-memory check off, as
+`"ui": {"overlayMemoryCheck": false}` (0.2.0-dev.32.29): the overlay's graphics-memory check off, as
 `KILN_UI_MEMORY_CHECK=0` (which wins where it is set; `KILN_UI_MEMORY_CHECK=1` turns the check on over kiln.json). On by
-default, read by kiln.ui at start, not shown in the launcher's Settings; with it off kiln.log has one line saying so. The
+default, read by kiln.ui at start, not shown in the launcher's Settings; with it off kiln.log has one line saying so.
+In the game it is the toggle "Graphics memory check for Kiln's menus" in Kiln's menu, Settings > Kiln, which writes this
+same key to kiln.json and applies at the next game start (the variable, where it is set, still wins; the toggle's text
+says so). Once the check has switched the overlay off, Kiln's menu cannot be opened, so the toggle cannot help then:
+set the key in kiln.json by hand, or `KILN_UI_MEMORY_CHECK=0`, and start the game again. The
 check, since 0.2.0-dev.32.21: before each large allocation of the overlay's (ImGui's textures and draw buffers) Kiln asks
 Vulkan (`VK_EXT_memory_budget`) how much of the heap that allocation would live in is left, and if it is not enough the
 overlay's drawing is off for the rest of the session (the Mods entry says "not enough graphics memory for the overlay",

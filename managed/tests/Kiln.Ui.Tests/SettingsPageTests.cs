@@ -618,7 +618,7 @@ public sealed class SourceTests : IDisposable
         var kiln = SettingsOwners.Source("kiln")!.Owner();
         var keys = kiln.Fields.Select(f => f.Key).ToArray();
         Assert.Equal(["look.look", "look.opacity", "look.size", "look.text_scale", "look.sounds", "look.reduced_motion", "look.glyphs", "look.language",
-            "menus-client/mainMenuFooter"], keys);
+            "overlay.memory_check", "menus-client/mainMenuFooter"], keys);
         var footer = kiln.Fields[^1];
         Assert.Equal(("Main menu footer", "Menus"), (footer.Label, footer.Section));
         var text = kiln.Fields.Single(f => f.Key == "look.text_scale");
