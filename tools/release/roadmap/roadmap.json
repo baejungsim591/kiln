@@ -5663,6 +5663,12 @@
           "kind": "fix"
         },
         {
+          "title": "Models and materials for .kiln mods",
+          "text": "Mods installed as a single .kiln file get their models and materials prepared before the game starts, like folder mods (fixes Flamebound Ledger 0.9.0 as a .kiln).",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
           "title": "Cleaner mod reloads",
           "text": "Reloading or stopping a mod also removes its creature AI changes, death guards, sounds and screen effects, so the new copy can set them up again at once.",
           "area": "core",
