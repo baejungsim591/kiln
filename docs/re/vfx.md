@@ -352,12 +352,13 @@ half(r) << 16; `colorAndShadowPositionOffset` = {half(r) << 16 | half(g), half(b
 bit 1 unset for a point light; flag bit 0 (shadowed) from data; `filterTexture` 0.
 
 **What reads a point light's `flags`, and what the fog does with a light [spv].** Bit 0 = shadowed (the game's `castShadows`),
-bit 1 = spot. The fog populate pass, the deferred lighting pass and cluster culling read only those two and mask the rest, so
-bits 2-31 are ignored today. Evidence: the SPIR-V of those passes, extracted from the 2026-12-02 client
-(`1317040|^/game38/branches/release_1.0`), in `dev32/out/research-light-fog/kfc/spv/` (wave folder); ids are `spirv-dis --raw-id`.
+bit 1 = spot. The fog populate pass and the deferred lighting pass read only those two, cluster culling reads only bit 0,
+and all three mask the rest, so bits 2-31 are ignored today. Evidence: the SPIR-V of those passes, extracted from the
+2026-12-02 client (`1317040|^/game38/branches/release_1.0`), in `dev32/out/research-light-fog/kfc/spv/` (wave folder); ids are
+`spirv-dis --raw-id`.
 - **Cluster culling** (`cullpl.spvasm`, `ClusterCullingCullPointLights` in `renderer/cluster_culling/cluster_culling.gpc`,
-  resource `ed7f9983-cf8c-572b-a6b5-c59e82540fb0`): `flags` is member 6 of the 52-byte record (`%356`). `flags & 1` (`%359`) moves
-  the light by its shadow position offset, the half3 in `colorAndShadowPositionOffset` (`%364`-`%377`).
+  resource `ed7f9983-cf8c-572b-a6b5-c59e82540fb0`): `flags` is member 6 of the 52-byte record (`%356`). `flags & 1` (`%359`) adds
+  the shadow position offset to the position the light is culled at, the half3 in `colorAndShadowPositionOffset` (`%364`-`%377`).
 - **Deferred lighting** (`deferred.spvasm`, `renderer/renderer.gpc`, resource `40e6ba42-a397-5790-a5c9-a4151fffe1c5`): `flags`
   is loaded once (`%2270`, byte +44) and tested twice, `& 2` for the spot cone (`%2298`) and `& 1` for the shadow, found by hashing
   `uniqueId` (`%2259`, byte +28; `%2335`-`%2353`). Falloff inside the radius is `(1 - d²/r²)² / (d² + 0.125)` (`%644`-`%649`).
@@ -365,12 +366,13 @@ bits 2-31 are ignored today. Evidence: the SPIR-V of those passes, extracted fro
   `fb5705ec-0808-51c8-b4cf-f819645c33cf`): the only fog pipeline that reads lights (bindings 31-33: `g_clusterCullingVisibleLightBits`,
   `g_lightCellData`, `g_lightData`). It writes the 3D texture `g_outputAmbientAndPointLightRadiance`; the in-scatter
   (`inscatter.spvasm`), ray-march, ground, water and transparent fog passes only sample it. Per light it reads the 52-byte record
-  (stride `%685`) and uses `position`, the radius, the colour, `flags` and `filterTexture`, nothing else. `flags` is loaded once
-  (`%1367`) and used twice: `& 2` (`%1380`) the spot cone from `orientation` and `spotScaleAndOffset`, `& 1` (`%1407`) the shadow
-  atlas, looked up by `uniqueId` when `g_manyLightsParameters` word 0 is above 0 (`%1407`-`%1556`). The falloff is the deferred
-  one (`%352`-`%356`): the factor is 8 at the light itself (1 / 0.125) and falls off as 1/d², which is the soft ball of glow around
-  a light. Scattering is a Henyey-Greenstein phase with a constant g = 0.6 (`%704`). A non-zero `filterTexture` multiplies the
-  colour (`%1574`-`%1635`).
+  (stride `%685`): `position`, the radius and the colour; `flags`; `orientation` and `spotScaleAndOffset` for a spot; `uniqueId` and
+  the shadow position offset for the shadow; `filterTexture`. None of these is a fog switch. `flags` is loaded once (`%1367`)
+  and used twice: `& 2` (`%1380`) the spot cone from `orientation` and `spotScaleAndOffset`, `& 1` (`%1407`) the shadow atlas,
+  looked up by `uniqueId` when `g_manyLightsParameters` word 0 is above 0 (`%1407`-`%1556`). The falloff is the deferred one
+  (`%352`-`%356`): the factor is 8 at the light itself (1 / 0.125), falls off roughly as 1/d² and reaches 0 at the radius, which
+  is the soft ball of glow around a light. Scattering is a Henyey-Greenstein phase with a constant g = 0.6 (`%704`). A non-zero
+  `filterTexture` multiplies the colour (`%1574`-`%1635`).
 - **No per-light fog value.** `PointLightData` has no field for one, and no light carries one. The only fog scales are global: the
   sum over all lights is multiplied by `pointLightFactor` (member 20, `0x1d0`, of `VolumetricFog3ViewVolumePopulateParameters`),
   and `maxPointLightCount` (`0x7a0`, `%1235`) at 0 turns all of them off. (`RenderLightFactors.pointLights` is global too;
