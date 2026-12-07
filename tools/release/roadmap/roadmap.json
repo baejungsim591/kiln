@@ -5843,6 +5843,13 @@
           "gamePending": true
         },
         {
+          "title": "Building at a base with its chests linked is no longer refused",
+          "text": "Placing blocks at your base with its chests linked (for example Streamlined Logistics) is no longer refused for missing materials when the game's own count of the base comes up short (GitHub #204).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
           "title": "The Discord Join buttons open the Discord app",
           "text": "The Join and invite links after \"Send to Kiln support\" and on the Community page open the Discord app when you have it, instead of the web page. If one still opens the browser, the launcher log now says why.",
           "area": "launcher",
