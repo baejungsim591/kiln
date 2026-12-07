@@ -39,6 +39,7 @@ the same file). v1 manifests (id, name, version, apiVersion, entryAssembly, entr
   "tests": { "autoRun": true, "timeoutSeconds": 20 },  // Kiln.Testing (testing.md)
   "boot": false,                        // true | "required": Mod.OnBoot runs before the game starts (see "Boot content")
   "updates": { "provider": "github", "repository": "me/my-mod" },  // where new versions are published (see "updates")
+  "joinEffects": { "changes": ["characters"], "description": "What it does to joining players" },  // see "joinEffects"
   "kilnBuild": { "version": "0.2.0-dev+20261106.0f0a3f6", "created": "2026-11-06T12:12:16Z" },  // written by the build
   "built": "2026-12-01T08:25:00Z"       // written by the build: when it built the mod (see "built")
 }
@@ -121,6 +122,48 @@ packages of other loaders hosted by Kiln (EMF, ShroudForge, EML, ...) are always
 process: a hot reload of a build of the other generation loads it, and its registry edits keep the start's generation until the
 next start (kiln.log: `reload <id>: its new build is generation 1 (...); its registry edits keep generation 0 until the game (or
 the server) restarts`).
+
+<a id="joineffects"></a>
+## What the mod changes when players join (`joinEffects`, since 0.2.0-dev.32.26)
+A mod that writes into every character that joins (Kindred Flame merges the world's shared progression into them), or
+changes the world then, says so here. Nothing in the mod's code shows it plainly, and the owner of a server who adds
+such a mod, switches it on, or takes it off finds out at the next join. With the key the launcher's server Mods page and
+the asks before a mod goes onto a server say it first, in the mod's own words, and ask for a yes.
+```jsonc
+"joinEffects": {
+  "changes": ["characters", "world"],     // required: what it changes when players join; at least one of the codes below
+  "description": {                        // optional: what it does. A plain text is the English one
+    "en": "Sings a ward onto every character that joins.",   // an object needs "en": the text shown where a language has none
+    "de": "Singt jedem Charakter, der beitritt, einen Schutz zu.",
+    "pt-BR": "Canta uma proteção em cada personagem que entra."
+  }
+}
+```
+- **`changes`** is a list of codes, each once: `characters` (it changes the characters of players who join: their
+  progress, items, skills) and `world` (it changes the world then). Both are the same ask; a mod that declares only
+  `world` is asked about as one that changes the world, any other as one that changes characters (its description says
+  the rest). A code this Kiln does not know is left out with a warning (a newer Kiln may know more); with no known code
+  the key is not read.
+- **`description`** is a text, or an object of language tag (`en`, `de`, `pt-BR`: 2 or 3 letters, then `-` and parts of
+  2 to 8 letters or digits) to text, with an `en` text. 1 to 1000 characters each, at most 40 languages, plain text
+  (the launcher shows it as text, no markup). Tabs and line breaks are fine; other control characters, the
+  text-direction embeddings, overrides and isolates (U+202A-202E, U+2066-2069) and U+FFFD (broken text, such as half a
+  surrogate pair) are not. The ask shows the language of the launcher (`pt-BR`, then `pt`), else the
+  `en` text. Without a description the ask says only that the mod changes characters (or the world) when players join.
+  A description that breaks a rule is dropped as a whole, with a warning; the declaration stays.
+- **It asks nothing of the mod's code**: it does not change what the mod does, and the mod loads the same without it.
+  An author who adds characters- or world-changing behaviour to a mod owns telling the server's owner, here.
+- **Who reads it**: the server Mods page (a badge on the mod, and the ask before it is added, switched on or put on by a
+  modpack), the Match a profile preview, a rented server's asks and Pack Studio's server pack. Kiln reads it from the
+  mod's folder or from inside its `.kiln` (never extracted). The built-in list of
+  [servers.md](../launcher/servers.md) (`kiln-kindred-flame`) answers for a mod whose manifest has no `joinEffects`;
+  the manifest's own words come first.
+- **It does not warn about a mod that raises skill costs when it is added**: the skill-cost ask is for taking such a
+  mod away or switching it off (its trees reset then), which Kiln finds in the mod's files.
+- A `joinEffects` Kiln can't read is ignored with a warning (`"joinEffects" is not read, so Kiln does not know this mod
+  changes anything when players join (the mod loads): ...`; a bad `description` has its own) and `kiln lint` reports it
+  as KL103; it is never a reason to refuse a mod. Kiln.Sdk copies a project's own `kiln.mod.json` as written, so the
+  key goes there; there is no MSBuild property for it (the other keys of a generated manifest do not cover it yet).
 
 ## Steam peer messages (`steamMessages`, since 0.2.0-dev.30.3)
 `"steamMessages": true` says the mod talks to Steam users directly: it opens its own Steam peer message leases with

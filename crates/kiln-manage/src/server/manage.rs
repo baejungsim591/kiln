@@ -81,16 +81,15 @@ pub fn switch(instance: &ServerInstance, folder: &str, enabled: bool, opts: Swit
     {
         let label = e.name.clone().unwrap_or_else(|| e.id.clone());
         let costs = !enabled && !opts.skill_costs && !e.effects.skill_costs.is_empty();
-        let characters = if enabled && !opts.changes_characters { e.effects.changes_characters.clone() } else { None };
+        let characters = if enabled && !opts.changes_characters { e.effects.ask_item(&e.id, &label) } else { None };
         if costs {
             return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {label} changes skill costs: {SKILL_COSTS_WARNING}"))
                 .with_detail(serde_json::json!({ "byHand": [], "changesCharacters": [],
                     "skillCosts": [{ "id": e.id, "name": label, "where": e.effects.skill_costs }] })));
         }
-        if let Some(what) = characters {
-            return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {label} changes characters when players join: {what}"))
-                .with_detail(serde_json::json!({ "byHand": [], "skillCosts": [],
-                    "changesCharacters": [{ "id": e.id, "name": label, "what": what }] })));
+        if let Some(item) = characters {
+            return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {}", super::effects::said(&item)))
+                .with_detail(serde_json::json!({ "byHand": [], "skillCosts": [], "changesCharacters": [item] })));
         }
     }
     control::set_enabled(instance, folder, enabled)
@@ -1239,8 +1238,7 @@ pub fn exact(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], op
             .map(|m| serde_json::json!({ "id": m.id, "name": label(&m.name, &m.id), "where": m.effects.skill_costs })).collect()
     };
     let characters: Vec<serde_json::Value> = if opts.changes_characters { Vec::new() } else {
-        plan.add.iter().filter_map(|i| i.effects.changes_characters.as_ref().map(|what| serde_json::json!({ "id": i.entry.id, "name": i.name, "what": what })))
-            .collect()
+        plan.add.iter().filter_map(|i| i.effects.ask_item(&i.entry.id, &i.name)).collect()
     };
     if !by_hand.is_empty() || !costs.is_empty() || !characters.is_empty() {
         let mut said = Vec::new();
@@ -1251,7 +1249,7 @@ pub fn exact(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], op
             said.push(format!("{} comes off and changes skill costs: {SKILL_COSTS_WARNING}", c["name"].as_str().unwrap_or("")));
         }
         for c in &characters {
-            said.push(format!("{} changes characters when players join: {}", c["name"].as_str().unwrap_or(""), c["what"].as_str().unwrap_or("")));
+            said.push(super::effects::said(c));
         }
         return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {}", said.join(". ")))
             .with_detail(serde_json::json!({ "byHand": by_hand, "skillCosts": costs, "changesCharacters": characters })));

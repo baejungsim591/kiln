@@ -2505,6 +2505,7 @@
       "skillCosts": "Custos de habilidades",
       "skillCostsWhere": "Muda custos de habilidades em {where}",
       "changesCharacters": "Muda personagens",
+      "changesWorld": "Muda o mundo",
       "dragMany": {
         "one": "{count} mod",
         "other": "{count} mods"
@@ -2655,6 +2656,8 @@
         "costsText": "Jogadores cujas árvores de talentos dependem das habilidades mais baratas deste mod terão a árvore inteira redefinida pelo jogo na próxima vez que entrarem.",
         "charsTitle": "{name} muda personagens quando os jogadores entram",
         "charsText": "Ele faz isso com o personagem de cada jogador na próxima vez que entrar neste servidor.",
+        "worldTitle": "{name} muda o mundo quando os jogadores entram",
+        "worldText": "Ele faz isso com o mundo na próxima vez que jogadores entrarem neste servidor.",
         "byHandAdd": "Substitui a cópia colocada à mão ({names}): ela vai para os backups do launcher, nada é apagado.",
         "byHandRemove": "Colocado à mão: {names}. Vai para os backups do launcher, nada é apagado.",
         "removeNote": "Configurações e dados ficam no servidor. Desfazer devolve o mod."
@@ -2774,7 +2777,9 @@
       "byHand": "Substitui uma cópia colocada à mão: ela vai para os backups do launcher.",
       "alsoReplaces": "Também substitui {list} (para os backups do launcher).",
       "charsTitle": "Muda personagens quando os jogadores entram",
-      "charsText": "{names}: muda o personagem de cada jogador na próxima vez que entrar (o que faz está sob o nome dele, acima). Instale só se seus jogadores concordarem."
+      "charsText": "{names}: muda o personagem de cada jogador na próxima vez que entrar (o que faz está sob o nome dele, acima). Instale só se seus jogadores concordarem.",
+      "worldTitle": "Muda o mundo quando os jogadores entram",
+      "worldText": "{names}: muda o mundo na próxima vez que um jogador entrar (o que faz está sob o nome dele, acima). Instale só se seus jogadores concordarem."
     },
     "rented": {
       "link": {

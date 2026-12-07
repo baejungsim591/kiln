@@ -3418,6 +3418,7 @@
       "skillCosts": "Koszty umiejętności",
       "skillCostsWhere": "Zmienia koszty umiejętności w {where}",
       "changesCharacters": "Zmienia postacie",
+      "changesWorld": "Zmienia świat",
       "dragMany": {
         "one": "Mody: {count}",
         "other": "Mody: {count}"
@@ -3568,6 +3569,8 @@
         "costsText": "Graczom, których drzewka talentów opierają się na tańszych umiejętnościach tego moda, gra zresetuje całe drzewko przy następnym dołączeniu.",
         "charsTitle": "{name} zmienia postacie, gdy gracze dołączają",
         "charsText": "Robi to z postacią każdego gracza, gdy następnym razem dołączy do tego serwera.",
+        "worldTitle": "{name} zmienia świat, gdy gracze dołączają",
+        "worldText": "Robi to ze światem, gdy gracze następnym razem dołączą do tego serwera.",
         "byHandAdd": "Zastępuje kopię wstawioną ręcznie ({names}): trafia do kopii zapasowych launchera, nic nie jest usuwane.",
         "byHandRemove": "Wstawiony ręcznie: {names}. Trafia do kopii zapasowych launchera, nic nie jest usuwane.",
         "removeNote": "Ustawienia i dane zostają na serwerze. Cofnij przywraca moda."
@@ -3768,7 +3771,9 @@
       "byHand": "Zastępuje kopię wstawioną ręcznie: trafia do kopii zapasowych launchera.",
       "alsoReplaces": "Zastępuje też {list} (do kopii zapasowych launchera).",
       "charsTitle": "Zmienia postacie, gdy gracze dołączają",
-      "charsText": "{names}: zmienia postać każdego gracza przy następnym dołączeniu (co robi, jest pod jego nazwą wyżej). Instaluj tylko, jeśli twoi gracze się zgadzają."
+      "charsText": "{names}: zmienia postać każdego gracza przy następnym dołączeniu (co robi, jest pod jego nazwą wyżej). Instaluj tylko, jeśli twoi gracze się zgadzają.",
+      "worldTitle": "Zmienia świat, gdy gracze dołączają",
+      "worldText": "{names}: zmienia świat przy następnym dołączeniu gracza (co robi, jest pod jego nazwą wyżej). Instaluj tylko, jeśli twoi gracze się zgadzają."
     },
     "rented": {
       "link": {

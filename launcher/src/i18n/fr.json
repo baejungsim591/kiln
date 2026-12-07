@@ -2505,6 +2505,7 @@
       "skillCosts": "Coûts des compétences",
       "skillCostsWhere": "Change les coûts des compétences dans {where}",
       "changesCharacters": "Modifie les personnages",
+      "changesWorld": "Modifie le monde",
       "dragMany": {
         "one": "{count} mod",
         "other": "{count} mods"
@@ -2655,6 +2656,8 @@
         "costsText": "Les joueurs dont l'arbre de talents repose sur les compétences moins chères de ce mod verront le jeu réinitialiser tout leur arbre à leur prochaine connexion.",
         "charsTitle": "{name} modifie les personnages quand les joueurs se connectent",
         "charsText": "Il le fait au personnage de chaque joueur à sa prochaine connexion à ce serveur.",
+        "worldTitle": "{name} modifie le monde quand les joueurs se connectent",
+        "worldText": "Il le fait au monde à la prochaine connexion de joueurs à ce serveur.",
         "byHandAdd": "Remplace la copie mise là à la main ({names}) : elle va dans les sauvegardes du lanceur, rien n'est supprimé.",
         "byHandRemove": "Mis là à la main : {names}. Il va dans les sauvegardes du lanceur, rien n'est supprimé.",
         "removeNote": "Les réglages et les données restent sur le serveur. Annuler remet le mod."
@@ -2774,7 +2777,9 @@
       "byHand": "Remplace une copie mise là à la main : elle va dans les sauvegardes du lanceur.",
       "alsoReplaces": "Remplace aussi {list} (dans les sauvegardes du lanceur).",
       "charsTitle": "Modifie les personnages quand les joueurs se connectent",
-      "charsText": "{names} : modifie le personnage de chaque joueur à sa prochaine connexion (ce qu'il fait est sous son nom, plus haut). N'installez que si vos joueurs sont d'accord."
+      "charsText": "{names} : modifie le personnage de chaque joueur à sa prochaine connexion (ce qu'il fait est sous son nom, plus haut). N'installez que si vos joueurs sont d'accord.",
+      "worldTitle": "Modifie le monde quand les joueurs se connectent",
+      "worldText": "{names} : modifie le monde à la prochaine connexion d'un joueur (ce qu'il fait est sous son nom, plus haut). N'installez que si vos joueurs sont d'accord."
     },
     "rented": {
       "link": {

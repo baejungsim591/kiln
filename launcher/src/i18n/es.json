@@ -2505,6 +2505,7 @@
       "skillCosts": "Costes de habilidades",
       "skillCostsWhere": "Cambia costes de habilidades en {where}",
       "changesCharacters": "Cambia personajes",
+      "changesWorld": "Cambia el mundo",
       "dragMany": {
         "one": "{count} mod",
         "other": "{count} mods"
@@ -2655,6 +2656,8 @@
         "costsText": "A los jugadores cuyos árboles de talentos dependen de las habilidades más baratas de este mod, el juego les reiniciará el árbol entero la próxima vez que entren.",
         "charsTitle": "{name} cambia los personajes cuando entran los jugadores",
         "charsText": "Lo hace con el personaje de cada jugador la próxima vez que entre en este servidor.",
+        "worldTitle": "{name} cambia el mundo cuando entran los jugadores",
+        "worldText": "Lo hace con el mundo la próxima vez que entren jugadores en este servidor.",
         "byHandAdd": "Sustituye la copia puesta a mano ({names}): va a las copias de seguridad del launcher, no se borra nada.",
         "byHandRemove": "Puesto a mano: {names}. Va a las copias de seguridad del launcher, no se borra nada.",
         "removeNote": "Los ajustes y los datos se quedan en el servidor. Deshacer devuelve el mod."
@@ -2774,7 +2777,9 @@
       "byHand": "Sustituye una copia puesta a mano: va a las copias de seguridad del launcher.",
       "alsoReplaces": "También sustituye {list} (a las copias de seguridad del launcher).",
       "charsTitle": "Cambia los personajes cuando entran los jugadores",
-      "charsText": "{names}: cambia el personaje de cada jugador la próxima vez que entre (lo que hace está bajo su nombre, arriba). Instálalo solo si tus jugadores están de acuerdo."
+      "charsText": "{names}: cambia el personaje de cada jugador la próxima vez que entre (lo que hace está bajo su nombre, arriba). Instálalo solo si tus jugadores están de acuerdo.",
+      "worldTitle": "Cambia el mundo cuando entran los jugadores",
+      "worldText": "{names}: cambia el mundo la próxima vez que entre un jugador (lo que hace está bajo su nombre, arriba). Instálalo solo si tus jugadores están de acuerdo."
     },
     "rented": {
       "link": {

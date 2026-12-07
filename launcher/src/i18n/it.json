@@ -3304,6 +3304,7 @@
       "skillCosts": "Costi delle abilità",
       "skillCostsWhere": "Cambia i costi delle abilità in {where}",
       "changesCharacters": "Cambia i personaggi",
+      "changesWorld": "Cambia il mondo",
       "dragMany": {
         "one": "{count} mod",
         "other": "{count} mod"
@@ -3454,6 +3455,8 @@
         "costsText": "Ai giocatori i cui alberi dei talenti si basano sulle abilità più economiche di questa mod, il gioco azzererà l'intero albero al loro prossimo ingresso.",
         "charsTitle": "{name} cambia i personaggi quando i giocatori entrano",
         "charsText": "Lo fa al personaggio di ogni giocatore al suo prossimo ingresso in questo server.",
+        "worldTitle": "{name} cambia il mondo quando i giocatori entrano",
+        "worldText": "Lo fa al mondo al prossimo ingresso di giocatori in questo server.",
         "byHandAdd": "Sostituisce la copia messa lì a mano ({names}): va nei backup del launcher, non si cancella nulla.",
         "byHandRemove": "Messa lì a mano: {names}. Va nei backup del launcher, non si cancella nulla.",
         "removeNote": "Impostazioni e dati restano sul server. Annulla rimette la mod."
@@ -3750,7 +3753,9 @@
       "byHand": "Sostituisce una copia messa lì a mano: va nei backup del launcher.",
       "alsoReplaces": "Sostituisce anche {list} (nei backup del launcher).",
       "charsTitle": "Cambia i personaggi quando i giocatori entrano",
-      "charsText": "{names}: cambia il personaggio di ogni giocatore al suo prossimo ingresso (cosa fa è sotto il suo nome, sopra). Installa solo se i tuoi giocatori sono d'accordo."
+      "charsText": "{names}: cambia il personaggio di ogni giocatore al suo prossimo ingresso (cosa fa è sotto il suo nome, sopra). Installa solo se i tuoi giocatori sono d'accordo.",
+      "worldTitle": "Cambia il mondo quando i giocatori entrano",
+      "worldText": "{names}: cambia il mondo al prossimo ingresso di un giocatore (cosa fa è sotto il suo nome, sopra). Installa solo se i tuoi giocatori sono d'accordo."
     },
     "rented": {
       "link": {

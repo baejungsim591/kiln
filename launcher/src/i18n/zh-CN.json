@@ -2604,6 +2604,7 @@
       "skillCosts": "技能消耗",
       "skillCostsWhere": "在 {where} 中改变技能消耗",
       "changesCharacters": "改变角色",
+      "changesWorld": "改变世界",
       "dragMany": {
         "one": "{count} 个模组",
         "other": "{count} 个模组"
@@ -2754,6 +2755,8 @@
         "costsText": "天赋树依赖此模组更便宜技能的玩家，下次加入时游戏会重置他们的整棵天赋树。",
         "charsTitle": "{name} 会在玩家加入时改变角色",
         "charsText": "每位玩家下次加入此服务器时，都会对其角色这样做。",
+        "worldTitle": "{name} 会在玩家加入时改变世界",
+        "worldText": "玩家下次加入此服务器时，都会对世界这样做。",
         "byHandAdd": "替换手动放入的副本（{names}）：副本进入启动器的备份，不会删除任何东西。",
         "byHandRemove": "手动安装：{names}。它会进入启动器的备份，不会删除任何东西。",
         "removeNote": "设置和数据留在服务器上。撤销可放回该模组。"
@@ -3025,7 +3028,9 @@
       "byHand": "替换手动放入的副本：副本进入启动器的备份。",
       "alsoReplaces": "同时替换 {list}（进入启动器的备份）。",
       "charsTitle": "在玩家加入时改变角色",
-      "charsText": "{names}：在每位玩家下次加入时改变其角色（具体内容见上方名称下）。只有在玩家同意时才安装。"
+      "charsText": "{names}：在每位玩家下次加入时改变其角色（具体内容见上方名称下）。只有在玩家同意时才安装。",
+      "worldTitle": "在玩家加入时改变世界",
+      "worldText": "{names}：在玩家下次加入时改变世界（具体内容见上方名称下）。只有在玩家同意时才安装。"
     },
     "rented": {
       "link": {

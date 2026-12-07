@@ -258,7 +258,7 @@ pub fn mods(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
                     folder,
                     kind: Some(kind),
                     folder_conflict: false, steam_messages: false,
-                    name, side: Some(side), effects: super::effects::ModEffects { skill_costs: Vec::new(), changes_characters: super::effects::known(&id_of) },
+                    name, side: Some(side), effects: super::effects::ModEffects::built_in(&id_of),
                     path: Some(rel_of(server, &d)),
                 });
             }

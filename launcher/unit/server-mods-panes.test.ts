@@ -98,6 +98,56 @@ test("a removal asks for the mods that change skill costs and the ones put there
   expect(P.askEmpty(P.addAsk([same]))).toBe(true);
 });
 
+// 0.2.0-dev.32.26: a mod's manifest says itself that it changes characters or the world when players join
+// ("joinEffects"); the asks show its own words in the language shown, and say the world when it is only the world.
+test("a mod's own words for what it does when players join come in the language shown, else in English", async () => {
+  const { registerLocale, setLanguage, t } = await import("../src/i18n");
+  const english = "Sings a ward onto every joining character.";
+  const own = { de: "Singt jedem Charakter einen Schutz zu.", "pt-BR": "Canta uma proteção." };
+  // the tags the manifest wrote are compared as the launcher compares them: "pt-BR" is pt-br, "de" answers de-AT too
+  expect(P.joinText(english, own, "en")).toBe(english);
+  expect(P.joinText(english, own, "de")).toBe(own.de);
+  expect(P.joinText(english, own, "de-AT")).toBe(own.de);
+  expect(P.joinText(english, own, "pt-br")).toBe(own["pt-BR"]);
+  expect(P.joinText(english, own, "fr")).toBe(english);
+  expect(P.joinText(english, own, "pt-PT")).toBe(english);
+  expect(P.joinText(english, null, "de")).toBe(english);
+  expect(P.joinText(english, undefined)).toBe(english);
+  // by default the language the launcher shows
+  registerLocale("de", {});
+  try {
+    setLanguage("de");
+    expect(P.joinText(english, own)).toBe(own.de);
+    setLanguage("en");
+    expect(P.joinText(english, own)).toBe(english);
+  } finally {
+    setLanguage("en");
+  }
+  // the heading and the line under it say the world for a mod that is only that, characters otherwise
+  expect(P.joinTitle(t, "Tide Clock", true)).toBe("Tide Clock changes the world when players join");
+  expect(P.joinTitle(t, "Ward Song", false)).toBe("Ward Song changes characters when players join");
+  expect(P.joinTitle(t, "Ward Song")).toBe("Ward Song changes characters when players join");
+  expect(P.joinHint(t, true)).toContain("to the world");
+  expect(P.joinHint(t)).toContain("player's character");
+});
+
+test("the asks carry a mod's own words, its other languages and whether it is only the world", () => {
+  const fx = { changesCharacters: "Sings a ward.", changesCharactersIn: { de: "Singt einen Schutz." } };
+  const ward = item("ward-song", { name: "Ward Song", effects: fx });
+  const tide = item("tide-clock", { name: "Tide Clock", effects: { changesCharacters: "Sets the tide.", changesWorldOnly: true } });
+  expect(P.addAsk([ward, tide, item("plain")]).changesCharacters).toEqual([
+    { id: "ward-song", name: "Ward Song", what: "Sings a ward.", whatIn: { de: "Singt einen Schutz." } },
+    { id: "tide-clock", name: "Tide Clock", what: "Sets the tide.", world: true },
+  ]);
+  // consent_required's detail (kiln_manage::server::effects::ModEffects::ask_item) comes through as it is
+  const detail = { byHand: [], skillCosts: [], changesCharacters: [{ id: "tide-clock", name: "Tide Clock", what: "Sets the tide.", whatIn: { de: "Stellt die Gezeiten." }, world: true }] };
+  expect(P.askOf({ code: "consent_required", detail })?.changesCharacters).toEqual(detail.changesCharacters);
+  // a mod in the Mods list switched on again asks in the same words
+  expect(P.joinAsk("tide-clock", "Tide Clock", { changesCharacters: "Sets the tide.", changesWorldOnly: true })).toEqual({ id: "tide-clock", name: "Tide Clock", what: "Sets the tide.", world: true });
+  // Match a profile leaves both off until ticked
+  expect(P.addDefault(ward) || P.addDefault(tide)).toBe(false);
+});
+
 test("Match a profile: the mods that change skill costs stay and the ones that change characters stay off until ticked", () => {
   const kf = item("kiln-kindred-flame", { name: "Kindred Flame", effects: { changesCharacters: "Merges progression." } });
   const weather = item("weather");

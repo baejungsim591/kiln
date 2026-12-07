@@ -35,7 +35,7 @@ import { copyText, openServerPath } from "./ServerFolder";
 import { AskHost, DragChip, EffectBadges, LibraryPane, MatchDialog, PaneDrop, VersionDialog, useModDrag, type DragLoad, type PaneName } from "./ServerModsPanes";
 import { addToServer, applyMatch, removeFromServer, switchMod, type ModsServer } from "./serverModsFlows";
 import {
-  entryKey, entryOf, isAdmin, isPackage, joinPath, libraryRows, modKey, modName, modPath, packageConflicts, refOf, updateChoices, type LibraryRow,
+  entryKey, entryOf, isAdmin, isPackage, joinPath, joinText, joinTitle, libraryRows, modKey, modName, modPath, packageConflicts, refOf, updateChoices, type LibraryRow,
 } from "./serverModsModel";
 import { useT } from "../../i18n";
 
@@ -227,7 +227,8 @@ function ModsView({ id, live, liveError, ops }: { id: string; live: KilnMod[] | 
         {r.disk && isPackage(r.disk.folder) && <span className="k-badge k-tone-idle" title={r.disk.folder}>.kiln</span>}
         {r.disk && (r.disk.kind ?? "kiln") !== "kiln" && <span className="k-badge k-tone-idle">{r.disk.kind}</span>}
         {r.disk?.side === "client" && <span className="k-badge k-tone-warn">{t("servers.mods.clientOnly")}</span>}
-        <EffectBadges skillCosts={r.disk?.effects?.skillCosts} changesCharacters={r.disk?.effects?.changesCharacters} />
+        <EffectBadges skillCosts={r.disk?.effects?.skillCosts} changesCharacters={r.disk?.effects?.changesCharacters}
+          changesCharactersIn={r.disk?.effects?.changesCharactersIn} world={r.disk?.effects?.changesWorldOnly} />
       </span>
     ) },
     { key: "state", header: t("servers.list.state"), width: "86px", render: (r) => {
@@ -314,7 +315,7 @@ function ModDetail({ id, row, live, canWrite, onEnable, onDone }: { id: string; 
       </div>
       {d?.folderConflict && <Banner tone="warn" title={t("shell.mods.folderWins")} />}
       {!!d?.effects?.skillCosts?.length && <Banner tone="warn" title={t("servers.mods.ask.costsTitle", { name: row.name })}>{t("servers.mods.ask.costsText")}</Banner>}
-      {!!d?.effects?.changesCharacters && <Banner tone="warn" title={t("servers.mods.ask.charsTitle", { name: row.name })}>{d.effects.changesCharacters}</Banner>}
+      {!!d?.effects?.changesCharacters && <Banner tone="warn" title={joinTitle(t, row.name, d.effects.changesWorldOnly)}>{joinText(d.effects.changesCharacters, d.effects.changesCharactersIn)}</Banner>}
       {m?.description && <p style={{ fontSize: 16, color: "var(--k-text-1)" }}>{m.description}</p>}
       {live && m ? <LiveActions id={id} m={m} self={self} onDone={onDone} /> : live ? null : <span className="k-hint">{t("servers.mods.startToAct")}</span>}
       {m?.error && !/\.disabled/.test(m.error) && <Banner tone={m.state === "Failed" ? "err" : "warn"} title={m.state === "Failed" ? t("servers.mods.failed") : t("servers.mods.note")}>{m.error}</Banner>}

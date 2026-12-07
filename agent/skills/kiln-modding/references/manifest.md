@@ -32,6 +32,7 @@ the project folder is validated and copied. JSON with `//` comments and trailing
   "writes": ["Fuel"],        // dev.27+: component types written with World.Write/Update/WriteField/WriteAt (max 64)
   "boot": false,             // dev.28+: true | "required": Mod.OnBoot runs before the game starts (boot.md)
   "updates": { "provider": "github", "repository": "me/my-mod" },   // dev.28+: where new versions are published
+  "joinEffects": { "changes": ["characters", "world"], "description": { "en": "…", "de": "…" } },  // dev.32.26+: what it changes when players join
   "kilnBuild": { "version": "0.2.0-dev.29.19+…", "created": "…" },  // written by the build: the Kiln.Api it compiled against
   "built": "2026-12-01T08:25:00Z"  // dev.32.17+, written by the build: when it built the mod (UTC)
 }
@@ -63,6 +64,11 @@ the launcher tell a player whose Kiln is older than the mod to update it.
 It does not declare game compatibility: portable signatures and DLLs can survive updates, so dates never trigger a
 warning. Only explicit older `native.json` build lists or Flame build keys without recipes do. Never write `built`
 by hand (a different hand-written time is KILN003); invalid times are ignored with a warning (KL103).
+`joinEffects` (dev.32.26+): declare it when the mod writes into every character that joins, or changes the world then.
+`changes` lists `characters` and/or `world`; `description` is the text the launcher's server asks show (a plain text is
+English, or an object of language tag to text with an `en`; 1 to 1000 characters each, no control or text-direction characters). Read before the launcher's
+built-in list (Kindred Flame); never a reason to refuse a mod (an unreadable value is ignored with a warning, KL103).
+Kiln.Sdk has no property for it: keep your own `kiln.mod.json`.
 `writes`: Kiln.Sdk adds the types your code passes to `World.Write` / `World.Update`; list by hand what `WriteField` and
 `WriteAt` name as a string. Read when the server starts (a hot-loaded change counts from the next start). A list Kiln
 cannot read loads the mod with a warning and refuses only its tracked writes.

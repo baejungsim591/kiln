@@ -18,7 +18,7 @@ import { runFlow, type FlowSpec, type StepSpec } from "./serverActions";
 import { restartFlow, stepStart, stepStop } from "./serverFlows";
 import { sk } from "./serverApi";
 import { askFirst, type MatchApply } from "./ServerModsPanes";
-import { addAsk, askEmpty, askOf, isAdmin, modName, removalAsk, targetOf, type ModsAsk } from "./serverModsModel";
+import { addAsk, askEmpty, askOf, isAdmin, joinAsk, modName, removalAsk, targetOf, type ModsAsk } from "./serverModsModel";
 
 /** The server the actions are for. */
 export interface ModsServer { id: string; name: string; qc: QueryClient; running: boolean }
@@ -169,7 +169,7 @@ export async function switchMod(s: ModsServer, m: ServerMod, on: boolean, live: 
     options.skillCosts = true;
   }
   if (on && m.effects?.changesCharacters) {
-    const a = await askFirst({ what: "on", server: s.name, ask: { byHand: [], skillCosts: [], changesCharacters: [{ id: m.id, name, what: m.effects.changesCharacters }] }, others: 0 });
+    const a = await askFirst({ what: "on", server: s.name, ask: { byHand: [], skillCosts: [], changesCharacters: [joinAsk(m.id, name, m.effects)] }, others: 0 });
     if (a !== "yes") return false;
     options.changesCharacters = true;
   }

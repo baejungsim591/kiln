@@ -1,0 +1,39 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"joinEffects\":{\"changes\":[\"world\"],\"description\":\"Line one.\\nLine two.\\r\\n\\tIndented.\"}}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [],
+      "joinEffects": {
+        "changes": [
+          "world"
+        ],
+        "description": {
+          "en": "Line one.\nLine two.\r\n\tIndented."
+        }
+      }
+    }
+  }
+}

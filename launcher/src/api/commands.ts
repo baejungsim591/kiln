@@ -1487,10 +1487,17 @@ export interface ServerMod {
   path?: string | null;
 }
 /** (dev.32.25) kiln_manage::server::effects::ModEffects: skill costs it changes (where: "content/x.json",
- *  "Mod.dll (PlayerRules.SkillCost)"), and what it does to characters when players join (the known list: Kindred Flame). */
+ *  "Mod.dll (PlayerRules.SkillCost)"), and what it does to characters when players join: from the mod's own manifest
+ *  (`joinEffects`, 0.2.0-dev.32.26), else the known list (Kindred Flame). */
 export interface ModEffects {
   skillCosts?: string[];
+  /** What it does when players join, in the mod's words (English, or the built-in list's); set for a mod that changes
+   *  characters or the world then. Show it with `joinText`. */
   changesCharacters?: string | null;
+  /** (0.2.0-dev.32.26) The same words in the other languages its manifest wrote (tag as written -> text). */
+  changesCharactersIn?: Record<string, string> | null;
+  /** (0.2.0-dev.32.26) Its manifest says it changes the world, not characters: the asks say so. */
+  changesWorldOnly?: boolean;
 }
 /** (dev.32.25) One mod of a server, as the Mods page names it: its kind (null reads as kiln) and folder or file name. */
 export interface ServerModTarget {

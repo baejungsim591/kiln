@@ -142,6 +142,21 @@ public sealed class ManifestTests
         }
     }
 
+    /// <summary>Half a surrogate pair in a <c>"joinEffects"</c> description or its language tag (kiln lint refuses such a file as
+    /// JSON, KL001, so this is not a shared fixture; manifest.rs join_effects_with_half_a_surrogate_pair_drop_the_description is the
+    /// Rust side): the decoder throws on it, the manifest still loads, the description is not read and the declaration stays.</summary>
+    [Theory]
+    [InlineData("""{"changes":["characters"],"description":"Wards \uD800 everyone."}""")]
+    [InlineData("""{"changes":["characters"],"description":{"en":"Wards.","\uD800":"x"}}""")]
+    public void Join_effects_with_half_a_surrogate_pair(string joinEffects)
+    {
+        var m = Manifest.Parse($$"""{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","joinEffects":{{joinEffects}}}""");
+        Assert.NotNull(m.JoinEffects);
+        Assert.Equal(["characters"], m.JoinEffects!.Changes);
+        Assert.Empty(m.JoinEffects.Description);
+        Assert.Equal([Manifest.JoinDescriptionWarning], m.Warnings);
+    }
+
     [Theory]
     [InlineData("""{"id":"Bad Id","version":"1","apiVersion":"0.1","entryAssembly":"a.dll"}""", "id")]
     [InlineData("""{"id":"kiln","version":"1","apiVersion":"0.1","entryAssembly":"a.dll"}""", "reserved")]
