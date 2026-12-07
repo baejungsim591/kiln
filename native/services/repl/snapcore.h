@@ -167,6 +167,7 @@ inline FaultOutcome after_fault(bool any_remapped, bool machine_known, bool mach
 inline bool lab_blanks(bool remap_here, bool forced, uint8_t peer_flags) {
     return remap_here && forced && (peer_flags & KILN_REPL_PEER_FAKE) != 0;
 }
+
 // The machines the item remap applies to (remap.cpp keeps one; plain code here for the host test). Kiln.Replication
 // publishes the peers to remap (publish), once per step; now[m] is the peer behind machine m as the last Pre saw it (0 =
 // none). A machine is remapped when its peer is listed, and also while its peer is NOT CLASSIFIED: it was not behind that
