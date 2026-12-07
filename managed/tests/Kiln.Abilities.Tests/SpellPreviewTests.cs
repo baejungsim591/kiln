@@ -506,6 +506,22 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void AVisceralHitIsAGap()
+    {
+        var d = Game();
+        SpellCombatPreview With(uint type)
+        {
+            V[] vars = [.. HitVars, new(0, OpT, 4, U(type))];
+            d.Add(Explosion, Blob(Explosion, vars, [.. Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4), (22, 8))), DSelf, Rvm]));
+            return CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        }
+        var visceral = With(1);
+        Assert.Null(visceral.Hit.Value);
+        Assert.Contains("visceral", visceral.Hit.Why);
+        Assert.Equal(297.0, With(0).Hit.Value);  // None: no step
+    }
+
+    [Fact]
     public void ARunningChangeWithoutItsStorageIsAGapNotAnError()
     {
         // applyAttributeValue with its stored amount and sign unconnected: the running instance's change cannot be read back

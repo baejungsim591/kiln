@@ -95,6 +95,10 @@ internal static class SpellPreviewNumbers
                 if (p.Start(a[20], cfg) is { Length: >= 1 } c) canCrit = c[0] != 0;
                 else siteWhy ??= $"{site.Entity}: whether its hit can be critical is computed";
             }
+            // a visceral attack type (applyDamage's visceralAttackType, 1 or 2) adds a step after the crit with the attacker's or
+            // the target's attribute (out/damage-api/decomp/applydamage-new.c), which the spell preview does not evaluate
+            if (a[22] >= 0 && (p.Start(a[22], cfg) is not { Length: >= 1 } vt || vt.Any(b => b != 0)))
+                siteWhy ??= $"{site.Entity}: its hit is a visceral attack (or computes whether it is one), whose step the spell preview does not evaluate";
             // the hit formula's category steps: melee (bit 0), ranged (1), tool (3) and skill shot (6) are not a spell's
             if ((category & 0x4bu) != 0)
                 siteWhy ??= $"{site.Entity}: its attack category 0x{category:x2} has melee, ranged, tool or skill-shot steps, which the spell preview does not evaluate";
