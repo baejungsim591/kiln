@@ -30,7 +30,7 @@ public enum CropStageCause
 /// <remarks>
 /// <para>The stage is a new entity each time and is not saved: after a load the game spawns it again, so this event is
 /// also how a mod learns of a crop's stage in a new session. Key per-crop data on <see cref="Crop"/>, the root, which keeps
-/// its id while the game runs (<c>EntityData</c> on it follows the crop across restarts).</para>
+/// its id while the game runs (data that must outlive a restart goes in <c>EntityData</c> on it, as for any saved entity).</para>
 /// <para>While a handler subscribes, Kiln walks the world's entities for new growth roots once every
 /// few steps and reads each crop it follows once a step: a crop that grows is seen in the next step, a crop just planted
 /// within about a third of a second.</para>

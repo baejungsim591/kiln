@@ -25,7 +25,7 @@ public enum CropPart
 /// there but cannot be read as the type table says). An unknown entity is never a wild one.</summary>
 /// <remarks>The crop (<see cref="Crop"/>) is saved with the world and keeps its id while the game runs; its stage is not
 /// saved and is a new entity at every growth step: the game spawns it again after every load. Keep a mod's per-crop data
-/// on the crop, not on the stage (<c>EntityData</c> on the crop follows it across restarts).</remarks>
+/// on the crop, not on the stage; data that must outlive a restart goes in <c>EntityData</c> on the crop, as for any saved entity.</remarks>
 /// <param name="Entity">The entity asked about.</param>
 /// <param name="Part">What it is to a planted crop.</param>
 /// <param name="Reason">Why <see cref="Part"/> is unknown; null when <see cref="Ok"/>.</param>

@@ -385,8 +385,8 @@ the game's `Growth` and `Upgrade` template parts), and spawns a second one for w
 When the crop grows, the game spawns the next stage; the root names the current one (`DynamicUpgrade.entityId`) and links
 the stage back to itself (`DespawnLink`, `OwnerRelationship`, the spawn's parent). The stage is a new entity every time and
 is **not saved**: after a load the game spawns the root's stage again, under a new id. The root is saved and keeps its id
-while the game runs; a restart gives every entity a new id, and `EntityData` on the root follows the crop (Kiln matches
-entities again by template and place). So:
+while the game runs; a restart gives every entity a new id, so data that must outlive one goes in `EntityData` on the root,
+as for any saved entity. So:
 
 - **Key your per-crop data on the root** (`CropResult.Crop`, `CropStageEvent.Crop`), never on the stage.
 - A stage you remembered is gone after the next growth step and after every load: ask `Crops.Of` again, or take the new
