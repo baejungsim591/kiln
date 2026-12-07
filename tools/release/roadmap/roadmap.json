@@ -1,6 +1,26 @@
 {
   "released": [
     {
+      "version": "0.2.0-dev.32.26",
+      "date": "2026-12-07",
+      "title": "No freeze from many data changes",
+      "summary": "Mods that change a lot of game data one entry at a time, like stack sizes on every item through GameData, no longer freeze the game while loading. Mod API 0.2.49, unchanged.",
+      "patch": true,
+      "features": [
+        {
+          "title": "No freeze while loading mods that change many game data entries",
+          "text": "Mods built for Kiln 32.24 or newer that change a lot of game data one entry at a time (for example stack sizes on every item through GameData) no longer freeze the game while loading: 3,000 changes went from about a minute to under a tenth of a second.",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": "GameData writes grouped like Content writes",
+          "text": "A Gate mod's GameDataEntry.Set writes are grouped into one registry change per step, like Content writes since 32.25; reads see them at once and what each call returns is unchanged. Content.Apply and GameData batch writes are still the fastest way to write many entries.",
+          "area": "api"
+        }
+      ]
+    },
+    {
       "version": "0.2.0-dev.32.25",
       "date": "2026-12-06",
       "title": "Follow-ups to 32.24",
@@ -5744,28 +5764,8 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.32.26",
-      "status": "next",
-      "title": "No freeze from many data changes",
-      "summary": "Mods that change a lot of game data one entry at a time, like stack sizes on every item through GameData, no longer freeze the game while loading. Mod API 0.2.49, unchanged.",
-      "patch": true,
-      "features": [
-        {
-          "title": "No freeze while loading mods that change many game data entries",
-          "text": "Mods built for Kiln 32.24 or newer that change a lot of game data one entry at a time (for example stack sizes on every item through GameData) no longer freeze the game while loading: 3,000 changes went from about a minute to under a tenth of a second.",
-          "area": "core",
-          "kind": "fix"
-        },
-        {
-          "title": "GameData writes grouped like Content writes",
-          "text": "A Gate mod's GameDataEntry.Set writes are grouped into one registry change per step, like Content writes since 32.25; reads see them at once and what each call returns is unchanged. Content.Apply and GameData batch writes are still the fastest way to write many entries.",
-          "area": "api"
-        }
-      ]
-    },
-    {
       "version": "0.2.0-dev.33",
-      "status": "planned",
+      "status": "next",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
