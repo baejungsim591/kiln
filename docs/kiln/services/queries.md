@@ -22,7 +22,7 @@ Two things to know before anything else:
 | `Queries.VoxelLineOfSight(from, to, options = null)` | `queries.line_of_sight` (with `SeeDoors` also `queries.doors`) | whether voxels stand between two entities (each position plus an offset, 1.5 m up by default); with `options.SeeDoors`, also closed doors ([Doors](#doors)) |
 | `Doors.State(door)` | `queries.doors` | whether a door is open, closed or unknown, with the door's `DisplayName` ([Doors](#doors)) |
 | `Crops.Of(entity)`, `Crops.IsPlanted(entity)`, `Crops.All(near, radius)` | `queries.crops` | whether an entity is a planted crop's growth stage or the crop itself, as against a wild plant of the same template; every planted crop, nearest first ([Crops](#crops)) |
-| `CropStageEvent` | `queries.crops` | a planted crop's stage appeared: planted, grown, or made again after a load ([Crops](#crops)) |
+| `CropStageEvent` | `queries.crops` | a planted crop's stage appeared: planted, grown, set back, or there when the world loaded ([Crops](#crops)) |
 | `Queries.EntitiesInSphere(center, radius, exclude = default, max = 4096)` | `queries.overlap_origins` | entities whose origin is within the sphere, nearest first |
 | `Queries.EntitiesInBox(center, halfExtents, exclude = default, max = 4096)` | `queries.overlap_origins` | entities whose origin is within the axis-aligned box, nearest to its centre first |
 | `Queries.WaterAt(at)`, `WaterDepth(at, maxRise = 4)`, `WaterArea(center, halfExtent, spacing, maxRise = 0)` | `queries.water` | whether a point is under the server's water and how far the water reaches above it ([Water](#water-since-020-dev3214)) |
@@ -383,10 +383,11 @@ Events.On<CropStageEvent>(e =>
 **What a planted crop is.** The game keeps one entity for the crop, the **root** (`T1_Plant_Growth_Cattails`, with
 the game's `Growth` and `Upgrade` template parts), and spawns a second one for what players see and harvest, the **stage**.
 When the crop grows, the game spawns the next stage; the root names the current one (`DynamicUpgrade.entityId`) and links
-the stage back to itself (`DespawnLink`, `OwnerRelationship`, the spawn's parent). The stage is a new entity every time and
-is **not saved**: after a load the game spawns the root's stage again, under a new id. The root is saved and keeps its id
-while the game runs; a restart gives every entity a new id, so data that must outlive one goes in `EntityData` on the root,
-as for any saved entity. So:
+the stage back to itself (`DespawnLink`, `OwnerRelationship`, the spawn's parent). The stage is a new entity every time;
+the root keeps its id while the game runs. Across a restart, **by the game's code as read, not yet seen in a lab**
+(docs/re/spawn.md): the stage is not saved, the root is, and after a load the game spawns the root's stage again under a new
+id. A restart gives every entity a new id, so data that must outlive one goes in `EntityData` on the root, as for any saved
+entity. So:
 
 - **Key your per-crop data on the root** (`CropResult.Crop`, `CropStageEvent.Crop`), never on the stage.
 - A stage you remembered is gone after the next growth step and after every load: ask `Crops.Of` again, or take the new
@@ -407,7 +408,7 @@ the roots' own stage names still tell (one pass over them, once per step), and `
 | `Crop`, `Stage` | the root and its current stage (none when the game has not spawned it yet, as just after a load); set for a `Stage` and a `Crop` |
 | `StageLevel`, `StageIndex`, `StageCount`, `IsLastStage` | the stage's level (a cattail's six stages are levels 1 to 6) and its place among the crop's stages, from the root's template: `StageIndex` is -1 and `StageCount` 0 when Kiln cannot read that, and `IsLastStage` is then false |
 | `CropTemplate`, `CropTemplateName`, `StageTemplate`, `StageTemplateName` | the templates of the root and the stage, when known |
-| `DisplayName`, `DisplayNameSource` | what players see (the stage's for a `Stage`, the root's otherwise), never null or empty |
+| `DisplayName`, `DisplayNameSource` | what players see for the entity asked about (the stage for a `Stage`, the root for a `Crop`), never null or empty |
 
 **Unknown is not wild.** `Crops.IsPlanted(entity)` returns `true`, `false` or `null`: `null` is `Unknown`. A mod must not
 treat a plant Kiln could not read as a wild one; leave it alone (or ask again next step). The flame altar's level models use the
@@ -415,16 +416,16 @@ same game program as the crops and link back to their root too, but that root ha
 
 **`Crops.All(near, radius)`** lists every planted crop (`Part` `Crop`, with its current stage). With a point, nearest
 first and `radius` (0: no limit) in metres, leaving out a crop with no position; without one, by entity id. It shares the one
-pass over the crops that every `Crops.Of` of the step shares, so asking again in the same step costs nothing.
+pass over the crops that every `Crops.Of` of the step shares, so asking again in the same step costs no second pass.
 
 **`CropStageEvent`** is posted when a planted crop's stage appears, in the step after the game spawned it, on the tick thread:
 `Crop`, `Stage`, `StageLevel`, `StageIndex`, `StageCount`, `IsLastStage`, `DisplayName`, `Info` (the `CropResult`) and `Cause`.
 
 | `Cause` | Means |
 |---|---|
-| `Appeared` | the first stage Kiln saw of this crop: it was just planted, the game spawned it again after a load, or it was already growing when the first handler subscribed (every live crop is reported once then) |
+| `Appeared` | the first stage Kiln saw of this crop in this world: it was just planted, or it was already growing when the first handler subscribed or the world was loaded (every live crop is reported once then; a game that hosts and loads a world again reports its crops again) |
 | `Grew` | the stage's level is higher than the one before |
-| `Respawned` | the same level or a lower one, with a new entity: the area was loaded again, or a mod or a command set the crop back |
+| `Respawned` | the same level or a lower one, with a new entity: a mod or a command set the crop back, for example |
 
 The event is not cancelable. Several changes of one crop within one step raise one event, for the stage that is there when
 Kiln looks. An entity filter (`EventFilter.ForEntity`) matches the crop or the stage. It is **demand-driven**: while no

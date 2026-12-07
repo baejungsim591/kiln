@@ -11,26 +11,27 @@ namespace Kiln;
 /// <summary>Why a crop's stage appeared (<see cref="CropStageEvent.Cause"/>).</summary>
 public enum CropStageCause
 {
-    /// <summary>The first stage Kiln saw of this crop: it was just planted, or the game spawned it again after a load, or the
-    /// crop was already growing when the first handler subscribed (every live crop is reported once then).</summary>
+    /// <summary>The first stage Kiln saw of this crop in this world: it was just planted, or the crop was already growing when
+    /// the first handler subscribed or the world was loaded (every live crop is reported once then).</summary>
     Appeared = 1,
     /// <summary>The crop grew: this stage's level is higher than the one before it.</summary>
     Grew = 2,
-    /// <summary>The game made the stage again at the same level, or at a lower one: its area was loaded again, or a mod or a
-    /// command set the crop back. The stage's entity id is a new one.</summary>
+    /// <summary>The game made the stage again at the same level, or at a lower one (a mod or a command set the crop back, for
+    /// example). The stage's entity id is a new one.</summary>
     Respawned = 3,
 }
 
 /// <summary>
-/// A planted crop's growth stage appeared: a crop was planted, grew to its next stage, or got its stage again (after a load, its
-/// area coming back, or being set back). Posted in the step after the game spawned the stage, on the tick thread. Not
+/// A planted crop's growth stage appeared: a crop was planted, grew to its next stage, got its stage again (set back), or was
+/// there when the world was loaded. Posted in the step after the game spawned the stage, on the tick thread. Not
 /// cancelable. Built only while someone subscribes. Only for planted crops (<see cref="Crops"/>); a wild plant never raises it. Server world: a
 /// game joined to a server has <c>queries.crops</c> off and subscribing throws <see cref="KilnUnavailableException"/>.
 /// </summary>
 /// <remarks>
-/// <para>The stage is a new entity each time and is not saved: after a load the game spawns it again, so this event is
-/// also how a mod learns of a crop's stage in a new session. Key per-crop data on <see cref="Crop"/>, the root, which keeps
-/// its id while the game runs (data that must outlive a restart goes in <c>EntityData</c> on it, as for any saved entity).</para>
+/// <para>The stage is a new entity each time. Key per-crop data on <see cref="Crop"/>, the root, which keeps its id while the
+/// game runs. By the game's code as read (not yet seen in a lab), the stage is not saved and the game spawns it again after a
+/// load, so this event is also how a mod learns of a crop's stage in a new session; data that must outlive a restart goes in
+/// <c>EntityData</c> on the root, as for any saved entity.</para>
 /// <para>While a handler subscribes, Kiln walks the world's entities for new growth roots once every
 /// few steps and reads each crop it follows once a step: a crop that grows is seen in the next step, a crop just planted
 /// within about a third of a second.</para>

@@ -23,9 +23,10 @@ public enum CropPart
 /// <see cref="CropPart.None"/>. Not <see cref="Ok"/>: <see cref="Part"/> is <see cref="CropPart.Unknown"/> and
 /// <see cref="Reason"/> says why: <c>EntityGone</c> (no such entity now), or <c>Unreadable</c> (the game's growth data is
 /// there but cannot be read as the type table says). An unknown entity is never a wild one.</summary>
-/// <remarks>The crop (<see cref="Crop"/>) is saved with the world and keeps its id while the game runs; its stage is not
-/// saved and is a new entity at every growth step: the game spawns it again after every load. Keep a mod's per-crop data
-/// on the crop, not on the stage; data that must outlive a restart goes in <c>EntityData</c> on the crop, as for any saved entity.</remarks>
+/// <remarks>The crop (<see cref="Crop"/>) keeps its id while the game runs; its stage is a new entity at every growth step.
+/// Keep a mod's per-crop data on the crop, not on the stage. Across a restart, by the game's code as read (not yet seen in
+/// a lab): the crop is saved with the world, its stage is not, and the game spawns the stage again after the load, so data
+/// that must outlive a restart goes in <c>EntityData</c> on the crop, as for any saved entity.</remarks>
 /// <param name="Entity">The entity asked about.</param>
 /// <param name="Part">What it is to a planted crop.</param>
 /// <param name="Reason">Why <see cref="Part"/> is unknown; null when <see cref="Ok"/>.</param>
@@ -101,9 +102,10 @@ public sealed record CropResult(EntityId Entity, CropPart Part, string? Reason) 
 /// <para>What "planted" means: grown by the game's growth from a growth root (any of the game's crop roots), proven both ways:
 /// the entity names a root whose template has growth, and that root names the entity as its current stage. Kiln does not
 /// try to prove a player placed the root: the game keeps no such mark.</para>
-/// <para>The stage is never saved. After a load the root is back and the game spawns its current stage again, with a new
-/// entity id. Per-crop data belongs on the root (<see cref="CropResult.Crop"/>), never on the stage. For a short time after a
-/// load a root has no stage. <see cref="CropStageEvent"/> says when a stage appears.</para>
+/// <para>The stage is a new entity at every growth step: per-crop data belongs on the root (<see cref="CropResult.Crop"/>),
+/// never on the stage. Across a restart, by the game's code as read (not yet seen in a lab): the stage is never saved, the
+/// root is, and after a load the game spawns the root's current stage again with a new entity id, so for a short time
+/// after a load a root has no stage. <see cref="CropStageEvent"/> says when a stage appears.</para>
 /// </remarks>
 [ServerOnly]
 public static class Crops
