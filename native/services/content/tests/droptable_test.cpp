@@ -127,6 +127,7 @@ void drops_table_loaded(const Entry& table) {
     nc_drops_table(table);
 }
 size_t store_flush(std::string*) { return 0; }
+void store_settle_now() {}  // gate-writes-loops: the stack guard's read (no Gate write waits here)
 void timing_mark_job_thread(bool) {}
 PhaseTimer::PhaseTimer(Phase) {}
 PhaseTimer::~PhaseTimer() {}
