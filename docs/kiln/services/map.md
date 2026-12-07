@@ -181,7 +181,9 @@ MapActions.Handle("remove-base", MapPermission.AnyOf(MapPermission.Admin, MapPer
   message), refused (with the reason the player sees) or failed. Without `OnResult` Kiln shows a refusal or a failure as a
   toast.
 - `MapActionRequest`: the action and mod, the asking player (`Player`, `PlayerName`, `AccountId`: from the connection,
-  never from the message), the clicked `Position`, the `Marker`, the `Argument`, `Hosted`, `FindGround()` (the first
+  never from the message; `SteamId`, their SteamID64 or 0 when unknown, which Kiln reads from kiln.players when it builds
+  the request, so it is right in the permission check and in a handler that waits, after the player has left too, since
+  the release after 0.2.0-dev.32.27), the clicked `Position`, the `Marker`, the `Argument`, `Hosted`, `FindGround()` (the first
   resolved downward voxel crossing there, `queries.ground`) and `FindGroundAsync()` (loads and retries unresolved
   searches with `Build.Load`, within `TimeLeft` by default). `TimeLeft` is how long the client still waits for the answer (its 10 seconds less a
   second's margin): budget a handler that waits with it, as the sample's teleport does; past it the client has said
@@ -274,8 +276,8 @@ var who = MapActions.OfferProvider("give-altar", r => Online().Select(p => new M
   `MapActionRequest.OfferCheck` set: there is no click yet, so the position is the origin, the marker is null and the
   argument is the offer's. `MapPermission.MarkerOwner` lets an offer check through, because the marker is only known at
   the click. A `Custom` check can test `OfferCheck` itself. The run checks the permission again with the click, as
-  every map action does. A mod can map `AccountId` to its own records (Kilnwarden: a panel account with a linked Steam
-  ID and its permission).
+  every map action does. A mod can map `SteamId` (or `AccountId`) to its own records (Kilnwarden: a panel account with a linked Steam
+  ID and its permission); the offer check and a provider's request carry `SteamId` as well.
 - **When it is sent.** At join, once the player has a character. Again when an offer, a provider, a trigger or an action
   comes or goes, when Kiln.Permissions' rules change (`PermissionsChangedEvent`), and when the mod calls
   `MapActions.RefreshOffers(player)` (null: everyone), for example after its own records changed. Kiln checks again at

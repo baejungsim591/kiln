@@ -961,6 +961,7 @@
       "removed": "{n} entfernt",
       "countRange": "Spawne 1 bis {max} auf einmal.",
       "notGuid": "Das ist keine GUID einer Kreaturvorlage.",
+      "strengthIgnored": "Das Kiln dieses Servers ist zu alt, um beim Spawnen Level, Gesundheit oder Schaden festzulegen, daher wurden sie ohne gespawnt. Aktualisiere Kiln auf dem Server.",
       "spawned": "{spawned} × {label} gespawnt",
       "spawnedFailed": "{spawned} × {label} gespawnt, {failed} fehlgeschlagen",
       "title": "Spawnen",

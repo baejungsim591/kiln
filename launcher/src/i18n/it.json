@@ -1190,6 +1190,7 @@
       "removed": "Rimossi {n}",
       "countRange": "Da 1 a {max} alla volta.",
       "notGuid": "Non è un GUID di template di creatura.",
+      "strengthIgnored": "Il Kiln di questo server è troppo vecchio per impostare livello, salute o danni durante la generazione, quindi sono state generate senza. Aggiorna Kiln sul server.",
       "spawned": "Generati {spawned} × {label}",
       "spawnedFailed": "Generati {spawned} × {label}, {failed} falliti",
       "title": "Spawn",

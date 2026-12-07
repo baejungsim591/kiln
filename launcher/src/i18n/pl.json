@@ -1359,6 +1359,7 @@
       "removed": "Usunięto: {n}",
       "countRange": "Przywołuj od 1 do {max} naraz.",
       "notGuid": "To nie jest GUID szablonu stwora.",
+      "strengthIgnored": "Kiln na tym serwerze jest za stary, by ustawić poziom, zdrowie lub obrażenia przy przywoływaniu, więc stwory przywołano bez nich. Zaktualizuj Kiln na serwerze.",
       "spawned": "Przywołano {spawned} × {label}",
       "spawnedFailed": "Przywołano {spawned} × {label}, nieudane: {failed}",
       "title": "Przywoływanie",

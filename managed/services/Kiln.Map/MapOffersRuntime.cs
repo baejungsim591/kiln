@@ -704,7 +704,7 @@ internal static class MapOfferServer
         o.ToldNoAction = false;
         var req = new MapActionRequest(o.Id, o.Mod, p.Player, p.Name, p.AccountId, default, null, o.Nodes[0].Argument)
         {
-            Hosted = p.Hosted, OfferCheck = true,
+            SteamId = MapIdentity.Steam(p.Player), Hosted = p.Hosted, OfferCheck = true,
         };
         string? why = "not checked";
         var ok = MapCalls.Invoke(a.Owner, () => why = a.Permission.Check(req), $"the map action {o.Id}'s permission (offer check)", o.Mod);
@@ -778,7 +778,7 @@ internal static class MapOfferServer
             var req = new MapActionRequest(id, mod, from.Player, from.Name, from.AccountId, new WorldPosition(w.X, w.Height ?? 0, w.Z),
                 w.Marker, o.Nodes[0].Argument)
             {
-                Height = w.Height, Hosted = from.Hosted,
+                SteamId = MapIdentity.Steam(from.Player), Height = w.Height, Hosted = from.Hosted,
                 DeadlineMs = nowMs + MapActionClient.TimeoutMs - MapActionServer.DeadlineMarginMs,
             };
             string? why = "not checked";

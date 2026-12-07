@@ -84,6 +84,30 @@ internal sealed record MapAnswerWire(uint Request, byte Status, string Reason, s
 /// <summary>Who sent a request, as the server knows it from the connection (or the hosting client's own player).</summary>
 internal readonly record struct MapSender(EntityId Player, string Name, ulong AccountId, object? Peer, bool Hosted);
 
+/// <summary>What the server knows about a request's player beyond the connection: their SteamID64, read from kiln.players
+/// when a <see cref="MapActionRequest"/> is built (the player is there then; a handler that waits cannot ask later).</summary>
+internal static class MapIdentity
+{
+    /// <summary>Replaces kiln.players (tests); null: kiln.players.</summary>
+    internal static Func<EntityId, ulong>? SteamLookup { get; set; }
+
+    /// <summary><paramref name="player"/>'s SteamID64; 0 when there is no player, kiln.players is not here or cannot say, or it
+    /// has no such player.</summary>
+    internal static ulong Steam(EntityId player)
+    {
+        if (player.IsNone) return 0;
+        try
+        {
+            if (SteamLookup is { } lookup) return lookup(player);
+            return Players.Available ? Players.Find(player)?.SteamId ?? 0 : 0;
+        }
+        catch (Exception e) when (e is NotSupportedException or InvalidOperationException)
+        {
+            return 0;  // KilnUnavailableException is a NotSupportedException
+        }
+    }
+}
+
 /// <summary>kiln:map's transport: Kiln.Network in the game, a fake in tests.</summary>
 internal interface IMapTransport
 {
@@ -194,7 +218,11 @@ internal static class MapActionServer
         if (a is null && MapNativeActions.Serve(w, from) is { } native) return native;
         if (a is null) return MapActionResult.Fail($"this server has no map action {w.Mod}:{w.Action} (is the mod installed on it?)");
         var req = new MapActionRequest(w.Action, w.Mod, from.Player, from.Name, from.AccountId, new WorldPosition(w.X, w.Height ?? 0, w.Z),
-            w.Marker, w.Argument) { Height = w.Height, Hosted = from.Hosted, DeadlineMs = nowMs + MapActionClient.TimeoutMs - DeadlineMarginMs };
+            w.Marker, w.Argument)
+        {
+            SteamId = MapIdentity.Steam(from.Player), Height = w.Height, Hosted = from.Hosted,
+            DeadlineMs = nowMs + MapActionClient.TimeoutMs - DeadlineMarginMs,
+        };
         string? refusal = null;
         Task<MapActionResult>? run = null;
         var ok = MapCalls.Invoke(a.Owner, () =>

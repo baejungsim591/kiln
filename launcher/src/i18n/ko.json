@@ -957,6 +957,7 @@
       "removed": "{n}개 제거함",
       "countRange": "한 번에 1~{max}마리 스폰합니다.",
       "notGuid": "생물 템플릿 GUID가 아닙니다.",
+      "strengthIgnored": "이 서버의 Kiln이 너무 오래되어 스폰할 때 레벨, 체력, 피해를 설정할 수 없어 설정 없이 스폰했습니다. 서버의 Kiln을 업데이트하세요.",
       "spawned": "{label} {spawned}마리 스폰함",
       "spawnedFailed": "{label} {spawned}마리 스폰함, {failed}마리 실패",
       "title": "스폰",

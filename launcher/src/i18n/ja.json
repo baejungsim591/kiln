@@ -957,6 +957,7 @@
       "removed": "{n} 体を削除しました",
       "countRange": "一度に 1～{max} 体スポーンできます。",
       "notGuid": "それはクリーチャーのテンプレート GUID ではありません。",
+      "strengthIgnored": "このサーバーの Kiln は古いため、スポーン時にレベル・体力・ダメージを設定できません。そのため設定なしでスポーンしました。サーバーの Kiln を更新してください。",
       "spawned": "{label} を {spawned} 体スポーンしました",
       "spawnedFailed": "{label} を {spawned} 体スポーンしました、{failed} 体失敗",
       "title": "スポーン",

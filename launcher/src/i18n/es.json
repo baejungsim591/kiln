@@ -961,6 +961,7 @@
       "removed": "Se quitaron {n}",
       "countRange": "Genera de 1 a {max} a la vez.",
       "notGuid": "Eso no es un GUID de plantilla de criatura.",
+      "strengthIgnored": "El Kiln de este servidor es demasiado antiguo para fijar nivel, salud o daño al generar, así que se generaron sin ellos. Actualiza Kiln en el servidor.",
       "spawned": "Generadas {spawned} × {label}",
       "spawnedFailed": "Generadas {spawned} × {label}, {failed} fallidas",
       "title": "Generar",
