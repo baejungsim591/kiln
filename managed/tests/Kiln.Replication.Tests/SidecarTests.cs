@@ -351,6 +351,77 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
+    public void A_gap_that_hides_a_destroy_and_recreate_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([70, 71, 72]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 40), (71, 41), (72, 0)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // the gap hid 70's destroy and create: the replacement map has the same key under a new generation, and the provider
+        // still gives the same bytes. 71 is the same generation, 72 is still unknown to the tracking (createTick 0).
+        h.Maps[p] = [(70, 55), (71, 41), (72, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped the old generation: only 70 goes again
+        Assert.Equal((70u, 55u, 70u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal(55u, core.PeerStates[p].Tracked[70]);
+        h.Sent.Clear();
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);  // and once only
+    }
+
+    [Fact]
+    public void A_destroy_or_leave_and_a_create_in_one_batch_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([90, 91]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 90, 10), Ev(p, ReplNetNative.TrackCreated, 91, 11)]);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // both are gone and back before the step: the CLEARs have not gone out, and the provider gives the same bytes
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 90, 20), Ev(p, ReplNetNative.TrackCreated, 90, 21),
+            Ev(p, ReplNetNative.TrackLeft, 91, 20), Ev(p, ReplNetNative.TrackCreated, 91, 22)]);
+        core.Step(2, 2);
+        Assert.Equal([(90u, 21u), (91u, 22u)], Updates(h, p, _ => 8).OrderBy(v => v.Entity).Select(v => (v.Entity, v.CreateTick)).ToList());
+        Assert.Empty(Clears(h, p));  // the client dropped the old generations when it destroyed or created them
+    }
+
+    [Fact]
+    public void A_gap_recreate_makes_the_component_test_again()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });  // would give a value whatever the entity has
+        var h = new Host();
+        h.WithFuel.Add(80);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(80, 40)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Single(Updates(h, p, _ => 8));
+        h.Sent.Clear();
+        h.WithFuel.Remove(80);  // the new generation of 80 has no FakeFuel: the cached test says otherwise until it is made again
+        h.Maps[p] = [(80, 60)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Empty(h.Of(p, SidecarWire.Update));
+        Assert.Empty(core.PeerStates[p].Sent);
+    }
+
+    [Fact]
     public void An_announcement_moves_a_peer_in_and_out()
     {
         var ext = Register(_ => new Water { Charges = 1, Max = 2 });

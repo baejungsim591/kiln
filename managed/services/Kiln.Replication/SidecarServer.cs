@@ -142,7 +142,9 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
             switch (e.Kind)
             {
                 case ReplNetNative.TrackCreated:
-                    if (p.Tracked.TryGetValue(e.Entity, out var old) && old != e.Tick) Forget(p, e.Entity, clear: false);
+                    // another generation, or one back before its destroy's CLEAR went out (nothing tracked, the old Sent still
+                    // there): the client dropped the old values, so the new one gets its own UPDATE
+                    if (!p.Tracked.TryGetValue(e.Entity, out var old) || old != e.Tick) Forget(p, e.Entity, clear: false);
                     p.Tracked[e.Entity] = e.Tick;
                     ForgetMatch(e.Entity);
                     break;
@@ -306,7 +308,18 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
         p.SettledGeneration++;
         var now = new Dictionary<uint, uint>(map.Length);
         foreach (var (entity, ct) in map)
-            now[entity] = ct != 0 ? ct : p.Tracked.GetValueOrDefault(entity);
+        {
+            // The same key under another generation (destroyed and created again inside the gap) or back after a destroy whose
+            // CLEAR has not gone out: a new entity to the client, which dropped the old one's values when it created it. What
+            // it was sent is forgotten, so the next send is a full UPDATE (as for a create event of another generation).
+            var known = p.Tracked.TryGetValue(entity, out var old);
+            if (!known || ct != 0 && old != ct)
+            {
+                Forget(p, entity, clear: false);
+                if (known) ForgetMatch(entity);  // its components may differ
+            }
+            now[entity] = ct != 0 ? ct : old;  // createTick 0: the tracking does not know it, so the one we had stays
+        }
         foreach (var (entity, ct) in p.Tracked)
             if (!now.ContainsKey(entity)) Forget(p, entity, clear: true, ct);
         p.Tracked.Clear();
