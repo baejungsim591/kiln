@@ -3634,3 +3634,144 @@ fn upscaler_leftovers_are_listed_by_name_size_and_time_never_content() {
     server.install.as_mut().unwrap().kind = GameKind::Server;
     assert!(!build(&server).summary.contains("Upscaler files"));
 }
+
+// ---------------------------------------------------------------- the relay's zip check on a real report
+
+/// A log with the numbers real ones carry, so it compresses about 4 to 1 as they do.
+#[cfg(feature = "zip")]
+fn busy_log(tag: &str, lines: usize) -> String {
+    let mut x = 0x9e37_79b9u32;
+    (0..lines).map(|n| {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        format!("[I 12:{:02}:{:02},{:03}] [{tag}] step {n} took {} us, handle {x:08x}\n", n / 60 % 60, n % 60, n % 1000, x % 9000)
+    }).collect()
+}
+
+/// Kinds of file `file_kind` names that the fixture below does not make, each with its reason.
+#[cfg(feature = "zip")]
+const NOT_IN_THE_RELAY_FIXTURE: [(&str, &str); 2] = [
+    ("kiln-other", "a fallback of file_kind: no collector writes another file under kiln/logs/ today"),
+    ("listing", "a fallback of file_kind: only the three named listings are written"),
+];
+
+/// 12-06..12-07: the relay refused every launcher report, because reports had gained mod-data/ logs, `.log.old`,
+/// `kiln/state/overlay-start.guard` and logs that compress far (XHL-Core's host log, 142 to 1), and the relay's zip check
+/// (kilnbot, relay/zipcheck.mjs) knew none of them; players read "frostdev.io isn't answering". This builds a report with
+/// the launcher's own builder from an install holding every kind of file a report carries today, zips it as "Send to Kiln
+/// support" does ([`zip_bytes`]) and runs that check on it with node.
+///
+/// `KILNBOT_DIR` is the kilnbot checkout (the folder holding relay/zipcheck.mjs). Without it the test says so and passes;
+/// tools/check.sh's optional `relay` stage and the release integration set it. A report that gains a new kind of file
+/// adds one to this fixture: the last assertion names the kinds `file_kind` knows that the fixture lacks.
+#[cfg(feature = "zip")]
+#[test]
+fn a_real_report_passes_the_relays_zip_check() {
+    let Some(kilnbot) = std::env::var_os("KILNBOT_DIR").filter(|d| !d.is_empty()) else {
+        eprintln!("relay zipcheck: SKIPPED, KILNBOT_DIR is not set (the kilnbot checkout: the test runs its relay/zipcheck.mjs on a real report's zip)");
+        return;
+    };
+    let check = Path::new(&kilnbot).join("relay").join("zipcheck.mjs");
+    assert!(check.is_file(), "KILNBOT_DIR={kilnbot:?} has no relay/zipcheck.mjs");
+
+    let f = Fx::healthy("relay-zipcheck");
+    let mod_entry = |id: &str| serde_json::json!({"id": id, "version": "1.0.0", "path": "p", "enabled": true});
+    f.profile(serde_json::json!(false), serde_json::json!({"kiln": [mod_entry("chat-plus"), mod_entry("kiln-auto-loot")]}));
+    // the mods' own logs (mod-data/), with the rotated one (.log.old)
+    f.w("kiln/data/kiln-auto-loot/kiln-auto-loot.log", busy_log("auto-loot", 1500));
+    f.w("kiln/data/kiln-auto-loot/kiln-auto-loot.log.old", busy_log("auto-loot", 800));
+    // Kiln's overlay start guard (.guard), the logs and state beside it
+    f.w("kiln/state/overlay-start.guard", "5 1 3 3 1 0 0.2.0-dev.32.27 w2-1f2e\n");
+    f.w("kiln/logs/kiln.log", format!("{}{}", std::fs::read_to_string(f.game.join("kiln/logs/kiln.log")).unwrap(), busy_log("kiln", 3000)));
+    f.w("kiln/logs/eml.log", busy_log("eml", 300));
+    f.w("kiln/logs/tick-stats.jsonl", (0..200).map(|n| format!("{{\"world\":\"w1\",\"minute\":{n},\"preUs\":{},\"postUs\":{}}}\n", n * 7 % 90, n * 13 % 120)).collect::<String>());
+    f.w("kiln/logs/greeneye-loader.log", "[10:00:00.000] kiln-greeneye 1.0.0 (GreeneyeHost API 2) on the client\n");
+    f.w("kiln/crash-reports/crash-20261206T230500Z.txt", "Kiln crash report\nthread 'tick' panicked\n");
+    f.w("kiln/chain.ini", "[Chain]\nnext=none\n");
+    f.w("kiln/kiln.json", br#"{"format":1}"#);
+    // the game's own log: the GPU lines at its start (the startup graphics file), then a long session
+    f.w("enshrouded.log", startup_log(3000));
+    // XHL-Core's plugin host log: one line over and over, about 140 to 1
+    let xhl: String = (0..3800).map(|n| format!("[XHL-Native-Host] plugin tick {}: BuildingTools ok\n", n % 80)).collect();
+    f.w("XHL-Native-Plugin-Host.log", &xhl);
+    f.w("kiln/chain/xhl-core/xhl-core.dll", b"MZ");
+    f.w("kiln/chain/xhl-core/XHL-Native-Plugin-Host.log", &xhl);
+    // other mods' logs in the game folder, OptiScaler's ini and log (a graphics tool beside the game)
+    for log in ["BuildingTools.log", "BuildingTools.prev.log", "shroudlink.log", "shroudlink_client.log", "auto-loot-plus.log", "AdvancedTerrainEdit/AdvancedTerrainEdit.log", "OptiScaler.log"] {
+        f.w(log, busy_log("mod", 200));
+    }
+    f.w("OptiScaler.ini", "[Menu]\nOverlayMenu=auto\n");
+    f.w("winmm.dll", crate::pe::build_test_dll(&["timeGetTime"], b"OptiScaler.ini"));
+    // a Greeneye mod's logs and status file (greeneye-mods/), the launcher's own log (launcher/)
+    f.w("greeneye/unlock-map-markers/mod.json", br#"{"id":"unlock-map-markers"}"#);
+    f.w("greeneye/unlock-map-markers/unlock_map_markers.log", busy_log("greeneye", 100));
+    f.w("greeneye/unlock-map-markers/UnlockMapMarkers.status", "running\n");
+    f.w("greeneye/loader.log", "Greeneye Loader 1.2.2\n");
+    f.w("kiln/state/greeneye.json", serde_json::to_vec(&serde_json::json!({"format": 1, "plugin": "kiln-greeneye", "status": "running", "steppedAside": false, "pid": 412,
+        "mods": [{"id": "unlock-map-markers", "status": "started", "folder": f.game.join("greeneye/unlock-map-markers").display().to_string()}]})).unwrap());
+    std::fs::create_dir_all(f.root.join("data/logs")).unwrap();
+    std::fs::write(f.root.join("data/logs/launcher.log"), busy_log("launcher", 400)).unwrap();
+
+    // a custom folder started directly (Proton): the launcher's game-start.log (launcher/)
+    let mut input = f.input();
+    input.tool = "kiln-launcher 0.2.0-dev.32.27".into();
+    let mut inst = f.install(Platform::Proton);
+    inst.source = "manual".into();
+    input.install = Some(inst.clone());
+    let dirs = input.dirs.clone().unwrap();
+    std::fs::create_dir_all(dirs.logs()).unwrap();
+    std::fs::write(crate::launch::direct_log(&dirs, &inst), busy_log("wine", 300)).unwrap();
+    let r = build(&input);
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    let zip = zip_bytes(&r).unwrap();
+
+    // the fixture holds what the old relay refused: each of the five folders, .log.old, .guard, a log over the old limit of 50 to 1
+    let names: Vec<&str> = r.files.iter().map(|(n, _)| n.as_str()).collect();
+    for needed in ["mod-data/kiln-auto-loot/kiln-auto-loot.log", "mod-data/kiln-auto-loot/kiln-auto-loot.log.old", "game/kiln/state/overlay-start.guard",
+        "game/enshrouded-startup-graphics.txt", "game/XHL-Native-Plugin-Host.log", "greeneye-mods/unlock-map-markers/game/UnlockMapMarkers.status",
+        "launcher/launcher.log", "listings/game-folder.txt"] {
+        assert!(names.contains(&needed), "{needed} is not in the report: {names:?}");
+    }
+    let mut a = zip::ZipArchive::new(std::io::Cursor::new(&zip)).unwrap();
+    let x = a.by_name("game/XHL-Native-Plugin-Host.log").unwrap();
+    let ratio = x.size() / x.compressed_size().max(1);
+    assert!((70..1000).contains(&ratio), "XHL-Core's log should compress 70 to 1000 to 1 here, not {ratio} to 1");
+    drop(x);
+
+    // every kind of file `file_kind` names is in this report
+    let src = include_str!("report.rs");
+    let named: std::collections::BTreeSet<&str> = {
+        let body = &src[src.find("pub fn file_kind").unwrap()..src.find("pub fn excludable").unwrap()];
+        let mut kinds = std::collections::BTreeSet::new();
+        for group in ["Kiln", "Settings", "Listings", "Mods"] {
+            for part in body.split(&format!("({group}, \"")).skip(1) {
+                kinds.insert(part.split('"').next().unwrap());
+            }
+        }
+        kinds
+    };
+    let present: std::collections::BTreeSet<&str> = names.iter().map(|n| file_kind(n).1).collect();
+    let missing: Vec<&&str> = named.difference(&present).filter(|k| !NOT_IN_THE_RELAY_FIXTURE.iter().any(|(n, _)| n == *k)).collect();
+    assert!(missing.is_empty(), "add a file of each of these kinds to the fixture of this test (or to NOT_IN_THE_RELAY_FIXTURE with the reason): {missing:?}");
+
+    // the relay's own check, in node, on that zip
+    const RUN: &str = r#"import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [, check, zip] = process.argv;
+const { checkReportZip, ZipProblem } = await import(pathToFileURL(check).href);
+try {
+  const z = checkReportZip(fs.readFileSync(zip));
+  console.log(`relay zipcheck: ok (${z.files.length} files, ${z.size} bytes, ${z.uncompressed} unpacked)`);
+} catch (e) {
+  if (!(e instanceof ZipProblem)) throw e;
+  console.log(`relay zipcheck: REFUSED: ${e.problem}`);
+  process.exit(1);
+}"#;
+    let path = f.root.join("report.zip");
+    std::fs::write(&path, &zip).unwrap();
+    let out = std::process::Command::new("node").args(["--input-type=module", "-e", RUN]).arg(&check).arg(&path).output()
+        .expect("node runs the relay's zip check (KILNBOT_DIR is set, so node is needed)");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    eprint!("{said}");
+    assert!(out.status.success() && said.contains("relay zipcheck: ok"),
+        "the relay would refuse a report this launcher builds (players would read \"frostdev.io isn't answering\"): change the relay's zip check, or the report, before releasing: {said}");
+}

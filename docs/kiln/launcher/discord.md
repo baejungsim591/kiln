@@ -205,6 +205,15 @@ to a fake relay on 127.0.0.1, never to frostdev.io. A copy of the examples is
 relay's rules (unknown fields, queries, bodies on bodiless calls, content types, the session key's form, the uploads'
 parts: `testing::relay_rules`) and answers with the example's answer. Update the copy with the relay's file.
 
+The relay's zip check is tried on a real report too. `report::tests::a_real_report_passes_the_relays_zip_check` builds a
+report with the launcher's own builder from a fixture install that holds every kind of file a report carries (the mods'
+own logs and their `.log.old`, the overlay start guard, the game's GPU lines, XHL-Core's host log, Greeneye's files, the
+launcher's logs) and runs the kilnbot repository's `relay/zipcheck.mjs` on its zip with node. `KILNBOT_DIR` is the kilnbot
+checkout; without it the test prints that it was skipped and passes. `tools/check.sh` runs it as its optional `relay` stage
+when `KILNBOT_DIR` is set, and the release integration sets it. A new kind of file in a report must be added to the
+fixture (the test names the kinds `file_kind` knows that it lacks), and the relay's check must take it first: the
+relay refused every report from 12-06 to 12-07 for want of that, and the launcher said "frostdev.io isn't answering".
+
 **Base address:** `https://frostdev.io/kiln/relay`. It is a setting (`relay` in `<data>/community.json`); only https on
 frostdev.io or one of its subdomains is used, so a staging relay can be tried and the session key never goes to
 another site. Debug builds can send the same requests in plain HTTP to a relay on this machine with
