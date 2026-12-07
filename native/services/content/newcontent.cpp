@@ -50,6 +50,7 @@
 #include "barber.h"
 #include "bootpack_internal.h"
 #include "boot_text_undo.h"
+#include "code_frontend.h"  // gate-writes-loops: the menu hook's reads land no Gate write (codefront::Look)
 #include "content.h"
 #include "menulayout.h"  // kiln.stationmenus: station menu layouts and the own workshops' trees (own_build)
 #include "nlohmann/json.hpp"
@@ -3041,6 +3042,7 @@ void menu_sync(const WorldState& ws) {
         if (kiln_recipes.count(id)) continue;  // a Kiln subcategory lists it (kiln.craftmenu)
         DefPtr def;
         {
+            const codefront::Look look;  // gate-writes-loops (F5): the menu hook reads definitions only; Post lands what waits
             std::lock_guard lock(store_mutex());
             for (const DefPtr& d : g_defs)
                 if (d->kind == KILN_CONTENT_RECIPES && d->id == id) def = d;
@@ -3075,6 +3077,7 @@ void menu_sync(const WorldState& ws) {
         {
             std::string like;
             {
+                const codefront::Look look;  // gate-writes-loops (F5)
                 std::lock_guard lock(store_mutex());
                 for (const DefPtr& d : g_defs)
                     if (d->kind == KILN_CONTENT_ITEMS && d->id == my_item) like = d->base;
@@ -3743,6 +3746,7 @@ int32_t shown_workshop(int32_t workshop, bool say) {
         uint32_t w = 0;
         if (rdv(wss.data + i * 4ull, w) && w == static_cast<uint32_t>(workshop)) return workshop;  // the menu has it
     }
+    const codefront::Look look;  // gate-writes-loops (F5): the menu hook reads definitions only; Post lands what waits
     std::lock_guard lock(store_mutex());
     for (const DefPtr& d : g_defs) {
         if (d->kind != KILN_CONTENT_RECIPES || !d->menu_workshop || d->station.rfind("workshop:", 0) != 0) continue;
