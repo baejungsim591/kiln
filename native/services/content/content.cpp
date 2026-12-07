@@ -859,7 +859,7 @@ KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr 
         if (!value.is_null() && f->bytes <= 8 && encode(*f, *v, bytes, &ewhy)) {
             const KilnContentValue cv = *v;
             auto fallback = [owner, kind, id, p, cv, mod](const std::string& why) { gate_fallback(owner, kind, id, p, cv, mod, why); };
-            if (codefront::defer(owner, mod, gate_registry(kind), e.name, p, value, std::move(fallback), &gwhy)) {
+            if (codefront::defer(owner, mod, gate_registry(kind), e.name, p, value, codefront::Spot{f->offset, f->bytes}, std::move(fallback), &gwhy)) {
                 g_modified_stale = true;
                 return KILN_OK;
             }

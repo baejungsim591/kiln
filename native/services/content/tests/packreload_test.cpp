@@ -448,10 +448,12 @@ struct Wait {
     std::string entry;
     int64_t value = 0;
     Fallback fallback;
+    Spot spot;
 };
 std::vector<Wait> waiting;
 int settles = 0, sets = 0;
 bool refuse = false;
+bool layered = false;  // gate-writes-loops: a landing puts the owner's layer in the store (a registry turn's), not bare memory
 void land() {
     if (waiting.empty()) return;
     store_settle_due(false);
@@ -459,7 +461,11 @@ void land() {
     ++settles;
     for (Wait& w : waiting)
         if (refuse) w.fallback("test: the registry refused it");
-        else if (const Entry* e = reg(KILN_CONTENT_ITEMS).lookup(w.entry)) fake::write32(e->addr, static_cast<uint32_t>(w.value));
+        else if (const Entry* e = reg(KILN_CONTENT_ITEMS).lookup(w.entry); e && !layered) fake::write32(e->addr, static_cast<uint32_t>(w.value));
+        else if (e) {
+            const uint32_t x = static_cast<uint32_t>(w.value);
+            store_put(kWriter, stack_seq(1), KILN_CONTENT_ITEMS, e->id, 0, -1, e->addr + w.spot.offset, 4, reinterpret_cast<const uint8_t*>(&x), "gate");
+        }
     waiting.clear();
     std::string err;
     store_flush(&err);
@@ -481,16 +487,26 @@ void forget(KilnOwner) {}
 void ready(KilnOwner) {}
 bool set_field(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, std::string*) { return false; }
 size_t reset_fields(KilnOwner, const std::string&, const std::string&, const std::vector<std::string>&) { return 0; }
-bool defer(KilnOwner owner, const std::string&, const std::string&, const std::string& entry, const std::string&, const ojson& value, Fallback fallback,
-           std::string*) {
+bool defer(KilnOwner owner, const std::string&, const std::string&, const std::string& entry, const std::string&, const ojson& value, Spot spot,
+           Fallback fallback, std::string*) {
     if (owner != gatefake::kWriter) return false;
-    gatefake::waiting.push_back({entry, value.get<int64_t>(), std::move(fallback)});
+    gatefake::waiting.push_back({entry, value.get<int64_t>(), std::move(fallback), spot});
     store_settle_due(true, &settle);
     return true;
 }
 void flush(KilnOwner) { gatefake::land(); }
 void settle() {
-    if (tl_burst != gatefake::kWriter) gatefake::land();
+    if (!tl_look && tl_burst != gatefake::kWriter) gatefake::land();
+}
+// gate-writes-loops: as code_frontend.cpp's for one owner whose change is on top, writing fields no other binding reads: a read of
+// bytes of an entry a write waits on (any of them: bytes 0) lands what waits
+bool settle_read(const char* registry, const std::string& entry, uint32_t offset, uint32_t bytes) {
+    const bool sees = store_settle_due() && std::any_of(gatefake::waiting.begin(), gatefake::waiting.end(), [&](const gatefake::Wait& w) {
+        return registry && std::string(registry) == "items" && lower(w.entry) == lower(entry) &&
+               (!bytes || (w.spot.offset < offset + bytes && offset < w.spot.offset + w.spot.bytes));
+    });
+    if (sees) gatefake::land();
+    return sees;
 }
 }  // namespace codefront
 }  // namespace kc
@@ -1255,6 +1271,65 @@ void gate_writes_wait() {
     fs::remove_all(g_root);
 }
 
+// gate-writes-loops: Content's reads land only what they can see. A lookup (Count, EntryAt, Find) or a Get of another entry leaves
+// a Gate mod's writes waiting, so a loop that reads, then writes, entry by entry lands once (the step's Post); a lookup of the
+// written entry lands them first (its MODIFIED flag is right), and so do a Get of it and the stack guard's state.
+void gate_reads_wait() {
+    using namespace kc::codefront::gatefake;
+    setup();
+    pack_mods(R"([])");
+    world_load();
+    layered = true;
+    const int s0 = settles;
+    const uint32_t wood = fnv1a("Wood", 4), stone = fnv1a("Stone", 5);
+    const std::string p = "maxStackSize";
+    const KilnStr path{p.data(), p.size()};
+    const std::string sp = "Stone", wl = "wood";
+    KilnContentValue v{}, cur{};
+    v.type = KILN_CV_INT;
+    v.i = 500;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    KilnContentEntry e{};
+    e.size = sizeof e;
+    const bool looked = t_count(KILN_CONTENT_ITEMS) == 2 && t_entry_at(KILN_CONTENT_ITEMS, 1, &e) == KILN_OK && e.id == stone &&
+                        !(e.flags & KILN_CONTENT_MODIFIED) && t_find(KILN_CONTENT_ITEMS, KilnStr{sp.data(), sp.size()}, &e) == KILN_OK;
+    check(looked && settles == s0 && waiting.size() == 1,
+          "gate reads: Count and a lookup of another entry (EntryAt, Find) land nothing: " + std::to_string(settles - s0) + " landing(s)");
+    check(t_get(KILN_CONTENT_ITEMS, stone, path, &cur, nullptr) == KILN_OK && cur.i == 20 && settles == s0 && fake::read32(kWood) == 10,
+          "gate reads: a Get of another entry lands nothing (Stone 20; Wood still waits)");
+    check(t_entry_at(KILN_CONTENT_ITEMS, 0, &e) == KILN_OK && e.id == wood && (e.flags & KILN_CONTENT_MODIFIED) && settles == s0 + 1 &&
+              fake::read32(kWood) == 500,
+          "gate reads: a lookup of the written entry lands it first, and its MODIFIED flag says so");
+    v.i = 510;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    check(t_find(KILN_CONTENT_ITEMS, KilnStr{wl.data(), wl.size()}, &e) == KILN_OK && e.id == wood && settles == s0 + 2 && fake::read32(kWood) == 510,
+          "gate reads: a Find of it in another spelling lands it too");
+    v.i = 520;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    check(t_get(KILN_CONTENT_ITEMS, wood, path, &cur, nullptr) == KILN_OK && cur.i == 520 && settles == s0 + 3, "gate reads: a Get of it lands it (520)");
+    v.i = 530;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    uint8_t on = 0;
+    t_stack_guard(-1, &on);
+    check(settles == s0 + 4 && waiting.empty() && fake::read32(kWood) == 530, "gate reads: the stack guard's state lands what waits first (a raise turns it on)");
+    // a read-modify-write over the registry (e.MaxStack = e.MaxStack * 10 for each): every read comes before its entry's write
+    for (uint32_t i = 0; i < 2; ++i) {
+        KilnContentEntry x{};
+        x.size = sizeof x;
+        t_entry_at(KILN_CONTENT_ITEMS, i, &x);
+        t_get(KILN_CONTENT_ITEMS, x.id, path, &cur, nullptr);
+        v.i = cur.i * 10;
+        t_set(kWriter, KILN_CONTENT_ITEMS, x.id, path, &v);
+    }
+    check(settles == s0 + 4 && waiting.size() == 2 && fake::read32(kWood) == 530, "gate reads: a read-modify-write loop lands nothing while it runs");
+    on_post_settle(nullptr, nullptr);
+    check(settles == s0 + 5 && fake::read32(kWood) == 5300 && fake::read32(kStone) == 200, "gate reads: the step's Post lands the loop's writes at once");
+    layered = false;
+    world_reset(true, "is stopping");
+    reg(KILN_CONTENT_ITEMS) = Registry{};
+    fs::remove_all(g_root);
+}
+
 int main() {
     level_guard_cases();
     modified_follows_registry_layers();
@@ -1263,6 +1338,7 @@ int main() {
     gate_invalid_own_adds();
     gate_discovery_spellings();
     gate_writes_wait();
+    gate_reads_wait();
     run();
     if (failures) std::printf("packreload-test: %d check(s) FAILED\n", failures);
     else std::printf("packreload-test: all checks passed\n");

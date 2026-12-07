@@ -45,15 +45,40 @@ private:
 // What a deferred write ends as when the registry refuses it at the owner's turn: the old code band's write, with the reason (the
 // store's lock held; the caller flushes the store once after).
 using Fallback = std::function<void(const std::string& why)>;
+// gate-writes-loops: the bytes a deferred write lands on in its entry (the Content field's offset and size there)
+struct Spot {
+    uint32_t offset = 0, bytes = 0;
+};
 // As set, deferred to the owner's next turn. false + *why: not a registry edit (no Kiln field is the path one to one); the caller
 // writes the old code band now, as for set.
 bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
-           const ojson& value, Fallback fallback, std::string* why);
+           const ojson& value, Spot spot, Fallback fallback, std::string* why);
 // The owner's deferred writes land now, in one turn (0: every owner's). The world thread; any lock state.
 void flush(KilnOwner owner = 0);
 // The store's lock is about to be taken on a thread whose writes wait (StoreMutex::lock), or the step ends: every owner's but the
-// one writing now (tl_burst) lands.
+// one writing now (tl_burst) lands. Not under a Look.
 void settle();
+
+// gate-writes-loops: a loop that looks entries up or reads values between its writes (foreach over Content.Items, e.MaxStack =
+// e.MaxStack * 10) paid a registry turn per write again: each read's lock landed what waited. A Content read (kiln.content's
+// Count, EntryAt, Find, Get, Stacks; the drop-table hook) takes the store's lock under a Look, which lands nothing, then lands only
+// what it can see (settle_read; why it sees nothing else: code_frontend.cpp, above settle_read).
+inline thread_local bool tl_look = false;
+struct Look {
+    Look() : prev_(tl_look) { tl_look = true; }
+    ~Look() { tl_look = prev_; }
+    Look(const Look&) = delete;
+    Look& operator=(const Look&) = delete;
+
+private:
+    bool prev_;
+};
+// A Content read of one entry of registry ("items", "recipes", "loot"; nullptr: a registry no write waits on) by its Content
+// name, on the thread whose writes wait, the store's lock held or not: what waits lands first, all of it, when the read could
+// see any of it (a write to the bytes [offset, offset + bytes) of that entry; bytes 0: to any of the entry, its MODIFIED flag
+// and stacks), or anything of it could change another entry (a field another field's binding reads, an owner whose change is
+// not the last one composed, more than one owner waiting). true: it landed (what the caller found may have changed).
+bool settle_read(const char* registry, const std::string& entry, uint32_t offset = 0, uint32_t bytes = 0);
 
 // The owner's mod is built for the Gate (*mod: its id). false: generation 0, or an owner bound to no mod (Kiln's own).
 bool gate_owner(KilnOwner owner, std::string* mod);

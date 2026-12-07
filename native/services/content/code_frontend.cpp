@@ -254,7 +254,7 @@ bool set(KilnOwner owner, const std::string& mod, const std::string& registry, c
 }
 
 bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
-           const ojson& value, Fallback fallback, std::string* why) {
+           const ojson& value, Spot, Fallback fallback, std::string* why) {
     const Burst burst(owner);  // the store's lock below: its own writes keep waiting (another owner's land first)
     std::string field;
     json kiln;
@@ -276,6 +276,9 @@ void flush(KilnOwner owner) { land_all(owner, 0); }
 void settle() {
     if (!tl_landing && store_settle_due()) land_all(0, tl_burst);
 }
+
+// gate-writes-loops (stand-in, red first): a read lands what waits at the store's lock as before
+bool settle_read(const char*, const std::string&, uint32_t, uint32_t) { return false; }
 
 bool reset(KilnOwner owner, const std::string& registry, const std::string& entry, const std::string& path) {
     std::string field, why;

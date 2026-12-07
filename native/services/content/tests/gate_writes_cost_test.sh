@@ -3,7 +3,8 @@
 # fix-gate-writes: what n per-entry Content writes of a mod built for the Gate cost the registry (time, registry turns, edits
 # serialized), registry_live_test.cpp's gate_writes_cost case built at -O2 without sanitizers, as the release is. Prints the
 # numbers; checks nothing (the sanitizer build of registry_live_test.sh checks the turn counts). No game process.
-#   KILN_OUT=<build dir> KILN_GATE_COST_N=100,1000,3000 native/services/content/tests/gate_writes_cost_test.sh
+# gate-writes-loops: and the same writes made by a loop that reads each entry first (EntryAt, Get, then Set), gate_writes_read_loop.
+#   KILN_OUT=<build dir> KILN_GATE_COST_N=100,1000,3000 KILN_GATE_LOOP_N=300,1000,3000 native/services/content/tests/gate_writes_cost_test.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 : "${KILN_OUT:?set KILN_OUT}"
@@ -18,3 +19,4 @@ g++ -std=c++20 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-missing-field-init
     "$here/../registry/formulas.cpp" "$here/../registry/regmap.cpp" "$here/../registry/report.cpp" "$here/../registry/live_table.cpp" "$here/../code_frontend.cpp" \
     -Wl,--gc-sections -o "$out/gate-writes-cost-test"
 KILN_GATE_COST_N=${KILN_GATE_COST_N:-100,1000,3000} KILN_TEST_ONLY="fix-gate-writes gate_writes_cost" "$out/gate-writes-cost-test" 2>/dev/null
+KILN_GATE_LOOP_N=${KILN_GATE_LOOP_N:-300,1000,3000} KILN_TEST_ONLY="gate-writes-loops gate_writes_read_loop" "$out/gate-writes-cost-test" 2>/dev/null

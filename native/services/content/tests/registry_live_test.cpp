@@ -1946,10 +1946,15 @@ std::map<std::string, std::string> g_fell;
 codefront::Fallback fell(const std::string& entry) {
     return [entry](const std::string& why) { g_fell[entry] = why; };
 }
+// the bytes of an items field in its entry (kiln.content's t_set hands them with the write)
+codefront::Spot spot_of(const std::string& path) {
+    const Field* f = g_regs[KILN_CONTENT_ITEMS].schema.find(path);
+    return f ? codefront::Spot{f->offset, f->bytes} : codefront::Spot{};
+}
 bool put(KilnOwner owner, const std::string& entry, int64_t v, const std::string& path = "maxStackSize") {
     std::string why;
     const codefront::Burst burst(owner);  // as kiln.content's t_set
-    return codefront::defer(owner, owner == 77 ? "change" : "other", "items", entry, path, codefront::ojson(v), fell(entry), &why);
+    return codefront::defer(owner, owner == 77 ? "change" : "other", "items", entry, path, codefront::ojson(v), spot_of(path), fell(entry), &why);
 }
 
 // KILN_GATE_COST_N="100,1000,3000" (gate_writes_cost_test.sh, -O2): the numbers for the report; no checks.
@@ -2118,7 +2123,7 @@ void gate_writes_client_only_skip() {
     std::string why;
     const auto rarity = [&](size_t i) {
         const codefront::Burst burst(77);  // as kiln.content's t_set
-        return codefront::defer(77, "change", "items", bench_name(i), "rarity", codefront::ojson("Epic"), fell(bench_name(i)), &why);
+        return codefront::defer(77, "change", "items", bench_name(i), "rarity", codefront::ojson("Epic"), spot_of("rarity"), fell(bench_name(i)), &why);
     };
     const auto fallen = [] {
         std::string s;
@@ -2523,6 +2528,133 @@ void prepared_level_bounds() {
               }), "a prepared level edit's diagnostic never names the stack guard");
     }
     g_level_ok = true;
+}
+
+// gate-writes-loops: a Content read as kiln.content makes one (t_get, t_entry_at, t_find): the store's lock under a Look, which lands
+// nothing, then what of the waiting writes the read can see (settle_read): the bytes [offset, offset + bytes) of the entry, or any
+// of it (bytes 0: a lookup's MODIFIED flag). true: it landed.
+bool content_read(const std::string& entry, uint32_t offset = 0, uint32_t bytes = 0) {
+    std::unique_lock<StoreMutex> lock;
+    {
+        const codefront::Look look;
+        lock = std::unique_lock<StoreMutex>(store_mutex());
+    }
+    return codefront::settle_read("items", entry, offset, bytes);
+}
+
+// gate-writes-loops: the review's cost case (review-gate-writes F4): a loop that reads each entry before it writes it (foreach over
+// Content.Items: EntryAt, then Get, then Set) took a registry turn per write, n turns over every edit so far (3,000 writes: 80 s).
+// A read lands only what it can see, and none of the loop's writes is of an entry it reads before writing it: one turn.
+// KILN_GATE_LOOP_N="300,1000,3000" (gate_writes_cost_test.sh, -O2): the numbers for the report, no checks.
+void gate_writes_read_loop() {
+    const char* list = std::getenv("KILN_GATE_LOOP_N");
+    const std::string ns = list && *list ? list : "300";
+    for (size_t at_ = 0; at_ < ns.size();) {
+        const size_t comma = ns.find(',', at_);
+        const size_t n = std::stoul(ns.substr(at_, comma - at_));
+        at_ = comma == std::string::npos ? ns.size() : comma + 1;
+        bench_world(n);
+        g_fell.clear();
+        GateCost cost;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (size_t i = 0; i < n; ++i) {
+            content_read(bench_name(i));        // EntryAt: the entry, its MODIFIED flag
+            content_read(bench_name(i), 0, 4);  // Get("maxStackSize")
+            put(77, bench_name(i), bench_at(i) * 10 + i % 50);
+            cost.look(77);
+        }
+        codefront::flush(77);  // the step's Post
+        cost.look(77);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        size_t landed = 0;
+        for (size_t i = 0; i < n; ++i) landed += bench_at(i) == 100 + i % 50;
+        std::printf("gate reads-then-writes n=%zu: %.1f ms, %zu registry turn(s), %zu edit(s) serialized, %zu to the code band, %zu landed\n", n, ms,
+                    cost.turns, cost.edits, g_fell.size(), landed);
+        if (!list)
+            check(cost.turns == 1 && cost.edits == n && landed == n && g_fell.empty(),
+                  "a loop that reads each entry, then writes it: " + std::to_string(cost.turns) + " turn(s), " + std::to_string(cost.edits) + " edit(s), " +
+                      std::to_string(landed) + " of " + std::to_string(n) + " landed");
+        codefront::forget(77);
+    }
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// gate-writes-loops: what a read lands. A Get of the written field and a lookup of the written entry (its MODIFIED flag) land the
+// write first; a read of another entry or of another field does not. A write that can change another entry lands at any read: a
+// field another field's binding reads (the power and armor formulas read itemLevelRange.minLevel), and an owner whose change is not
+// the last one composed (its turn puts its earlier edits on top again, above another owner's change).
+void gate_writes_reads_see() {
+    bench_world(8);  // (16 bytes apart: entry i's itemLevelRange.minLevel is entry i+1's maxStackSize; entry 7's has no neighbour)
+    g_fell.clear();
+    put(77, bench_name(0), 100);
+    const bool same = content_read(bench_name(0), 0, 4);
+    check(same && bench_at(0) == 100, "read-after-write: a Get of the written field lands it first (100): " + std::to_string(bench_at(0)));
+    put(77, bench_name(1), 101);
+    const bool other = content_read(bench_name(2), 0, 4), field = content_read(bench_name(1), 4, 4);
+    check(!other && !field && bench_at(1) == 10, "a Get of another entry, or of another field of the written one, lands nothing: " + std::to_string(bench_at(1)));
+    const bool looked = content_read(bench_name(1));
+    check(looked && bench_at(1) == 101, "a lookup of the written entry (EntryAt, Find: its MODIFIED flag) lands it: " + std::to_string(bench_at(1)));
+    put(77, bench_name(3), 103);
+    size_t landings = 0;
+    for (size_t i = 0; i < 8; ++i) landings += content_read(bench_name(i));
+    check(landings == 1 && bench_at(3) == 103, "enumerating after a write lands once, at the written entry: " + std::to_string(landings) + " landing(s)");
+    put(77, bench_name(7), 3, "itemLevelRange.minLevel");  // refused at its turn (the base never read it): the code band then
+    const bool linked = content_read(bench_name(5), 0, 4);
+    check(linked && g_fell.count(bench_name(7)), "a write of a formula's input (levels.min) lands at a read of any entry");
+    std::string why;
+    const bool held = codefront::set(77, "change", "items", bench_name(6), "maxStackSize", codefront::ojson{{"mul", 2}}, &why) &&
+                      codefront::set(78, "other", "items", bench_name(6), "maxStackSize", codefront::ojson(100), &why);
+    put(77, bench_name(5), 55);
+    const bool below = bench_at(6) == 100 && content_read(bench_name(6), 0, 4);
+    check(held && below && bench_at(6) == 200 && bench_at(5) == 55,
+          "an owner under another's change: its write lands at a read of any entry, its mul on top again (100 x2): " + std::to_string(bench_at(6)) + " " + why);
+    put(77, bench_name(5), 56);
+    const bool on_top = content_read(bench_name(6), 0, 4);
+    check(!on_top && bench_at(5) == 55, "its change the last one again, a read of another entry lands nothing");
+    codefront::flush();
+    codefront::forget(77), codefront::forget(78);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// gate-writes-loops: a dependency between entries, for real. Another mod's change holds Sword_T2's level minimum (5) and Wood's max
+// stack (999); a Gate mod's waiting write lowers Sword_T2's level maximum below that minimum (4). Its turn checks both bounds
+// together (save_check), the other mod's binding fails, and its change leaves whole (reject_unbound_changes), Wood's 999 with it.
+// A read of Wood, which no write waits on, lands the write first and sees the game's 10, as each write's own turn showed.
+void gate_writes_level_bound_dependency() {
+    world();
+    g_files.clear();
+    g_generations = {{"change", 1}, {"other", 1}};
+    g_stage_extra = [](RegistryLive& in) {
+        for (auto& entry : in.base.registries["items"])
+            if (entry.id == "game:sword_t2")
+                entry.fields["levels.min"] = registry::Value::integer(10), entry.fields["levels.max"] = registry::Value::integer(15);
+        in.decoded.insert({"items.levels.min", "items.levels.max"});
+    };
+    stage({});
+    registry_live_world_begin();
+    apply_registry_files({});
+    registry::stage::LiveTableEnv env;
+    env.bound_mod = &two_bound_mods;
+    env.generation = [] { return uint64_t(1); };
+    registry::stage::live_table(env);
+    g_registry_level_guard = &fake_level_guard;
+    g_level_ok = true;
+    g_fell.clear();
+    std::string why;
+    const bool held = codefront::set(78, "other", "items", "Sword_T2", "itemLevelRange.minLevel", codefront::ojson(5), &why) &&
+                      codefront::set(78, "other", "items", "Material_T1_Wood_Logs", "maxStackSize", codefront::ojson(999), &why);
+    check(held && at<uint32_t>(SWORD_AT + 0x10) == 5 && at<uint32_t>(WOOD_AT) == 999, "the other mod's change: Sword_T2 levels 5..15, Wood 999 " + why);
+    put(77, "Sword_T2", 4, "itemLevelRange.maxLevel");
+    const uint32_t before = at<uint32_t>(WOOD_AT);
+    const bool landed = content_read("Material_T1_Wood_Logs", 0, 4);
+    check(before == 999 && landed && at<uint32_t>(WOOD_AT) == 10,
+          "a read of Wood lands the level write: the other change left whole, Wood is the game's 10: " + std::to_string(before) + " -> " +
+              std::to_string(at<uint32_t>(WOOD_AT)));
+    codefront::forget(77), codefront::forget(78);
+    g_generations.clear();
+    g_stage_extra = {};
 }
 
 // J3c 2: a replayed package's live saves check at the world's load refuses the package whole, never one field of it: its
@@ -3374,6 +3506,9 @@ int main() {
         {"fix-gate-writes gate_writes_cost", gate_writes_cost},
         {"review-gate-writes gate_writes_before_a_transaction", gate_writes_before_a_transaction},
         {"review-gate-writes gate_writes_client_only_skip", gate_writes_client_only_skip},
+        {"gate-writes-loops gate_writes_read_loop", gate_writes_read_loop},
+        {"gate-writes-loops gate_writes_reads_see", gate_writes_reads_see},
+        {"gate-writes-loops gate_writes_level_bound_dependency", gate_writes_level_bound_dependency},
         {"callback_order_survives_reloads", callback_order_survives_reloads},
         {"live_recipe_report", live_recipe_report},
         {"live_formula_report", live_formula_report},
