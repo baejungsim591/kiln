@@ -82,8 +82,6 @@ struct Engine {
 // The service's availability as the host decided it.
 enum class State { waiting, on, off };
 
-// One drawing call of the map (main thread): the scope the game drew in (the widget), its numbers, the view the frame
-// shows, the screen, the UI frame and the two sub-layers (sigdb's map/layer.below_fog and map/layer.fog).
 // What one draw pass did, for kiln.map's draw-pass trace (ui_map_layers.cpp): the host passes one only while the trace is
 // on (DrawPass::stats), so a normal frame counts nothing.
 struct DrawStats {
@@ -97,6 +95,8 @@ struct DrawStats {
     double pixels_per_metre = 0;
 };
 
+// One drawing call of the map (main thread): the scope the game drew in (the widget), its numbers, the view the frame
+// shows, the screen, the UI frame and the two sub-layers (sigdb's map/layer.below_fog and map/layer.fog).
 struct DrawPass {
     const void* widget = nullptr;
     ViewNumbers numbers;
