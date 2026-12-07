@@ -532,7 +532,7 @@ internal sealed class Manifest
     internal const string JoinCodeWarning = "\"joinEffects\".\"changes\" has a value that is not one of characters, world (ignored)";
 
     /// <summary>The warning for a <c>"joinEffects"."description"</c> that is not read (the mod still declares what it changes).</summary>
-    internal const string JoinDescriptionWarning = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
+    internal const string JoinDescriptionWarning = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters with no control or text-direction characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
 
     /// <summary>A language tag of <c>"joinEffects"."description"</c>: 2 or 3 letters, then <c>-</c> and 2 to 8 letters or digits, repeated.</summary>
     internal static bool IsLanguageTag(string tag)
@@ -542,7 +542,15 @@ internal sealed class Manifest
         return parts.Skip(1).All(p => p.Length is >= 2 and <= 8 && p.All(char.IsAsciiLetterOrDigit));
     }
 
-    private static bool JoinTextOk(string s) => !s.All(c => c is ' ' or '\t' or '\r' or '\n') && s.Length <= MaxJoinText;
+    /// <summary>A character <c>"joinEffects"."description"</c> may not hold (kiln_manage's manifest.rs is_join_text_bad has the same
+    /// set): a control character other than tab and line breaks, a text-direction embedding, override or isolate (U+202A-202E,
+    /// U+2066-2069: they would turn the launcher's own words around them), and U+FFFD (where the file's text is broken).</summary>
+    internal static bool IsJoinTextBad(char c) =>
+        c is (>= '\u0000' and <= '\u0008') or '\u000B' or '\u000C' or (>= '\u000E' and <= '\u001F') or (>= '\u007F' and <= '\u009F')
+            or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\uFFFD';
+
+    private static bool JoinTextOk(string s) =>
+        !s.All(c => c is ' ' or '\t' or '\r' or '\n') && s.Length <= MaxJoinText && !s.Any(IsJoinTextBad);
 
     private static string? TextOf(JsonElement e)
     {
@@ -601,8 +609,17 @@ internal sealed class Manifest
         foreach (var p in d.EnumerateObject())
         {
             if (++count > MaxJoinLanguages) return false;
-            if (!IsLanguageTag(p.Name) || TextOf(p.Value) is not { } text || !JoinTextOk(text)) return false;
-            into[p.Name] = text;
+            string tag;
+            try
+            {
+                tag = p.Name;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;  // a name that is no text (half a surrogate pair): not a language tag
+            }
+            if (!IsLanguageTag(tag) || TextOf(p.Value) is not { } text || !JoinTextOk(text)) return false;
+            into[tag] = text;
         }
         return into.ContainsKey("en");
     }

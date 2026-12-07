@@ -26,7 +26,7 @@
       "tests": null,
       "kilnBuild": null,
       "warnings": [
-        "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text"
+        "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters with no control or text-direction characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text"
       ],
       "joinEffects": {
         "changes": [

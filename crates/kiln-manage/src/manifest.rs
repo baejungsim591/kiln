@@ -472,7 +472,7 @@ pub fn join_effects_warning(why: &str) -> String {
 pub const JOIN_CODE_WARNING: &str = "\"joinEffects\".\"changes\" has a value that is not one of characters, world (ignored)";
 
 /// The warning for a `"joinEffects"."description"` that is not read (the mod still declares what it changes).
-pub const JOIN_DESCRIPTION_WARNING: &str = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
+pub const JOIN_DESCRIPTION_WARNING: &str = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters with no control or text-direction characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
 
 fn blank(s: &str) -> bool {
     s.chars().all(|c| matches!(c, ' ' | '\t' | '\r' | '\n'))
@@ -486,8 +486,16 @@ pub fn is_language_tag(tag: &str) -> bool {
         && parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+/// A character `"joinEffects"."description"` may not hold (Manifest.cs IsJoinTextBad has the same set): a control character
+/// other than tab and line breaks, a text-direction embedding, override or isolate (U+202A-202E, U+2066-2069: they would
+/// turn the launcher's own words around them), and U+FFFD (where the file's text is broken: half a surrogate pair,
+/// which Kiln.Host does not read as text at all, or bytes that are not UTF-8).
+pub fn is_join_text_bad(c: char) -> bool {
+    matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{7f}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{fffd}')
+}
+
 fn join_text_ok(s: &str) -> bool {
-    !blank(s) && s.encode_utf16().count() <= MAX_JOIN_TEXT
+    !blank(s) && s.encode_utf16().count() <= MAX_JOIN_TEXT && !s.chars().any(is_join_text_bad)
 }
 
 /// `"joinEffects"."description"`: a text (the English one) or an object of language tag to text with an `en`. Absent or
@@ -1888,6 +1896,20 @@ mod tests {
         assert_eq!(m.entry_assembly, "");
         assert!(parse_kiln(r#"{"id": "n", "version": "1", "apiVersion": "0.2", "entryAssembly": ""}"#).is_err());
         assert!(parse_kiln(r#"{"id": "n", "version": "1", "apiVersion": "0.2", "entryAssembly": "n.dll"}"#).is_ok());
+    }
+
+    /// Half a surrogate pair in a `"joinEffects"` description or its language tag (kiln lint refuses such a file as JSON,
+    /// KL001, so this is not a shared fixture; ManifestTests.Join_effects_with_half_a_surrogate_pair is the C# side): the
+    /// description is not read, with its warning, and the declaration stays.
+    #[test]
+    fn join_effects_with_half_a_surrogate_pair_drop_the_description() {
+        for je in [r#"{"changes":["characters"],"description":"Wards \uD800 everyone."}"#, r#"{"changes":["characters"],"description":{"en":"Wards.","\uD800":"x"}}"#] {
+            let m = parse_kiln(&format!(r#"{{"id":"m","version":"1.2.0","apiVersion":"0.2","entryAssembly":"M.dll","joinEffects":{je}}}"#)).unwrap();
+            let join = m.join_effects.expect(je);
+            assert_eq!(join.changes, ["characters"], "{je}");
+            assert!(join.description.is_empty(), "{je}");
+            assert_eq!(m.warnings, [JOIN_DESCRIPTION_WARNING], "{je}");
+        }
     }
 
     #[test]

@@ -66,7 +66,7 @@ warning. Only explicit older `native.json` build lists or Flame build keys witho
 by hand (a different hand-written time is KILN003); invalid times are ignored with a warning (KL103).
 `joinEffects` (dev.32.26+): declare it when the mod writes into every character that joins, or changes the world then.
 `changes` lists `characters` and/or `world`; `description` is the text the launcher's server asks show (a plain text is
-English, or an object of language tag to text with an `en`; 1 to 1000 characters each). Read before the launcher's
+English, or an object of language tag to text with an `en`; 1 to 1000 characters each, no control or text-direction characters). Read before the launcher's
 built-in list (Kindred Flame); never a reason to refuse a mod (an unreadable value is ignored with a warning, KL103).
 Kiln.Sdk has no property for it: keep your own `kiln.mod.json`.
 `writes`: Kiln.Sdk adds the types your code passes to `World.Write` / `World.Update`; list by hand what `WriteField` and

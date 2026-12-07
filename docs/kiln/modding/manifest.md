@@ -146,7 +146,9 @@ the asks before a mod goes onto a server say it first, in the mod's own words, a
   the key is not read.
 - **`description`** is a text, or an object of language tag (`en`, `de`, `pt-BR`: 2 or 3 letters, then `-` and parts of
   2 to 8 letters or digits) to text, with an `en` text. 1 to 1000 characters each, at most 40 languages, plain text
-  (the launcher shows it as text, no markup). The ask shows the language of the launcher (`pt-BR`, then `pt`), else the
+  (the launcher shows it as text, no markup). Tabs and line breaks are fine; other control characters, the
+  text-direction embeddings, overrides and isolates (U+202A-202E, U+2066-2069) and U+FFFD (broken text, such as half a
+  surrogate pair) are not. The ask shows the language of the launcher (`pt-BR`, then `pt`), else the
   `en` text. Without a description the ask says only that the mod changes characters (or the world) when players join.
   A description that breaks a rule is dropped as a whole, with a warning; the declaration stays.
 - **It asks nothing of the mod's code**: it does not change what the mod does, and the mod loads the same without it.
