@@ -91,7 +91,9 @@ public static class Peers
     internal static PeerSelector RemapByDefault { get; } = new("peers the item remap covers by default",
         static p => !p.Local && !HasContent(p) && !(p.Kiln && RemapExempt(p.Peer!)));
 
-    private static bool RemapExempt(NetPeer p) => ItemRemap.KilnClientsSeeMissingItems() && ShowsMissing(p);
+    // the report first: the valve reads replication.json's time stamp, which this selector (evaluated every step) only needs for a
+    // client that reported
+    private static bool RemapExempt(NetPeer p) => ShowsMissing(p) && ItemRemap.KilnClientsSeeMissingItems();
 
     /// <summary>The client reported that it shows the items it lacks as the null item (Kiln.Content's report): replaced by tests.</summary>
     internal static Func<NetPeer, bool> ShowsMissing = static p =>
