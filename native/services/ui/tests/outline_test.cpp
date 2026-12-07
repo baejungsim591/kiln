@@ -324,6 +324,71 @@ int main() {
         h.force = KILN_ERR_NOT_FOUND;
         kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
         check(sh.state == KILN_RENDER_SHAPE_UNREADABLE && faulted, "memory: a refused read is the faulted answer the stage turns shapes off on");
+
+        // review-outline-read: a strict frame budget (kiln.json gate.frameBudget.hard) refuses a read the way unreadable
+        // memory does; kiln.gate's lease tells the two apart, and a spent budget never turns shapes off
+        struct Gate {
+            KilnGateApi api{};
+            uint32_t left = 0;
+            KilnResult open = KILN_OK;
+            int opens = 0, closes = 0;
+            KilnOwner owner = 0;
+            uint32_t world = 99;
+        };
+        static Gate g;
+        g = Gate{};
+        g.api.header.size = sizeof g.api;
+        g.api.header.version = KILN_GATE_VERSION;
+        g.api.frame_open = [](KilnOwner o, uint32_t wk, KilnGateFrame* f) -> KilnResult {
+            ++g.opens, g.owner = o, g.world = wk;
+            if (g.open != KILN_OK) return g.open;
+            *f = KilnGateFrame{};
+            f->size = sizeof *f, f->world_kind = wk, f->reads_left = g.left;
+            return KILN_OK;
+        };
+        g.api.frame_close = [](KilnGateFrame*) { ++g.closes; };
+        check(kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT) && g.opens == 1 && g.closes == 1 && g.owner == 77 &&
+                  g.world == KILN_WORLD_CLIENT,
+              "budget: no reads left in this step is a spent budget (the lease is closed again)");
+        g.left = 3;
+        check(!kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT), "budget: reads left: the refusal was the memory's");
+        g.left = 0, g.open = KILN_ERR_WRONG_THREAD;
+        check(!kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT) && g.closes == 2,
+              "budget: a lease kiln.gate does not open (another thread, a revoked owner) is not a spent budget");
+        KilnGateApi short_gate = g.api;
+        short_gate.header.size = offsetof(KilnGateApi, frame_open);
+        g.open = KILN_OK;
+        const int opens = g.opens;
+        check(!kout::budget_spent(nullptr, 77, KILN_WORLD_CLIENT) && !kout::budget_spent(&short_gate, 77, KILN_WORLD_CLIENT) &&
+                  g.opens == opens,
+              "budget: no kiln.gate, or a table without leases: not a spent budget (and nothing is asked)");
+
+        // the stage's answer to a spent budget: the shapes it read this step, the last step's for the ones it did not read
+        World w;
+        w.models[1001] = w.r.make(7);
+        w.models[1002] = w.r.make(8);
+        w.book.add(11, 1001, opts(gold, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 1);
+        w.book.add(11, 1002, opts(gold, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 2);
+        w.step();
+        kout::Shape a = sh, b = sh;
+        a.state = b.state = KILN_RENDER_SHAPE_OK;
+        a.head = b.head = cache.head;
+        a.step = 1, b.step = 1;
+        std::unordered_map<KilnEntity, kout::Shape> both{{1001, a}, {1002, b}};
+        w.book.set_shapes(both);
+        a.step = 2;
+        w.book.set_shapes({{1001, a}}, true);
+        KilnRenderOutlineShape o1{}, o2{};
+        o1.size = o2.size = sizeof o1;
+        o1.state = o2.state = KILN_RENDER_SHAPE_NONE;
+        check(w.book.shape(1, &o1, nullptr, 0, false) == KILN_OK && o1.state == KILN_RENDER_SHAPE_OK && o1.step == 2 &&
+                  w.book.shape(2, &o2, nullptr, 0, false) == KILN_OK && o2.state == KILN_RENDER_SHAPE_OK && o2.step == 1,
+              "budget: a step cut short keeps the last step's shape for an outline it did not read");
+        w.book.set_shapes({{1001, a}});
+        o2 = KilnRenderOutlineShape{};
+        o2.size = sizeof o2, o2.state = KILN_RENDER_SHAPE_NONE;
+        check(w.book.shape(2, &o2, nullptr, 0, false) == KILN_OK && o2.state == KILN_RENDER_SHAPE_NONE,
+              "budget: a whole step still drops the shapes it did not read");
     }
     // ---- one mod, one chest: shown, then removed and given back ----
     {

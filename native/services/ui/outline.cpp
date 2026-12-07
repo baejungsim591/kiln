@@ -65,6 +65,9 @@ kout::ShapeLayout g_shape_layout;
 bool g_shape_sigdb = false;
 std::atomic<int> g_shape_phase{0};  // 0 not resolved yet, 1 ready, 2 off (g_shape_detail says why)
 const KilnHooksApi* g_read_hooks = nullptr;  // kiln.hooks, for the shape reads (set with g_shape_phase 1)
+const KilnGateApi* g_read_gate = nullptr;    // kiln.gate, whether a refused read was the frame budget (may be null)
+std::atomic<bool> g_shape_budget{false};     // a step's shape reads were cut short by the frame budget (main logs it once)
+bool g_shape_budget_logged = false;          // main thread
 std::mutex g_shape_mu;              // resolving, g_shape_detail
 std::string g_shape_detail = "the game's model instances are not found on this build (feature ui.world_outline.mesh off)";
 struct Heads {
@@ -208,6 +211,7 @@ bool shapes_ready() {
         return false;
     }
     g_read_hooks = hooks;
+    g_read_gate = static_cast<const KilnGateApi*>(g_api->service(ks(KILN_GATE_SERVICE), KILN_GATE_VERSION));
     using kiln::game_enum::field;
     kout::ShapeLayout& l = g_shape_layout;
     uint64_t off = 0, pos = 0, rot = 0, scl = 0;
@@ -269,6 +273,13 @@ void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<u
         kout::Shape sh;
         bool copied = false;
         if (!faulted) kout::read_shape(mem, g_shape_layout, reinterpret_cast<uintptr_t>(inst), heads->entries[t.entity], sh, &copied, &faulted);
+        if (faulted && kout::budget_spent(g_read_gate, g_owner, KILN_WORLD_CLIENT)) {
+            // kiln.ui's frame-read budget, made strict by the operator, is spent: not the memory's fault. This step keeps
+            // what it read and the last step's shapes of the rest; shapes stay on (review-outline-read)
+            g_shape_budget.store(true, std::memory_order_relaxed);
+            g_book.set_shapes(std::move(shapes), true);
+            return;
+        }
         if (faulted) {
             g_shape_phase.store(2);  // outline_shape answers OFF immediately; main publishes the reason next Pre
             g_shape_fault.store(true);
@@ -541,6 +552,11 @@ void KILN_CALL on_client_pre(const KilnTickInfo*, void*) {
     if (g_pre % 60 == 0)  // a mod's owner that was revoked (the mod unloaded without clearing)
         for (KilnOwner o : g_book.owners())
             if (g_api->post_world(o, KILN_WORLD_CLIENT, &noop, nullptr) == KILN_ERR_REVOKED) g_book.end_owner(o, KILN_RENDER_OUTLINE_OWNER);
+    if (g_shape_budget.exchange(false, std::memory_order_relaxed) && !g_shape_budget_logged) {
+        g_shape_budget_logged = true;
+        logf(KILN_LOG_INFO, "render: mesh silhouettes: kiln.ui's frame-read budget (kiln.json gate.frameBudget, strict) ran out "
+                            "in a step; the outlines it could not read keep their last shape (shown once)");
+    }
     if (g_shape_fault.exchange(false)) {
         const std::string why = "mesh silhouettes stopped after an invalid or faulting model-instance read";
         { std::lock_guard lk(g_shape_mu); g_shape_detail = why; }

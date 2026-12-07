@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "outline_core.h"
+#include "services/kiln_gate.h"
 #include "services/kiln_hooks.h"
 
 namespace kout {
@@ -30,5 +31,20 @@ struct OwnedMem final : MemIo {
         return hooks->read_owned(owner, at, out, n) == KILN_OK;
     }
 };
+
+// Whether kiln.gate says `owner`'s frame-read budget is spent in this step of `world` (the world's thread, asked after a
+// refused read). read_owned answers a strict budget's refusal (kiln.json gate.frameBudget.hard, never the default) as it
+// answers unreadable memory, and 0.2.0-dev.32.27 had no budget here: the stage turns shapes off for the memory only, and
+// a spent budget cuts the step short instead (review-outline-read). No kiln.gate, a table without leases, a lease it does
+// not open (another thread, a revoked owner): not spent, the refusal is the memory's.
+inline bool budget_spent(const KilnGateApi* g, KilnOwner owner, uint32_t world) {
+    if (!g || g->header.size < offsetof(KilnGateApi, frame_close) + sizeof(void*) || !g->frame_open || !g->frame_close) return false;
+    KilnGateFrame f{};
+    f.size = sizeof f;
+    if (g->frame_open(owner, world, &f) != KILN_OK) return false;
+    const bool spent = f.reads_left == 0;
+    g->frame_close(&f);
+    return spent;
+}
 
 }  // namespace kout
