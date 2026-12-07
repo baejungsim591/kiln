@@ -271,12 +271,12 @@
         {
           "symbol": "content/LocaLookup",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6616"
+          "at": "native/services/content/newcontent.cpp:6614"
         },
         {
           "symbol": "content/LocaRecord",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6617"
+          "at": "native/services/content/newcontent.cpp:6615"
         }
       ],
       "writes": [
@@ -289,17 +289,17 @@
           "constants": [
             "content/loca.special"
           ],
-          "at": "native/services/content/newcontent.cpp:4632"
+          "at": "native/services/content/newcontent.cpp:4630"
         }
       ],
       "api": [
         "Content.Text"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6593-6597",
-        "native/services/content/newcontent.cpp:6614-6618",
-        "native/services/content/newcontent.cpp:4611",
-        "native/services/content/newcontent.cpp:4632"
+        "native/services/content/newcontent.cpp:6591-6595",
+        "native/services/content/newcontent.cpp:6612-6616",
+        "native/services/content/newcontent.cpp:4609",
+        "native/services/content/newcontent.cpp:4630"
       ],
       "confidence": "checked"
     },
@@ -319,7 +319,7 @@
         "Content.Text"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6598-6600"
+        "native/services/content/newcontent.cpp:6596-6598"
       ],
       "confidence": "checked",
       "note": "reads the LocaPool's current language id (bounded 0x20..0x400) so the loca hooks pick a definition's text; the hooks themselves are content.loca's"
@@ -342,10 +342,10 @@
         "KilnContentApi.item_name"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6620-6642",
-        "native/services/content/newcontent.cpp:4981-4990",
-        "native/services/content/newcontent.cpp:5057-5064",
-        "native/services/content/newcontent.cpp:5097-5104"
+        "native/services/content/newcontent.cpp:6618-6640",
+        "native/services/content/newcontent.cpp:4979-4988",
+        "native/services/content/newcontent.cpp:5055-5062",
+        "native/services/content/newcontent.cpp:5095-5102"
       ],
       "confidence": "checked",
       "note": "reads the LocaPool's selected and fallback languages and both slots' table pointers, and calls the game's per-slot search content/LocaSlotFind (a read of one table) on the fallback slot; nothing is written or hooked"
@@ -404,7 +404,7 @@
         {
           "symbol": "content/LootItems",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6686"
+          "at": "native/services/content/newcontent.cpp:6684"
         }
       ],
       "writes": [
@@ -418,7 +418,7 @@
             "content/loot.items"
           ],
           "literals": [
-            "native/services/content/newcontent.cpp:6681 loot.items must be 0x14"
+            "native/services/content/newcontent.cpp:6679 loot.items must be 0x14"
           ],
           "at": "native/services/content/newcontent.cpp:2348"
         }
@@ -427,7 +427,7 @@
         "NewContent"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6678-6687",
+        "native/services/content/newcontent.cpp:6676-6685",
         "native/services/content/newcontent.cpp:2348"
       ],
       "confidence": "checked"
@@ -506,17 +506,17 @@
         {
           "symbol": "RegisterSingleton",
           "mode": "observe",
-          "at": "native/services/content/newcontent.cpp:6512"
+          "at": "native/services/content/newcontent.cpp:6510"
         },
         {
           "symbol": "content/ItemRegistryUpdate",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6513"
+          "at": "native/services/content/newcontent.cpp:6511"
         },
         {
           "symbol": "content/ItemRegistryFind",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:4289"
+          "at": "native/services/content/newcontent.cpp:4287"
         }
       ],
       "writes": [
@@ -537,7 +537,7 @@
           "layouts": [
             "keen::ItemInfo@size"
           ],
-          "at": "native/services/content/newcontent.cpp:4536"
+          "at": "native/services/content/newcontent.cpp:4534"
         }
       ],
       "api": [
@@ -545,10 +545,10 @@
         "Content.Define"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6505-6516",
-        "native/services/content/newcontent.cpp:6583-6587",
-        "native/services/content/newcontent.cpp:4289-4297",
-        "native/services/content/newcontent.cpp:4536"
+        "native/services/content/newcontent.cpp:6503-6514",
+        "native/services/content/newcontent.cpp:6581-6585",
+        "native/services/content/newcontent.cpp:4287-4295",
+        "native/services/content/newcontent.cpp:4534"
       ],
       "confidence": "checked"
     },
@@ -594,7 +594,7 @@
         {
           "symbol": "content/CraftMenuCategories",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6670"
+          "at": "native/services/content/newcontent.cpp:6668"
         }
       ],
       "writes": [
@@ -622,10 +622,10 @@
         "StationMenus"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6603-6607",
-        "native/services/content/newcontent.cpp:6669-6673",
+        "native/services/content/newcontent.cpp:6601-6605",
+        "native/services/content/newcontent.cpp:6667-6671",
         "native/services/content/newcontent.cpp:3828",
-        "native/services/content/newcontent.cpp:6533-6569"
+        "native/services/content/newcontent.cpp:6531-6567"
       ],
       "confidence": "checked",
       "note": "nc_menu_render compares the reflected tab and set sizes with what Kiln knows before stationmenus.render says available"
@@ -646,7 +646,7 @@
         {
           "symbol": "content/RecipeAll",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6675"
+          "at": "native/services/content/newcontent.cpp:6673"
         }
       ],
       "writes": [
@@ -659,16 +659,16 @@
             "content/recipes.all_array",
             "content/recipes.resource"
           ],
-          "at": "native/services/content/newcontent.cpp:5301"
+          "at": "native/services/content/newcontent.cpp:5299"
         }
       ],
       "api": [
         "NewContent"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6611-6613",
-        "native/services/content/newcontent.cpp:6674-6676",
-        "native/services/content/newcontent.cpp:5301"
+        "native/services/content/newcontent.cpp:6609-6611",
+        "native/services/content/newcontent.cpp:6672-6674",
+        "native/services/content/newcontent.cpp:5299"
       ],
       "confidence": "checked"
     },
@@ -696,7 +696,7 @@
         "NewContent"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6609-6610",
+        "native/services/content/newcontent.cpp:6607-6608",
         "native/services/content/newcontent.cpp:2189",
         "native/services/content/newcontent.cpp:3905-3906"
       ],
@@ -808,7 +808,7 @@
         {
           "symbol": "content/ItemShown",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6659"
+          "at": "native/services/content/newcontent.cpp:6657"
         }
       ],
       "writes": [
@@ -817,7 +817,7 @@
           "via": [
             "content/ItemShown"
           ],
-          "at": "native/services/content/newcontent.cpp:4665"
+          "at": "native/services/content/newcontent.cpp:4663"
         }
       ],
       "api": [
@@ -825,8 +825,8 @@
         "Items.ShownAs"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6659",
-        "native/services/content/newcontent.cpp:4665",
+        "native/services/content/newcontent.cpp:6657",
+        "native/services/content/newcontent.cpp:4663",
         "native/services/content/newcontent.cpp:2031",
         "native/services/content/shown_self.h:97"
       ],
@@ -849,7 +849,7 @@
         {
           "symbol": "content/ItemShownTooltip",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6664"
+          "at": "native/services/content/newcontent.cpp:6662"
         }
       ],
       "writes": [
@@ -858,7 +858,7 @@
           "via": [
             "content/ItemShownTooltip"
           ],
-          "at": "native/services/content/newcontent.cpp:4680"
+          "at": "native/services/content/newcontent.cpp:4678"
         }
       ],
       "api": [
@@ -866,8 +866,8 @@
         "Items.ShownAs"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6664",
-        "native/services/content/newcontent.cpp:4680",
+        "native/services/content/newcontent.cpp:6662",
+        "native/services/content/newcontent.cpp:4678",
         "native/services/content/newcontent.cpp:2031",
         "native/services/content/shown_self.h:108"
       ],
@@ -890,7 +890,7 @@
         {
           "symbol": "content/ItemShownPresentation",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6667"
+          "at": "native/services/content/newcontent.cpp:6665"
         }
       ],
       "writes": [
@@ -899,7 +899,7 @@
           "via": [
             "content/ItemShownPresentation"
           ],
-          "at": "native/services/content/newcontent.cpp:4688"
+          "at": "native/services/content/newcontent.cpp:4686"
         }
       ],
       "api": [
@@ -907,8 +907,8 @@
         "Items.ShownAs"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6667",
-        "native/services/content/newcontent.cpp:4688",
+        "native/services/content/newcontent.cpp:6665",
+        "native/services/content/newcontent.cpp:4686",
         "native/services/content/newcontent.cpp:2031",
         "native/services/content/shown_self.h:108"
       ],
@@ -965,8 +965,8 @@
         "Content.Text"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:4695-4714",
-        "native/services/content/newcontent.cpp:6643-6647"
+        "native/services/content/newcontent.cpp:4693-4712",
+        "native/services/content/newcontent.cpp:6641-6645"
       ],
       "confidence": "checked",
       "note": "text(): the game's own text of a loca id, read through the loca lookup; on only when content.loca's hooks went in"
@@ -991,8 +991,8 @@
         "KilnContentApi.text_language"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:5218-5242",
-        "native/services/content/newcontent.cpp:5202-5216"
+        "native/services/content/newcontent.cpp:5216-5240",
+        "native/services/content/newcontent.cpp:5200-5214"
       ],
       "confidence": "checked",
       "note": "text_language(): the pool's languages read under SEH from any thread; refused (faulted) when the values are not languages of the build's reflection"
@@ -1018,8 +1018,8 @@
         "KilnContentApi.item_name"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:5137-5200",
-        "native/services/content/newcontent.cpp:5244-5258"
+        "native/services/content/newcontent.cpp:5135-5198",
+        "native/services/content/newcontent.cpp:5242-5256"
       ],
       "confidence": "checked",
       "note": "item_name(): a copy of every client-world item's name tag text made in the client world's Pre through the game's lookup (the hook's continuation) and per-slot search, answered from any thread; reads only"
@@ -1040,7 +1040,7 @@
         {
           "symbol": "content/UiTextureGet",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6650"
+          "at": "native/services/content/newcontent.cpp:6648"
         }
       ],
       "writes": [
@@ -1049,16 +1049,16 @@
           "via": [
             "content/UiTextureGet"
           ],
-          "at": "native/services/content/newcontent.cpp:5263"
+          "at": "native/services/content/newcontent.cpp:5261"
         }
       ],
       "api": [
         "NewContent"
       ],
       "evidence": [
-        "native/services/content/newcontent.cpp:6601",
-        "native/services/content/newcontent.cpp:6649-6651",
-        "native/services/content/newcontent.cpp:5263"
+        "native/services/content/newcontent.cpp:6599",
+        "native/services/content/newcontent.cpp:6647-6649",
+        "native/services/content/newcontent.cpp:5261"
       ],
       "confidence": "checked"
     },
@@ -1521,12 +1521,12 @@
         {
           "symbol": "RegisterSingleton",
           "mode": "observe",
-          "at": "native/services/content/newcontent.cpp:6512"
+          "at": "native/services/content/newcontent.cpp:6510"
         },
         {
           "symbol": "content/ItemRegistryUpdate",
           "mode": "steer",
-          "at": "native/services/content/newcontent.cpp:6513"
+          "at": "native/services/content/newcontent.cpp:6511"
         },
         {
           "symbol": "assets/ResourceInit",
@@ -1551,7 +1551,7 @@
       "evidence": [
         "native/core/src/services/boot_service.cpp:1285-1286",
         "native/core/src/services/boot_service.cpp:1412",
-        "native/services/content/newcontent.cpp:6507-6516",
+        "native/services/content/newcontent.cpp:6505-6514",
         "native/services/quests/native_pack.cpp:1355-1367"
       ],
       "confidence": "guess",
@@ -2654,7 +2654,7 @@
       ],
       "evidence": [
         "managed/services/Kiln.Content/StationMenuCaps.cs:16-26",
-        "native/services/content/newcontent.cpp:6533-6569"
+        "native/services/content/newcontent.cpp:6531-6567"
       ],
       "confidence": "checked",
       "note": "game client only (a dedicated server reports WrongSide); the client side only"
