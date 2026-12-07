@@ -278,7 +278,8 @@ pub fn cook(a: CookArgs, json: bool) -> Result<i32> {
     let folder = match (package, &game) {
         (Some(pkg), Some(g)) => {
             let pkg = std::path::absolute(pkg)?;
-            let (c, folder) = kiln_manage::cook::package_content(&kiln_manage::game::inspect(g)?, &pkg)?;
+            let install = kiln_manage::game::inspect(g)?;
+            let (c, folder) = kiln_manage::cook::package_content(&install, &pkg)?;
             // as in the launcher's cook: Kiln.Host keeps the files of a package that ships its own assets/cooked exactly
             // as the package holds them, so a cook there would only be undone
             if c.ships_cooked() {
@@ -286,6 +287,13 @@ pub fn cook(a: CookArgs, json: bool) -> Result<i32> {
                 return done(json!({"ok": true, "recipes": []}));
             }
             if !a.check {
+                // The package's folder is unpacked again when it is not as the package holds it, and the cook writes into it: a
+                // running server (found as the launcher finds the game it cooks for) reads it. The cook of a folder mod is as before.
+                if kiln_manage::proc::find_game(&install)?.is_some() {
+                    return Err(CliError::new("game_running", format!(
+                        "the game in {} is running: stop it before cooking {}, a cook writes the folder it reads the package's files from",
+                        install.path.display(), pkg.display())).into());
+                }
                 c.unpack(&pkg, &folder)?;
             } else if !c.complete(&folder) {
                 // a check writes nothing: the folder its cook works in is not there as the package holds it yet
@@ -486,6 +494,41 @@ mod package_cook_tests {
         let left = cook(args(&shipped, false), true);
         assert!(!srv.join("kiln/data").exists(), "nothing to unpack for a cook");
         assert_eq!(left.unwrap(), 0);
+        std::fs::remove_dir_all(&t).unwrap();
+    }
+
+    /// While that server runs, `kiln cook <package> --game <server>` refuses before it unpacks anything (its folder is
+    /// unpacked again when it is not as the package holds it, under the server that reads it); a check, which writes
+    /// nothing, still answers. The server is a copy of sleep named like it, its working folder the server's.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_package_is_not_cooked_while_its_server_runs() {
+        let t = std::env::temp_dir().join(format!("kiln-cli-cook-package-running-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let srv = t.join("server");
+        std::fs::create_dir_all(srv.join("kiln/mods")).unwrap();
+        let exe = srv.join("enshrouded_server.exe");
+        std::fs::copy("/bin/sleep", &exe).unwrap();
+        let ledger = srv.join("kiln/mods/ledger.kiln");
+        package(&ledger, "ledger", &[]);
+        let args = |check: bool| CookArgs { project: Some(ledger.clone()), check, force: false, game: Some(srv.clone()) };
+
+        let mut running = std::process::Command::new(&exe).arg("60").current_dir(&srv).spawn().unwrap();
+        let game = kiln_manage::game::inspect(&srv).unwrap();
+        let t0 = std::time::Instant::now();
+        while kiln_manage::proc::find_game(&game).unwrap().is_none() {
+            assert!(t0.elapsed().as_secs() < 5, "the stand-in never showed");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let refused = cook(args(false), true);
+        let checked = cook(args(true), true);
+        running.kill().unwrap();
+        running.wait().unwrap();
+        let e = refused.expect_err("a running server is not cooked for");
+        assert!(e.to_string().contains("is running: stop it before cooking"), "{e}");
+        assert_eq!(e.downcast_ref::<CliError>().map(|e| e.code.as_str()), Some("game_running"));
+        assert!(!srv.join("kiln/data").exists(), "nothing was unpacked under the running server");
+        assert_eq!(checked.unwrap(), 1, "a check still says that a cook is needed");
         std::fs::remove_dir_all(&t).unwrap();
     }
 }
