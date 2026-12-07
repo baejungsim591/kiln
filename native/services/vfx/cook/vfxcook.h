@@ -280,6 +280,7 @@ struct ParticleDef {
 };
 struct LightDef {
     float lifetime = 0, fade_in = 0, fade_out = 0, radius = 6, brightness = 1, flicker = 0;
+    float fog = 1;  // 0..1: how much it lights the game's volumetric fog (kiln#203). Stored as round((1 - fog) * 255) in KL_FLAGS bits 8-15; 1 stores nothing
     float color[3] = {1, 1, 1};
     float offset[3] = {0, 0, 0};
 };

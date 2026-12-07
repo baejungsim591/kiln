@@ -140,6 +140,8 @@ public sealed record LightBlock
     public float? FadeOut { get; init; }
     /// <summary>0 to 1.</summary>
     public float? Flicker { get; init; }
+    /// <summary>0 to 1: how much the light lights the game's volumetric fog. Default 1 (as every game light); 0: no glow in fog or mist. Surfaces are lit the same. Needs Kiln's fog patch, which is on by default.</summary>
+    public float? Fog { get; init; }
     /// <summary>Metres, in the effect's space.</summary>
     public Vector3? Offset { get; init; }
 

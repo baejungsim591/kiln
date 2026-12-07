@@ -240,6 +240,7 @@
         "fadeIn": { "type": "number", "minimum": 0, "description": "Seconds." },
         "fadeOut": { "type": "number", "minimum": 0, "description": "Seconds, at the end of the lifetime or after the effect stops." },
         "flicker": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fog": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 to 1: how much the light lights the game's volumetric fog. Default 1 (as every game light); 0: no glow in fog or mist. Surfaces are lit the same. Needs Kiln's fog patch, which is on by default." },
         "offset": { "$ref": "#/$defs/vec3", "description": "Metres, in the effect's space." },
         "comment": {}
       },

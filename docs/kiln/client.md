@@ -202,6 +202,16 @@ https only); read by Kiln.Ui when kiln.json changes, shown in the launcher's Set
 `"ui": {"overlay": "off"}` (0.2.0-dev.29.18): Kiln's overlay drawing off, as `KILN_UI_OVERLAY=0` (which wins where it
 is set); `"auto"` by default; read by kiln.ui at start (top level only), shown in the launcher's Settings
 ([ui.md](ui.md#frame-generation-mods-and-drawing-off)).
+`"ui": {"fogPatch": false}` (kiln#203): Kiln's change to the game's fog shader off, as `KILN_FOG_PATCH=0` (which wins where it is
+set; `KILN_FOG_PATCH=1` turns it on over kiln.json). On by default, read by kiln.ui at start, not shown in the launcher's Settings.
+While the game loads, kiln.ui makes a copy of the one shader that adds the point lights up in the volumetric fog, so a mod's
+light can say how much fog glow it makes (`fog` on a light block; [modding/vfx.md](modding/vfx.md#lights-and-fog)). With it off, a
+light's `fog` has no effect and the fog looks as the game makes it. The same is true while Kiln's overlay is off
+(`"overlay": "off"` or `KILN_UI_OVERLAY=0`): the patch is installed with the overlay's hooks, so with the overlay off it is not
+installed either, and every light's fog looks as it does today. Where a patched shader fails, the game's own is used and the shader
+is written to `kiln/state/fog-patch.off` (a game that ended while one was being compiled leaves `kiln/state/fog-patch.trying`,
+which becomes an entry in that list at the next start); delete `fog-patch.off` to let Kiln try again. The details and kiln.log lines
+are in [render.md](render.md#the-fog-shader-patch-kiln203).
 `"ui": {"imguiErrors": "show"}` (0.2.0-dev.32.17, for mod authors): Dear ImGui's own error tooltip over the game again for
 a mistake in a mod's drawing (a Begin with no End, a SetCursorPos with no item after it); `"break"` also breaks into an
 attached debugger at each new one. `"log"` (the default; also for a missing or unknown value): each such error is one

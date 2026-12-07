@@ -50,6 +50,7 @@
 #include "image_budget.h"
 #include "render_texture_vk.h"
 #include "faces.h"
+#include "fog_shader.h"
 #include "ui.h"
 #include "upscale.h"
 #include "upscale_reentry.h"
@@ -194,6 +195,8 @@ struct Real {
     std::atomic<PFN_vkDestroySwapchainKHR> destroy_swapchain{nullptr};
     std::atomic<PFN_vkQueuePresentKHR> present{nullptr};
     std::atomic<PFN_vkCreateWin32SurfaceKHR> create_surface{nullptr};
+    std::atomic<PFN_vkCreateShaderModule> create_shader_module{nullptr};          // the fog shader patch (fog_shader.cpp)
+    std::atomic<PFN_vkCreateComputePipelines> create_compute_pipelines{nullptr};
 } R;
 
 struct HookState {
@@ -208,9 +211,11 @@ struct HookState {
 };
 static_assert(std::atomic<uintptr_t>::is_always_lock_free && std::atomic<uint64_t>::is_always_lock_free);
 HookState h_destroy_instance, h_gipa, h_gdpa, h_create_instance, h_create_device, h_destroy_device, h_get_queue,
-    h_get_queue2, h_create_swapchain, h_destroy_swapchain, h_present, h_create_surface;
+    h_get_queue2, h_create_swapchain, h_destroy_swapchain, h_present, h_create_surface, h_create_shader_module,
+    h_create_compute_pipelines;
 HookState* const g_hooks[] = {&h_destroy_instance, &h_gipa, &h_gdpa, &h_create_instance, &h_create_device,
-    &h_destroy_device, &h_get_queue, &h_get_queue2, &h_create_swapchain, &h_destroy_swapchain, &h_present, &h_create_surface};
+    &h_destroy_device, &h_get_queue, &h_get_queue2, &h_create_swapchain, &h_destroy_swapchain, &h_present, &h_create_surface,
+    &h_create_shader_module, &h_create_compute_pipelines};
 
 // Device-level functions Kiln calls itself (from the game device's vkGetDeviceProcAddr).
 struct DeviceFns {
@@ -1326,6 +1331,21 @@ VkResult VKAPI_CALL hk_create_surface(VkInstance inst, const VkWin32SurfaceCreat
     return r;
 }
 
+// The fog shader patch (fog_shader.cpp): the game's shader modules and compute pipelines, which the patch may swap for its own
+// and back. Both are the driver's function with one thread-local test unless a fog-volume shader is going by.
+FogReal fog_real() {
+    return {R.create_shader_module.load(), R.create_compute_pipelines.load(), R.gdpa.load()};
+}
+VkResult VKAPI_CALL hk_create_shader_module(VkDevice dev, const VkShaderModuleCreateInfo* info, const VkAllocationCallbacks* a,
+                                            VkShaderModule* out) {
+    return fog_create_shader_module(fog_real(), dev, info, a, out);
+}
+VkResult VKAPI_CALL hk_create_compute_pipelines(VkDevice dev, VkPipelineCache cache, uint32_t count,
+                                                const VkComputePipelineCreateInfo* infos, const VkAllocationCallbacks* a,
+                                                VkPipeline* out) {
+    return fog_create_compute_pipelines(fog_real(), dev, cache, count, infos, a, out);
+}
+
 void describe_patch(const void* target, char* out, size_t cap);
 
 // The game made a swapchain on a device Kiln never saw being created: another module patched vkCreateDevice after
@@ -1657,6 +1677,7 @@ VkResult VKAPI_CALL hk_present(VkQueue queue, const VkPresentInfoKHR* info) {
         // Kiln's frame cap: the frame is shown as soon as it is done, then the game waits for its next slot before it
         // starts the next one, as a limiter in the game would (one relaxed load while off). No lock is held here.
         graphics_after_present();
+        fog_shader_after_present();  // kiln#203: counts toward the "light loop not found" line
         return result;
     }
     // the crash guard watches the overlay's first draw of this process from inside draw(), once its checks found a
@@ -1693,6 +1714,7 @@ VkResult VKAPI_CALL hk_present(VkQueue queue, const VkPresentInfoKHR* info) {
         faces::after_present();
     }
     graphics_after_present();  // Kiln's frame cap after the present (g_mu was released by guarded_draw)
+    fog_shader_after_present();
     return result;
 }
 
@@ -1714,6 +1736,10 @@ PFN_vkVoidFunction swap_in(const char* name, PFN_vkVoidFunction real) {
     KUI_SWAP("vkDestroySwapchainKHR", destroy_swapchain, hk_destroy_swapchain)
     KUI_SWAP("vkQueuePresentKHR", present, hk_present)
     KUI_SWAP("vkCreateWin32SurfaceKHR", create_surface, hk_create_surface)
+    if (fog_shader_on()) {  // the fog shader patch (kiln#203): only when it is on
+        KUI_SWAP("vkCreateShaderModule", create_shader_module, hk_create_shader_module)
+        KUI_SWAP("vkCreateComputePipelines", create_compute_pipelines, hk_create_compute_pipelines)
+    }
 #undef KUI_SWAP
     if (std::strcmp(name, "vkGetDeviceProcAddr") == 0) return real;  // the wrapped one is returned below
     return real;
@@ -1989,6 +2015,19 @@ bool enable_hook(const PreparedHook& p) {
     return true;
 }
 
+// The fog shader patch's two hooks on Wine, where Kiln hooks winevulkan's exports (on Windows they are two more names in swap_in).
+// Optional: nothing else of the overlay depends on them, and a failure here is only the patch not running. This is the whole
+// of what the patch needs installed, kept apart so that an installer which hooks only these two (with the overlay's drawing off)
+// can call it (kiln#203, DESIGN 8: not built, the owner chose overlay-only).
+void prepare_fog_shader_hooks(HMODULE vulkan, bool& attempted, std::vector<PreparedHook>& prepared) {
+    if (!fog_shader_on()) return;
+    auto P = [&](const char* n) { return reinterpret_cast<void*>(GetProcAddress(vulkan, n)); };
+    hook(h_create_shader_module, P("vkCreateShaderModule"), reinterpret_cast<void*>(&hk_create_shader_module), R.create_shader_module,
+         "vkCreateShaderModule", attempted, prepared, false);
+    hook(h_create_compute_pipelines, P("vkCreateComputePipelines"), reinterpret_cast<void*>(&hk_create_compute_pipelines),
+         R.create_compute_pipelines, "vkCreateComputePipelines", attempted, prepared, false);
+}
+
 }  // namespace
 
 bool vk_install() {
@@ -2040,6 +2079,7 @@ bool vk_install() {
     ok &= hook(h_present, P("vkQueuePresentKHR"), reinterpret_cast<void*>(&hk_present), R.present, "vkQueuePresentKHR", attempted, prepared);
     const bool surface_ok = hook(h_create_surface, P("vkCreateWin32SurfaceKHR"), reinterpret_cast<void*>(&hk_create_surface), R.create_surface, "vkCreateWin32SurfaceKHR", attempted, prepared, wine);
     if (wine) ok &= surface_ok;
+    if (wine) prepare_fog_shader_hooks(vulkan.module, attempted, prepared);
     for (const PreparedHook& p : prepared) {
         const bool enabled = enable_hook(p);
         if (p.required) ok &= enabled;
