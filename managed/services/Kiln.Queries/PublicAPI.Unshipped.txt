@@ -53,10 +53,10 @@ Kiln.CropStageEvent.DisplayNameSource.get -> Kiln.DisplayNameSource
 Kiln.CropStageEvent.Info.get -> Kiln.CropResult!
 Kiln.CropStageEvent.Involves(Kiln.EntityId entity) -> bool
 Kiln.CropStageEvent.IsLastStage.get -> bool
-Kiln.CropStageEvent.Level.get -> int
 Kiln.CropStageEvent.Stage.get -> Kiln.EntityId
 Kiln.CropStageEvent.StageCount.get -> int
 Kiln.CropStageEvent.StageIndex.get -> int
+Kiln.CropStageEvent.StageLevel.get -> int
 Kiln.Crops
 const Kiln.Crops.Capability = "queries.crops" -> string!
 override Kiln.CropResult.Equals(object? obj) -> bool

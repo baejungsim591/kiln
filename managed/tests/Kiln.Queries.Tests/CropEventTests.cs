@@ -128,7 +128,7 @@ public sealed class CropEventTests : IDisposable
         Assert.Equal([E(10), E(12)], seen.Select(e => e.Crop).OrderBy(c => c.Value));
         Assert.All(seen, e => Assert.Equal(CropStageCause.Appeared, e.Cause));
         var first = seen.Single(e => e.Crop == E(10));
-        Assert.Equal((E(11), 3, 2, 4, false), (first.Stage, first.Level, first.StageIndex, first.StageCount, first.IsLastStage));
+        Assert.Equal((E(11), 3, 2, 4, false), (first.Stage, first.StageLevel, first.StageIndex, first.StageCount, first.IsLastStage));
         Assert.True(seen.Single(e => e.Crop == E(12)).IsLastStage);
         Assert.Equal(CropPart.Stage, first.Info.Part);
         Assert.False(string.IsNullOrWhiteSpace(first.DisplayName));
@@ -147,7 +147,7 @@ public sealed class CropEventTests : IDisposable
         kiln.Step(3);
         Assert.Equal(2, seen.Count);
         var grew = seen[1];
-        Assert.Equal((E(10), E(14), 2, CropStageCause.Grew), (grew.Crop, grew.Stage, grew.Level, grew.Cause));
+        Assert.Equal((E(10), E(14), 2, CropStageCause.Grew), (grew.Crop, grew.Stage, grew.StageLevel, grew.Cause));
         Assert.Equal((1, 3, false), (grew.StageIndex, grew.StageCount, grew.IsLastStage));
     }
 
@@ -164,7 +164,7 @@ public sealed class CropEventTests : IDisposable
         _game.Name(10, 20, after);  // a new entity, as after a load
         kiln.Step(2);
         Assert.Equal(2, seen.Count);
-        Assert.Equal((E(20), after, CropStageCause.Respawned), (seen[1].Stage, seen[1].Level, seen[1].Cause));
+        Assert.Equal((E(20), after, CropStageCause.Respawned), (seen[1].Stage, seen[1].StageLevel, seen[1].Cause));
         Assert.Equal(E(10), seen[1].Crop);  // the root keeps its id
     }
 
@@ -183,7 +183,7 @@ public sealed class CropEventTests : IDisposable
         _game.Links[E(20)] = [E(10)];
         kiln.Step();
         var e = Assert.Single(seen);
-        Assert.Equal((E(10), E(20), 2, CropStageCause.Appeared), (e.Crop, e.Stage, e.Level, e.Cause));
+        Assert.Equal((E(10), E(20), 2, CropStageCause.Appeared), (e.Crop, e.Stage, e.StageLevel, e.Cause));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class CropEventTests : IDisposable
         _game.Name(10, 13, 3);
         kiln.Step(2);
         Assert.Equal(2, seen.Count);
-        Assert.Equal((E(13), 3), (seen[1].Stage, seen[1].Level));
+        Assert.Equal((E(13), 3), (seen[1].Stage, seen[1].StageLevel));
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class CropEventTests : IDisposable
     {
         var stage = new CropResult(E(11), CropPart.Stage, null) { Crop = E(10), Stage = E(11), StageLevel = 2, StageIndex = 1, StageCount = 4 };
         var made = new CropStageEvent(stage, CropStageCause.Grew);
-        Assert.Equal((E(10), E(11), 2, 1, 4), (made.Crop, made.Stage, made.Level, made.StageIndex, made.StageCount));
+        Assert.Equal((E(10), E(11), 2, 1, 4), (made.Crop, made.Stage, made.StageLevel, made.StageIndex, made.StageCount));
         Assert.True(made.Involves(E(10)));
         Assert.True(made.Involves(E(11)));
         Assert.False(made.Involves(E(12)));

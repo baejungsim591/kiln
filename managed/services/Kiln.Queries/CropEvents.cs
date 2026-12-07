@@ -69,8 +69,9 @@ public sealed class CropStageEvent : KilnEvent, IEntityEvent
     /// <summary>The crop's new growth stage entity: the one players see, loot and harvest.</summary>
     public EntityId Stage => Info.Stage;
 
-    /// <summary>The game's level of <see cref="Stage"/> (a cattail's six stages are levels 1 to 6).</summary>
-    public int Level => Info.StageLevel;
+    /// <summary>The game's level of <see cref="Stage"/> (a cattail's six stages are levels 1 to 6), as
+    /// <see cref="CropResult.StageLevel"/>.</summary>
+    public int StageLevel => Info.StageLevel;
 
     /// <summary>Why the stage appeared.</summary>
     public CropStageCause Cause { get; }
@@ -94,7 +95,7 @@ public sealed class CropStageEvent : KilnEvent, IEntityEvent
     public bool Involves(EntityId entity) => !entity.IsNone && (entity == Crop || entity == Stage);
 
     /// <summary>A one-line description: the stage, its crop, level and cause.</summary>
-    public override string ToString() => $"crop {Crop}: {DisplayName} {Stage} level {Level} ({Cause})";
+    public override string ToString() => $"crop {Crop}: {DisplayName} {Stage} level {StageLevel} ({Cause})";
 }
 
 /// <summary>The watch behind <see cref="CropStageEvent"/>: while a handler subscribes, once a step, every growth root's stage.</summary>

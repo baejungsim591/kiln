@@ -376,7 +376,7 @@ Events.On<LootEvent>(e =>
 });
 Events.On<CropStageEvent>(e =>
 {
-    if (e.Cause == CropStageCause.Appeared) Track(e.Crop, e.Level);    // also how a new session learns of its crops
+    if (e.Cause == CropStageCause.Appeared) Track(e.Crop, e.StageLevel);    // also how a new session learns of its crops
 });
 ```
 
@@ -418,7 +418,7 @@ first and `radius` (0: no limit) in metres, leaving out a crop with no position;
 pass over the crops that every `Crops.Of` of the step shares, so asking again in the same step costs nothing.
 
 **`CropStageEvent`** is posted when a planted crop's stage appears, in the step after the game spawned it, on the tick thread:
-`Crop`, `Stage`, `Level`, `StageIndex`, `StageCount`, `IsLastStage`, `DisplayName`, `Info` (the `CropResult`) and `Cause`.
+`Crop`, `Stage`, `StageLevel`, `StageIndex`, `StageCount`, `IsLastStage`, `DisplayName`, `Info` (the `CropResult`) and `Cause`.
 
 | `Cause` | Means |
 |---|---|

@@ -239,7 +239,7 @@ public sealed class CropsTestMod : Mod
         var mine = _events.Where(e => e.Crop == r).ToList();
         var grew = mine.FirstOrDefault(e => e.Cause == CropStageCause.Grew);
         if (grew is not null) Raw("the grown stage", grew.Stage);
-        Check(grew is not null && grew.Level == 3 && Crops.Of(grew.Stage).Part == CropPart.Stage && !World.Exists(stage), "crops.grew",
+        Check(grew is not null && grew.StageLevel == 3 && Crops.Of(grew.Stage).Part == CropPart.Stage && !World.Exists(stage), "crops.grew",
             $"{(grew is null ? "no Grew event" : grew.ToString())}; the first stage {stage} exists: {World.Exists(stage)}");
         Info($"events for the root: {string.Join(" | ", mine)}");
         Info($"the root now: {Describe(r)}");
