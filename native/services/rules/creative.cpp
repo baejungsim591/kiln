@@ -222,6 +222,7 @@ static_assert(sizeof(Result12) == 12);
 using RemoveFn = Result12*(__fastcall*)(Result12* out, void* tx, uint32_t owner, uint32_t item, uint64_t slot, uint32_t count);
 kiln::RawHook h_remove;
 uintptr_t g_ammo_ret = 0, g_cost_ret = 0, g_buff_ret = 0, g_remove_at = 0;
+const KilnHooksApi* g_remove_hooks = nullptr;  // kiln.hooks (its read_original), looked up once at install: never on a call
 
 bool keep_removal(Result12* out, uintptr_t ret, uint32_t owner, uint32_t count) {
     if (idle()) return false;
@@ -245,7 +246,7 @@ bool keep_removal(Result12* out, uintptr_t ret, uint32_t owner, uint32_t count) 
 // call is found on this thread's stack (kiln_call_site.hpp), never guessed. Only for a call that could be one of the three.
 uintptr_t removal_site(uintptr_t ret, uint32_t count) {
     if (idle() || count != 1 || ret == g_ammo_ret || ret == g_cost_ret || ret == g_buff_ret) return ret;
-    return kiln::game_caller(kiln::hooks_v2(g_api), ret, g_remove_at);
+    return kiln::game_caller(g_remove_hooks, ret, g_remove_at);  // ret in the game's code (the common case): ret, no walk
 }
 
 Result12* __fastcall hk_remove(Result12* out, void* tx, uint32_t owner, uint32_t item, uint64_t slot, uint32_t count) {
@@ -341,6 +342,7 @@ uint32_t install(const KilnApi* api, KilnOwner owner, std::string& off) {
                          sym("rules/CostConsumed", &cost) && call_returns_to(ammo, remove) && call_returns_to(cost, remove);
     const bool buff_ok = have_remove && feat("rules.consume_buff") && sym("rules/BuffConsumed", &buff) && call_returns_to(buff, remove);
     g_remove_at = remove;
+    g_remove_hooks = kiln::hooks_v2(api);
     if ((ammo_ok || buff_ok) && inline_hook(h_remove, remove, reinterpret_cast<void*>(&hk_remove), "the inventory removal", "items/InventoryRemoveItems")) {
         if (ammo_ok) {
             g_ammo_ret = ammo;
