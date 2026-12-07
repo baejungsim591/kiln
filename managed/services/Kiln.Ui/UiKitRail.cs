@@ -4,10 +4,12 @@
 // and the controller scroll such a region through Dear ImGui as they always did; the player can also grab the thumb and drag
 // it (the list follows in proportion to the thumb's travel) and click the track above or below it (a page up or down), the
 // way kiln.ui.widgets' UiScrollList rail already works. The rail reads the pointer and the left button (UiDraw.Pointer,
-// UiDraw.ButtonHeld) rather than adding an item of its own, so navigation never lands on it, and it scrolls the region
-// through the one call kiln.ui has for that, SetScrollHereY: an empty one-pixel item is put at the place whose middle-of-view
-// scroll is wanted (the spacing Dear ImGui adds to an item's place cancels at the middle), and the window takes the scroll
-// at its next frame.
+// UiDraw.ButtonHeld) rather than adding an item of its own, so navigation never lands on it. A press counts only while the
+// window that draws the rail is the hovered one (UiNative.IsWindowHovered, kiln.ui's is_window_hovered), so a window lying
+// over the strip, such as a confirmation dialog, takes it; a kiln.ui without that slot leaves the raw pointer to decide, as
+// before. The rail scrolls the region through the one call kiln.ui has for that, SetScrollHereY: an empty one-pixel item is
+// put at the place whose middle-of-view scroll is wanted (the spacing Dear ImGui adds to an item's place cancels at the
+// middle), and the window takes the scroll at its next frame.
 #pragma warning disable KILNX033 // this file defines part of the experimental surface
 
 namespace Kiln;
@@ -106,6 +108,10 @@ public sealed partial class UiKit
         if (!_railDown || _railWasDown || pointer is not { } q) return scroll;
         // the strip a press counts in is wider than the rail: a thumb 4 units wide is a poor target
         if (q.X < x - U(4) || q.X > x + w + U(4) || q.Y < y0 || q.Y > y1) return scroll;
+        // a press counts only when the window that draws the rail is the one under the pointer: a window lying over the strip
+        // (a confirmation dialog) takes it. Asked at the press, never on another frame. A kiln.ui without the slot cannot
+        // say: the raw pointer decides, as it did before the slot existed.
+        if (UiNative.IsWindowHovered() == false) return scroll;
         var top = ScrollRailMath.ThumbTop(y0, track, thumb, scroll, scrollMax);
         if (q.Y >= top && q.Y <= top + thumb)
         {

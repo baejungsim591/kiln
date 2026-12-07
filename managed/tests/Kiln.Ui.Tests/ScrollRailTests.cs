@@ -4,7 +4,9 @@
 // the region in proportion, clicking the track beside it pages, the wheel (Dear ImGui's own) is left alone. Over a fake
 // kiln.ui table that answers the cursor, the pointer and the held buttons the test scripts and applies a requested scroll
 // the way ImGui does at the window's next Begin (SetScrollHereY: the last item's place less its ratio of the window), so
-// the numbers below are the list's own scroll after each frame.
+// the numbers below are the list's own scroll after each frame. A press counts only when kiln.ui's is_window_hovered says
+// the rail's window is the hovered one (a dialog over the strip takes the press); a kiln.ui without that slot goes by the
+// raw pointer, as before it.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kiln.FakeUi;
@@ -25,6 +27,8 @@ public sealed unsafe class ScrollRailTests : IDisposable
     private static float _scroll, _scrollMax = Max, _anchorY, _anchorH, _ratio;
     private static float? _cursorMax;  // what the window under the cursor reports as its range, when it is not the rail's region's
     private static bool _requested;
+    private static bool _hovered = true;  // what is_window_hovered answers: the rail's window is the hovered one
+    private static int _hoverCalls;
     private static readonly List<string> Calls = [];
     private static readonly List<(float X0, float Y0, float X1, float Y1)> Rects = [];
     private static UiNative.Pointer _pointer;
@@ -51,6 +55,7 @@ public sealed unsafe class ScrollRailTests : IDisposable
         Backend.Current = new FakeUiTable.Backend();
         UiNative.ResetForTests();
         (_scroll, _scrollMax, _cursorMax, _requested) = (0, Max, null, false);
+        (_hovered, _hoverCalls) = (true, 0);
         _pointer = default;
         Calls.Clear();
         Rects.Clear();
@@ -99,6 +104,13 @@ public sealed unsafe class ScrollRailTests : IDisposable
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void DrawRectIn(uint layer, float x0, float y0, float x1, float y1, uint c, float r, float t) => Rects.Add((x0, y0, x1, y1));
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte HoverFn()
+    {
+        ++_hoverCalls;
+        return _hovered ? (byte)1 : (byte)0;
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte PointerFn(UiNative.Pointer* p)
@@ -256,6 +268,118 @@ public sealed unsafe class ScrollRailTests : IDisposable
         Frame(590, 300, false);
         Assert.Empty(Rects);
         Assert.Equal(0, Frame(590, 400, true));
+    }
+
+    [Fact]
+    public void APressWhileTheRailsWindowIsNotTheHoveredOneDoesNothing()
+    {
+        // a confirmation dialog lies over the rail's strip: the press is the dialog's, not the list's
+        UiNative.WindowHoveredOverride = &HoverFn;
+        _hovered = false;
+        Frame(590, Y0 + 44, false);                        // over the thumb
+        Assert.Equal(0, Frame(590, Y0 + 44, true));        // pressed: not grabbed
+        Assert.Equal(0, Frame(590, Y0 + 144, true));       // and moving held drags nothing
+        Assert.Empty(Made());
+        Frame(590, Y0 + 144, false);
+        Frame(590, 500, false);                            // below the thumb
+        Assert.Equal(0, Frame(590, 500, true));            // pressed: no page
+        Assert.Empty(Made());
+        // the dialog closes with the button still held: that press was not the rail's, and is not now
+        _hovered = true;
+        Assert.Equal(0, Frame(590, 500, true));
+        Assert.Equal(0, Frame(590, Y0 + 44, true));
+        Assert.Equal(0, Frame(590, Y0 + 144, true));
+        Assert.Empty(Made());
+        // a press once the window is hovered again is
+        Frame(590, 500, false);
+        Assert.Equal(Track * 0.9f, Frame(590, 500, true), 1.5);
+    }
+
+    [Fact]
+    public void APressWhileTheRailsWindowIsHoveredWorksAsBefore()
+    {
+        UiNative.WindowHoveredOverride = &HoverFn;
+        Frame(590, Y0 + 44, false);
+        Assert.Equal(0, Frame(590, Y0 + 44, true));        // grabbed
+        Assert.Equal(100 / Travel * Max, Frame(590, Y0 + 144, true), 1.5);
+        Frame(590, Y0 + 144, false);                       // let go
+        Frame(590, 590, false);
+        Assert.True(Frame(590, 590, true) > 100);          // and a press on the track pages
+        // the window is asked once per press that lands on the strip, never on an idle frame, a held button or a press elsewhere
+        Assert.Equal(2, _hoverCalls);
+        _hoverCalls = 0;
+        Frame(300, 300, false);
+        Frame(300, 300, true);
+        Frame(null, null, false);
+        Assert.Equal(0, _hoverCalls);
+    }
+
+    [Fact]
+    public void ADragOnTheThumbGoesOnWhileAnotherWindowIsOverIt()
+    {
+        // the thumb was grabbed while the rail's window was the hovered one: the drag follows the pointer wherever it goes
+        UiNative.WindowHoveredOverride = &HoverFn;
+        Frame(590, Y0 + 44, false);
+        Frame(590, Y0 + 44, true);
+        _hovered = false;
+        Assert.Equal(100 / Travel * Max, Frame(590, Y0 + 144, true), 1.5);
+        Assert.Equal(1, _hoverCalls);
+    }
+
+    [Fact]
+    public void AnOlderKilnUiWithoutIsWindowHoveredGoesByTheRawPointer()
+    {
+        // the fake table ends before the slot (a kiln-ui.dll older than 0.2.0-dev.32.28): the press counts as it did, and nothing is logged
+        Assert.True(UiNative.WindowHoveredSlot == null);
+        Assert.Null(UiNative.IsWindowHovered());
+        _hovered = false;                                  // would refuse a press, were the slot there
+        Frame(590, Y0 + 44, false);
+        Frame(590, Y0 + 44, true);
+        Assert.Equal(100 / Travel * Max, Frame(590, Y0 + 144, true), 1.5);
+        Frame(590, Y0 + 144, false);
+        Frame(590, 590, false);
+        Assert.True(Frame(590, 590, true) > 100);
+        Assert.Equal(0, _hoverCalls);
+        Assert.Empty(((FakeUiTable.Backend)Backend.Current).Logs);
+    }
+
+    [Fact]
+    public void TheSlotFollowsTheDrawScopesAndIsReadFromATableThatReachesIt()
+    {
+        Assert.Equal(1136, sizeof(UiNative.TableWindowHover));
+        Assert.Equal(1128, (int)Marshal.OffsetOf<UiNative.TableWindowHover>(nameof(UiNative.TableWindowHover.IsWindowHoveredFn)));
+        var small = FakeUiTable.Table;
+        var big = (UiNative.TableWindowHover*)NativeMemory.AllocZeroed((nuint)sizeof(UiNative.TableWindowHover));
+        try
+        {
+            Buffer.MemoryCopy(small, big, sizeof(UiNative.TableWindowHover), sizeof(UiNative.Table4));
+            FakeUiTable.Table = (UiNative.Table4*)big;
+            UiNative.ForgetTables();
+            // a table that reaches the slot with nothing in it: no answer, the raw pointer
+            ((UiNative.Table4*)big)->Base.Base.Base.Header.Size = (uint)sizeof(UiNative.TableWindowHover);
+            Assert.Null(UiNative.IsWindowHovered());
+            big->IsWindowHoveredFn = &HoverFn;
+            _hovered = false;
+            Assert.False(UiNative.IsWindowHovered());
+            _hovered = true;
+            Assert.True(UiNative.IsWindowHovered());
+            Assert.Equal(2, _hoverCalls);
+            // and the rail asks it
+            _hovered = false;
+            Frame(590, Y0 + 44, false);
+            Assert.Equal(0, Frame(590, Y0 + 44, true));
+            Assert.Equal(0, Frame(590, Y0 + 144, true));
+            Assert.Empty(Made());
+            // a table that stops short of the slot (its header size says so) has none
+            ((UiNative.Table4*)big)->Base.Base.Base.Header.Size = (uint)sizeof(UiNative.TableWindowHover) - 8;
+            Assert.Null(UiNative.IsWindowHovered());
+        }
+        finally
+        {
+            FakeUiTable.Table = small;
+            UiNative.ForgetTables();
+            NativeMemory.Free(big);
+        }
     }
 
     [Fact]
