@@ -133,6 +133,8 @@ All mods share what the game has left. Past a limit the game would abort, so Kil
 
 `kiln lint --profile <profile>` counts a whole mod list. The VS Code hover on a block's name shows what your mod uses.
 
+**Lights and fog.** The game lights its volumetric fog with every point light, Kiln's included. Each light shows as a soft glow, brightest at the light itself, and there is no per-light switch to turn that off. Two workarounds, **untested**: nobody has seen them in a client, they come from reading the game's shaders. For fill light, use fewer, dimmer lights with a larger radius: each glow scales with its light's brightness, so a few wide lights make fewer and fainter glows than many small ones. And keep lights out of open air where you can: Kiln lights cast no shadows, so a light set 0.5 to 1 m inside a ceiling or wall still lights the room, while the bright centre of its glow stays hidden in the rock (the ceiling itself stays dark).
+
 ## Check your work
 | Tool | Says |
 |---|---|
