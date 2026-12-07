@@ -40,6 +40,7 @@
 #include "creative.h"
 #include "creative_math.h"
 #include "kiln_flame.h"
+#include "kiln_call_site.hpp"
 #include "kiln_hook.hpp"
 
 namespace kiln_rules_creative {
@@ -220,7 +221,7 @@ struct Result12 {  // InventoryRemoveItems' result: {u8 error; pad; u32 zero; u3
 static_assert(sizeof(Result12) == 12);
 using RemoveFn = Result12*(__fastcall*)(Result12* out, void* tx, uint32_t owner, uint32_t item, uint64_t slot, uint32_t count);
 kiln::RawHook h_remove;
-uintptr_t g_ammo_ret = 0, g_cost_ret = 0, g_buff_ret = 0;
+uintptr_t g_ammo_ret = 0, g_cost_ret = 0, g_buff_ret = 0, g_remove_at = 0;
 
 bool keep_removal(Result12* out, uintptr_t ret, uint32_t owner, uint32_t count) {
     if (idle()) return false;
@@ -239,9 +240,17 @@ bool keep_removal(Result12* out, uintptr_t ret, uint32_t owner, uint32_t count) 
     }
 }
 
+// The game's call that entered the removal: caller() is the game's own whatever other link of Kiln's chain runs before this one
+// (a Greeneye mod's included). Behind another module's detour over the function's entry that calls its trampoline, the game's
+// call is found on this thread's stack (kiln_call_site.hpp), never guessed. Only for a call that could be one of the three.
+uintptr_t removal_site(uintptr_t ret, uint32_t count) {
+    if (idle() || count != 1 || ret == g_ammo_ret || ret == g_cost_ret || ret == g_buff_ret) return ret;
+    return kiln::game_caller(kiln::hooks_v2(g_api), ret, g_remove_at);
+}
+
 Result12* __fastcall hk_remove(Result12* out, void* tx, uint32_t owner, uint32_t item, uint64_t slot, uint32_t count) {
     const uintptr_t ret = h_remove.caller();  // the game's call site, read before the original
-    if (tx && item && keep_removal(out, ret, owner, count)) return out;
+    if (tx && item && keep_removal(out, removal_site(ret, count), owner, count)) return out;
     return h_remove.call<Result12*>(out, tx, owner, item, slot, count);
 }
 
@@ -331,6 +340,7 @@ uint32_t install(const KilnApi* api, KilnOwner owner, std::string& off) {
     const bool ammo_ok = have_remove && feat("rules.consume") && sym("rules/AmmoConsumed", &ammo) &&
                          sym("rules/CostConsumed", &cost) && call_returns_to(ammo, remove) && call_returns_to(cost, remove);
     const bool buff_ok = have_remove && feat("rules.consume_buff") && sym("rules/BuffConsumed", &buff) && call_returns_to(buff, remove);
+    g_remove_at = remove;
     if ((ammo_ok || buff_ok) && inline_hook(h_remove, remove, reinterpret_cast<void*>(&hk_remove), "the inventory removal", "items/InventoryRemoveItems")) {
         if (ammo_ok) {
             g_ammo_ret = ammo;
