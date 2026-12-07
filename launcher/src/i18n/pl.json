@@ -5471,6 +5471,7 @@
       "launcher-log": "Własny log launchera",
       "game-start": "Co wypisała gra, gdy launcher ją uruchomił",
       "game-log": "Koniec własnego logu gry z ostatniego uruchomienia",
+      "game-graphics": "Linie o grafice z początku własnego logu gry",
       "kiln-other": "Jeden z logów Kiln",
       "state": "Co Kiln zobaczył przy ostatnim uruchomieniu",
       "profile": "Twój profil: które mody są włączone",

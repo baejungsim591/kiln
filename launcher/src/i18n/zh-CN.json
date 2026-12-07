@@ -4447,6 +4447,7 @@
       "launcher-log": "启动器自己的日志",
       "game-start": "启动器启动游戏时游戏输出的内容",
       "game-log": "上次启动时游戏自身日志的末尾",
+      "game-graphics": "游戏自身日志开头的图形相关行",
       "kiln-other": "Kiln 的一份日志",
       "state": "上次启动时 Kiln 看到的情况",
       "profile": "你的配置方案：启用了哪些模组",
