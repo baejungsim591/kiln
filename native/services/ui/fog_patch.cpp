@@ -17,6 +17,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -397,13 +398,13 @@ Verdict patch(const uint32_t* w, size_t n, std::vector<uint32_t>* out, Info* inf
                              inst(4, OpConvertUToF), float_t, k4, k3,
                              inst(5, OpFMul), float_t, k5, k4, c_inv,
                              inst(5, OpVectorTimesScalar), vec_t, k6, site.radiance, k5};
-    static_assert(sizeof constants / 4 + sizeof body / 4 == kAddedWords);
+    static_assert(std::size(constants) + std::size(body) == kAddedWords);
     std::vector<uint32_t> result;
     result.reserve(n + kAddedWords);
     result.insert(result.end(), w, w + a.first_function);
-    result.insert(result.end(), constants, constants + sizeof constants / 4);
+    result.insert(result.end(), std::begin(constants), std::end(constants));
     result.insert(result.end(), w + a.first_function, w + sum.off);
-    result.insert(result.end(), body, body + sizeof body / 4);
+    result.insert(result.end(), std::begin(body), std::end(body));
     result.insert(result.end(), w + sum.off, w + n);
     result[3] = a.bound + kNewIds;
     result[sum.off + kAddedWords + site.operand] = k6;
