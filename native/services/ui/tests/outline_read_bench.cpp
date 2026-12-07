@@ -11,8 +11,9 @@
 // 344 MB uniform region (as the game's item data: VirtualQuery walks from the address to the region's end) or in 3 allocations
 // per outline (a heap of many blocks). "start": the outlines' memory is the first MBs of the region, VirtualQuery's worst
 // case; "spread": over the region.
-//   native/services/ui/tests/outline_read_bench.cpp via native/core/tests/test-hooks-gate.sh's build (or tools/release/lib/
-//   remote-win1-native.sh on win1, KILN_NATIVE_TEST_SUITE=outline-read-bench there).
+// Build: native/build.sh outline_read_bench (cross-build, target in native/spikes/hooksv2); run the .exe on Windows. On
+// kiln-win1 that is tools/release/lib/remote-win1-native.sh with a test suite like its "hooks" one that builds this target and
+// runs bin/hooksv2/outline_read_bench.exe. Exit 0 = every check passed.
 #define main hooks_gate_test_main
 #include "../../../core/tests/hooks_gate_test.cpp"
 #undef main
@@ -135,10 +136,6 @@ double per_step(kout::MemIo& mem, const kout::ShapeLayout& l, std::vector<Outlin
     return best;
 }
 
-struct Result {
-    double before = 0, after = 0;
-};
-
 std::vector<Outline> in_region(uint8_t* region, size_t size, int n, bool spread) {
     std::vector<Outline> os(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {
@@ -193,7 +190,7 @@ int main() {
         bool spread, many;
     };
     const Case cases[] = {{"344 MB region, start", false, false}, {"344 MB region, spread", true, false}, {"3 allocations per outline", false, true}};
-    Result n32{};
+    double worst_after = 0, least_gain = 1e18;  // 32 outlines: the dearest step after; the smallest before/after in the big region
     for (const Case& c : cases) {
         for (const int n : {1, 2, 8, 32}) {
             std::vector<uint8_t*> blocks;
@@ -244,15 +241,19 @@ int main() {
             check(ok_b && ok_a, "no read of either was refused", c.name);
             std::printf("%-26s %3d  %14.1f %14.1f  %8.0fx  %.0f\n", c.name, n, tb, ta, tb / ta, 1000 * ta / (4.0 * n));
             std::fflush(stdout);
-            if (n == 32) n32.before = std::max(n32.before, tb), n32.after = std::max(n32.after, ta);
+            if (n == 32) {
+                worst_after = std::max(worst_after, ta);
+                if (!c.many) least_gain = std::min(least_gain, tb / ta);
+            }
             for (uint8_t* x : blocks) VirtualFree(x, 0, MEM_RELEASE);
         }
     }
-    // budgets (Windows; Wine's pagemap reads and VirtualQuery cost otherwise): 32 outlines' step in well under a frame
-    std::printf("\n32 outlines, the worst case of the three: before %.1f us a step, after %.1f us a step\n", n32.before, n32.after);
-    check(wine || n32.after < 2000, "32 outlines cost under 2 ms a step through read_owned (Windows)", std::to_string(n32.after) + " us");
-    check(wine || n32.after * 10 < n32.before, "...and under a tenth of what VirtualQuery per read cost (Windows)",
-          std::to_string(n32.after) + " us against " + std::to_string(n32.before) + " us");
+    // budgets (Windows only; Wine's pagemap reads and VirtualQuery cost otherwise)
+    std::printf("\n32 outlines: the dearest step after is %.1f us; in the 344 MB region read_owned is at least %.0fx cheaper\n", worst_after,
+                least_gain);
+    check(wine || worst_after < 2000, "32 outlines cost under 2 ms a step through read_owned (Windows)", std::to_string(worst_after) + " us");
+    check(wine || least_gain > 10, "...and in a big uniform region over 10 times less than VirtualQuery per read did (Windows)",
+          std::to_string(least_gain) + "x");
     VirtualFree(region, 0, MEM_RELEASE);
     std::printf("outline_read_bench: %d passed, %d failed (sink %llu)\n", g_pass, g_fail, static_cast<unsigned long long>(g_sink));
     return g_fail ? 1 : 0;
