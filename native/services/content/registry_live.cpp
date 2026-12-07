@@ -6292,6 +6292,43 @@ bool registry_one_to_one(const rmap::RegMap& rm, const registry::Schema& schema,
     return *why = "no Kiln field of " + registry + " is the member " + path + " one to one on this game build", false;
 }
 
+// gate-writes-loops: a turn re-binds every field (put_all); a field's layer reads its own slot below it, and only these read others:
+// a formula's inputs (bind_formula: items.power and items.armor.* read itemLevelRange.minLevel and damageSetup.speedMod, the rows'
+// other paths) and the other bound of a level range (save_check reads levels.min with levels.max). A binding that fails over such
+// a read names its change's row, and a retained MANUAL change leaves whole (reject_unbound_changes): every entry of it changes.
+bool registry_live_field_alone(const std::string& registry, const std::string& field) {
+    if (registry == "items" && (field == "levels.min" || field == "levels.max")) return false;  // save_check
+    std::lock_guard lock(store_mutex());
+    if (!g.in || !g.in->regmap) return false;
+    static std::weak_ptr<const rmap::RegMap> known_for;  // a regmap's answers (store_mutex): a write asks once per field
+    static std::map<std::pair<std::string, std::string>, bool> known;
+    if (known_for.lock() != g.in->regmap) known.clear(), known_for = g.in->regmap;
+    const auto [it, fresh] = known.try_emplace({registry, field}, false);
+    if (!fresh) return it->second;
+    const auto reg = g.in->regmap->registries.find(registry);
+    if (reg == g.in->regmap->registries.end()) return false;
+    const auto row = reg->second.rows.find(field);
+    std::string key, err;
+    if (row == reg->second.rows.end() || row->second.paths.size() != 1 || !registry::raw_key(row->second.paths[0], &key, &err)) return false;
+    const auto within = [](const std::string& a, const std::string& b) {  // the same member, or one inside the other
+        return a.size() >= b.size() && a.compare(0, b.size(), b) == 0 && (a.size() == b.size() || a[b.size()] == '.' || a[b.size()] == '[');
+    };
+    for (const auto& [fn, r] : reg->second.rows)
+        for (const std::string& p : r.paths)
+            if (std::string k; fn != field && registry::raw_key(p, &k, &err) && (within(k, key) || within(key, k))) return false;
+    return it->second = true;
+}
+
+// gate-writes-loops: compose_changes composes the changes in turn order, each over the ones before it; a turn's candidate gets the
+// next order. The last one composed, replaced, composes over the same changes again: nothing of theirs moves.
+bool registry_live_change_on_top(KilnOwner owner, uint64_t handle) {
+    std::lock_guard lock(store_mutex());
+    if (!handle) return true;
+    const auto it = g.changes.find(handle);
+    if (it == g.changes.end() || it->second.owner != owner || !it->second.order || retired(owner) || inactive_now(it->second)) return false;
+    return std::none_of(g.changes.begin(), g.changes.end(), [&](const auto& kv) { return kv.second.order > it->second.order; });
+}
+
 bool registry_live_ensure_base() { return ensure_live_base(); }
 
 uint8_t registry_live_generation(const std::string& mod) {

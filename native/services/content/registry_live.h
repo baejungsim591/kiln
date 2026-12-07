@@ -247,6 +247,12 @@ bool registry_live_content_field(const std::string& registry, const std::string&
 // world's packs over the stage's regmap). Pure: no lock, no state.
 bool registry_one_to_one(const registry::map::RegMap& rm, const registry::Schema& schema, const std::string& registry, const std::string& path,
                          const registry::json& value, std::string* field, registry::json* kiln_value, std::string* why);
+// gate-writes-loops: a turn that lands an edit of this one-to-one field changes only that field's bytes in its entry: no other
+// field's binding reads them (a formula's input, the other bound of a level range). false: another entry can change with it.
+bool registry_live_field_alone(const std::string& registry, const std::string& field);
+// gate-writes-loops: the owner's retained change (handle; 0: none yet) is the last one composed, in this world: a turn replacing it
+// (registry_live_replace) moves no other change's layer. false: one lies above it, or it is out (revoked, left out in this world).
+bool registry_live_change_on_top(KilnOwner owner, uint64_t handle);
 // G4: a mod's generation as this start composes it (RegistryLive::generations; 0 before the stage handed over).
 uint8_t registry_live_generation(const std::string& mod);
 // Review of G4: the live back-end's base, prepared now when it waits for a first use (a start no registry user made eager). Call it

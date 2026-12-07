@@ -32,6 +32,10 @@ struct Owner {
     std::map<Key, json> edits;  // (registry, entry, field) -> op
     std::map<Key, Waiting> waiting;  // fix-gate-writes: its deferred writes, none in the registry yet
     uint64_t last = 0;               // fix-gate-writes: its last deferred write's order (owners land in this order)
+    // gate-writes-loops: where its waiting writes land, (registry, lower-case entry) -> the bytes in it, and how many of them another
+    // entry's values can depend on (a field another field's binding reads, a glob entry): a read can see them (settle_read)
+    std::map<std::pair<std::string, std::string>, std::vector<Spot>> spots;
+    size_t linked = 0;
 };
 std::map<KilnOwner, Owner> g_owners;  // under store_mutex
 size_t g_waiting = 0;                 // owners with deferred writes, under store_mutex
@@ -123,7 +127,7 @@ void land(KilnOwner owner, Owner& o) {
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<std::pair<Key, Waiting>> ws;
     for (auto& [k, w] : o.waiting) ws.emplace_back(k, std::move(w));
-    o.waiting.clear();
+    o.waiting.clear(), o.spots.clear(), o.linked = 0;
     std::sort(ws.begin(), ws.end(), [](const auto& a, const auto& b) { return a.second.order < b.second.order; });
     const size_t made = ws.size();
     size_t fell = 0, turns = 0;
@@ -221,6 +225,11 @@ void land_all(KilnOwner only, KilnOwner except) {
     if (!g_waiting) store_settle_due(false);
 }
 
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    return s;
+}
+
 bool numeric_selector(const std::string& sel) {
     if (sel.empty()) return true;
     if (sel.size() > 2 && sel[0] == '0' && (sel[1] == 'x' || sel[1] == 'X')) return true;
@@ -254,7 +263,7 @@ bool set(KilnOwner owner, const std::string& mod, const std::string& registry, c
 }
 
 bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
-           const ojson& value, Spot, Fallback fallback, std::string* why) {
+           const ojson& value, Spot spot, Fallback fallback, std::string* why) {
     const Burst burst(owner);  // the store's lock below: its own writes keep waiting (another owner's land first)
     std::string field;
     json kiln;
@@ -266,7 +275,11 @@ bool defer(KilnOwner owner, const std::string& mod, const std::string& registry,
     Waiting& w = o.waiting[{registry, entry, field}];  // a later write of the field replaces the one that waits
     w.op = std::move(kiln), w.fallback = std::move(fallback);
     o.last = ++g_order;
-    if (!w.order) w.order = o.last;
+    if (!w.order) {  // gate-writes-loops: a field it had no write of waiting: where it lands
+        w.order = o.last;
+        o.spots[{registry, lower(entry)}].push_back(spot);
+        if (!registry_live_field_alone(registry, field) || entry.find_first_of("*?") != std::string::npos) ++o.linked;
+    }
     store_settle_due(true, &settle);
     return true;
 }
@@ -274,11 +287,53 @@ bool defer(KilnOwner owner, const std::string& mod, const std::string& registry,
 void flush(KilnOwner owner) { land_all(owner, 0); }
 
 void settle() {
-    if (!tl_landing && store_settle_due()) land_all(0, tl_burst);
+    if (!tl_landing && !tl_look && store_settle_due()) land_all(0, tl_burst);
 }
 
-// gate-writes-loops (stand-in, red first): a read lands what waits at the store's lock as before
-bool settle_read(const char*, const std::string&, uint32_t, uint32_t) { return false; }
+// gate-writes-loops: what a waiting write W of owner O (field F of entry A) can change when it lands, so what a read must land it
+// for. O's turn replaces O's change by one with the same edits and W (registry_live_replace) and composes, binds and writes again:
+// - Composition is a fold over the changes in turn order (registry_live.cpp compose_changes): with O's change the last one composed
+//   (registry_live_change_on_top), every other change composes over the same changes as before, and O's other edits over the same
+//   result; an edit selects its entries by id, or by an entry's own fields (registry/compose.cpp select/where), never another's.
+//   O's change not the last one: it moves above the ones after it, any entry of either can change (lands).
+// - An entry made like another (AddLike) copies its source's values once, at its add (compose.cpp constructor_values), and never
+//   follows it; a reference check asks only whether the entry named exists (check_references); a drop table or recipe names an
+//   item by id (append_items), never by its values; gear's typed stats read the balance registry (constants), no item.
+// - Binding (put_all) reads each field's own slots; a formula reads its other members (items.power and armor.*: the level range's
+//   minLevel and the damage speed) and the level range's check reads both bounds (save_check): such a field is not alone
+//   (registry_live_field_alone), O's change refused over it would leave whole (reject_unbound_changes): it lands at any read. A
+//   field alone that the registry refuses fails the turn as O's (its row is the last, O's change on top): the turn rolls back and
+//   the write ends in the code band of A (its fallback): A only.
+// - The store keeps an entry's derived values (evals) by entry (store.cpp mark_entry_evals): A's MODIFIED flag and stacks, A only.
+// - A glob entry selects many: lands at any read. More than one owner waiting: lands at any read (one lands under the other).
+// - A turn also catches up what is not W's (a retired owner's change leaving, a game entry registered since): what the lock lands
+//   anyway at the next write, Pre or Post.
+bool settle_read(const char* registry, const std::string& entry, uint32_t offset, uint32_t bytes) {
+    if (tl_landing || !store_settle_due()) return false;
+    bool sees = false;
+    {
+        const Look look;  // the lock below lands nothing itself
+        std::lock_guard lock(store_mutex());
+        if (g_waiting > 1) {
+            sees = true;
+        } else if (g_waiting == 1) {
+            const auto it = std::find_if(g_owners.begin(), g_owners.end(), [](const auto& kv) { return !kv.second.waiting.empty(); });
+            const Owner& o = it->second;
+            if (o.linked || !registry_live_change_on_top(it->first, o.handle)) {
+                sees = true;
+            } else if (registry) {
+                const auto at = o.spots.find({registry, lower(entry)});
+                if (at != o.spots.end())
+                    sees = !bytes || std::any_of(at->second.begin(), at->second.end(), [&](const Spot& s) {
+                        return !s.bytes || (s.offset < offset + bytes && offset < s.offset + s.bytes);
+                    });
+            }
+        }
+    }
+    if (!sees) return false;
+    land_all(0, tl_burst);
+    return true;
+}
 
 bool reset(KilnOwner owner, const std::string& registry, const std::string& entry, const std::string& path) {
     std::string field, why;
