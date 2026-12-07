@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../outline_core.h"
+#include "../outline_mem.h"
 
 namespace {
 int g_fail = 0, g_pass = 0;
@@ -244,6 +245,150 @@ int main() {
         o = blank();
         check(w.book.shape(1, &o, nullptr, 0, false) == KILN_ERR_NOT_FOUND || o.state == KILN_RENDER_SHAPE_NONE,
               "shapes: a cleared owner's request has none (its mod unloaded)");
+    }
+    // ---- the stage's game memory (outline_mem.h, fix-outline-read): core's checked read, one call per read ----
+    {
+        // a stand-in for kiln.hooks' read_owned: serves ShapeMem's blocks as a Gate raw view does (a miss: NOT_FOUND)
+        struct Hooks {
+            KilnHooksApi api{};
+            ShapeMem mem;
+            int calls = 0;
+            KilnOwner owner = 0;
+            KilnResult force = KILN_OK;
+        };
+        static Hooks h;  // read_owned has no user pointer
+        h = Hooks{};
+        h.api.header.size = sizeof h.api;
+        h.api.header.version = 2;
+        h.api.read_owned = [](KilnOwner o, uintptr_t at, void* out, size_t n) -> KilnResult {
+            ++h.calls;
+            h.owner = o;
+            if (h.force != KILN_OK) return h.force;
+            return h.mem.read(at, out, n) ? KILN_OK : KILN_ERR_NOT_FOUND;
+        };
+        h.mem.blocks[0x1000] = std::vector<uint8_t>(0x100);
+        h.mem.put<uint64_t>(0x1010, 0x1122334455667788ull);
+        kout::OwnedMem mem(&h.api, 77);
+        uint64_t v = 0;
+        check(mem.read(0x1010, &v, sizeof v) && v == 0x1122334455667788ull && h.calls == 1 && h.owner == 77,
+              "memory: a read is one read_owned call for kiln.ui's owner");
+        check(!mem.read(0x9000, &v, sizeof v) && h.calls == 2, "memory: unreadable memory is a refused read");
+        for (const KilnResult rc : {KILN_ERR_NOT_FOUND, KILN_ERR_REVOKED, KILN_ERR_UNAVAILABLE, KILN_ERR_INTERNAL}) {
+            h.force = rc;
+            check(!mem.read(0x1010, &v, sizeof v), "memory: any answer but OK is a refused read");
+        }
+        h.force = KILN_OK;
+        h.calls = 0;
+        check(!mem.read(0, &v, 8) && !mem.read(0x1010, &v, 0) && !mem.read(0x1010, &v, kout::kMaxHead + 1) &&
+                  !mem.read(UINTPTR_MAX - 3, &v, 8) && h.calls == 0,
+              "memory: a null address, no bytes, more than Kiln's bound or an address overflow are refused before core is asked");
+        KilnHooksApi old = h.api;  // a kiln-core whose table ends before read_owned
+        old.header.size = offsetof(KilnHooksApi, read_owned);
+        check(!kout::OwnedMem::usable(&old) && !kout::OwnedMem(&old, 77).read(0x1010, &v, 8) && h.calls == 0,
+              "memory: a kiln.hooks table without read_owned reads nothing");
+        old = h.api;
+        old.read_owned = nullptr;
+        check(!kout::OwnedMem::usable(&old) && !kout::OwnedMem::usable(nullptr) && kout::OwnedMem::usable(&h.api),
+              "memory: usable() asks for the member itself");
+        // read_shape through it: the same shape as straight over the bytes, and the reads it costs per outline and step
+        kout::ShapeLayout l;
+        l.inst_resource = 0x108, l.res_model = 0x38, l.inst_pose = 0x38;
+        l.model_size = 352, l.mesh_size = 56, l.lod_size = 12, l.pose_size = 56, l.meshes = 108, l.lods = 116;
+        for (int k = 0; k < 3; ++k) l.pos[k] = 8 * k, l.scl[k] = 40 + 4 * k;
+        for (int k = 0; k < 4; ++k) l.rot[k] = 24 + 4 * k;
+        const uintptr_t inst = 0x10000, res = 0x20000, model = 0x30000;
+        h.mem.blocks[inst] = std::vector<uint8_t>(0x200);
+        h.mem.blocks[res] = std::vector<uint8_t>(0x100);
+        h.mem.blocks[model] = std::vector<uint8_t>(2000);
+        h.mem.put<uint64_t>(inst + 0x108, res);
+        h.mem.put<uint64_t>(res + 0x38, model);
+        h.mem.put<int64_t>(inst + 0x38, int64_t(512) << 32);
+        h.mem.put<int64_t>(inst + 0x40, int64_t(41) << 32);
+        h.mem.put<int64_t>(inst + 0x48, int64_t(2048) << 32);
+        h.mem.put<float>(inst + 0x38 + 36, 1.0f);
+        for (int k = 0; k < 3; ++k) h.mem.put<float>(inst + 0x38 + 40 + 4 * k, 1.0f);
+        h.mem.put<int32_t>(model + 108, 400 - 108), h.mem.put<uint32_t>(model + 112, 2);
+        h.mem.put<int32_t>(model + 116, 512 - 116), h.mem.put<uint32_t>(model + 120, 1);
+        kout::HeadCache cache;
+        kout::Shape sh;
+        bool copied = false, faulted = true;
+        h.calls = 0;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_OK && copied && !faulted && sh.pos[0] == 512 && sh.head && sh.head->size() == 524,
+              "memory: read_shape works through core's read");
+        check(h.calls == 5, "memory: an outline's first step reads the resource, the model pointer, the pose, the root and the head");
+        h.calls = 0;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_OK && !copied && h.calls == 4,
+              "memory: every later step is 4 reads per outline (resource, model pointer, pose, root)");
+        h.force = KILN_ERR_NOT_FOUND;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_UNREADABLE && faulted, "memory: a refused read is the faulted answer the stage turns shapes off on");
+
+        // review-outline-read: a strict frame budget (kiln.json gate.frameBudget.hard) refuses a read the way unreadable
+        // memory does; kiln.gate's lease tells the two apart, and a spent budget never turns shapes off
+        struct Gate {
+            KilnGateApi api{};
+            uint32_t left = 0;
+            KilnResult open = KILN_OK;
+            int opens = 0, closes = 0;
+            KilnOwner owner = 0;
+            uint32_t world = 99;
+        };
+        static Gate g;
+        g = Gate{};
+        g.api.header.size = sizeof g.api;
+        g.api.header.version = KILN_GATE_VERSION;
+        g.api.frame_open = [](KilnOwner o, uint32_t wk, KilnGateFrame* f) -> KilnResult {
+            ++g.opens, g.owner = o, g.world = wk;
+            if (g.open != KILN_OK) return g.open;
+            *f = KilnGateFrame{};
+            f->size = sizeof *f, f->world_kind = wk, f->reads_left = g.left;
+            return KILN_OK;
+        };
+        g.api.frame_close = [](KilnGateFrame*) { ++g.closes; };
+        check(kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT) && g.opens == 1 && g.closes == 1 && g.owner == 77 &&
+                  g.world == KILN_WORLD_CLIENT,
+              "budget: no reads left in this step is a spent budget (the lease is closed again)");
+        g.left = 3;
+        check(!kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT), "budget: reads left: the refusal was the memory's");
+        g.left = 0, g.open = KILN_ERR_WRONG_THREAD;
+        check(!kout::budget_spent(&g.api, 77, KILN_WORLD_CLIENT) && g.closes == 2,
+              "budget: a lease kiln.gate does not open (another thread, a revoked owner) is not a spent budget");
+        KilnGateApi short_gate = g.api;
+        short_gate.header.size = offsetof(KilnGateApi, frame_open);
+        g.open = KILN_OK;
+        const int opens = g.opens;
+        check(!kout::budget_spent(nullptr, 77, KILN_WORLD_CLIENT) && !kout::budget_spent(&short_gate, 77, KILN_WORLD_CLIENT) &&
+                  g.opens == opens,
+              "budget: no kiln.gate, or a table without leases: not a spent budget (and nothing is asked)");
+
+        // the stage's answer to a spent budget: the shapes it read this step, the last step's for the ones it did not read
+        World w;
+        w.models[1001] = w.r.make(7);
+        w.models[1002] = w.r.make(8);
+        w.book.add(11, 1001, opts(gold, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 1);
+        w.book.add(11, 1002, opts(gold, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 2);
+        w.step();
+        kout::Shape a = sh, b = sh;
+        a.state = b.state = KILN_RENDER_SHAPE_OK;
+        a.head = b.head = cache.head;
+        a.step = 1, b.step = 1;
+        std::unordered_map<KilnEntity, kout::Shape> both{{1001, a}, {1002, b}};
+        w.book.set_shapes(both);
+        a.step = 2;
+        w.book.set_shapes({{1001, a}}, true);
+        KilnRenderOutlineShape o1{}, o2{};
+        o1.size = o2.size = sizeof o1;
+        o1.state = o2.state = KILN_RENDER_SHAPE_NONE;
+        check(w.book.shape(1, &o1, nullptr, 0, false) == KILN_OK && o1.state == KILN_RENDER_SHAPE_OK && o1.step == 2 &&
+                  w.book.shape(2, &o2, nullptr, 0, false) == KILN_OK && o2.state == KILN_RENDER_SHAPE_OK && o2.step == 1,
+              "budget: a step cut short keeps the last step's shape for an outline it did not read");
+        w.book.set_shapes({{1001, a}});
+        o2 = KilnRenderOutlineShape{};
+        o2.size = sizeof o2, o2.state = KILN_RENDER_SHAPE_NONE;
+        check(w.book.shape(2, &o2, nullptr, 0, false) == KILN_OK && o2.state == KILN_RENDER_SHAPE_NONE,
+              "budget: a whole step still drops the shapes it did not read");
     }
     // ---- one mod, one chest: shown, then removed and given back ----
     {

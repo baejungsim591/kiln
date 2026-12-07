@@ -434,9 +434,12 @@ public:
     }
 
     // ---- shapes of through-walls requests (v5, 0.2.0-dev.32.13) ----
-    // The shapes the stage read at its latest step (entity -> shape); entities it did not read have none.
-    void set_shapes(std::unordered_map<KilnEntity, Shape> shapes) {
+    // The shapes the stage read at its latest step (entity -> shape); entities it did not read have none, or with
+    // keep_unread (a step cut short by kiln.ui's frame-read budget: review-outline-read) the shape they had.
+    void set_shapes(std::unordered_map<KilnEntity, Shape> shapes, bool keep_unread = false) {
         std::lock_guard lk(mu_);
+        if (keep_unread)  // insert keeps the ones read now; kMaxShapes heads at most, as a whole step's
+            for (auto it = shapes_.begin(); it != shapes_.end() && shapes.size() < kMaxShapes; ++it) shapes.insert(*it);
         std::erase_if(shapes, [&](const auto& kv) {
             return std::none_of(live_.begin(), live_.end(), [&](const Request& r) {
                 return r.entity == kv.first && (r.flags & KILN_RENDER_OUTLINE_THROUGH_WALLS);

@@ -36,6 +36,7 @@
 #include "kiln_game_enum.hpp"  // kiln.types by name: the model's and the pose's layouts (shapes, v5)
 #include "kiln_hook.hpp"
 #include "outline_core.h"
+#include "outline_mem.h"
 #include "safetyhook.hpp"  // safetyhook::Context: the palette hooks' register view
 #include "services/kiln_caps.h"
 #include "services/kiln_render.h"
@@ -63,6 +64,10 @@ bool g_resolved = false;
 kout::ShapeLayout g_shape_layout;
 bool g_shape_sigdb = false;
 std::atomic<int> g_shape_phase{0};  // 0 not resolved yet, 1 ready, 2 off (g_shape_detail says why)
+const KilnHooksApi* g_read_hooks = nullptr;  // kiln.hooks, for the shape reads (set with g_shape_phase 1)
+const KilnGateApi* g_read_gate = nullptr;    // kiln.gate, whether a refused read was the frame budget (may be null)
+std::atomic<bool> g_shape_budget{false};     // a step's shape reads were cut short by the frame budget (main logs it once)
+bool g_shape_budget_logged = false;          // main thread
 std::mutex g_shape_mu;              // resolving, g_shape_detail
 std::string g_shape_detail = "the game's model instances are not found on this build (feature ui.world_outline.mesh off)";
 struct Heads {
@@ -183,35 +188,6 @@ bool seh_set(uintptr_t renderer, const Span* h, const Span* g) {
     }
 }
 
-bool seh_copy(uintptr_t at, void* out, size_t n) {
-    __try {
-        std::memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
-// Validate every page before dereferencing a sigdb-derived pointer. SEH still covers a mapping changing after the query.
-struct GameMem final : kout::MemIo {
-    bool read(uintptr_t at, void* out, size_t n) override {
-        if (!at || !n || n > kout::kMaxHead || n > UINTPTR_MAX - at) return false;
-        const uintptr_t end = at + n;
-        for (uintptr_t p = at; p < end;) {
-            MEMORY_BASIC_INFORMATION mbi{};
-            if (VirtualQuery(reinterpret_cast<const void*>(p), &mbi, sizeof mbi) != sizeof mbi ||
-                mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
-            const DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                                   PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-            if (!(mbi.Protect & readable)) return false;
-            const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-            if (mbi.RegionSize > UINTPTR_MAX - base || base + mbi.RegionSize <= p) return false;
-            p = base + mbi.RegionSize;
-        }
-        return seh_copy(at, out, n);
-    }
-};
-
 // kiln.types' layouts for the shapes, once kiln.types is here (any thread). True when shapes can be read.
 bool shapes_ready() {
     const int phase = g_shape_phase.load();
@@ -227,6 +203,15 @@ bool shapes_ready() {
         g_shape_detail = "kiln.types is not loaded (yet)";
         return false;
     }
+    const KilnHooksApi* hooks = kiln::hooks_v2(g_api);
+    if (!kout::OwnedMem::usable(hooks)) {  // the shapes' reads are core's checked read (outline_mem.h)
+        g_shape_detail = "kiln.hooks has no read_owned (an older kiln-core)";
+        logf(KILN_LOG_WARN, "render: mesh silhouettes are off: %s", g_shape_detail.c_str());
+        g_shape_phase.store(2);
+        return false;
+    }
+    g_read_hooks = hooks;
+    g_read_gate = static_cast<const KilnGateApi*>(g_api->service(ks(KILN_GATE_SERVICE), KILN_GATE_VERSION));
     using kiln::game_enum::field;
     kout::ShapeLayout& l = g_shape_layout;
     uint64_t off = 0, pos = 0, rot = 0, scl = 0;
@@ -277,7 +262,7 @@ void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<u
         heads->session = plan.session;
     }
     std::unordered_map<KilnEntity, kout::Shape> shapes;
-    GameMem mem;
+    kout::OwnedMem mem(g_read_hooks, g_owner);
     for (size_t i = 0; i < plan.targets.size() && i < res.size(); ++i) {
         const kout::Target& t = plan.targets[i];
         if (!t.wall || res[i] != kout::kShown) continue;
@@ -288,6 +273,13 @@ void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<u
         kout::Shape sh;
         bool copied = false;
         if (!faulted) kout::read_shape(mem, g_shape_layout, reinterpret_cast<uintptr_t>(inst), heads->entries[t.entity], sh, &copied, &faulted);
+        if (faulted && kout::budget_spent(g_read_gate, g_owner, KILN_WORLD_CLIENT)) {
+            // kiln.ui's frame-read budget, made strict by the operator, is spent: not the memory's fault. This step keeps
+            // what it read and the last step's shapes of the rest; shapes stay on (review-outline-read)
+            g_shape_budget.store(true, std::memory_order_relaxed);
+            g_book.set_shapes(std::move(shapes), true);
+            return;
+        }
         if (faulted) {
             g_shape_phase.store(2);  // outline_shape answers OFF immediately; main publishes the reason next Pre
             g_shape_fault.store(true);
@@ -560,6 +552,11 @@ void KILN_CALL on_client_pre(const KilnTickInfo*, void*) {
     if (g_pre % 60 == 0)  // a mod's owner that was revoked (the mod unloaded without clearing)
         for (KilnOwner o : g_book.owners())
             if (g_api->post_world(o, KILN_WORLD_CLIENT, &noop, nullptr) == KILN_ERR_REVOKED) g_book.end_owner(o, KILN_RENDER_OUTLINE_OWNER);
+    if (g_shape_budget.exchange(false, std::memory_order_relaxed) && !g_shape_budget_logged) {
+        g_shape_budget_logged = true;
+        logf(KILN_LOG_INFO, "render: mesh silhouettes: kiln.ui's frame-read budget (kiln.json gate.frameBudget, strict) ran out "
+                            "in a step; the outlines it could not read keep their last shape (shown once)");
+    }
     if (g_shape_fault.exchange(false)) {
         const std::string why = "mesh silhouettes stopped after an invalid or faulting model-instance read";
         { std::lock_guard lk(g_shape_mu); g_shape_detail = why; }
