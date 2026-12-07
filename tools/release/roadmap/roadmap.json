@@ -5825,9 +5825,16 @@
       "version": "0.2.0-dev.32.28",
       "status": "next",
       "title": "Discord links, clearer refusals, chat and Keys fixes",
-      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with one small addition.",
+      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with one small addition.",
       "patch": true,
       "features": [
+        {
+          "title": "No more crash the first time a mod puts a map layer on the map",
+          "text": "The first tile upload of a map layer (like Roads) gave the game's image upload too little room and took the game down. Layers now upload their tiles safely, and on a game build Kiln doesn't know it switches map layers off with a note in the log (kiln#184, thanks bisdat).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
         {
           "title": "The Discord Join buttons open the Discord app",
           "text": "The Join and invite links after \"Send to Kiln support\" and on the Community page open the Discord app when you have it, instead of the web page. If one still opens the browser, the launcher log now says why.",
