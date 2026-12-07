@@ -1656,8 +1656,12 @@ fn upscaler_files(game: &Path) -> (Vec<String>, usize) {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
+            // the name first: no stat of every other file of the game folder
+            if !is_upscaler_file(&name) {
+                return None;
+            }
             let md = std::fs::symlink_metadata(e.path()).ok()?;
-            (is_upscaler_file(&name) && (md.is_file() || md.file_type().is_symlink())).then_some((name, md))
+            (md.is_file() || md.file_type().is_symlink()).then_some((name, md))
         })
         .collect();
     found.sort_by(|a, b| a.0.cmp(&b.0));
