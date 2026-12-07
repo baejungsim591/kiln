@@ -450,6 +450,44 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
+    public void Gaps_in_a_row_send_again_only_what_changed_generation()
+    {
+        var charges = new Dictionary<uint, uint> { [1] = 100, [2] = 200, [3] = 300 };
+        var ext = Register(e => new Water { Charges = charges[e], Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([1, 2, 3]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(1, 10), (2, 20), (3, 30)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // two gaps and an unreadable map: nothing is read, nothing is sent, the reseed waits
+        h.Maps.Remove(p);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0), Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Empty(h.Sent);
+        Assert.True(core.PeerStates[p].Reseed);
+        // readable again after one more gap: 1 came back under a new generation with other bytes, 2 is the same, the
+        // tracking no longer names 3's generation (createTick 0: the one we had stays, nothing goes again)
+        charges[1] = 150;
+        h.Maps[p] = [(1, 15), (2, 20), (3, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(3, 3);
+        var again = Assert.Single(Updates(h, p, _ => 8));
+        Assert.Equal((1u, 15u, 150u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal((15u, 20u, 30u), (core.PeerStates[p].Tracked[1], core.PeerStates[p].Tracked[2], core.PeerStates[p].Tracked[3]));
+        // another gap over the same map: nothing new
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(4, 4);
+        Assert.Empty(h.Sent);
+    }
+
+    [Fact]
     public void An_announcement_moves_a_peer_in_and_out()
     {
         var ext = Register(_ => new Water { Charges = 1, Max = 2 });
