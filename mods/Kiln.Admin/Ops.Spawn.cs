@@ -35,7 +35,7 @@ internal static partial class Ops
     {
         if (!Spawn.Available) return;
         // Lua contract: {guid, count, x, y, z, spread?} -> {spawned, failed, reason}
-        // Since 0.2.0-dev.32.28: level? (a whole number from 1), health? (above 0), damage? (above 0), as creature_spawn takes
+        // Since the release after 0.2.0-dev.32.27: level? (a whole number from 1), health? (above 0), damage? (above 0), as creature_spawn takes
         // them (see SpawnOp)
         bridge.RegisterAsync("spawn", async req =>
         {
