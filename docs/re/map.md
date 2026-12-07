@@ -934,6 +934,17 @@ on the four builds) and the proofs `native/core/tests/map_layers_sigdb_test.py` 
   it, so `map.view.clip` never produced a clip on the game. The layout code that turns a node's fixed size into its
   rectangle was not read; kiln.map's trace (`kiln.map trace ... 2 clip`) prints the rectangle the node really held, and
   its parent's, so the next report settles it.
+- **What Kiln does about it** (owner's decision on kiln#184, host-tested only): `Map.View` and `HasVisibleFrame` keep
+  meaning the game's own frame, so they stay false here. Map layers get a clip of their own in their frame's view (the
+  `KILN_MAP_VIEW_CLIP` flag and `clip_*`, as the ABI header says): the nearest ancestor node that has an area, the
+  centering scope object's parent first (`scope[0]`, **[dis]**: `UiScopeOpen` stores the layouter's current parent there),
+  then up the nodes' own parent pointers; and when there is none, the game window in UI units. The trace's `clip` line
+  names which one (`source=parent|ancestor|window`, `used=`). Three things in it are **[I]**: that the parent has an area
+  (the trace's `parent=` shows it), the window formula (`(0 - viewport_x) / ppu` and `(viewport_w + 2 * viewport_x) / ppu`,
+  the mapping `Map.CursorWorld` uses; the trace's `window=`), and that clipping layers to either covers what the game shows.
+  **No build has a node-to-parent pointer in sigdb** (the optional `ui/node.parent` constant is not defined anywhere, and
+  nothing in this lane found it statically), so on the real game the walk stops at the parent and the window follows;
+  the ancestor step runs only where a build gives that constant.
 - What the game draws with is not a clip rectangle either: nothing in the map's draw pushes a UI clip, and the terrain
   quad is `mapScaled` itself (section 13 above), so the picture that shows is the part of it inside the game window, with
   whatever the menu draws at sub-layer 0x87 right after MapCanvas (a sub-layer push with 0x87 follows it; what is drawn
