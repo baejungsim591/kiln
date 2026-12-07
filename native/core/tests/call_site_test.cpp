@@ -76,6 +76,20 @@ int main() {
     call[0] = 0xe9;  // a jmp is not a call
     EXPECT(kiln::call_target(call, kBlueprintRet) == 0);
 
+    // FirstCallers: one kiln.log line per caller and outcome, at most N of each (kiln.chat / kiln.ui on ChatLogAdd)
+    static kiln::FirstCallers<2> noted;
+    EXPECT(noted.first(kPayBodyRet, true));
+    EXPECT(!noted.first(kPayBodyRet, true));   // the same caller, the same outcome: named already
+    EXPECT(noted.first(kPayBodyRet, false));   // the other outcome is its own line
+    EXPECT(!noted.first(kPayBodyRet, false));
+    EXPECT(noted.first(kItemsRet, true));
+    EXPECT(!noted.first(kPayHookRet, true));   // two traced callers named: no more lines of that kind
+    EXPECT(!noted.first(kPayHookRet, true));
+    EXPECT(!noted.first(kItemsRet, true));
+    EXPECT(noted.first(kItemsRet, false));     // the untraced kind still has room for one
+    EXPECT(!noted.first(kPayHookRet, false));
+    EXPECT(!noted.first(0, false));            // no recorded caller: nothing to name
+
     std::printf("call site: %d checks, %d failure(s)\n", checks, failures);
     return failures ? 1 : 0;
 }

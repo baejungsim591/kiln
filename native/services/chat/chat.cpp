@@ -307,7 +307,8 @@ bool enqueue(uint8_t type, const char* text, size_t len, uint32_t tag1, uint32_t
 // that CALLS its trampoline (Radiance's hook on ChatLogAdd, in a player's state/hooks.json) makes it that module's address:
 // then the game's call is looked for behind that code on this thread's stack (kiln_call_site.hpp: unwind data on every
 // frame in between, and the exe file's bytes there a direct call of ChatLogAdd), never guessed. Read it before calling the
-// original or any other hooked function. Each module is named in kiln.log once.
+// original or any other hooked function. Each such caller is named in kiln.log once (FirstCallers: no lock, allocation or
+// module lookup on a chat line once it was named).
 bool from_receive_loop() {
     const uintptr_t ret = g_add_hook.caller();
     if (ret == g_receive_ret) return true;
@@ -316,23 +317,18 @@ bool from_receive_loop() {
     const uintptr_t site = kiln::game_call_of(ret, g_add_target, [&](uintptr_t at, void* out, size_t n) {
         return readable && h->read_original(at, out, n) == KILN_OK;
     });
-    if (site == ret) return false;  // the game's own call: not the receive loop's
-    char name[64];
-    kiln::module_name(ret, name, sizeof name);
-    static std::mutex m;
-    static std::vector<std::string> noted;
-    bool first = false;
-    {
-        std::lock_guard lock(m);
-        const std::string key = std::string(name) + (site ? "|g" : "|-");
-        if (noted.size() < 16 && std::find(noted.begin(), noted.end(), key) == noted.end()) noted.push_back(key), first = true;
+    if (site == ret) return false;  // the game's own call (or no record): not the receive loop's
+    static kiln::FirstCallers<8> noted;
+    if (noted.first(ret, site != 0)) {
+        char name[64];
+        kiln::module_name(ret, name, sizeof name);
+        if (site)
+            logf(KILN_LOG_INFO, "chat: ChatLogAdd is entered through another module's code (%s): the game's call at rva 0x%llx "
+                 "is found behind it on the stack", name, static_cast<unsigned long long>(site - g_base));
+        else
+            logf(KILN_LOG_INFO, "chat: ChatLogAdd is called from %s, and the game's call behind it could not be traced: a line "
+                 "that arrives this way is not held back for Kiln.Chat", name);
     }
-    if (first && site)
-        logf(KILN_LOG_INFO, "chat: ChatLogAdd is entered through another module's code (%s): the game's call at rva 0x%llx "
-             "is found behind it on the stack", name, static_cast<unsigned long long>(site - g_base));
-    else if (first)
-        logf(KILN_LOG_INFO, "chat: ChatLogAdd is called from %s, and the game's call behind it could not be traced: a line "
-             "that arrives this way is not held back for Kiln.Chat", name);
     return site == g_receive_ret;
 }
 
