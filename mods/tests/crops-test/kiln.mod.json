@@ -1,0 +1,12 @@
+{
+  "id": "crops-test",
+  "name": "kiln.queries crops lab test",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "entryAssembly": "CropsTest.dll",
+  "side": "server",
+  "clients": "none",
+  "writes": [
+    "Level"
+  ]
+}

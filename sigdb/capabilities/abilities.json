@@ -134,7 +134,7 @@
           "enums": [
             "keen::WeaponCategoryType.Skill"
           ],
-          "at": "managed/services/Kiln.Abilities/Harvest/HarvestTargets.cs:142-157"
+          "at": "managed/services/Kiln.Abilities/Harvest/HarvestTargets.cs:159-174"
         }
       ],
       "api": [
@@ -142,8 +142,8 @@
         "Harvesting.TargetOf"
       ],
       "evidence": [
-        "managed/services/Kiln.Abilities/Harvest/HarvestTargets.cs:209-229",
-        "managed/services/Kiln.Abilities/Harvest/Harvesting.cs:131"
+        "managed/services/Kiln.Abilities/Harvest/HarvestTargets.cs:226-246",
+        "managed/services/Kiln.Abilities/Harvest/Harvesting.cs:133"
       ],
       "confidence": "checked"
     },

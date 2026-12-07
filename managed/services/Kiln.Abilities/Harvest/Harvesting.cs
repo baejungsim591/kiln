@@ -68,7 +68,9 @@ public sealed record HarvestResult : IKilnResult
     /// planted crop's current growth stage. None when there is none.</summary>
     public EntityId Target { get; init; }
 
-    /// <summary>The target's growth stage belongs to a growing plant (<see cref="Entity"/> is the planted crop).</summary>
+    /// <summary>The target is a planted crop's growth stage: <see cref="Entity"/> is the planted crop (its growth root), or the
+    /// stage itself. False for a wild plant, and also when Kiln cannot tell (<c>queries.crops</c> is off: see
+    /// <see cref="Crops.IsPlanted"/>).</summary>
     public bool Planted { get; init; }
 
     /// <summary>What the target gives when hit (the game's kind); <see cref="HarvestResource.Other"/> when there is no
