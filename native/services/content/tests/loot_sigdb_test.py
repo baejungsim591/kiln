@@ -2,7 +2,13 @@
 # SPDX-License-Identifier: MIT
 """Statically qualify the container loot-context seam on explicit read-only copies.
 
-    python3 -I native/services/content/tests/loot_sigdb_test.py --server <server.exe> --client <client.exe>
+    python3 -I native/services/content/tests/loot_sigdb_test.py --server <server.exe> --client <client.exe> \
+        [--also-server <server.exe>]... [--also-client <client.exe>]...
+
+--server/--client are the pinned qualification copies (every check). Each --also-* build gets the kiln.loot v2 input
+checks (LootInputsSigdbTest: the fill reads min/max/cap/players from R13's record, which the producer builds on its stack),
+so the same facts are checked on every build that has content.loot_roll recorded (sigdb/builds): servers f0d824be,
+d6037fd6, 3eda8e4e and clients 5d9ef2f1, 9dc2f50d, 20f1d447, 12360f80.
 
 Requires Capstone. No executable is launched or modified; fixtures change an in-memory image only.
 Control-flow checks are intraprocedural and assume calls return; they do not establish runtime reachability.
@@ -12,6 +18,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -20,10 +27,10 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tools" / "sigport"))
 
 from capstone import CS_ARCH_X86, CS_GRP_JUMP, CS_GRP_RET, CS_MODE_64, Cs  # noqa: E402
-from capstone.x86_const import X86_OP_IMM, X86_OP_MEM, X86_REG_R8, X86_REG_R15  # noqa: E402
+from capstone.x86_const import X86_OP_IMM, X86_OP_MEM, X86_REG_R8, X86_REG_R15, X86_REG_RSP  # noqa: E402
 from defs import Tree  # noqa: E402
 from peimg import Image  # noqa: E402
-from sigdb_check import Resolver, parse  # noqa: E402
+from sigdb_check import HOLE, WIDTH, Resolver, parse  # noqa: E402
 
 GENERATE = "content/LootContainerGenerate"
 SITE = "content/LootContextBuilt"
@@ -32,6 +39,18 @@ STACK = "content/LootStackBuilder"
 FIELDS = "@content/LootContextBuilt.levels"
 SYMBOLS = {GENERATE, SITE, CALL, STACK, FIELDS}
 FEATURE = "content.loot_roll"
+# kiln.loot v2 (the container's random-item count): the fill call, the fill and its reads of the generation inputs.
+FILL_CALL = "@content/LootContextBuilt.fill"
+FILL = "content/LootFill"
+INPUTS = "@content/LootContextBuilt.inputs"
+SLOTS_SYMBOLS = {GENERATE, SITE, FILL_CALL, FILL, INPUTS}
+SLOTS_FEATURE = "content.loot_slots"
+SLOTS_CONSTANTS = {
+    "content/loot.inputs.min": 8,
+    "content/loot.inputs.max": 9,
+    "content/loot.inputs.cap": 10,
+    "content/loot.inputs.players": 11,
+}
 CONSTANTS = {
     # d8 captures are unsigned: sign-extend this encoded displacement before adding it to RBP.
     "content/loot.context.rbp_disp8": 0x80,
@@ -335,13 +354,231 @@ def cases(side, path):
     return LootSigdbTest
 
 
+def input_cases(side, path):
+    """kiln.loot v2 on any recorded build: R13 at the seam is the producer's input record; the fill reads its bytes."""
+
+    class LootInputsSigdbTest(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            cls.image = Image(path)
+            with path.open("rb") as stream:
+                cls.sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+            cls.tree = Tree(ROOT / "sigdb" / "symbols" / (side + ".json"))
+            cls.doc = {
+                "symbols": {n: d for n, d in cls.tree.doc["symbols"].items() if n in SYMBOLS | SLOTS_SYMBOLS},
+                "constants": {n: d for n, d in cls.tree.doc["constants"].items()
+                              if n in CONSTANTS or n in SLOTS_CONSTANTS},
+                "features": {n: d for n, d in cls.tree.doc["features"].items() if n in (FEATURE, SLOTS_FEATURE)},
+            }
+            cls.symbols, cls.constants, cls.features = Resolver(cls.image, cls.doc).run()
+            cls.decoder = Cs(CS_ARCH_X86, CS_MODE_64)
+            cls.decoder.detail = True
+            cls.start = cls.symbols[GENERATE]["rva"]
+            cls.site = cls.symbols[SITE]["rva"]
+            cls.fill = cls.symbols[FILL]["rva"]
+
+        def decode(self, start, size):
+            code = list(self.decoder.disasm(self.image.img[start:start + size], start))
+            self.assertEqual(sum(i.size for i in code), size, "the complete selected range must decode")
+            return {i.address - start: i for i in code}
+
+        def assert_instruction(self, ins, offset, mnemonic, operands):
+            self.assertIn(offset, ins, f"{offset:#x} must be an instruction boundary")
+            self.assertEqual((ins[offset].mnemonic, ins[offset].op_str), (mnemonic, operands))
+
+        def assert_unavailable(self, edits):
+            symbols, constants, features = Resolver(changed(self.image, edits), self.doc).run()
+            self.assertFalse(features.get(SLOTS_FEATURE), (symbols, constants, features))
+            # The v1 hook does not depend on the count probes: a miss in them must leave content.loot_roll on.
+            self.assertTrue(features.get(FEATURE), "kiln.loot v1 must stay available when only v2's probes fail")
+
+        def test_recorded_build_and_resolution(self):
+            record = ROOT / "sigdb" / "builds" / side / (self.sha256 + ".json")
+            self.assertTrue(record.is_file(), f"{side} {self.sha256}: no build record")
+            recorded = json.loads(record.read_text())
+            self.assertTrue(recorded["features"].get(SLOTS_FEATURE), "the record lists the feature on")
+            self.assertTrue(recorded["features"].get(FEATURE))
+            self.assertTrue(self.features.get(SLOTS_FEATURE), (self.symbols, self.constants))
+            self.assertTrue(self.features.get(FEATURE))
+            for name in (FILL_CALL, INPUTS, FILL):
+                self.assertTrue(self.symbols[name]["ok"], (name, self.symbols[name]))
+            self.assertEqual(set(self.doc["features"][SLOTS_FEATURE]["symbols"]), SLOTS_SYMBOLS)
+            self.assertEqual(set(self.doc["features"][SLOTS_FEATURE]["constants"]), set(SLOTS_CONSTANTS))
+            # The feature keeps v1 out of its list: v1 must not depend on the count probes.
+            self.assertFalse(SLOTS_SYMBOLS - {GENERATE, SITE} & set(self.doc["features"][FEATURE]["symbols"]))
+            print(f"RESOLVED {side} {self.sha256[:8]}: fill {self.fill:#x}, seam {self.site:#x}", flush=True)
+
+        def test_input_offsets_are_captured_from_the_fills_own_reads(self):
+            resolver = Resolver(self.image, self.doc)
+            _, constants, _ = resolver.run()
+            for name, value in SLOTS_CONSTANTS.items():
+                with self.subTest(constant=name):
+                    self.assertTrue(constants[name]["ok"], constants[name])
+                    self.assertEqual(constants[name]["value"], value)
+                    self.assertTrue(resolver.const_votes[name], "a fixed value alone is not a capture")
+                    self.assertTrue(all(v == value for v, _ in resolver.const_votes[name]))
+            # min..players are the four bytes after the first two dwords of the record, in this order.
+            self.assertEqual([SLOTS_CONSTANTS[n] for n in ("content/loot.inputs.min", "content/loot.inputs.max",
+                                                           "content/loot.inputs.cap", "content/loot.inputs.players")],
+                             [8, 9, 10, 11])
+
+        def test_fill_call_passes_the_seams_r13_and_the_context(self):
+            ins = self.decode(self.start, 0x270)
+            call = [off for off, i in ins.items() if i.mnemonic == "call" and i.operands[0].type == X86_OP_IMM
+                    and i.operands[0].imm == self.fill]
+            self.assertEqual(len(call), 1, "the container has exactly one call to the fill")
+            at = call[0]
+            self.assertGreater(at, self.site - self.start, "the fill runs after the context-built seam")
+            self.assert_instruction(ins, at - 0xE, "lea", "rax, [rbp - 0x80]")             # the context, sixth argument
+            self.assert_instruction(ins, at - 0xA, "mov", "qword ptr [rsp + 0x28], rax")
+            self.assert_instruction(ins, at - 0x5, "mov", "qword ptr [rsp + 0x20], r13")   # the inputs, fifth argument
+            self.assertEqual(ins[at].address + ins[at].size, self.start + 0x270)
+            # The seam's R13 (the generation inputs, loaded at +0x6a) is the very pointer this call passes: no
+            # instruction after the load writes R13 until the call (a call preserves it, it is non-volatile), and after
+            # the seam nothing but this call's setup reads it, so no other callee is handed the record.
+            self.assert_instruction(ins, 0x6A, "mov", "r13, qword ptr [rbp + 0x3410]")
+            aliases = {"r13", "r13d", "r13w", "r13b"}
+            writes = [off for off, i in ins.items() if 0x6A < off <= at and i.mnemonic != "call"
+                      and any(i.reg_name(r) in aliases for r in i.regs_access()[1])]
+            self.assertEqual(writes, [], "R13 must stay the producer's input record from the seam to the fill")
+            reads = [off for off, i in ins.items() if self.site - self.start <= off <= at
+                     and any(i.reg_name(r) in aliases for r in i.regs_access()[0])]
+            self.assertEqual(reads, [at - 0x5], "after the seam only the fill's argument setup reads R13")
+
+        def test_fill_reads_the_four_bytes_from_its_fifth_argument(self):
+            ins = self.decode(self.fill, 0x203)
+            self.assert_instruction(ins, 0x1AE, "mov", "rsi, qword ptr [rbp + 0xd0]")   # fifth stack argument
+            for offset, text, name in ((0x1C7, "eax, byte ptr [rsi + 0xb]", "content/loot.inputs.players"),
+                                       (0x1CB, "edi, byte ptr [rsi + 0xa]", "content/loot.inputs.cap"),
+                                       (0x1CF, "ecx, byte ptr [rsi + 9]", "content/loot.inputs.max"),
+                                       (0x1D3, "r15d, byte ptr [rsi + 8]", "content/loot.inputs.min")):
+                self.assert_instruction(ins, offset, "movzx", text)
+                self.assertEqual(ins[offset].operands[1].mem.disp, SLOTS_CONSTANTS[name])
+            rsi = {"rsi", "esi", "si", "sil"}
+            writes = [off for off, i in ins.items() if 0x1AE < off <= 0x1D3 and i.mnemonic != "call"
+                      and any(i.reg_name(r) in rsi for r in i.regs_access()[1])]
+            self.assertEqual(writes, [], "RSI is the input record from its load to the last read")
+            # upper = min(cap, max + players - 1); no random items when upper <= 0 or upper < min.
+            self.assert_instruction(ins, 0x1D8, "add", "cx, ax")                        # max + players
+            self.assert_instruction(ins, 0x1E4, "lea", "eax, [rdx - 1]")
+            self.assert_instruction(ins, 0x1E7, "dec", "dx")
+            self.assert_instruction(ins, 0x1EA, "cmp", "eax, edi")                      # against cap
+            self.assert_instruction(ins, 0x1EC, "cmovl", "di, dx")
+            self.assert_instruction(ins, 0x1F0, "test", "di, di")
+            self.assert_instruction(ins, 0x1F9, "cmp", "di, r15w")                      # against min
+            exits = {ins[0x1C1].operands[0].imm, ins[0x1F3].operands[0].imm, ins[0x1FD].operands[0].imm}
+            self.assertEqual((ins[0x1F3].mnemonic, ins[0x1FD].mnemonic), ("jle", "jl"))
+            self.assertEqual(len(exits), 1, "no candidates, upper <= 0 and upper < min leave through the same exit")
+            self.assertTrue(self.fill < exits.pop() < self.fill + 0x800)
+
+        def test_context_builder_before_the_seam_never_reads_the_count_bytes(self):
+            # Nothing before the seam may have used the count: the shared builder takes the record as its fifth argument and
+            # reads only the scene node (+0), the level inputs and the entity fields, never +8..+0xb.
+            ins = self.decode(self.start, 0xDB)
+            call = ins[0xD6]
+            self.assertEqual(call.mnemonic, "call")
+            builder = self.decode(call.operands[0].imm, 0x189)
+            self.assert_instruction(builder, 0x18, "mov", "rdi, qword ptr [rsp + 0x60]")   # the fifth argument
+            rdi = {"rdi", "edi", "di", "dil"}
+            disps = set()
+            for off, i in builder.items():
+                if off == 0x18 or (off in (0xF, 0x187) and i.mnemonic in ("push", "pop")):
+                    continue
+                names = {i.reg_name(r) for r in i.regs_access()[0] + i.regs_access()[1]}
+                if names & rdi:
+                    self.assertNotIn(i.mnemonic, ("lea", "xchg"), "no copy of the record pointer")
+                    mem = [op.mem for op in i.operands if op.type == X86_OP_MEM and op.mem.base != 0]
+                    self.assertEqual(len(mem), 1, f"{off:#x}: rdi only as a memory base")
+                    self.assertIn(i.reg_name(mem[0].base), rdi)
+                    disps.add(mem[0].disp)
+            self.assertEqual(disps, {0, 4, 0x10, 0x14, 0x18, 0x20, 0x30})
+            self.assertFalse(disps & {0x8, 0x9, 0xA, 0xB})
+
+        def test_producer_builds_the_record_on_its_own_stack(self):
+            # The record is the producer's stack local: only min, max, cap and players live at +8..+0xb, so a write there
+            # at the seam changes nothing but this opening.
+            calls, at = [], self.image.text_va
+            end = self.image.text_va + len(self.image.text)
+            while (at := self.image.img.find(b"\xe8", at, end - 4)) != -1:
+                if at + 5 + int.from_bytes(self.image.img[at + 1:at + 5], "little", signed=True) == self.start:
+                    calls.append(at)
+                at += 1
+            self.assertEqual(len(calls), 1, "the container has one direct caller")
+            producer = calls[0] - 0x731
+            ins = self.decode(producer, 0x736)
+            self.assert_instruction(ins, 0x718, "lea", "rax, [rsp + 0x38]")             # the record, 0x38 above RSP
+            self.assert_instruction(ins, 0x72C, "mov", "qword ptr [rsp + 0x20], rax")   # as the fifth argument
+            self.assertEqual(ins[0x731].operands[0].imm, self.start)
+            base = 0x38
+            self.assert_instruction(ins, 0x305, "mov", "dword ptr [rsp + 0x40], 0x1010101")  # defaults: 1, 1, 1, 1
+
+            def before(offset):
+                return ins[max(o for o in ins if o < offset)]
+
+            for offset, disp, source in ((0x3BC, 0x40, "eax, byte ptr [rcx]"),            # min = RandomLootSlotCount byte 0
+                                         (0x3C4, 0x41, "eax, byte ptr [rcx + 1]"),        # max = byte 1
+                                         (0x3CC, 0x42, "eax, byte ptr [rcx + 1]"),        # cap = byte 1 ...
+                                         (0x3D4, 0x42, "eax, byte ptr [rbx + 0x52]")):    # ... then the container's slot count
+                self.assertEqual(ins[offset].op_str, f"byte ptr [rsp + {disp:#x}], al")
+                self.assertEqual((before(offset).mnemonic, before(offset).op_str), ("movzx", source))
+            self.assertEqual(ins[0x400].op_str, "byte ptr [rsp + 0x43], al")           # players
+            stores = sorted((off, i.operands[0].mem.disp) for off, i in ins.items()
+                            if i.mnemonic == "mov" and i.operands[0].type == X86_OP_MEM and i.operands[0].size == 1
+                            and i.operands[0].mem.base == X86_REG_RSP and base + 8 <= i.operands[0].mem.disp <= base + 0xB)
+            self.assertEqual([d - base for _, d in stores], [8, 9, 0xA, 0xA, 0xB])
+            for name, disp in (("min", 0x40), ("max", 0x41), ("cap", 0x42), ("players", 0x43)):
+                self.assertEqual(SLOTS_CONSTANTS[f"content/loot.inputs.{name}"], disp - base)
+
+        def test_mutations_and_ambiguity_turn_slots_off_but_keep_v1(self):
+            fill_call = self.doc["symbols"][FILL_CALL]["find"][0]
+            inputs = self.doc["symbols"][INPUTS]["find"][0]
+            call_at = Resolver(self.image, {}).scan(parse(fill_call["pattern"])[0], self.start, self.start + 0x270)
+            input_at = Resolver(self.image, {}).scan(parse(inputs["pattern"])[0], self.fill, self.fill + 0x1E0)
+            self.assertEqual((len(call_at), len(input_at)), (1, 1))
+            for base, pattern in ((call_at[0], fill_call["pattern"]), (input_at[0], inputs["pattern"])):
+                fixed, n = [], 0
+                for tok in re.findall(r"\{[^}]+\}|\?\?|\?|[0-9A-Fa-f]{2}", pattern):
+                    hole = HOLE.fullmatch(tok)
+                    if hole:
+                        n += WIDTH[hole.group(2)]
+                    else:
+                        if not tok.startswith("?"):
+                            fixed.append(n)
+                        n += 1
+                for position in fixed:
+                    with self.subTest(at=hex(base + position)):
+                        self.assert_unavailable([(base + position, bytes([self.image.img[base + position] ^ 1]))])
+            # A second copy of either guard inside its scope is ambiguous, whatever the copy says.
+            raw = self.image.img[input_at[0]:input_at[0] + parse(inputs["pattern"])[2]]
+            self.assert_unavailable([(self.fill + 0x80, raw)])
+            raw = self.image.img[call_at[0]:call_at[0] + parse(fill_call["pattern"])[2]]
+            self.assert_unavailable([(self.start + 0x100, raw)])
+            # A captured displacement that moved is refused: the fixed value must agree with what the code reads.
+            for offset in (0x1CA, 0x1CE, 0x1D2, 0x1D7):
+                with self.subTest(displacement=hex(offset)):
+                    at = self.fill + offset
+                    self.assert_unavailable([(at, bytes([self.image.img[at] ^ 1]))])
+
+    LootInputsSigdbTest.__name__ = side.title() + "LootInputs" + hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    LootInputsSigdbTest.__qualname__ = LootInputsSigdbTest.__name__
+    return LootInputsSigdbTest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
+    parser.add_argument("--also-server", type=Path, action="append", default=[])
+    parser.add_argument("--also-client", type=Path, action="append", default=[])
     args = parser.parse_args()
-    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cases(side, path))
-                               for side, path in (("server", args.server), ("client", args.client)))
+    classes = [cases(side, path) for side, path in (("server", args.server), ("client", args.client))]
+    seen = set()
+    for side, paths in (("server", [args.server] + args.also_server), ("client", [args.client] + args.also_client)):
+        for path in paths:
+            if path.resolve() not in seen:
+                seen.add(path.resolve())
+                classes.append(input_cases(side, path))
+    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cls) for cls in classes)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 

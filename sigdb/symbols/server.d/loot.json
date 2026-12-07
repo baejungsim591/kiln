@@ -27,6 +27,18 @@
         { "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 30 4D 8B 58 10 4D 8B F8" }
       ]
     },
+    "@content/LootContextBuilt.fill": {
+      "comment": "Required guard for kiln.loot v2 (container item count), content.loot_slots. Container +0x25b..+0x26f: the fill call. Its fifth argument is [rsp+0x20] = R13 (the generation inputs, unchanged since the seam: loot_sigdb_test.py checks that no instruction between the seam and this call writes R13) and its sixth is the context at RBP-0x80. The call target is captured as content/LootFill. The same relative displacement appears on every recorded build; the capture does not depend on that.",
+      "find": [
+        { "scope": { "symbol": "content/LootContainerGenerate", "size": 624 }, "pattern": "48 8D 45 80 48 89 44 24 28 4C 89 6C 24 20 E8 {content/LootFill:rel32}" }
+      ]
+    },
+    "@content/LootContextBuilt.inputs": {
+      "comment": "Required guard for kiln.loot v2, content.loot_slots: the fill reads the generation inputs from its fifth argument ([rbp+0xd0], the R13 above) at fill +0x1ae..+0x1d7, after the context-built seam. Captures the four byte offsets in the order the game reads them: players, cap, max, min (R13+0xb, +0xa, +9, +8 on f0d824be and 3eda8e4e). The producer fills that record on its own stack (producer +0x305..+0x400); loot_sigdb_test.py checks the stores. Fixed values below refuse an unqualified layout; the fill reads the same four bytes once more in its roll loop (players, fill +0x270).",
+      "find": [
+        { "scope": { "symbol": "content/LootFill", "size": 480 }, "pattern": "48 8B B5 D0 00 00 00 4C 8B B5 C0 00 00 00 49 83 7E 08 00 0F 84 ?? ?? ?? ?? 0F B6 46 {content/loot.inputs.players:d8} 0F B6 7E {content/loot.inputs.cap:d8} 0F B6 4E {content/loot.inputs.max:d8} 44 0F B6 7E {content/loot.inputs.min:d8}" }
+      ]
+    },
     "@content/LootContextBuilt.levels": {
       "comment": "Both strategies are mandatory probes, not alternatives. Capture the range endpoints through R8 and offset/base through R15. Fixed-value cross-checks below refuse unqualified changes to any frame/field displacement rather than guessing a layout.",
       "find": [
@@ -41,12 +53,20 @@
     "content/loot.level.base": { "value": 960 },
     "content/loot.level.offset": { "value": 964 },
     "content/loot.level.range_min": { "value": 968 },
-    "content/loot.level.range_max": { "value": 972 }
+    "content/loot.level.range_max": { "value": 972 },
+    "content/loot.inputs.min": { "value": 8, "comment": "Offset of the u8 minimum item count in the generation-input record R13 points at, captured from the fill's own read." },
+    "content/loot.inputs.max": { "value": 9 },
+    "content/loot.inputs.cap": { "value": 10, "comment": "The container's available slot count (InventorySetup.availableSlotCount); read-only for kiln.loot." },
+    "content/loot.inputs.players": { "value": 11, "comment": "At least 1; read-only for kiln.loot." }
   },
   "features": {
     "content.loot_roll": {
       "symbols": ["content/LootContainerGenerate", "content/LootContextBuilt", "@content/LootContextBuilt.call", "content/LootStackBuilder", "@content/LootContextBuilt.levels"],
       "constants": ["content/loot.context.rbp_disp8", "content/loot.accepted_host.rsp", "content/loot.level.base", "content/loot.level.offset", "content/loot.level.range_min", "content/loot.level.range_max"]
+    },
+    "content.loot_slots": {
+      "symbols": ["content/LootContainerGenerate", "content/LootContextBuilt", "@content/LootContextBuilt.fill", "content/LootFill", "@content/LootContextBuilt.inputs"],
+      "constants": ["content/loot.inputs.min", "content/loot.inputs.max", "content/loot.inputs.cap", "content/loot.inputs.players"]
     }
   }
 }
