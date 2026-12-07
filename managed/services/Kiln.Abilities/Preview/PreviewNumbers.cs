@@ -18,8 +18,9 @@ internal static class SpellPreviewNumbers
     internal const string Probability = "probability (0-1)", Factor = "factor", PerCast = "damage points per cast", Hits = "hits per cast",
         PerSecond = "damage points per s";
 
-    internal const string IntervalWhy = "when the next cast can start depends on whether a held cast re-enters its charge after the fire step or "
-        + "after the ease-out, and on the spell sequence's loop timing, which Kiln has not decoded on this build (ChargeTime and FireTime are the parts it knows)";
+    internal const string IntervalWhy = "when the next cast can start depends on whether a held cast re-enters its charge after the fire step or after the "
+        + "ease-out (the ranged weapon's state machine), on how long the cast sequence's Loop events hold (they stay alive on the Preparing and Shooting state flags), and on "
+        + "the simulation step the cast ends in; Kiln has not decoded the re-entry or the ease-out's length on this build (ChargeTime and FireTime are the parts it knows)";
 
     private enum Mode { On, Off, Running, SpellPerk, Standing }
 
@@ -377,8 +378,8 @@ internal static class SpellPreviewNumbers
             const string ticks = "the effect's own program deals its ticks; their timing and damage are not decoded on this build";
             applied.Add(new SpellAppliedEffect($"game:buff_{a.Buff:x8}", b?.Name ?? $"Buff {a.Buff:x8}", b?.Source ?? DisplayNameSource.Derived,
                 (SpellAppliedEffectKind)(int)a.Kind, duration,
-                periodic ? PreviewValue.NotMapped("s", ticks) : PreviewValue.NotApplicable("s", "not periodic damage"),
-                periodic ? PreviewValue.NotMapped(CombatPreview.HitUnit, ticks) : PreviewValue.NotApplicable(CombatPreview.HitUnit, "not periodic damage")));
+                periodic ? PreviewValue.NotMapped("s", a.IntervalWhy ?? ticks) : PreviewValue.NotApplicable("s", a.NotPeriodicWhy ?? "not periodic damage"),
+                periodic ? PreviewValue.NotMapped(CombatPreview.HitUnit, a.DamageWhy ?? ticks) : PreviewValue.NotApplicable(CombatPreview.HitUnit, a.NotPeriodicWhy ?? "not periodic damage")));
         }
 
         // ---- the caster rows ----

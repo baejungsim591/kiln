@@ -214,8 +214,10 @@ internal sealed class LivePreviewData : IPreviewData
                 var b = $"buffs[{i}]";
                 var id = U32(d, t, b + ".buffTypeId");
                 var (name, source) = DisplayNames.Buff(id);
-                map[id] = (new PreviewBuffData(id, BinaryPrimitives.ReadInt64LittleEndian(Raw(d, t, b + ".defaultLifeTime")), name, source),
-                    new PreviewEffectData($"0x{id:x8}", name, source, PreviewEffectKind.Buff, GuidAt(d, t, b + ".impact"), ConfigsAt(d, t, b + ".impactValues")));
+                var impact = GuidAt(d, t, b + ".impact");
+                var values = ConfigsAt(d, t, b + ".impactValues");
+                map[id] = (new PreviewBuffData(id, BinaryPrimitives.ReadInt64LittleEndian(Raw(d, t, b + ".defaultLifeTime")), name, source) { Program = impact, Configs = values },
+                    new PreviewEffectData($"0x{id:x8}", name, source, PreviewEffectKind.Buff, impact, values));
             }
         }
         return map;
@@ -334,15 +336,18 @@ internal static class PreviewCasterReader
         return list;
     }
 
-    private sealed record Slot(ItemId Item, uint Own, uint[] Perks, uint[] PerkIds, uint Gem);
+    /// <summary>One equipment impact slot: the item in it with its entity (pide), its own impact entity, its perk entities and
+    /// ids, its gem's impact entity.</summary>
+    internal sealed record Slot(ItemId Item, uint Pide, uint Own, uint[] Perks, uint[] PerkIds, uint Gem);
 
     // Equipment.equipmentImpacts (keen::ecs::ItemImpact): the item, its own impact entity, its perk entities and ids, its gem's
-    private static IReadOnlyList<Slot>? Slots(EntityId actor)
+    internal static IReadOnlyList<Slot>? Slots(EntityId actor)
     {
         if (GameTypes.Find("Equipment")?.Field("equipmentImpacts") is not { } impacts || impacts.Type.Resolved is not { Kind: GameTypeKind.StaticArray, Inner: { } inner } arr)
             return null;
         var el = inner.Resolved;
-        if (el.Field("itemInstance") is not { } inst || inst.Type.Resolved.Field("itemId") is not { } item || el.Field("entityId") is not { } own
+        if (el.Field("itemInstance") is not { } inst || inst.Type.Resolved.Field("itemId") is not { } item || inst.Type.Resolved.Field("pide") is not { } pide
+            || el.Field("entityId") is not { } own
             || el.Field("perkEntities") is not { } perks || el.Field("perkIds") is not { } perkIds || el.Field("weaponGemImpactEntityId") is not { } gem)
             return null;
         if (Kiln.World.ReadBytes(actor, "Equipment") is not { } b) return null;
@@ -353,7 +358,7 @@ internal static class PreviewCasterReader
             if (at + el.Size > b.Length) break;
             uint U(int o) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(at + o));
             var n = perks.Type.Resolved.ArrayLength;
-            list.Add(new Slot(new ItemId(U(inst.Offset + item.Offset)), U(own.Offset),
+            list.Add(new Slot(new ItemId(U(inst.Offset + item.Offset)), U(inst.Offset + pide.Offset), U(own.Offset),
                 Enumerable.Range(0, n).Select(k => U(perks.Offset + 4 * k)).ToArray(),
                 Enumerable.Range(0, n).Select(k => U(perkIds.Offset + 4 * k)).ToArray(), U(gem.Offset)));
         }
@@ -361,7 +366,8 @@ internal static class PreviewCasterReader
     }
 
     // the running impacts of one equipment slot: its own program, its perks, its gem, each with its instance's variables
-    private static IEnumerable<PreviewRunning> Running(Slot s, string itemName, PreviewEffectKind ownKind)
+    // (a worn item's perks and gem are the caster's gear, not the staff's: partKind names their rows)
+    private static IEnumerable<PreviewRunning> Running(Slot s, string itemName, PreviewEffectKind ownKind, PreviewEffectKind? partKind = null)
     {
         IEnumerable<(uint Entity, string Id, string Name, DisplayNameSource Source, PreviewEffectKind Kind)> parts()
         {
@@ -370,9 +376,9 @@ internal static class PreviewCasterReader
             {
                 var entry = Content.Perks.Get(s.PerkIds[i]);
                 yield return (s.Perks[i], entry is null ? $"0x{s.PerkIds[i]:x8}" : "game:" + entry.Name.ToLowerInvariant(),
-                    entry?.DisplayName ?? $"Perk 0x{s.PerkIds[i]:x8}", entry?.DisplayNameSource ?? DisplayNameSource.Derived, PreviewEffectKind.Perk);
+                    entry?.DisplayName ?? $"Perk 0x{s.PerkIds[i]:x8}", entry?.DisplayNameSource ?? DisplayNameSource.Derived, partKind ?? PreviewEffectKind.Perk);
             }
-            yield return (s.Gem, $"{s.Item}.gem", $"{itemName}'s gem", DisplayNameSource.Derived, PreviewEffectKind.Gem);
+            yield return (s.Gem, $"{s.Item}.gem", $"{itemName}'s gem", DisplayNameSource.Derived, partKind ?? PreviewEffectKind.Gem);
         }
         foreach (var (entity, id, name, source, kind) in parts())
         {
@@ -380,6 +386,31 @@ internal static class PreviewCasterReader
             var vars = inst.Variables.OrderBy(v => v.Index).Select(v => inst.Read(v) ?? []).ToArray();
             yield return new PreviewRunning(new PreviewEffectData(id, name, source, kind, impact.Program, new Dictionary<uint, byte[]?>()), vars);
         }
+    }
+
+    /// <summary>Where the held item and the equipped spell are in the equipment's impact slots, each found by its item entity, not
+    /// assumed. The game's slot 0 is the held item's (it follows the selection, docs/re/abilities.md "Perks"): a held item that is
+    /// not in slot 0, or an item in slot 0 while none is held, is a reason (which running effects are the held item's is not
+    /// known), not a guess. A slot of -1: none. The equipped spell not being found is a reason only when it is not the spell
+    /// previewed (its running effects are the ones the swap takes off).</summary>
+    internal static (int Held, int Spell, string? Why) Locate(IReadOnlyList<Slot> slots, ItemInstanceRef held, ItemInstanceRef equipped, bool spellEquipped)
+    {
+        static bool Is(Slot s, ItemInstanceRef r) => !r.IsNone && !s.Item.IsNone && s.Pide == r.Entity.Id.Value && s.Item == r.Item;
+        var heldAt = -1;
+        if (slots.Count > 0)
+        {
+            if (!held.IsNone && !Is(slots[0], held))
+                return (-1, -1, $"the held item {held.Item} is not in the equipment's held impact slot (slot 0 holds {(slots[0].Item.IsNone ? "no item" : slots[0].Item.ToString())}), so which running effects are its is not known");
+            if (held.IsNone && !slots[0].Item.IsNone)
+                return (-1, -1, $"the equipment's held impact slot holds {slots[0].Item} while no held item is reported, so which running effects are the held item's is not known");
+            if (!held.IsNone) heldAt = 0;
+        }
+        var spellAt = -1;
+        for (var i = 1; i < slots.Count && !equipped.IsNone && spellAt < 0; i++)
+            if (Is(slots[i], equipped)) spellAt = i;
+        if (spellAt < 0 && !equipped.IsNone && !spellEquipped)
+            return (-1, -1, $"the equipped spell {equipped.Item} is not in the equipment's impact slots, so which running effects are its is not known");
+        return (heldAt, spellAt, null);
     }
 
     /// <summary>The caster for a preview of <paramref name="staff"/> and <paramref name="spell"/>; the second value is why
@@ -392,19 +423,19 @@ internal static class PreviewCasterReader
         var spellEquipped = !equipped.IsNone && equipped.Item == spell;
         var off = new List<PreviewRunning>();
         var worn = new List<PreviewRunning>();
-        // equipment slot 0 is the held item's; the others are the worn gear's and the equipped spell's, whose running effects
-        // stay (a proc or a held-weapon check among them is named)
         if (Slots(actor) is not { } slots) return (null, "the caster's Equipment (equipmentImpacts) is not readable on this build");
-        var spellAt = -1;
-        for (var i = 1; i < slots.Count && !equipped.IsNone && spellAt < 0; i++)
-            if (slots[i].Item == equipped.Item) spellAt = i;
-        if (heldChanges && slots.Count > 0 && !held.IsNone)
-            off.AddRange(Running(slots[0], Content.Items.Get(held.Item)?.DisplayName ?? held.Item.ToString(), PreviewEffectKind.Staff));
-        if (!spellEquipped && spellAt > 0)
+        // the held item's and the equipped spell's impact slots, found by their item entities; the other slots are the worn gear's,
+        // whose running effects stay (a proc or a held-weapon check among them is named)
+        var (heldAt, spellAt, why) = Locate(slots, held, equipped, spellEquipped);
+        if (why is not null) return (null, why);
+        if (heldAt >= 0 && heldChanges)
+            off.AddRange(Running(slots[heldAt], Content.Items.Get(held.Item)?.DisplayName ?? held.Item.ToString(), PreviewEffectKind.Staff));
+        if (spellAt >= 0 && !spellEquipped)
             off.AddRange(Running(slots[spellAt], Content.Items.Get(equipped.Item)?.DisplayName ?? equipped.Item.ToString(), PreviewEffectKind.Spell));
-        for (var i = 1; i < slots.Count; i++)
-            if (i != spellAt && !slots[i].Item.IsNone)
-                worn.AddRange(Running(slots[i], Content.Items.Get(slots[i].Item)?.DisplayName ?? slots[i].Item.ToString(), PreviewEffectKind.CasterAttributes));
+        for (var i = 0; i < slots.Count; i++)
+            if (i != heldAt && i != spellAt && i != 0 && !slots[i].Item.IsNone)
+                worn.AddRange(Running(slots[i], Content.Items.Get(slots[i].Item)?.DisplayName ?? slots[i].Item.ToString(), PreviewEffectKind.CasterAttributes,
+                    PreviewEffectKind.CasterAttributes));
         var standing = new List<PreviewEffectData>();
         try
         {

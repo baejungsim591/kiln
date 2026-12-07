@@ -27,8 +27,15 @@ internal sealed record PreviewItemData(uint Id, Guid PlacedEntity, Guid Program,
 internal sealed record PreviewEffectData(string Id, string Name, DisplayNameSource Source, PreviewEffectKind Kind, Guid Program,
     IReadOnlyDictionary<uint, byte[]?> Configs);
 
-/// <summary>A BuffType: its id, default lifetime and name.</summary>
-internal sealed record PreviewBuffData(uint Id, long DefaultLifeNs, string Name, DisplayNameSource Source);
+/// <summary>A BuffType: its id, default lifetime and name, and the program it runs with its configs (the game's
+/// BuffType.impact and impactValues).</summary>
+internal sealed record PreviewBuffData(uint Id, long DefaultLifeNs, string Name, DisplayNameSource Source)
+{
+    /// <summary>The buff's own Impact program; empty: none (or not read).</summary>
+    public Guid Program { get; init; }
+
+    public IReadOnlyDictionary<uint, byte[]?> Configs { get; init; } = new Dictionary<uint, byte[]?>();
+}
 
 /// <summary>An attribute group of the AttributeContainerResource: its type hash, slot ids, slot formulas and the name of its
 /// root (the component Kiln reads it through).</summary>
@@ -79,7 +86,18 @@ internal sealed record PreviewSite(ImpactProgramModel Program, ImpactCall Call, 
 
 internal enum PreviewAppliedKind { Periodic, Debuff, Buff }
 
-internal sealed record PreviewApplied(uint Buff, PreviewAppliedKind Kind, long? DurationNs);
+internal sealed record PreviewApplied(uint Buff, PreviewAppliedKind Kind, long? DurationNs)
+{
+    /// <summary>For a periodic effect, why the time between ticks and the damage of one tick have no number (read from the
+    /// effect's own program).</summary>
+    public string? IntervalWhy { get; init; }
+
+    public string? DamageWhy { get; init; }
+
+    /// <summary>Why the effect is not periodic damage, when that is worth saying (the program deals none, or the hit's calls
+    /// disagree and the program is not readable).</summary>
+    public string? NotPeriodicWhy { get; init; }
+}
 
 internal sealed record SpellShape(PreviewSite? Site, string? SiteWhy, int? Hits, string? HitsWhy, IReadOnlyList<PreviewApplied> Applied);
 
@@ -133,19 +151,25 @@ internal static class SpellAnalysis
 
     // ---- the spell's shape ----
 
+    // one applyBuff call of the spell's entities that can run for the neutral target
+    private sealed record BuffCall(uint Id, bool WithDamage, bool OnCaster, long? Life);
+
     /// <summary>The spell's damage site and its hits per cast on one target: the spell item's placed entity (what a cast
     /// spawns), its program's applyDamage calls and the entities its spawnEntity calls make, with the staff's and the
-    /// spell's configs (the spawnEntity helper passes the used items on, docs/re/abilities.md section 2).</summary>
+    /// spell's configs (the spawnEntity helper passes the used items on, docs/re/abilities.md section 2). The calls that can
+    /// run for the neutral target are the ones on a path that takes its branches: not blocked, the constant bool configs as
+    /// bound. Damage sites of one instance that differ only in where they hit are one site.</summary>
     internal static SpellShape Shape(IPreviewData d, PreviewItemData staff, PreviewItemData spell)
     {
-        var applied = new List<PreviewApplied>();
+        var buffCalls = new List<BuffCall>();
+        List<PreviewApplied> Applied() => buffCalls.GroupBy(c => c.Id).Select(g => AppliedOf(d, g.Key, g.ToList())).ToList();
         if (spell.PlacedEntity == Guid.Empty)
-            return new SpellShape(null, spell.ImpactEvents > 0
-                ? $"a channelled spell: its cast sequence starts {spell.ImpactEvents} impact(s) of its own as it loops, and the loop's timing is not decoded yet"
-                : "the spell spawns no entity of its own (a summon, a totem or an effect on the caster)", null, null, applied);
-        var sites = new List<(PreviewSite Site, bool? Repeats, long? Life, long? Clear)>();
+            return new SpellShape(null, spell.ImpactEvents > 0 ? ChannelWhy(spell.ImpactEvents)
+                : "the spell spawns no entity of its own (a summon, a totem or an effect on the caster)", null, null, []);
+        var sites = new List<(PreviewSite Site, Rerun? Rerun, long? Life, long? Clear)>();
         string? why = null;
         var spawnsAgain = false;
+        var unreachable = 0;
         void Walk(Guid g, int depth)
         {
             if (why is not null) return;
@@ -165,58 +189,151 @@ internal static class SpellAnalysis
                     or ImpactProgramModel.ClearConsecutiveHits;
                 if (!watched) continue;
                 if (c.Args.Length == 0) { why = $"{t.Name}: the arguments of a call are not plain variables"; return; }
+                if (p.Reachable(c, cfg) == false)
+                {
+                    if (c.Native == ImpactProgramModel.ApplyDamage) unreachable++;
+                    continue;
+                }
                 switch (c.Native)
                 {
                     case ImpactProgramModel.ClearConsecutiveHits:
                         clear = TimeOf(p.Start(c.Args[0], cfg));
                         break;
                     case ImpactProgramModel.ApplyDamage:
-                        sites.Add((new PreviewSite(p, c, cfg, t.Name), p.Repeats(c), t.LifeNs, null));
+                        sites.Add((new PreviewSite(p, c, cfg, t.Name), p.Reruns(c, cfg), t.LifeNs, null));
                         break;
                     case ImpactProgramModel.ApplyBuff:
                         if (GuidOf(p.Start(c.Args[0], cfg)) is not { } buff || buff == Guid.Empty) break;
                         var target = p.WrittenBy(c.Args[1])?.Native;
-                        var kind = c.Args[2] >= 0 ? PreviewAppliedKind.Periodic
-                            : target is ImpactProgramModel.GetRoot or ImpactProgramModel.GetParent or ImpactProgramModel.GetSelf ? PreviewAppliedKind.Buff
-                            : PreviewAppliedKind.Debuff;
-                        var id = IdOf(buff.ToByteArray());
-                        long? life = c.Args[4] < 0 ? d.Buff(id)?.DefaultLifeNs : TimeOf(p.Start(c.Args[4], cfg));
-                        if (applied.All(a => a.Buff != id)) applied.Add(new PreviewApplied(id, kind, life));
+                        buffCalls.Add(new BuffCall(IdOf(buff.ToByteArray()), c.Args[2] >= 0,
+                            target is ImpactProgramModel.GetRoot or ImpactProgramModel.GetParent or ImpactProgramModel.GetSelf,
+                            c.Args[4] < 0 ? d.Buff(IdOf(buff.ToByteArray()))?.DefaultLifeNs : TimeOf(p.Start(c.Args[4], cfg))));
                         break;
                     case ImpactProgramModel.SpawnEntity:
                         if (GuidOf(p.Start(c.Args[5], cfg)) is not { } child) { why = $"{t.Name} spawns a template its program computes"; return; }
                         if (child == Guid.Empty) break;
-                        if (p.OnCycle(c) != false) spawnsAgain = true;
+                        if (p.OnCycle(c, cfg) != false) spawnsAgain = true;
                         Walk(child, depth + 1);
                         break;
                 }
             }
+            // the sites of one instance that differ only in where they hit (the target they name, the hit reaction) land the same hit,
+            // and the game keeps one hit per target and impact in a step: they are one site (Lightburst: four sites by faction)
+            for (var i = first; i < sites.Count; i++)
+                for (var j = sites.Count - 1; j > i; j--)
+                    if (SameHit(sites[i].Site, sites[j].Site))
+                    {
+                        sites[i] = sites[i] with { Rerun = sites[i].Rerun is { } ri && sites[j].Rerun is { } rj ? ri | rj : null };
+                        sites.RemoveAt(j);
+                    }
             for (var i = first; i < sites.Count; i++) sites[i] = sites[i] with { Clear = clear };
         }
         Walk(spell.PlacedEntity, 0);
-        if (why is not null) return new SpellShape(null, why, null, null, applied);
-        if (sites.Count == 0) return new SpellShape(null, "the spell's entities have no damage site (applyDamage)", null, null, applied);
+        if (why is not null) return new SpellShape(null, why, null, null, Applied());
+        if (sites.Count == 0)
+            return new SpellShape(null, unreachable > 0 ? "the spell's damage (applyDamage) sits behind a branch the neutral target does not take (a hit it blocks)"
+                : "the spell's entities have no damage site (applyDamage)", null, null, Applied());
         if (sites.Count > 1)
-            return new SpellShape(null, $"{sites.Count} damage sites ({string.Join(", ", sites.Select(s => s.Site.Entity).Distinct())}): which of them land on one target is not decoded",
-                null, null, applied);
-        var (site, repeats, lifeNs, clearNs) = sites[0];
+            return new SpellShape(null, $"{sites.Count} damage sites ({string.Join(", ", sites.Select(s => s.Site.Entity).Distinct())}) can hit the neutral target: which of them land on one target is not decoded",
+                null, null, Applied());
+        var (site, rerun, lifeNs, clearNs) = sites[0];
         if (site.Call.Args[14] != site.Program.FirstDamageVar)
-            return new SpellShape(null, $"{site.Entity}'s hit does not take the variable the game writes the items' damage into", null, null, applied);
+            return new SpellShape(null, $"{site.Entity}'s hit does not take the variable the game writes the items' damage into", null, null, Applied());
         if (site.Program.Written(site.Call.Args[14]))
-            return new SpellShape(null, $"{site.Entity}'s program changes the damage its hit takes as it runs", null, null, applied);
+            return new SpellShape(null, $"{site.Entity}'s program changes the damage its hit takes as it runs", null, null, Applied());
         string? hitsWhy = null;
-        if (repeats is null)
+        if (rerun is null)
             hitsWhy = $"{site.Entity}'s program uses subroutines, whose control flow Kiln does not follow";
-        else if (repeats == true)
-            hitsWhy = $"a zone: {site.Entity} can hit the same target again" + (clearNs is { } cn ? $" (it forgets its hits every {cn / 1e9:0.###} s)" : "")
-                + (lifeNs is { } ln ? $" during its lifetime of {ln / 1e9:0.###} s" : "") + "; how often it hits one target is not decoded (kiln#174 counted more hits than the timer gives)";
+        else if ((rerun & Rerun.LaterStep) != 0)
+            hitsWhy = ZoneWhy(site, clearNs, lifeNs);
         else if (spawnsAgain)
             hitsWhy = "an entity of the spell can spawn the damage entity more than once";
         else if (spell.SpawnEvents != 1)
-            hitsWhy = spell.SpawnEvents == 0 ? "the spell's sequences do not spawn its entity themselves" : $"one cast spawns the spell's entity {spell.SpawnEvents} times; how many land on one target depends on where they land";
+            hitsWhy = spell.SpawnEvents == 0 ? "the spell's sequences do not spawn its entity themselves" : $"one cast spawns the spell's entity {spell.SpawnEvents} times, each its own impact that lands at most one hit on a target; how many land on one target (at most {spell.SpawnEvents}) depends on where they land";
         else if (spell.OtherSpawns > 0 || spell.ImpactEvents > 0)
             hitsWhy = $"the spell's sequences also start {spell.OtherSpawns + spell.ImpactEvents} other entit(ies) or impact(s), whose hits Kiln does not follow";
-        return new SpellShape(site, null, hitsWhy is null ? 1 : null, hitsWhy, applied);
+        // a hit the program makes again in the same step (a pass over the step's collision events) lands once: the game keeps the
+        // largest hit of one impact on one target in a step (combat/HitConclusion), so a cast lands one hit on the target
+        return new SpellShape(site, null, hitsWhy is null ? 1 : null, hitsWhy, Applied());
+    }
+
+    // two applyDamage calls of one program whose arguments are the same variables apart from the target, the hit reaction and the
+    // wasBlocked output: the same hit on whichever target they name
+    private static bool SameHit(PreviewSite a, PreviewSite b)
+    {
+        if (a.Program != b.Program || a.Call.Args.Length != b.Call.Args.Length) return false;
+        for (var k = 0; k < a.Call.Args.Length; k++)
+            if (k is not (0 or 2 or 13) && a.Call.Args[k] != b.Call.Args[k]) return false;
+        return true;
+    }
+
+    private static string ChannelWhy(int impacts) =>
+        $"a channelled spell: its cast sequence starts {impacts} impact(s) of its own inside Loop events that stay alive while the cast is held, so the number "
+        + "of hits depends on how long the player channels, and the repeat's period is the sequence loop's timing, which Kiln has not decoded on this build";
+
+    // a damage call that can run in a later step: the zone's re-hit rule bounds the hits, the simulation's steps decide them
+    private static string ZoneWhy(PreviewSite site, long? clearNs, long? lifeNs)
+    {
+        var a = site.Call.Args;
+        var ignores = a.Length > 23 && a[23] >= 0 && site.Program.Start(a[23], site.Configs) is { Length: >= 1 } ic && ic[0] != 0;
+        var why = $"a zone: {site.Entity} can hit the same target again" + (clearNs is { } cn ? $" (it forgets its hits every {cn / 1e9:0.###} s)" : "")
+            + (lifeNs is { } ln ? $" during its lifetime of {ln / 1e9:0.###} s" : "");
+        // the hit set forgets an entry once it is a re-hit timer old, so two hits on one target are at least a timer apart: at most
+        // lifetime / timer + 1 hits (RE.md "Zones"); which step the next one lands in depends on the simulation step length
+        if (ignores && clearNs is > 0 && lifeNs is > 0)
+            why += $"; one target takes at most {lifeNs.Value / clearNs.Value + 1} hits from it, and how many depends on when it is in the zone and on the simulation's step length, which are not fixed";
+        else why += "; how many hits one target takes is not decoded";
+        return why;
+    }
+
+    // an effect the hit puts on: its kind from the effect's own program, else from the hit's calls
+    private static PreviewApplied AppliedOf(IPreviewData d, uint id, IReadOnlyList<BuffCall> calls)
+    {
+        var life = calls.Select(c => c.Life).Distinct().Count() == 1 ? calls[0].Life : null;
+        var onCaster = calls.All(c => c.OnCaster);
+        var buff = d.Buff(id);
+        var program = buff is { } b && b.Program != Guid.Empty ? d.Program(b.Program) : null;
+        if (buff is not null && program is { Opaque: false })
+        {
+            // the effect's structure, not the neutral target's: a damage-over-time effect that only ticks on some factions is still one
+            var hits = program.Calls.Where(c => !c.Shutdown && c.Native == ImpactProgramModel.ApplyDamage).ToList();
+            var loops = hits.Where(c => program.Reruns(c, null) is { } r && (r & Rerun.LaterStep) != 0).ToList();
+            if (loops.Count > 0)
+                return new PreviewApplied(id, PreviewAppliedKind.Periodic, life) { IntervalWhy = IntervalWhyOf(program), DamageWhy = DamageWhyOf(program, loops[0]) };
+            return new PreviewApplied(id, onCaster ? PreviewAppliedKind.Buff : PreviewAppliedKind.Debuff, life)
+            {
+                NotPeriodicWhy = hits.Count > 0 ? "its own program deals its damage once, not over time" : null,
+            };
+        }
+        // the effect's program is not readable: the hit's own calls decide, when they agree
+        var withDamage = calls.Count(c => c.WithDamage);
+        if (withDamage == calls.Count)
+            return new PreviewApplied(id, PreviewAppliedKind.Periodic, life)
+            {
+                IntervalWhy = "the effect's own program is not readable, so the time between its ticks is not known",
+                DamageWhy = "the effect's own program is not readable, so the damage of a tick is not known",
+            };
+        return new PreviewApplied(id, onCaster ? PreviewAppliedKind.Buff : PreviewAppliedKind.Debuff, life)
+        {
+            NotPeriodicWhy = withDamage == 0 ? null : "the effect's own program is not readable, and the hit applies it with and without damage of its own by a branch Kiln cannot decide",
+        };
+    }
+
+    // a damage-over-time program waits, then hits, in a loop: the gap between two hits is the wait ended at a simulation step
+    private static string IntervalWhyOf(ImpactProgramModel p) =>
+        $"the effect's own program ({p.Guid.ToString()[..8]}) hits in a loop that waits between hits, and a wait ends at a simulation step, a varying number of the game's 1/60 s clock ticks: the time between two ticks is the wait rounded up to steps, not an exact figure";
+
+    private static string DamageWhyOf(ImpactProgramModel p, ImpactCall hit)
+    {
+        var who = hit.Args.Length > 1 ? p.WrittenBy(hit.Args[1])?.Native : null;
+        var attacker = who switch
+        {
+            ImpactProgramModel.GetSelf => "the effect's own entity",
+            ImpactProgramModel.GetParent => "the effect's parent entity",
+            ImpactProgramModel.GetRoot => "the effect's root entity",
+            _ => "an entity its program picks",
+        };
+        return $"the effect's own program ({p.Guid.ToString()[..8]}) deals each tick through the game's hit formula with {attacker} as the attacker, whose attributes (and so the tick's damage) Kiln has not decoded the source of";
     }
 
     // ---- effects ----

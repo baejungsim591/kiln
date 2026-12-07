@@ -12,6 +12,11 @@ internal readonly record struct ImpactVar(uint Name, uint Config, uint Type, int
 /// <summary>One native call: its pc, native hash, site and arguments in args[] order (a variable index, or -1 unconnected).</summary>
 internal sealed record ImpactCall(int Pc, uint Native, uint Site, int[] Args, bool Shutdown);
 
+/// <summary>How a call can run again on one instance (<see cref="ImpactProgramModel.Reruns"/>): in the same simulation step
+/// (a loop with no RVM in it, such as one pass over a step's collision events) or in a later one (a path back that yields).</summary>
+[Flags]
+internal enum Rerun { None = 0, SameStep = 1, LaterStep = 2 }
+
 internal sealed class ImpactProgramModel
 {
     internal const uint FloatType = 0xe89f7410, BoolType = 0xc894953d, TimeType = 0xdfe4e404, DamageSetupType = 0x4af58ef7;
@@ -68,6 +73,7 @@ internal sealed class ImpactProgramModel
     private int[] _touched = [];                                     // per variable: the writes of it or of a variable sharing its bytes
     private bool _allWritten;                                        // a native that writes took arguments that are not plain variables
     private readonly Dictionary<int, ImpactCall> _writers = new();   // a variable and the call of a listed native (Writes) whose args[0] it is
+    private readonly HashSet<int> _targets = new();                  // the instructions a branch jumps to
 
     private ImpactProgramModel(Guid guid, uint[] code, uint[] shutdown, ImpactVar[] vars, byte[] data)
     {
@@ -80,6 +86,8 @@ internal sealed class ImpactProgramModel
         Walk(code, false, calls, true);
         Walk(shutdown, true, calls, false);
         Calls = calls;
+        foreach (var (_, op, a) in _insns)
+            if (op is Br or BrT or BrF && _at.TryGetValue((int)a, out var t)) _targets.Add(t);
         foreach (var c in calls)
             if (c.Args.Length > 0 && c.Args[0] >= 0 && Writes(c.Native))
                 _writers[c.Args[0]] = c;
@@ -113,17 +121,21 @@ internal sealed class ImpactProgramModel
         for (var i = 0; i < list.Count; i++)
         {
             var (pc, op, a, b) = list[i];
-            if (keep) { _at[pc] = _insns.Count; _insns.Add((pc, op, a)); }
+            // an ECALL's operands are its site id and then the native's hash (docs/re/impact.md section 4: "ECALL site, hash"; the
+            // order Kiln.Blocks writes); the instruction list keeps the hash as the operand
+            var native = b;
+            var site = a;
+            if (keep) { _at[pc] = _insns.Count; _insns.Add((pc, op, op == Ecall ? native : a)); }
             if (op == GStore) Write((int)(a & 0xffff));
             if (op == Copy) Write(Array.FindIndex(Vars, v => v.Name == b));  // the first variable with the destination's name
             if (op is CallOp or Ret or Load or Store) Opaque = true;
             if (op != Ecall) continue;
-            if (!NativeTable.TryGetValue(a, out var n))
+            if (!NativeTable.TryGetValue(native, out var n))
             {
                 // a native tools/impact does not know: any variable pushed right before it may be one it writes
                 for (var k = i - 1; k >= 0 && list[k].Op is IConst or IConst0 or IConst1 or GLoad; k--)
                     if (Handle(list[k].Op, list[k].A) is { } h) Write(h);
-                calls.Add(new ImpactCall(pc, a, b, [], shutdown));
+                calls.Add(new ImpactCall(pc, native, site, [], shutdown));
                 continue;
             }
             // the compiler pushes a native's arguments right before its ECALL, last first: args[0] is the last push
@@ -139,7 +151,7 @@ internal sealed class ImpactProgramModel
             if (!ok && n.Writes != 0) _allWritten = true;
             for (var k = 0; ok && k < n.Argc; k++)
                 if ((n.Writes >> k & 1) != 0) Write(args[k]);
-            calls.Add(new ImpactCall(pc, a, b, ok ? args : [], shutdown));
+            calls.Add(new ImpactCall(pc, native, site, ok ? args : [], shutdown));
         }
     }
 
@@ -245,67 +257,105 @@ internal sealed class ImpactProgramModel
 
     // ---- control flow of the code section (the shutdown section runs once, at the end) ----
 
-    private IEnumerable<int> Next(int i)
+    // what a BRT or BRF at instruction i branches on, when the neutral target (CombatPreview.NeutralTarget) and the bound configs
+    // decide it: the target does not block (the wasBlocked output of applyDamage is false), and a bool variable the program never
+    // writes holds its start value. Null: not decided; in particular a hasFaction check is not (a target may or may not be in the
+    // mask: a Lightburst target in the Fogger mask takes another site, a Lightning Ball needs an enemy). A branch other paths jump
+    // to is not read this way (what is on the stack there may differ by path).
+    private bool? Condition(int i, IReadOnlyDictionary<uint, byte[]?> configs)
+    {
+        if (i == 0 || _targets.Contains(i)) return null;
+        var (_, op, a) = _insns[i - 1];
+        if (op != GLoad) return null;
+        var v = (int)(a & 0xffff);
+        if (v < 0 || v >= Vars.Length || Vars[v].Type != BoolType) return null;
+        if (!Written(v)) return Start(v, configs) is { Length: >= 1 } b ? b[0] != 0 : null;
+        // written only as applyDamage's wasBlocked output: the neutral target does not block
+        return !_allWritten && _touched[v] > 0 && Calls.Count(c => c.Native == ApplyDamage && c.Args.Length > 0 && c.Args[0] == v) == _touched[v] ? false : null;
+    }
+
+    // the instructions that can follow instruction i for the neutral target
+    private IEnumerable<int> Next(int i, IReadOnlyDictionary<uint, byte[]?>? configs)
     {
         var (_, op, a) = _insns[i];
         if (op is Halt) yield break;
         if (op is Br or BrT or BrF)
         {
-            if (_at.TryGetValue((int)a, out var t)) yield return t;
-            if (op == Br) yield break;
+            var cond = op == Br || configs is null ? null : Condition(i, configs);
+            var taken = op == Br || cond is null || (op == BrT) == cond;
+            var falls = op != Br && (cond is null || (op == BrT) != cond);
+            if (taken && _at.TryGetValue((int)a, out var t)) yield return t;
+            if (falls && i + 1 < _insns.Count) yield return i + 1;
+            yield break;
         }
         if (i + 1 < _insns.Count) yield return i + 1;
     }
 
-    /// <summary>Whether an instance can run <paramref name="call"/> again after one of its runs returned true (for
-    /// applyDamage: pushed a hit), in the same simulation step or a later one: a path from the call's true edge back to it
-    /// that does not take an RVM after a DSELF (after DSELF the entity is destroyed at the end of the step, so an RVM ends
-    /// the path). A call whose result is not branched on is followed both ways. Null: the call is not in the code section, or
-    /// the program's control flow is not followed (<see cref="Opaque"/>).</summary>
-    internal bool? Repeats(ImpactCall call)
+    /// <summary>Whether the call can run at all for the neutral target: a path from the start of the code that takes the branches
+    /// the neutral target and the configs decide (not blocked, a constant bool). <paramref name="configs"/> null: no
+    /// branch is decided (the program's structure alone, for a question that is not about the neutral target). Null result: not
+    /// followed (the call is not in the code section, or <see cref="Opaque"/>).</summary>
+    internal bool? Reachable(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs)
+    {
+        if (Opaque || call.Shutdown || !_at.TryGetValue(call.Pc, out var at)) return null;
+        var seen = new HashSet<int>();
+        var work = new Stack<int>();
+        if (_insns.Count > 0) work.Push(0);
+        while (work.Count > 0)
+        {
+            var i = work.Pop();
+            if (!seen.Add(i)) continue;
+            if (i == at) return true;
+            foreach (var n in Next(i, configs)) work.Push(n);
+        }
+        return false;
+    }
+
+    /// <summary>How the call can run again on one instance, after one of its runs returned true (for applyDamage: pushed a
+    /// hit), for the neutral target: a path from the call's true edge back to it. <see cref="Rerun.SameStep"/>: a path with no
+    /// RVM on it (a loop over a step's collision events); <see cref="Rerun.LaterStep"/>: a path through an RVM, that is a
+    /// later step. After a DSELF the entity is destroyed at the end of the step, so an RVM ends the path. A call whose result
+    /// is not branched on is followed both ways. Null: the call is not in the code section, or the program's control flow is
+    /// not followed (<see cref="Opaque"/>).</summary>
+    internal Rerun? Reruns(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, configs, true);
+
+    /// <summary>Whether the call can run more than once per instance (a path from it back to itself), for the neutral
+    /// target. Null: not followed.</summary>
+    internal bool? OnCycle(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs) => Cycle(call, configs, false) is { } r ? r != Rerun.None : null;
+
+    private Rerun? Cycle(ImpactCall call, IReadOnlyDictionary<uint, byte[]?>? configs, bool afterTrueEdge)
     {
         if (Opaque || call.Shutdown || !_at.TryGetValue(call.Pc, out var at)) return null;
         var start = new List<int>();
         if (at + 1 < _insns.Count)
         {
             var (_, op, a) = _insns[at + 1];
-            if (op == BrT && _at.TryGetValue((int)a, out var t)) start.Add(t);
-            else if (op == BrF) start.Add(at + 2);
-            else start.AddRange(Next(at));
+            if (afterTrueEdge && op == BrT && _at.TryGetValue((int)a, out var t)) start.Add(t);
+            else if (afterTrueEdge && op == BrF) start.Add(at + 2);
+            else start.AddRange(Next(at, configs));
         }
-        var seen = new HashSet<(int, bool)>();
-        var work = new Stack<(int I, bool Dead)>();
-        foreach (var s in start) work.Push((s, false));
+        var found = Rerun.None;
+        var seen = new HashSet<(int, bool, bool)>();
+        var work = new Stack<(int I, bool Yielded, bool Dead)>();
+        foreach (var s in start) work.Push((s, false, false));
         while (work.Count > 0)
         {
-            var (i, dead) = work.Pop();
-            if (i >= _insns.Count || !seen.Add((i, dead))) continue;
-            if (i == at) return true;
+            var (i, yielded, dead) = work.Pop();
+            if (i >= _insns.Count || !seen.Add((i, yielded, dead))) continue;
+            if (i == at)
+            {
+                found |= yielded ? Rerun.LaterStep : Rerun.SameStep;
+                continue;
+            }
             var op = _insns[i].Op;
-            if (op == Rvm && dead) continue;
+            if (op == Rvm)
+            {
+                if (dead) continue;
+                yielded = true;
+            }
             if (op == DSelf) dead = true;
-            foreach (var n in Next(i)) work.Push((n, dead));
+            foreach (var n in Next(i, configs)) work.Push((n, yielded, dead));
         }
-        return false;
-    }
-
-    /// <summary>Whether the call can run more than once per instance (a path from it back to itself). Null: not followed.</summary>
-    internal bool? OnCycle(ImpactCall call)
-    {
-        if (Opaque || call.Shutdown || !_at.TryGetValue(call.Pc, out var at)) return null;
-        var seen = new HashSet<(int, bool)>();
-        var work = new Stack<(int, bool)>();
-        foreach (var n in Next(at)) work.Push((n, false));
-        while (work.Count > 0)
-        {
-            var (i, dead) = work.Pop();
-            if (i >= _insns.Count || !seen.Add((i, dead))) continue;
-            if (i == at) return true;
-            var op = _insns[i].Op;
-            if (op == Rvm && dead) continue;
-            if (op == DSelf) dead = true;
-            foreach (var n in Next(i)) work.Push((n, dead));
-        }
-        return false;
+        return found;
     }
 }
