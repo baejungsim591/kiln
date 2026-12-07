@@ -1,6 +1,8 @@
 // /servers/:id/admin/spawn: spawn creatures by template (picked from the creature catalog, the
-// enemies the server has seen, or a GUID), any positive Int32 count at a time, next to a player or at coordinates; remove everything
-// spawned from here. The seen types as a table; the spawn form beside it.
+// enemies the server has seen, or a GUID), any positive Int32 count at a time, next to a player or at coordinates, with
+// the level, health and damage the Raids and Summon forms have (empty: the game's own; a host's creature browser may fill
+// them with the creature, as it does there); remove everything spawned from here. The seen types as a table; the spawn form
+// beside it.
 import { keepPreviousData } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useAdminCall, useAdminQuery, useAdminState, useHasOp } from "../../api/admin";
@@ -13,8 +15,9 @@ import type { EnemiesResult, SpawnResult } from "../types";
 import { CreaturePickerView, useCreatureRows, type CreatureRow } from "../pick/CreaturePicker";
 import { creatureLabel } from "../pick/names";
 import { Stepper } from "../pick/controls";
-import { LIMITS } from "../api/creatures-admin";
+import { LIMITS, factorsProblem } from "../api/creatures-admin";
 import { Button, Field, Page, PageHeader, Select, SplitPage, Table, TextInput, confirm, toastError, toastOk } from "../ui";
+import { FactorInputs, problemText } from "./AdminSpawnersPage";
 
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 interface Pick {
@@ -35,6 +38,8 @@ function SpawnPage() {
   const [coords, setCoords] = useState<CoordText>(coordText(null));
   const [count, setCount] = useState(1);
   const [spread, setSpread] = useState(3);
+  // level, health and damage of what is spawned (Raids' controls, checks and meaning): null is the game's own value
+  const [fx, setFx] = useState<{ level: number | null; health: number | null; damage: number | null }>({ level: null, health: null, damage: null });
   // the picked creature: a template GUID (the `spawn` op's), from the list or pasted
   const [guid, setGuid] = useState("");
   const scanPos = where.startsWith("p:") ? players.find((p) => p.entity === Number(where.slice(2)))?.pos : parseCoords(coords).pos;
@@ -88,8 +93,16 @@ function SpawnPage() {
     }
     if (!Number.isInteger(n) || n < 1 || n > LIMITS.summonCount.max) return toastError({ message: t("admin.spawn.countRange", { max: LIMITS.summonCount.max }) });
     if (!GUID.test(p.guid)) return toastError({ message: t("admin.spawn.notGuid") });
-    spawn.mutate({ guid: p.guid, count: n, x: pos.x, y: pos.y, z: pos.z, spread }, {
-      onSuccess: (r) => toastOk(r.failed ? t("admin.spawn.spawnedFailed", { spawned: r.spawned, label: p.label, failed: r.failed }) : t("admin.spawn.spawned", { spawned: r.spawned, label: p.label })),
+    const bad = problemText(factorsProblem(fx));
+    if (bad) return toastError({ message: bad });
+    // only what is set: the op's plain spawn is the same without them
+    const strength = Object.fromEntries(Object.entries(fx).filter(([, v]) => v != null)) as Record<string, number>;
+    spawn.mutate({ guid: p.guid, count: n, x: pos.x, y: pos.y, z: pos.z, spread, ...strength }, {
+      onSuccess: (r) => {
+        toastOk(r.failed ? t("admin.spawn.spawnedFailed", { spawned: r.spawned, label: p.label, failed: r.failed }) : t("admin.spawn.spawned", { spawned: r.spawned, label: p.label }));
+        // a Kiln.Admin from before the fields ignores them and does not answer them: say so, as the creatures came without
+        if (Object.keys(strength).length && !("level" in r)) toastError({ message: t("admin.spawn.strengthIgnored") });
+      },
       onError: (e) => toastError(e),
     });
   };
@@ -109,7 +122,7 @@ function SpawnPage() {
           <form className="k-stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); const p = fromText(); if (!p) toastError({ message: t("admin.spawn.pickCreature") }); else run(p); }}>
             <span className="k-card-title">{t("admin.spawn.formTitle")}</span>
             <Field label={t("admin.spawn.creature")} htmlFor="spawn-what">
-              <CreaturePickerView id="spawn-what" by="guid" value={guid} onChange={setGuid} rows={all} has={server.has} loading={server.loading}
+              <CreaturePickerView id="spawn-what" by="guid" value={guid} onChange={setGuid} onStrength={(v) => setFx((o) => ({ ...o, ...v }))} rows={all} has={server.has} loading={server.loading}
                 placeholder={all.length ? t("admin.spawn.searchCreatures", { n: all.length }) : t("admin.spawn.pasteGuid")} />
             </Field>
             <Field label={t("admin.items.where")} htmlFor="spawn-where">
@@ -120,6 +133,7 @@ function SpawnPage() {
               <Field label={t("admin.spawn.howMany")} htmlFor="spawn-n"><Stepper id="spawn-n" label={t("admin.spawn.howMany")} value={count} integer min={1} max={LIMITS.summonCount.max} onCommit={(v) => setCount(v ?? 1)} /></Field>
               <Field label={t("admin.spawn.spread")} htmlFor="spawn-s"><Stepper id="spawn-s" label={t("admin.spawn.spread")} value={spread} min={0} unit={t("admin.pick.unit.metres")} onCommit={(v) => setSpread(v ?? 0)} /></Field>
             </div>
+            <FactorInputs {...fx} onChange={(v) => setFx((o) => ({ ...o, ...v }))} />
             <div className="k-row" style={{ justifyContent: "flex-end" }}>
               <Button type="submit" variant="primary" loading={spawn.isPending}>{t("admin.spawn.title")}</Button>
             </div>

@@ -1177,6 +1177,7 @@
       "removed": "Removed {n}",
       "countRange": "Spawn 1 to {max} at a time.",
       "notGuid": "That isn't a creature template GUID.",
+      "strengthIgnored": "This server's Kiln is too old to set a level, health or damage when spawning, so they were spawned without. Update Kiln on the server.",
       "spawned": "Spawned {spawned} × {label}",
       "spawnedFailed": "Spawned {spawned} × {label}, {failed} failed",
       "title": "Spawn",

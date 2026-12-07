@@ -285,9 +285,18 @@ export class MockWorld {
     if (typeof g !== "string" || !/^[0-9a-fA-F-]{36}$/.test(g)) throw new OpError("guid must be a template GUID");
     const count = spawnCount(req);
     num(req, "x"); num(req, "y"); num(req, "z");
+    // level (a whole number from 1), health and damage (above 0; 1 is the game's own), as Kiln.Admin's CreatureOrders take them
+    const level = req.level == null ? null : num(req, "level");
+    if (level != null && (!Number.isInteger(level) || level < 1)) throw new OpError("level: a whole number, at least 1");
+    const factor = (k: "health" | "damage") => {
+      const v = req[k] == null ? null : num(req, k);
+      if (v != null && !(v > 0)) throw new OpError(`${k}: a factor above 0 (1 = the game's)`);
+      return v === 1 ? null : v;
+    };
+    const health = factor("health"), damage = factor("damage");
     this.spawned.push({ first: this.nextEntity, end: this.nextEntity + count });
     this.nextEntity += count;
-    return { spawned: count, failed: 0, reason: null };
+    return { spawned: count, failed: 0, reason: null, level, health, damage };
   }
   op_despawn_spawned() {
     const n = this.spawnedCount;

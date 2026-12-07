@@ -53,6 +53,8 @@ public sealed class SpawnStrengthTests
             Assert.Equal(Spot.Y, o.At.Y);
         }
         Assert.Equal(3, host.Orders.Select(o => (o.At.X, o.At.Z)).Distinct().Count());
+        // the answer says what was applied (a Kiln.Admin from before them does not: the Spawn page warns then)
+        Assert.Equal((12, 3.5, 1.5), (r["level"]!.GetValue<int>(), r["health"]!.GetValue<double>(), r["damage"]!.GetValue<double>()));
     }
 
     [Fact]
@@ -78,6 +80,8 @@ public sealed class SpawnStrengthTests
         var r = await Ops.SpawnOp(Req(2), "Enemy_Wolf", null, plain.Run);
         Assert.Equal((2, 0, true), (r["spawned"]!.GetValue<int>(), r["failed"]!.GetValue<int>(), r["reason"] is null));
         Assert.Equal((Spot, 2, 6.0), Assert.Single(plain.Calls));
+        // the keys are there, empty: the answer of a server that knows the fields
+        Assert.All(new[] { "level", "health", "damage" }, k => { Assert.True(r.ContainsKey(k)); Assert.Null(r[k]); });
         // 1 is the game's own health and damage, as in Raids (CreatureOrders keeps it as null); null is not given
         var host = new CreatureHostFake();
         await Ops.SpawnOp(Req(1, ("health", 1), ("damage", 1), ("level", null)), "Enemy_Wolf", host, plain.Run);

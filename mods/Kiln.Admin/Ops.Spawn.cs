@@ -61,11 +61,13 @@ internal static partial class Ops
         });
     }
 
-    /// <summary>The <c>spawn</c> op once its template is known. Without <c>level</c>, <c>health</c> and <c>damage</c> (or with
-    /// 1, the game's own, for health and damage) it is the plain spawn, <paramref name="plain"/> (at, count, spread: how many it
+    /// <summary>The <c>spawn</c> op once its template is known. Without <c>level</c>, <c>health</c> and <c>damage</c> (or with 1,
+    /// the game's own, for health and damage) it is the plain spawn, <paramref name="plain"/> (at, count, spread: how many it
     /// made); given any, the creatures are made as Raids make theirs, through <paramref name="host"/> (null where Kiln.Creatures
     /// is not available: refused, rather than spawning creatures that ignore the fields). The values are checked first, as
-    /// <c>creature_spawn</c>'s are, so one that means nothing spawns nothing.</summary>
+    /// <c>creature_spawn</c>'s are, so one that means nothing spawns nothing. The answer is <c>{spawned, failed, reason, level,
+    /// health, damage}</c>, the last three what was applied (null: the game's own): a Kiln.Admin from before them ignores the
+    /// fields and does not answer them, which is how the Spawn page tells that this server could not do what it was asked.</summary>
     internal static async Task<JsonObject> SpawnOp(JsonObject req, string what, ICreatureHost? host, Func<WorldPosition, int, double, Task<int>> plain)
     {
         var count = CreatureOrders.Count(req);
@@ -77,7 +79,10 @@ internal static partial class Ops
         if (level is null && health is null && damage is null)
         {
             var spawned = await plain(at, count, spread);
-            return new JsonObject { ["spawned"] = spawned, ["failed"] = count - spawned, ["reason"] = null };
+            return new JsonObject
+            {
+                ["spawned"] = spawned, ["failed"] = count - spawned, ["reason"] = null, ["level"] = null, ["health"] = null, ["damage"] = null,
+            };
         }
         if (host is null) throw new AdminError("level, health and damage need Kiln.Creatures, which this server does not have");
         return await StrongSpawn(host, what, at, count, spread, level, health, damage);
@@ -110,7 +115,10 @@ internal static partial class Ops
             }
         }
         if (spawned == 0 && why is not null) throw new AdminError(why);
-        return new JsonObject { ["spawned"] = spawned, ["failed"] = count - spawned, ["reason"] = why };
+        return new JsonObject
+        {
+            ["spawned"] = spawned, ["failed"] = count - spawned, ["reason"] = why, ["level"] = level, ["health"] = health, ["damage"] = damage,
+        };
     }
 
     static partial void StateSpawn(JsonObject state)
