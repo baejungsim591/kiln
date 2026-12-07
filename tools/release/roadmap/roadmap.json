@@ -5862,6 +5862,13 @@
           "gamePending": true
         },
         {
+          "title": "Greeneye mods' hooks run inside Kiln's own hook chain",
+          "text": "Kiln now runs Greeneye mods' hooks inside its own hook chain. Mods like Radiance, Unlock Map Markers, Hollow Halls Progression and Quick Deposit no longer hide your typed chat lines from Kiln's commands.",
+          "area": "compat",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
           "title": "Keys page: a draggable scroll bar and search",
           "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR).",
           "area": "launcher",
