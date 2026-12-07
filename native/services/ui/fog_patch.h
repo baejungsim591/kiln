@@ -24,7 +24,8 @@ constexpr uint32_t kPatchVersion = 1;
 // PointLightData, as the game's shaders index it: 52-byte records, the flags word at +44.
 // kiln-game-value: kept: the shape fog_patch.cpp looks for in the game's SPIR-V ((i * 52 + 44) >> 2), never an offset into game
 //   memory; a build that changes them stops matching, one log line says so and the shader stays as the game made it (the design of
-//   the fog shader patch, DESIGN.md section 2, picked by the owner for 32.28; its release review is still to come)
+//   the fog shader patch, DESIGN.md section 2, picked by the owner for 32.28; release review (rel3228 integrator, 2026-12-07):
+//   kept, the 52-byte records and the flags word at +44 match docs/re/vfx.md section 3.3, which the docs-light-fog review checked against the client's SPIR-V; fog_patch_test.cpp's fixtures pin the shape)
 constexpr uint32_t kLightStride = 52, kFlagsOffset = 44;
 // Kiln's own fog cut: bits 8-15 of a cooked light's flags word, which the game's shaders never read beyond bits 0 and 1. They
 // must agree with kiln_vfx_params.h's KL_FOG_SHIFT / KL_FOG_MASK >> KL_FOG_SHIFT (tests/fog_patch_test.cpp checks it at compile
