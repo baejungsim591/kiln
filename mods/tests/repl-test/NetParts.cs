@@ -17,8 +17,8 @@
 //               entity (it shows the null item itself), B decodes 0 and an empty slot (the 32.25 remap); the server's
 //               MissingItems says A lacks it and B does not; an ItemTossEvent posted for A's pretend player is canceled by
 //               the gate and B's is not. Run a peer for A with `tools/nettest/nettest.py --missing 0xb3dc2dc8 --hold 60`
-//               and another without it (any nettest peer that joins); the part waits for A's report and skips when it
-//               does not come.
+//               and one for B with the same and --no-report (a Kiln build without the report); the part binds them to the
+//               first two fakes for its checks (unbound at its end), waits up to 30 s for both, and skips when they do not come.
 // The parts to run: kiln/config/repl-test.json {"parts": ["filter", "touch", "remap", "blank", "missing-items"]}; without the file, all.
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -144,7 +144,7 @@ public sealed partial class ReplTestMod
         if (Part("touch")) await TouchPart(can, fakes, vanilla, max);
         if (Part("remap")) await RemapPart(chest, fakes, vanilla);
         if (Part("blank")) await BlankPart(chest, fakes, vanilla);
-        if (Part("missing-items")) await MissingItemsPart(chest, fakes, vanilla);
+        if (Part("missing-items")) await MissingItemsPart(chest, fakes);
         if (Part("messages")) await MessagesPart(fakes);
     }
 
@@ -391,34 +391,40 @@ public sealed partial class ReplTestMod
     }
 
     // null-item: a Kiln peer that reported an item it lacks is not remapped (it shows the null item), one that did not is (as in 32.25).
-    private async Task MissingItemsPart(EntityId chest, IReadOnlyList<(int Machine, int Slot)> fakes, List<int> vanilla)
+    // A fake is vanilla until a kiln.net lab peer stands for it (BIND_MACHINE), and no part before this one leaves one bound: the part
+    // binds the reporter to the first fake and the other Kiln lab peer to the second, and unbinds both at its end.
+    private async Task MissingItemsPart(EntityId chest, IReadOnlyList<(int Machine, int Slot)> fakes)
     {
         var none = Items.Lookup("repl_test_nolook");
         if (none is null) { Result(false, "missing-items setup", "repl_test_nolook is not registered"); return; }
+        if (fakes.Count < 2) { Result(false, "missing-items setup", $"{fakes.Count} fake(s): the part needs two"); return; }
         var id = none.Id.Value;
-        var machines = Machines();
-        NetPeer? PeerOf(int machine) => Network.Peers.FirstOrDefault(p => p.Id == machines[machine].Peer);
-        var kiln = fakes.Where(f => !vanilla.Contains(f.Machine)).ToList();
         Info($"missing-items: waiting up to 30 s for a Kiln peer that reports 0x{id:x8} (tools/nettest/nettest.py --missing 0x{id:x8} --hold 60) and one that does not");
-        List<(int Machine, int Slot)> a = [], b = [];
-        for (var i = 0; i < 1800 && (a.Count == 0 || b.Count == 0); i++)
+        NetPeer? peerA = null, peerB = null;
+        for (var i = 0; i < 1800 && (peerA is null || peerB is null); i++)
         {
             await Steps(1);
-            machines = Machines();
-            a = kiln.Where(f => PeerOf(f.Machine) is { } p && MissingItems.Lacks(p, id)).ToList();
-            b = kiln.Where(f => PeerOf(f.Machine) is { } p && !MissingItems.ShowsMissingItems(p)).ToList();
+            var labs = Network.Peers.Where(p => p.IsLab && p.State == NetPeerState.Ready).ToList();
+            peerA = labs.FirstOrDefault(p => MissingItems.Lacks(p, id));
+            peerB = labs.FirstOrDefault(p => !MissingItems.ShowsMissingItems(p));
         }
-        if (a.Count == 0 || b.Count == 0)
+        if (peerA is null || peerB is null)
         {
-            Info($"missing-items: skipped: {(a.Count == 0 ? "no Kiln peer reported the item" : "every Kiln peer reported it")} ({kiln.Count} Kiln fake(s))");
+            Info($"missing-items: skipped: {(peerA is null ? "no Kiln peer reported the item" : "no Kiln peer without a report")} " +
+                 $"(lab peers: {string.Join(", ", Network.Peers.Where(p => p.IsLab).Select(p => $"0x{p.Id:x} {p.State}"))})");
             return;
         }
-        var peerA = PeerOf(a[0].Machine)!;
-        var peerB = PeerOf(b[0].Machine)!;
+        List<(int Machine, int Slot)> a = [fakes[0]], b = [fakes[1]];
         var was = Peers.ContentCurrent;
         Peers.ContentCurrent = _ => false;  // neither has the server's content: the default remap covers both unless it reported
         try
         {
+            var boundA = ReplicationLabInternals.BindMachine(peerA.Id, a[0].Machine);
+            var boundB = ReplicationLabInternals.BindMachine(peerB.Id, b[0].Machine);
+            if (!Result(boundA == peerA.Id && boundB == peerB.Id, "missing-items setup",
+                    $"lab peer 0x{peerA.Id:x} (reported) stands for fake {a[0].Machine} (0x{boundA:x}), 0x{peerB.Id:x} (no report) for fake {b[0].Machine} (0x{boundB:x})"))
+                return;
+            await Steps(3);
             var give = await Items.Give(chest, none.Id, 1, options: GiveOptions.NoMerge);
             await Steps(5);
             var entity = Items.Read(chest)?.Slots.FirstOrDefault(s => s.Item == none.Id)?.ItemEntity ?? EntityId.None;
@@ -430,7 +436,7 @@ public sealed partial class ReplTestMod
             for (var i = 0; i < 300 && !Replication.RemapStats().Active; i++) await Steps(1);
             await Steps(10);
             var sites = ItemRemap.BuildSites().Where(s => s.ComponentHash == (Replication.Component("Inventory")?.Hash ?? 0)).ToList();
-            var live = World.ReadBytes(chest, "Inventory");
+            byte[]? live = null;
             string Decode(int machine, out uint seen, out bool slotEmpty)
             {
                 seen = 0;
@@ -449,8 +455,21 @@ public sealed partial class ReplTestMod
                     }
                 return "the item is in no inventory site of the live chest";
             }
-            var errA = Decode(a[0].Machine, out var seenA, out _);
-            var errB = Decode(b[0].Machine, out var seenB, out var emptyB);
+            // the fakes can take a while to settle on what they were sent (lab-3225: up to ~17 s); a touch re-sends the chest
+            string errA = "", errB = "";
+            uint seenA = 0, seenB = 0;
+            bool emptyB = false, touched = false;
+            var settled = 0;
+            for (; settled < 1500; settled++)
+            {
+                live = World.ReadBytes(chest, "Inventory");
+                errA = Decode(a[0].Machine, out seenA, out _);
+                errB = Decode(b[0].Machine, out seenB, out emptyB);
+                if (errA == "" && seenA == id && errB == "" && seenB == 0 && emptyB) break;
+                if (settled == 300) touched = Replication.Touch(chest).Ok;
+                await Steps(1);
+            }
+            Info($"missing-items: decoded after {settled} step(s){(touched ? " (the chest touched at step 300)" : "")}");
             Result(errA == "" && seenA == id, "missing-items reporter", $"fake {a[0].Machine} (reported 0x{id:x8}) decodes 0x{seenA:x8} {errA}: the real id (it shows the null item itself)");
             Result(errB == "" && seenB == 0 && emptyB, "missing-items silent", $"fake {b[0].Machine} (did not report) decodes 0x{seenB:x8}, slot empty {emptyB} {errB}: as in 32.25");
             // the gate: an ItemTossEvent for each peer's pretend player
@@ -475,6 +494,8 @@ public sealed partial class ReplTestMod
         finally
         {
             Peers.ContentCurrent = was;
+            ReplicationLabInternals.BindMachine(peerA.Id, -1);  // the lab peers stand for no fake again
+            ReplicationLabInternals.BindMachine(peerB.Id, -1);
         }
     }
 

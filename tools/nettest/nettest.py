@@ -389,9 +389,9 @@ def ready_client(port, name, verbose):
 
 # ---------------------------------------------------------------------------------------------------------- tests
 class Suite:
-    def __init__(self, port, verbose, lab=None, game_templates=0, missing_ids="", hold=30):
+    def __init__(self, port, verbose, lab=None, game_templates=0, missing_ids="", hold=30, no_report=False):
         self.port, self.verbose, self.lab, self.game_templates = port, verbose, lab, game_templates
-        self.missing_ids, self.hold = missing_ids, hold
+        self.missing_ids, self.hold, self.no_report = missing_ids, hold, no_report
         self.passed = self.failed = 0
 
     def check(self, name, ok, detail=""):
@@ -1365,13 +1365,15 @@ class Suite:
     def t_missing(self):
         """null-item: joins as a Kiln client that has the server's content (acks its first state), reports the item ids of --missing
         (kiln:content message 3, flags 1) and stays connected --hold seconds so that a lab test (mods/tests/repl-test, part
-        missing-items) can look at what the server does for it. The server's WELCOME must carry kiln.content.missing-items."""
+        missing-items) can look at what the server does for it. The server's WELCOME must carry kiln.content.missing-items. With
+        --no-report it joins as a Kiln build without the report (no handshake property, no message 3): the part's other peer."""
         ids = [int(x, 0) for x in self.missing_ids.split(",") if x.strip()]
         content = ("kiln:content", "1", False)
         channels = [c for c in CHANNELS if c[0] != "kiln:content"] + [content]
-        c = ContentClient(self.port, "missing-items", self.verbose)
+        name = "missing-silent" if self.no_report else "missing-items"
+        c = ContentClient(self.port, name, self.verbose)
         c.send(KNOCK)
-        c.hello(FULL_MODS, channels, {"nettest.client": "missing-items", "kiln.content.missing-items": "1"})
+        c.hello(FULL_MODS, channels, {"nettest.client": name} if self.no_report else {"nettest.client": name, "kiln.content.missing-items": "1"})
         c.wait(lambda: c.welcome is not None or c.reject is not None, 8)
         self.check("missing.welcome-says-it-takes-the-report", c.welcome is not None and c.welcome["props"].get("kiln.content.missing-items") == "1",
                    str(c.welcome and c.welcome["props"]) + f" reject={c.reject}")
@@ -1381,8 +1383,11 @@ class Suite:
         if c.states:
             c.ack(sid, 0, 0, "nettest: applied")
         time.sleep(0.5)
-        c.missing(sid, ids)
-        print(f"note: reported {len(ids)} missing id(s) {', '.join(f'0x{i:08x}' for i in ids[:6])} for state {sid:08x}; holding {self.hold} s", flush=True)
+        if self.no_report:
+            print(f"note: no report (a Kiln build without it) for state {sid:08x}; holding {self.hold} s", flush=True)
+        else:
+            c.missing(sid, ids)
+            print(f"note: reported {len(ids)} missing id(s) {', '.join(f'0x{i:08x}' for i in ids[:6])} for state {sid:08x}; holding {self.hold} s", flush=True)
         c.pump(self.hold)
         self.check("missing.still-connected", c.reject is None, f"reject={c.reject}")
 
@@ -1915,8 +1920,9 @@ def main():
     ap.add_argument("--missing", default="", help="null-item: item ids (u32, decimal or 0x..., comma separated) a Kiln peer reports it lacks "
                     "(kiln:content message 3, flags 1); runs only that test, for mods/tests/repl-test's part missing-items")
     ap.add_argument("--hold", type=int, default=30, help="with --missing: seconds the peer stays connected")
+    ap.add_argument("--no-report", action="store_true", help="with --missing: join as a Kiln build without the report (the part's other peer)")
     a = ap.parse_args()
-    s = Suite(a.port, a.verbose, a.lab, a.game_templates, a.missing, a.hold)
+    s = Suite(a.port, a.verbose, a.lab, a.game_templates, a.missing, a.hold, a.no_report)
     probe_server(a.port)
     order = ["handshake", "echo", "json", "fragments", "oversize", "garbage", "broadcast", "channel_mismatch", "ping",
              "rate_limit", "policy", "advert", "missing_mod", "vanilla", "admission", "admission_fallback", "withheld", "definitions", "content_join", "hotload", "reload", "netsample", "status"]
