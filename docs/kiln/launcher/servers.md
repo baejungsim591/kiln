@@ -386,13 +386,22 @@ list's right-click menu have Open folder for a server on this PC.
       entries, never extracted). Removing or switching off such a mod asks first: "Players whose talent trees rely on
       this mod's cheaper skills will have their whole tree reset by the game when they next join." "Keep the mod" is
       the first button; with other mods in the change, "Keep <mod>, remove the rest".
-    - `changesCharacters`: the mod writes into every character that joins. A manifest has no field for it, so these
-      are a short list in `effects::CHANGES_CHARACTERS`, with what each does: `kiln-kindred-flame` (Kindred Flame
-      merges the world's shared progression into each joining character). Adding or switching on such a mod says what
-      it does and asks first; with other mods in the change, "Add only the others".
+    - `changesCharacters`: the mod changes characters (or, since 0.2.0-dev.32.26, the world) when players join; the
+      text is what it does. The mod says so itself with `joinEffects` in its `kiln.mod.json`
+      ([manifest.md](../modding/manifest.md#joineffects), 0.2.0-dev.32.26), read from its folder or from inside its
+      `.kiln`: `changesCharacters` is its `description` (the English text, or "It changes the characters of the
+      players who join." / "It changes the world when players join." when it gave none), `changesCharactersIn` the
+      same text in the other languages it wrote (tag as written -> text; the page shows the language of the launcher,
+      then its main language, then English), `changesWorldOnly: true` when it declares `world` and not `characters`
+      (the asks then say the world: "{name} changes the world when players join", the badge "Changes the world").
+      For a mod whose manifest has no `joinEffects` a short built-in list answers, `effects::CHANGES_CHARACTERS`:
+      `kiln-kindred-flame` (Kindred Flame merges the world's shared progression into each joining character); the
+      manifest's own words come first. Adding or switching on such a mod says what it does and asks first; with other
+      mods in the change, "Add only the others". Adding a mod that raises skill costs asks nothing (owner, 12-06: the
+      skill-cost ask is for taking such a mod away or switching it off).
     The backend checks the same on the mod's files (`server_mods_add`, `server_mods_remove` and `server_mod_enable`
     (`manage::switch`: off for skill costs, on for characters; a switch that changes nothing asks nothing) refuse with
-    `consent_required`, detail `{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`,
+    `consent_required`, detail `{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what, whatIn?, world?}]}`,
     until the options say yes), so a list that changed since the page read it still asks. In Match a profile both are warning rows under their change,
     and those rows start unticked. A rented server asks the same before its plan.
   - The page's head shows the server's folder (above): where the mods are.
@@ -452,7 +461,7 @@ list's right-click menu have Open folder for a server on this PC.
     them with them, Kiln.Admin and Kiln's own files never; copies put there by hand stay. Before anything changes, the
     dialog's preview lists what goes on and what comes off (mods that change skill costs marked), and the change asks:
     taking off a mod that changes skill costs ("Keep <mod>, put the pack on" first: a declined removal stays on the
-    server), adding a mod that changes characters when players join (kiln-kindred-flame), replacing a copy put there by
+    server), adding a mod that changes characters or the world when players join (a mod's `joinEffects`; kiln-kindred-flame), replacing a copy put there by
     hand, and stopping a running server (a flow: stop, put on, start). Without the yes the backend refuses with
     `consent_required`. The result toast has Undo for the mods that came off. A pack whose change needs none of these
     goes on as before. The players' side

@@ -247,8 +247,8 @@ or an engine copy its receipt lists) come off the way the server's Mods page rem
 (`<data>/backups/server-mods/<server>-<time>/`, the result's `backup`, Undo with `server_mods_undo`), Kiln.Admin's staged
 state of them with them, never a plain delete; copies put there by hand, Kiln.Admin and the files Kiln's receipt lists
 stay. Every ask comes before anything on the server changes: taking off a mod that changes skill costs, adding one that
-changes characters when players join, replacing a copy put there by hand refuse with `consent_required` (detail
-`{byHand, skillCosts, changesCharacters}`) until `answers` (`ExactOptions {skillCosts, changesCharacters, replaceByHand,
+changes characters or the world when players join (the mod's `joinEffects`, or the built-in list), replacing a copy put
+there by hand refuse with `consent_required` (detail `{byHand, skillCosts, changesCharacters: [{id, name, what, whatIn?, world?}]}`) until `answers` (`ExactOptions {skillCosts, changesCharacters, replaceByHand,
 keep}`) says yes; a removal in `keep` stays on the server (the result's `kept`). The overrides and game settings are
 merged and checked against the server's files before any mod moves (a config file an override can't merge into, a
 settings file that does not take the edit: refused, nothing changed); an install that fails after the removals puts
