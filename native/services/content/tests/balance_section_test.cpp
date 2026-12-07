@@ -193,6 +193,8 @@ bool guid_parse(const std::string& s, uint8_t out[16]) {
 }
 std::string guid_text(const uint8_t*) { return kGuid; }
 void boot_late_check() {}
+// fix-gamedata-gate-writes: a GameData read lands what Gate writes wait that it can see; no mod writes here
+bool codefront::settle_read(const char*, const std::string&, uint32_t, uint32_t) { return false; }
 namespace gd {
 const TType* type_named(const std::string& name) {
     if (name == "keen::BalancingTable") return type_present ? &balance_type : nullptr;
