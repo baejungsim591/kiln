@@ -6,7 +6,8 @@ Kiln.Sdk runs Roslyn analyzers over every mod. They catch the mistakes that the 
 - a blocked game thread;
 - an API the mod has not opted into;
 - a refusal nobody reads, and a capability nobody asked for ([contract.md](contract.md)).
-- an `OnBoot` that never runs, or that calls what does not exist before the game is entered.
+- an `OnBoot` that never runs, or that calls what does not exist before the game is entered;
+- a window that changes look when the mod is rebuilt on a newer SDK ([KILN150](#kiln150)).
 
 The warnings appear in `dotnet build` output and live in the editor (C# Dev Kit, Rider, Visual Studio). Ten rules
 come with code fixes.
@@ -30,6 +31,7 @@ come with code fixes.
 | [KILN125](#kiln125) | info | Native-tier code: a hook or a memory write by address, a hooked game function a registry field covers (since 0.2.0-dev.32) | the generated hint table (registrygen) |
 | [KILN140](#kiln140) | info | game data outside the Gate: `Memory.Read`/`TryRead`/`ReadBytes`/`Write`/`Patch`, a write into a game component through a pointer outside a declared ECS program (since 0.2.0-dev.32 round 3) | services/gate.md |
 | [KILN141](#kiln141) | info | in a mod built for the Gate (`"gate": 1`), a relative op of `Content.Apply` or a data pack section, whose base is now the value beneath it (since 0.2.0-dev.32 round 3) | manifest.md, "gate" |
+| [KILN150](#kiln150) | warning | a `Ui.Window` or `Ui.Screen` that does not say `ClassicLook`, in a mod built for mod API 0.2.35 or later: its window draws in the game look, at the game's UI scale and with larger text | ui.md, "The game look's window frame" |
 | [KILN199](#kiln199) | **error** | the value type of `Replication.Extension<T>` outside the rule (since 0.2.0-dev.31) | services/replication.md "Sidecars" |
 | [KILN194](#kiln194) | **error** | a path string the game doesn't have | the local catalog |
 | [KILN195](#kiln195) | warning | a config name no program of the game declares | the local catalog |
@@ -151,6 +153,46 @@ info KILN141: Content.Apply: a relative op (mul, raiseOnly) of a mod built for t
 
 **Why info.** Rebuilding a mod with the Gate's SDK can change its numbers; nothing is refused. Conflicts shows both values.
 
+## KILN150
+
+A `Ui.Window` or `Ui.Screen` call in a mod built for mod API 0.2.35 or later whose options say nothing about the look: no options,
+`null`, or a `new UiWindowOptions { ... }` / `new UiScreenOptions { ... }` (also `new() { ... }`) with no `ClassicLook`. The warning
+points at `Ui.Window` / `Ui.Screen` and names the mod API the build is for.
+
+```
+warning KILN150: 'Ui.Window' does not say ClassicLook, and this mod is built for mod API 0.2.49: the window draws in the game's look at the game's UI scale with 21-unit text, ...
+```
+
+**What changed at 0.2.35** (0.2.0-dev.32.2). A window or screen of a mod built for mod API 0.2.35 or later draws in the game's look
+([ui.md](../ui.md#the-game-looks-window-frame-since-020-dev322)): the game's UI scale (`ui.Scale`), its frame and title row, and text of
+21 UI units. A mod made for an older mod API keeps the classic look it had: the display's DPI scale, ImGui's own title bar, no frame.
+"Built for" is `kilnBuild.api`, the mod API of the Kiln.Api the mod compiled against, else the lowest version its `apiVersion` admits.
+So **rebuilding a mod on a newer Kiln.Sdk moves its windows to the game look with no change in its code**, and a window laid out from
+the font size, or in fixed pixels, comes out larger (Auto Loot 0.2.31 and Multiplayer Fixes 0.5.8, rebuilt on the 0.2.49 SDK: about
+twice the size). The rule reads the same two signals: the Kiln.Api the project compiles against (its `Kiln.Mods.ApiVersion`, when
+that Kiln.Api carries the Kiln build stamp, as every release does), else the lowest version of `apiVersion` (the project's own
+kiln.mod.json, else `KilnApiVersion`). When neither reads, nothing is said.
+
+**Fix.** Either of:
+- keep the earlier look. `ClassicLook = true` draws the window or screen as a mod made for an older API did (classic look, display
+  scale, ImGui's title bar, no frame). It is `[Experimental("KILNX033")]`, so the project opts in once
+  (`<NoWarn>$(NoWarn);KILNX033</NoWarn>`, see [KILNX033](#kilnx033)) or the line gets a pragma:
+
+```csharp
+#pragma warning disable KILNX033   // ClassicLook is experimental
+_window = Ui.Window("Panel", Draw, new UiWindowOptions { Width = 320, Height = 200, ClassicLook = true });
+```
+- or lay the window out for the game look. Size it in layout units, `ui.Scale` times a size in UI units
+  ([game-look-ui.md](game-look-ui.md#sizes-ui-units-and-the-scale)), not from the font size: the text is 21 units and the scale is
+  the game's, so a size taken from the font grows twice.
+
+**Never an error, and yours to silence.** The game look may be what the mod wants (a new mod laid out for it from the start). Saying
+`ClassicLook` either way (`ClassicLook = false` says "the game look, on purpose"), a `Theme`, or `Style = UiStyle.Kiln` (which
+ignore ClassicLook) counts as having chosen the look. Otherwise silence it as any rule: `#pragma warning disable KILN150`,
+`<NoWarn>$(NoWarn);KILN150</NoWarn>`, or `dotnet_diagnostic.KILN150.severity = none`. Options that come from a variable or a call
+are not looked into (only what is written in the `Ui.Window` / `Ui.Screen` call). There is no code fix: the choice between the two
+fixes is the author's.
+
 ## How it ships
 - **Package mode:** `Kiln.Sdk` carries the analyzers in `analyzers/dotnet/cs/`:
   - `Kiln.Analyzers.dll`: the analyzers, compiler-only references;
@@ -188,6 +230,7 @@ Categories:
 - `Kiln.Boot`: 034, 035;
 - `Kiln.GameData`: 194 to 197. These ship with the game-id generator, so `<KilnGameIds>None</KilnGameIds>` turns them off.
 - `Kiln.Tiers`: 124, 125 (info: hints toward the stable tier).
+- `Kiln.Ui`: 150.
 
 ## Where the API facts come from
 KILN101 and KILN107 do not use a hand-kept list. `managed/Kiln.Analyzers/tools/gen-apis.sh` builds Kiln.Api,
