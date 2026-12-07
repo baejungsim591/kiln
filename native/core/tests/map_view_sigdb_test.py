@@ -170,13 +170,18 @@ check(len(cm) == 1 and calls_to(0xd1dc50) and any(0xc2fb40 <= c < cm[0] for c in
       'the map\'s input handler (0xc2fb40) builds its context actions (0xd1dc50) and draws them through 0xb7bab0')
 
 
-def resolve_with_flipped(*at):
+def resolve_with_flipped(*at, put=None):
     altered = copy.copy(image)
     b = bytearray(img)
     for a in at:
         b[a] ^= 0x01
+    for a, v in (put or {}).items():
+        b[a:a + len(v)] = v
     altered.img = bytes(b)
     return Resolver(altered, copy.deepcopy(test_doc)).run()
+
+
+scope_votes = int(consts['ui/scope.node']['source'].split()[0])
 
 
 # MapCanvasDraw's own pattern (0xd7c690) is not the only witness of the function or of the scope node since map.layers
@@ -186,11 +191,26 @@ def resolve_with_flipped(*at):
 # value): the feature stays on, with the same function and offset.
 syms, consts, feats = resolve_with_flipped(0xd7c690 + 1)
 check(feats['map.view'] and syms['ui/MapCanvasDraw']['rva'] == 0xd7c690 and syms['ui/MapCanvasDraw']['source'].startswith('captured by ') and
-      consts['ui/scope.node']['value'] == 8,
-      'a changed byte at 0xd7c691 leaves map.view on: the call sites name ui/MapCanvasDraw (0xd7c690) and DrawImageSubUv votes the scope node')
+      consts['ui/scope.node']['value'] == 8 and consts['ui/scope.node']['source'] == f'{scope_votes - 1} captures agree',
+      'a changed byte at 0xd7c691 leaves map.view on: the call sites name ui/MapCanvasDraw (0xd7c690) and DrawImageSubUv votes '
+      'the scope node (its own vote gone)')
 # with the function's pattern and its one call both changed nothing names ui/MapCanvasDraw: the feature goes off
 syms, consts, feats = resolve_with_flipped(0xd7c690 + 1, 0xc36410)
 check(not syms['ui/MapCanvasDraw']['ok'] and not feats['map.view'], 'changed bytes at 0xd7c691 and at its call (0xc36410) turn map.view off')
+# the witnesses agree with MapCanvasDraw's pattern or the feature goes off: a game whose code moved under one of them is
+# not taken on the other's word (sigdb.cpp promote_symbol_votes / finalize_constants, sigdb_check.py Resolver.run)
+d = found['ui/DrawImageSubUv']['rva']
+check(img[d:d + 8] == bytes.fromhex('4883ec48488b4108'), 'DrawImageSubUv reads the scope node at [rcx+8] (0x%x + 7)' % d)
+syms, consts, feats = resolve_with_flipped(put={d + 7: b'\x10'})
+check(syms['ui/MapCanvasDraw']['ok'] and not consts['ui/scope.node']['ok'] and
+      consts['ui/scope.node']['error'].startswith('captures disagree') and not feats['map.view'] and not feats['map.view.clip'],
+      'DrawImageSubUv reading the scope node at another offset (0x10) turns map.view and map.view.clip off')
+check(img[0xc36410] == 0xe8 and 0xc36415 + struct.unpack_from('<i', img, 0xc36411)[0] == 0xd7c690,
+      'MapCanvas calls MapCanvasDraw at 0xc36410')
+syms, consts, feats = resolve_with_flipped(put={0xc36411: struct.pack('<i', 0xd7c691 - 0xc36415)})
+check(not syms['ui/MapCanvasDraw']['ok'] and 'vs captured 0xd7c691' in syms['ui/MapCanvasDraw']['error'] and
+      not feats['map.view'] and not feats['map.view.clip'],
+      'a call at 0xc36410 that names another function (0xd7c691) turns map.view and map.view.clip off')
 
 # a changed byte in each other pattern turns its feature off
 for at, feature in ((0xc363b9 + 4, 'map.view'), (0xc36316 + 1, 'map.view'), (0xc2ec9e + 1, 'map.view.clip')):
