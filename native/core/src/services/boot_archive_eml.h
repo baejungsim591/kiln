@@ -17,12 +17,12 @@
 //    eml.archive.read, their acquire, identity, release and resource_json rows: boot_service.cpp); a held, off or absent
 //    row refuses (refuse()). Anything else leaves the view unbound with the reason: OnBoot's game data is unavailable.
 //  - tree() answers item:, template:, skill:, material: and resource: through resource_json; names:... lists are the
-//    snapshot's and answer unavailable, saying how to read a record without them. kiln-eml names the item: and template:
-//    resources itself (a kiln-backend start's OnBoot answers them since kiln#200); skill: and material: name a row, not a
-//    resource, and answer unavailable there until kiln-eml indexes them. Each reply's pin must be the view's. The lossless envelope is translated into
-//    kiln.boot's result {"resourceId","typeHash","part","value"}, the value as the snapshot holds values
-//    (docs/kiln/modding/boot-gamedata.md "The value") as far as the tree carries it (translate_value below). A
-//    refused, faulted or revoked read is unavailable, never another generation's answer.
+//    snapshot's and answer unavailable, saying how to read a record without them. kiln-eml names the item: and
+//    template: resources itself (a kiln-backend start's OnBoot answers them since kiln#200); skill: and material: name
+//    a row, not a resource, and answer unavailable there until kiln-eml indexes them. Each reply's pin must be the
+//    view's. The lossless envelope is translated into kiln.boot's result {"resourceId","typeHash","part","value"}, the
+//    value as the snapshot holds values (docs/kiln/modding/boot-gamedata.md "The value") as far as the tree carries it
+//    (translate_value below). A refused, faulted or revoked read is unavailable, never another generation's answer.
 //  - release() (the commit) waits for the reads in flight and then releases the view: no read after it, and a bind()
 //    after it or still under way binds nothing (what it acquired is given back).
 //
