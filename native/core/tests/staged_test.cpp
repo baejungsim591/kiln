@@ -925,6 +925,23 @@ static void test_lenient_manifests() {
     CHECK_MSG(log.has("mod folder m: updated to 2.0.0 (from 1.0.0)"), log.all());
     fs::remove_all(g);
 
+    // a // comment ends where the parser ends it, at \r as well as \n: a manifest with \r line ends and a trailing comma
+    // reads, and a comma inside a string after such a comment (here, one a block comment's quote would have hidden) is kept
+    for (const auto& [installed, from] : std::vector<std::pair<std::string, std::string>>{
+             {"{\r\"id\": \"m\", // a note\r\"version\": \"1.0.0\",\r\"apiVersion\": \"0.2\",\r}\r", "1.0.0"},
+             {"{\"id\": \"m\", // a\r/*\n\" */ \"version\": \"1,]\", \"apiVersion\": \"0.2\"}", "1,]"}}) {
+        const fs::path c = fresh("lenient-cr");
+        Tree old = mod_files("m", "1.0.0");
+        old["kiln.mod.json"] = installed;
+        write_tree(c / "kiln" / "mods" / "m", old);
+        stage_mod(c, "m", "m", "2.0.0", lenient_files("m", "2.0.0"));
+        Log lc;
+        const Summary sc = boot(Kind::Mods, c, &lc);
+        CHECK_MSG(sc.applied == 1 && sc.failed == 0, lc.all());
+        CHECK_MSG(lc.has("mod folder m: updated to 2.0.0 (from " + from + ")"), lc.all());
+        fs::remove_all(c);
+    }
+
     // a folder switched to a package: the replaced folder's manifest has one
     const fs::path w = fresh("lenient-switch");
     write_tree(w / "kiln" / "mods" / "foo", lenient_files("foo", "1.0.0"));
