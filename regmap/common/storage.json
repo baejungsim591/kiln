@@ -52,6 +52,33 @@
       "read": "restart",
       "backend": "none",
       "evidence": "docs/re/stations.md 1.2 and 16: RebuildBaseStock's second list, every entity holding the component whose fuel (its water) is not zero"
+    },
+    "loot.disabled": {
+      "paths": [
+        "RandomLoot.disableRandomLoot"
+      ],
+      "conv": "bool",
+      "read": "now",
+      "backend": "live",
+      "evidence": "docs/re/creatures.md 6 and docs/re/content.md 8.4a: the component the opened entity holds, from its template whenever it loads (a chest keeps no copy of its own)"
+    },
+    "loot.slots.max": {
+      "paths": [
+        "RandomLootSlotCount.slotsMax"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "live",
+      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction reads the opened entity's RandomLootSlotCount at every opening (the fill 0x16ae30; the entity holds its template's value, taken whenever it loads); lab 12-07: a template edit from the start of a fresh world gave the silver chests 11 gear against 4"
+    },
+    "loot.slots.min": {
+      "paths": [
+        "RandomLootSlotCount.slotsMin"
+      ],
+      "conv": "int",
+      "read": "now",
+      "backend": "live",
+      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction reads the opened entity's RandomLootSlotCount at every opening (the fill 0x16ae30; the entity holds its template's value, taken whenever it loads); lab 12-07: a template edit from the start of a fresh world gave the silver chests 11 gear against 4"
     }
   }
 }

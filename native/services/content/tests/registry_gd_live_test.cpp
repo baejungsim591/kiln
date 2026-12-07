@@ -28,6 +28,11 @@ constexpr size_t VUKAH_AT = 0x50000, WOLF_AT = 0x50100, ARS_AT = 0x51000, PERK_I
 constexpr uint32_t MAGIC = 0xE1, CHEST = 0xE2;
 const uint8_t E1[16] = {0xe1, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9}, E2[16] = {0xe2, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10};
 constexpr size_t MAGIC_AT = 0x55000, CHEST_AT = 0x55100;
+// loot-registry: a loot chest (its template holds RandomLootSlotCount and RandomLoot: the silver chest that gives exactly one
+// random item) and a loot container with a range; the ordinary chest above holds neither, so its fields are absent
+constexpr uint32_t SILVER = 0xE3, CORPSE = 0xE4;
+const uint8_t E3[16] = {0xe3, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13}, E4[16] = {0xe4, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14};
+constexpr size_t SILVER_AT = 0x55200, CORPSE_AT = 0x55300;
 bool g_chest_no_inventory = false;  // cstock-live step 2: the ordinary chest's template has no inventory (a well's shape)
 // round 3 (the Gate, G11): a natural spawner (a template with a RandomSpawner): how many may live at once (u8), its shortest wait
 // (a time) and whether it respawns
@@ -83,6 +88,16 @@ void gd_world() {
     gd_slot_at(KILN_GD_TEMPLATES, MAGIC, "InventoryCraftingStock.canReceiveAreaDeposit", MAGIC_AT, 1, KILN_CV_BOOL);
     T.absent.insert({CHEST, "InventoryCraftingStock.canReceiveAreaDeposit"});  // an ordinary chest is no crafting stock
     mem<uint8_t>(MAGIC_AT, 1);
+    T.entries[guid_text(E3)] = gd_entry(SILVER, "LootChest_Random_silver_noMultiplayerScaling", SILVER_AT, E3);
+    T.entries[guid_text(E4)] = gd_entry(CORPSE, "LootContainer_Enemy_Corpse_Goat", CORPSE_AT, E4);
+    for (const auto& [id, at] : {std::pair{SILVER, SILVER_AT}, {CORPSE, CORPSE_AT}}) {
+        gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLootSlotCount.slotsMin", at, 1, KILN_CV_INT);
+        gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLootSlotCount.slotsMax", at + 1, 1, KILN_CV_INT);
+        gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLoot.disableRandomLoot", at + 4, 1, KILN_CV_BOOL);
+    }
+    mem<uint8_t>(SILVER_AT, 1), mem<uint8_t>(SILVER_AT + 1, 1), mem<uint8_t>(CORPSE_AT, 1), mem<uint8_t>(CORPSE_AT + 1, 4);
+    for (const char* f : {"RandomLootSlotCount.slotsMin", "RandomLootSlotCount.slotsMax", "RandomLoot.disableRandomLoot"})
+        T.absent.insert({CHEST, f});  // an ordinary chest rolls no random loot
     GdSectionFake& K = g_gd_sections[KILN_GD_SKILLS];
     K.entries["skill-attr"] = gd_entry(SK_ATTR, "skill_81d8b64f", SK_ATTR_AT, E1);
     K.entries["skill-passive"] = gd_entry(SK_PASSIVE, "skill_a598792e", SK_PASSIVE_AT, E2);
@@ -182,7 +197,13 @@ registry::BaseModel gd_base() {
     m.traits.insert("container");
     c.id = "game:prop_decoration_t1_storage_24", c.fields["craftingStock"] = Value::boolean(false), c.fields["areaDeposit"] = Value{};
     if (!g_chest_no_inventory) c.traits.insert("container");
-    b.registries["storage"] = {m, c};
+    registry::BaseModel::Entry silver, corpse;
+    silver.id = "game:lootchest_random_silver_nomultiplayerscaling", corpse.id = "game:lootcontainer_enemy_corpse_goat";
+    silver.fields["loot.disabled"] = Value::boolean(false), silver.fields["loot.slots.min"] = Value::integer(1), silver.fields["loot.slots.max"] = Value::integer(1);
+    corpse.fields["loot.disabled"] = Value::boolean(false), corpse.fields["loot.slots.min"] = Value::integer(1), corpse.fields["loot.slots.max"] = Value::integer(4);
+    for (const char* f : {"loot.disabled", "loot.slots.min", "loot.slots.max"}) c.fields[f] = Value{};  // no random loot here
+    silver.traits.insert("container"), corpse.traits.insert("container");
+    b.registries["storage"] = {m, c, silver, corpse};
     registry::BaseModel::Entry k1, k2, k3;
     k1.id = "game:skill_81d8b64f", k1.fields["amount"] = Value::number(1), k1.fields["amountPerLevel"] = Value{};
     k2.id = "game:skill_a598792e", k2.fields["amount"] = Value::number(0), k2.fields["amountPerLevel"] = Value::number(0.1);
@@ -226,13 +247,14 @@ void stage_gd(const std::vector<PackFile>& files) {
               {"perks|game:perk_armor_fog", guid_text(B3)}, {"impacts|game:projectile_player_staff_fireball_1", guid_text(D1)},
               {"impacts|game:explosion_player_spell_fireball_1", guid_text(D2)}, {"storage|game:prop_decoration_t1_storage_24_magic", guid_text(E1)},
               {"storage|game:prop_decoration_t1_storage_24", guid_text(E2)}, {"spawns|game:spawnpoints_wildbeast_wolf_den", guid_text(F1)},
+              {"storage|game:lootchest_random_silver_nomultiplayerscaling", guid_text(E3)}, {"storage|game:lootcontainer_enemy_corpse_goat", guid_text(E4)},
               {"movement|game:1_player", guid_text(F2)}};
     in.nums = {{"items|game:material_t1_wood_logs", WOOD}, {"skills|game:skill_81d8b64f", SK_ATTR}, {"skills|game:skill_a598792e", SK_PASSIVE},
                {"skills|game:skill_8efcc472", SK_ROOT}};
     if (g_vukah_by_num) in.ids["creatures|game:enemy_vukah_melee"] = "", in.nums["creatures|game:enemy_vukah_melee"] = VUKAH;
     for (const char* f : {"creatures.level", "creatures.faction", "creatures.scale", "creatures.sight.range", "creatures.resist.cut", "arsenals.attacks",
                           "perks.value", "perks.armor.enabled", "perks.armor.shroud", "impacts.lifetime", "impacts.pushBack",
-                          "storage.areaDeposit", "storage.craftingStock", "skills.amount", "skills.amountPerLevel", "spawns.maxAlive", "spawns.timeout.min",
+                          "storage.areaDeposit", "storage.craftingStock", "storage.loot.disabled", "storage.loot.slots.min", "storage.loot.slots.max", "skills.amount", "skills.amountPerLevel", "spawns.maxAlive", "spawns.timeout.min",
                           "spawns.respawn", "movement.stepHeight.voxels", "movement.stepHeight.props", "movement.fallDamage.start",
                           "movement.fallDamage.lethal", "movement.discoveryRange"})
         in.decoded.insert(f);
@@ -490,6 +512,55 @@ void storage_area_deposit() {
     mem<uint8_t>(MAGIC_AT, 1);  // another writer after Kiln's layer (a mod's own template write)
     apply_registry_files(files);
     check(at<uint8_t>(MAGIC_AT) == 1 && reported("storage[game:prop_decoration_t1_storage_24_magic].areaDeposit was written by another writer after Kiln's layer"),
+          "the other writer's value stays, the row names the Kiln place" + refusals());
+}
+
+// loot-registry (storage 0.1.2): a loot chest's or loot container's random loot, the templates' RandomLootSlotCount and
+// RandomLoot (kiln.gamedata's templates section, the same components the creatures' loot.* writes): write, read, revert, a
+// relative op with a ceiling; an ordinary chest, which holds neither component, is refused alone in Kiln words (an absolute
+// value) or makes the edit refused whole (a relative one: select the loot containers) and reads null; another writer
+void storage_loot() {
+    gd_world();
+    const std::string silver = "game:lootchest_random_silver_nomultiplayerscaling", corpse = "game:lootcontainer_enemy_corpse_goat";
+    apply_gd(R"([{"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.min", "op": 2},
+                 {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.max", "op": 2},
+                 {"registry": "storage", "select": "game:lootcontainer_enemy_corpse_goat", "field": "loot.disabled", "op": true}])");
+    check(at<uint8_t>(SILVER_AT) == 2 && at<uint8_t>(SILVER_AT + 1) == 2 && g_last_report.refused.empty(),
+          "the silver chest rolls exactly two random items now" + refusals());
+    check(at<uint8_t>(CORPSE_AT + 4) == 1 && at<uint8_t>(CORPSE_AT) == 1 && at<uint8_t>(CORPSE_AT + 1) == 4, "the corpse gives none, its numbers as they were");
+    check(read("storage", silver, "loot.slots.min") == "2" && read("storage", silver, "loot.slots.max") == "2" && read("storage", corpse, "loot.disabled") == "true",
+          "read back through the schema: " + read("storage", silver, "loot.slots.min") + " " + read("storage", corpse, "loot.disabled"));
+    apply_registry_files(pack("[]"));  // the section goes: nothing of it stays
+    check(at<uint8_t>(SILVER_AT) == 1 && at<uint8_t>(SILVER_AT + 1) == 1 && at<uint8_t>(CORPSE_AT + 4) == 0, "every loot field back to the game's value");
+    check(read("storage", silver, "loot.slots.min") == "1" && read("storage", corpse, "loot.disabled") == "false", "and read back as such");
+
+    // doubling with a ceiling, over every loot container that rolls (the selector keeps the ordinary chest out)
+    apply_gd(R"([{"registry": "storage", "select": {"id": "game:loot*", "has": ["container"]}, "field": "loot.slots.min", "op": {"mul": 2, "max": 8}},
+                 {"registry": "storage", "select": {"id": "game:loot*", "has": ["container"]}, "field": "loot.slots.max", "op": {"mul": 3, "max": 8}}])");
+    check(at<uint8_t>(SILVER_AT) == 2 && at<uint8_t>(SILVER_AT + 1) == 3 && at<uint8_t>(CORPSE_AT) == 2 && at<uint8_t>(CORPSE_AT + 1) == 8,
+          "a relative change over the value below, stopped at the ceiling (4 x 3 = 12 gives 8)" + refusals());
+
+    // the ordinary chest has no random loot: an absolute value is refused for it alone, a relative op has no number there
+    apply_gd(R"([{"registry": "storage", "select": {"id": "game:*", "has": ["container"]}, "field": "loot.slots.min", "op": 3}])");
+    check(at<uint8_t>(SILVER_AT) == 3 && at<uint8_t>(CORPSE_AT) == 3 &&
+              reported("storage[game:prop_decoration_t1_storage_24].loot.slots.min: this container has no value of this field (only some containers have one)"),
+          "the loot containers take the value, the ordinary chest is refused alone, in Kiln words" + refusals());
+    check(no_game_names() && !reported("RandomLootSlotCount") && !reported("slotsMin") && !reported("disableRandomLoot"), "no game member in a refusal" + refusals());
+    check(read("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min") == "null" && read("storage", "game:prop_decoration_t1_storage_24", "loot.disabled") == "null",
+          "an ordinary chest reads null: " + read("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min"));
+    apply_gd(R"([{"registry": "storage", "select": {"id": "game:*", "has": ["container"]}, "field": "loot.slots.max", "op": {"mul": 2}}])");
+    check(at<uint8_t>(SILVER_AT + 1) == 1 && at<uint8_t>(CORPSE_AT + 1) == 4 && reported("loot.slots.max has no number to change here"),
+          "a relative op over a selection with an ordinary chest: refused whole, nothing written" + refusals());
+
+    gd_world();
+    const auto files = pack(R"([{"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.min", "op": 2}])");
+    stage_gd(files);
+    registry_live_world_begin();
+    apply_registry_files(files);
+    check(at<uint8_t>(SILVER_AT) == 2, "applied");
+    mem<uint8_t>(SILVER_AT, 5);  // another writer after Kiln's layer (a mod's own template write)
+    apply_registry_files(files);
+    check(at<uint8_t>(SILVER_AT) == 5 && reported("storage[game:lootchest_random_silver_nomultiplayerscaling].loot.slots.min was written by another writer after Kiln's layer"),
           "the other writer's value stays, the row names the Kiln place" + refusals());
 }
 
@@ -773,6 +844,7 @@ int main() {
         {"read_only_fields_read_in_a_world", read_only_fields_read_in_a_world},
         {"impact_fields_write_read_revert", impact_fields_write_read_revert},
         {"storage_area_deposit", storage_area_deposit},
+        {"storage_loot", storage_loot},
         {"storage_crafting_stock_live", storage_crafting_stock_live},
         {"spawner_fields_write_read_revert", spawner_fields_write_read_revert},
         {"movement_fields_write_read_revert", movement_fields_write_read_revert},

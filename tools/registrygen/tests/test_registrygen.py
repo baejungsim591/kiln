@@ -1015,13 +1015,19 @@ class Repository(unittest.TestCase):
 
     def test_dev32_r3c_storage_and_skill_values(self):
         """dev.32 R3c: storage (crafting stock live since 0.2.0-dev.32.3, area deposits at once, water read-only), experimental
-        0.1.1, no entry operations and each says why; skills 0.1.1 with amount, amountPerLevel (now) and links (writable since G6b)."""
+        0.1.1, no entry operations and each says why; skills 0.1.1 with amount, amountPerLevel (now) and links (writable since G6b).
+        loot-registry: storage 0.1.2 adds loot.disabled and loot.slots.min/max (now, serverOnly, writable: the loot chests' and loot
+        containers' random loot, 0 to 255 and no other limit of Kiln's)."""
         m = rg.load(REPO)
         st = m.registries["storage"]
-        self.assertEqual(st.version, "0.1.1")
+        self.assertEqual(st.version, "0.1.2")
         rows = {r.path: r for r in st.rows}
         self.assertEqual({p: (r.applies, r.spec.get("readOnly", False), r.spec.get("joinedClient")) for p, r in rows.items()},
-                         {"craftingStock": ("now", False, "now"), "areaDeposit": ("now", False, "now"), "water": ("restart", True, "serverOnly")})
+                         {"craftingStock": ("now", False, "now"), "areaDeposit": ("now", False, "now"), "water": ("restart", True, "serverOnly"),
+                          "loot.disabled": ("now", False, "serverOnly"), "loot.slots.min": ("now", False, "serverOnly"),
+                          "loot.slots.max": ("now", False, "serverOnly")})
+        self.assertEqual((rows["loot.slots.min"].spec["type"], rows["loot.slots.min"].spec["min"], rows["loot.slots.min"].spec["max"],
+                          rows["loot.slots.max"].spec["max"], rows["loot.disabled"].spec["type"]), ("int", 0, 255, 255, "bool"))
         e = st.doc["entry"]
         self.assertFalse(e["add"] or e["remove"])
         self.assertTrue(e.get("addDoc") and e.get("removeDoc"))

@@ -3,10 +3,10 @@
   "registrySchema": 1,
   "registry": "storage",
   "typeName": "Storage",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "stability": "experimental",
   "experimentalId": "KILNX031",
-  "doc": "What a base's containers give its crafting: which placed containers count as the base's crafting stock (the linked storage a station's fill and crafting from base storage take from), which of them take area deposits, and which placed things are its water sources. Entries are the game's templates of containers (anything placed or spawned with an inventory: chests, production stations, villagers, loot containers) and of water sources. A crafting stock container counts for the base it stands in: the base's build zone is its reach (balance.buildzoneSizesPerAltarLevel).",
+  "doc": "What a base's containers give its crafting: which placed containers count as the base's crafting stock (the linked storage a station's fill and crafting from base storage take from), which of them take area deposits, and which placed things are its water sources; and the random loot the world's loot chests and loot containers give when they are opened (loot). Entries are the game's templates of containers (anything placed or spawned with an inventory: chests, production stations, villagers, loot containers) and of water sources. A crafting stock container counts for the base it stands in: the base's build zone is its reach (balance.buildzoneSizesPerAltarLevel).",
   "ids": {
     "game": "game:<the template's stable name>",
     "mod": "(none: entries are the game's templates)",
@@ -38,6 +38,43 @@
       "applies": "restart",
       "doc": "The entry is one of its base's water sources while it holds water (the game's wells and water barrels): a seedling bed's or a recipe's water comes from it.",
       "joinedClient": "serverOnly"
+    },
+    "loot": {
+      "type": "struct",
+      "applies": "now",
+      "typeName": "StorageLoot",
+      "doc": "The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). A container without random loot (an ordinary chest, a station) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with \"has\": [\"component:randomLootSlotCount\"]. A container holds a fixed number of slots (8 on nearly all of them) and rolls no random items at all when slots.min is above that.",
+      "fields": {
+        "disabled": {
+          "type": "bool",
+          "ops": "set",
+          "doc": "The container gives no random loot.",
+          "joinedClient": "serverOnly"
+        },
+        "slots": {
+          "type": "struct",
+          "typeName": "StorageLootSlots",
+          "doc": "How many random loot rolls opening the container gives: a number from min to max.",
+          "fields": {
+            "min": {
+              "type": "int",
+              "min": 0,
+              "max": 255,
+              "ops": "number",
+              "doc": "The fewest random loot rolls. Above the container's slot count the container gives no random items at all, so a change that can pass it needs a ceiling (\"op\": {\"mul\": 2, \"max\": 8}).",
+              "joinedClient": "serverOnly"
+            },
+            "max": {
+              "type": "int",
+              "min": 0,
+              "max": 255,
+              "ops": "number",
+              "doc": "The most random loot rolls. In multiplayer the game may add rolls on top of it, never past the container's slot count.",
+              "joinedClient": "serverOnly"
+            }
+          }
+        }
+      }
     }
   },
   "entry": {

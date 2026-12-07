@@ -4,7 +4,7 @@
 
 namespace DocSnippets.docs_modding_registries_storage_1
 {
-#line 77 "docs/kiln/modding/registries/storage.md"
+#line 102 "docs/kiln/modding/registries/storage.md"
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]
 public sealed class ChestStock : Mod
 {
@@ -16,6 +16,26 @@ public sealed class ChestStock : Mod
             var chest = stage.Storage["game:prop_decoration_t1_storage_24"];
             chest.CraftingStock = true;                         // GameStart: in the templates (WorldLoad: Kiln's list)
             if (chest.CraftingStock) chest.AreaDeposit = true;  // a container without crafting stock has no switch
+        });
+    }
+}
+#line default
+}
+
+namespace DocSnippets.docs_modding_registries_storage_2
+{
+#line 122 "docs/kiln/modding/registries/storage.md"
+[RegistryEntryPoints(RegistryEntryPoint.GameStart)]
+public sealed class SilverChestTwo : Mod
+{
+    public override void OnRegistry(RegistryContext context)
+    {
+        if (!Kiln.Registry.Registries.Available) return;
+        Kiln.Registry.Registries.For(context).Alter(stage =>
+        {
+            var chest = stage.Storage["game:lootchest_random_silver_nomultiplayerscaling"];
+            chest.Loot.Slots.Min = 2;   // both numbers: a minimum above the maximum or the slot count gives nothing
+            chest.Loot.Slots.Max = 2;
         });
     }
 }

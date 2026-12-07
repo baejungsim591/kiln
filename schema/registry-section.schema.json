@@ -4537,7 +4537,10 @@
         "field": {
           "enum": [
             "craftingStock",
-            "areaDeposit"
+            "areaDeposit",
+            "loot.disabled",
+            "loot.slots.min",
+            "loot.slots.max"
           ]
         },
         "edit": {

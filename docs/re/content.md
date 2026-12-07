@@ -441,6 +441,33 @@ weaponCategoryReference`, `+0x118 blendShapeMask`, `+0x11c hideMask`, `+0x128 im
   **[rt]**: `Kiln_Kitbash_Trade` at `0xc4acc104` registered and listed in that workshop's array. Whether the barter
   screen is the crafting menu config (workshop list at `cfg+0xf098`) is open (client).
 
+### 8.4a How many random items an opened container rolls **[dis] [rt]** (server f0d824be, build 26430253; the program lists also on 3eda8e4e)
+Lane research-loot-rolls (12-07), the disassembly of `0x1ab520`, `0x16ccb0`, `0x16ae30`, `0x16bde0` and three bots-only lab runs.
+- **Where the count comes from.** `random_loot_on_interaction` (`InteractionAcceptedEvent`) is the one program that fills an
+  opened container with random items. It reads the opened entity's `RandomLootSlotCount {slotsMin, slotsMax}`,
+  `RandomLootPlayerScale`, `RandomLoot`, `Level` and `SceneLootNodeId`. The producer `0x1ab520` builds its inputs: min and max
+  are the component's two bytes (defaults 1 and 1 without it), the **cap is `InventorySetup.availableSlotCount`** of the entity
+  (`[rbx+0x52]`, `0x1ab8d9..8f4`), the players are `max(1, RandomLootPlayerScale.playerCount)`.
+- **The count** (the fill `0x16ae30`, called from `0x16ccb0`): U = min(cap, max + players - 1). With U <= 0 or U < min the
+  container gets **no random items** (`0x16b020..02d`); else the count is c = min + i with weight 0.6^|i - (players - 1)| (the
+  constant at `0xbdb5ec`, pow at `0xb65640`), items placed from forwarded special labels counted off. With one player the
+  minimum is the likeliest count (1..4 averages 1.90, 2..8 averages 3.30). So a minimum above the slot count is not clamped:
+  it empties the roll.
+- **Which entity holds the numbers.** A creature: its own `RandomLootSlotCount` (copied from its template at spawn); the body, or
+  the `LootContainer_Enemy_*` it drops (elites and bosses), takes **the creature's** count. A world chest and a placed loot
+  container: the template's value, taken whenever the entity loads (a chest already opened keeps its items, and showed the new
+  bytes after a restart: it keeps no copy of its own). The other loot programs (`spawn_random_loot_on_destroy`,
+  `random_pickup_loot_spawner`, `random_loot_entity_spawner`) never read the component: one roll each.
+- **Templates (kfc over the server's archive).** 1022 templates hold `RandomLootSlotCount`: 312 with an `InventorySetup` (the
+  chests and loot containers): `availableSlotCount` is 8 on 275 of them, 4 on 13 QUEST lore objects, 12 and 10 on two old
+  player chests and 16 to 104 on the other 22; and 710 without one (the creatures: the container their death makes is not in
+  their template, so a creature template has no slot count to read). `InventorySetupOverwrite.genericSlotCount` repeats
+  `genericSlotCount` in every template that has both.
+- **Lab [rt]** (a chest's template edited by a data pack from the start of a fresh world): the five silver-family chests of the
+  scene gave 4 gear vanilla and 11 with every count doubled (`silver_noMultiplayerScaling` 1..1 gave 1, doubled 2..2 gave 2);
+  every container read `availableSlotCount` 8. A lab-spawned entity rolled no items (its tags match no loot item without a scene
+  node), so enemy item counts were never counted: only the doubled bytes on the creature and its drop container.
+
 ## 9. A client world's first steps, and item ids the client does not know (client 26430625) **[dump] [dis] [rt]**
 Evidence: minidumps, kiln.log and the game's log of the crashes.
 

@@ -4434,7 +4434,7 @@
     },
     "storage": {
       "id": 19,
-      "version": "0.1.1",
+      "version": "0.1.2",
       "since": "0.1.0",
       "history": [
         {
@@ -4442,6 +4442,9 @@
         },
         {
           "version": "0.1.1"
+        },
+        {
+          "version": "0.1.2"
         }
       ],
       "fields": {
@@ -4468,6 +4471,37 @@
           "applies": "restart",
           "ops": "none",
           "readOnly": true
+        },
+        "loot.disabled": {
+          "id": 4,
+          "since": "0.1.2",
+          "kind": "bool",
+          "applies": "now",
+          "ops": "set",
+          "readOnly": false,
+          "joinedClient": "serverOnly"
+        },
+        "loot.slots.min": {
+          "id": 5,
+          "since": "0.1.2",
+          "kind": "int",
+          "applies": "now",
+          "ops": "number",
+          "readOnly": false,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
+        },
+        "loot.slots.max": {
+          "id": 6,
+          "since": "0.1.2",
+          "kind": "int",
+          "applies": "now",
+          "ops": "number",
+          "readOnly": false,
+          "joinedClient": "serverOnly",
+          "min": 0,
+          "max": 255
         }
       },
       "retired": {}

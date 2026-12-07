@@ -119,9 +119,10 @@ int main() {
         // registries take no raw game paths; G11b: items 0.1.7 (toolWear); G6b (37749683): skills 0.1.2 (skills.links of game
         // nodes writable); EMBER Q2: balance 0.1.3 (its aliases); EMBER Q1a: items 0.1.8, balance 0.1.4 (added fields);
         // reg-abilities: abilities 0.1.2 (event lists); abil-range: abilities 0.1.3 (timing.* and length up to the keen::Time range);
-        // cstock-live step 2: storage 0.1.1 (craftingStock applies now through the crafting stock overlay)
-        CHECK(r.version == (n == "items" ? "0.1.9" : n == "balance" ? "0.1.5" : n == "buffs" || n == "creatures" || n == "skills" ? "0.1.2"
-                            : n == "knowledge" ? "0.1.1" : n == "abilities" ? "0.1.3" : n == "impacts" || n == "difficulty" || n == "perks" || n == "storage" ? "0.1.1" : "0.1.0") &&
+        // cstock-live step 2: storage 0.1.1 (craftingStock applies now through the crafting stock overlay); loot-registry:
+        // storage 0.1.2 (loot.disabled, loot.slots.min and .max: the random loot a chest or loot container gives)
+        CHECK(r.version == (n == "items" ? "0.1.9" : n == "balance" ? "0.1.5" : n == "buffs" || n == "creatures" || n == "skills" || n == "storage" ? "0.1.2"
+                            : n == "knowledge" ? "0.1.1" : n == "abilities" ? "0.1.3" : n == "impacts" || n == "difficulty" || n == "perks" ? "0.1.1" : "0.1.0") &&
               r.raw == (n != "knowledge" && n != "skills" && n != "stations" && n != "buffs" && n != "abilities" && n != "limits" && n != "storage" && n != "materials" &&
                         n != "terrainMaterials"));
     }
@@ -162,6 +163,31 @@ int main() {
         const Batch old = batch(s, "ember", "alter", R"([{"registry": "balance", "select": "game:balance", "field": "xpCurve.levelMax", "op": 120},
             {"registry": "balance", "select": "game:balance", "field": "fogResistance.base", "op": {"mul": 2}}])", &rf);
         CHECK(rf.empty() && old.edits.size() == 2 && old.edits[0].field == "xpCurve.levelMax");  // the old names keep working
+    }
+
+    // ---- loot-registry (storage 0.1.2): a loot chest's or loot container's random loot, the creatures' loot group on the
+    // containers' registry: a bool and two whole numbers 0..255 (a u8 each in the game), applied now, serverOnly, no limit of Kiln's
+    {
+        const RegistrySpec* st = s.registry("storage");
+        const FieldSpec* off = st ? st->field("loot.disabled") : nullptr;
+        const FieldSpec* mn = st ? st->field("loot.slots.min") : nullptr;
+        const FieldSpec* mx = st ? st->field("loot.slots.max") : nullptr;
+        CHECK(off && off->type == FieldType::Bool && off->ops == FieldOps::Set && off->applies == Applies::Now && !off->read_only && off->joined_client == "serverOnly");
+        for (const FieldSpec* f : {mn, mx})
+            CHECK(f && f->type == FieldType::Int && f->min == 0 && f->max == 255 && f->ops == FieldOps::Number && f->applies == Applies::Now && !f->read_only &&
+                  f->joined_client == "serverOnly");
+        // the same group and numbers the creatures have: a pack edits both registries alike
+        const RegistrySpec* cr = s.registry("creatures");
+        CHECK(cr && cr->field("loot.slots.min") && cr->field("loot.slots.min")->min == mn->min && cr->field("loot.slots.max")->max == mx->max);
+        std::vector<Refusal> rf;
+        const Batch pack = batch(s, "pack", "alter", R"([
+            {"registry": "storage", "select": {"id": "game:lootchest_*", "has": ["component:randomLootSlotCount"]}, "field": "loot.slots.min", "op": {"mul": 2, "max": 8}},
+            {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.max", "op": 2},
+            {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.disabled", "op": false}])", &rf);
+        CHECK(rf.empty() && pack.edits.size() == 3 && pack.edits[0].field == "loot.slots.min" && pack.edits[2].field == "loot.disabled");
+        const Batch over = batch(s, "pack", "alter", R"([
+            {"registry": "storage", "select": "game:lootchest_random_silver", "field": "loot.slots.min", "op": 256}])", &rf);
+        CHECK(over.edits.empty() && refused_with(rf, 0, "256"));
     }
 
     // ---- dev.32: buffs and abilities (gamedata registries: scalar fields, no raw paths, no entry add/remove)
