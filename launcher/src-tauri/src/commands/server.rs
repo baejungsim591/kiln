@@ -167,11 +167,15 @@ pub async fn server_mods(server_id: String) -> Result<Vec<ServerMod>, Error> {
     blocking(move || kiln_manage::server::control::mods(&instance::get(&server_id)?)).await
 }
 
+/// Makes `mods` the launcher's whole set on the server (0.2.0-dev.32.25: server::manage::exact, no longer
+/// control::sync's plain delete): the launcher's other mods go into the launcher's backups (the result's `backup`:
+/// Undo), and the asks (`answers`) come first (result server::manage::ExactResult).
 #[tauri::command]
-pub async fn server_mods_sync(app: AppHandle, server_id: String, mods: Vec<LibraryRef>) -> Result<TaskId, Error> {
+pub async fn server_mods_sync(app: AppHandle, server_id: String, mods: Vec<LibraryRef>,
+                              answers: Option<kiln_manage::server::manage::ExactOptions>) -> Result<TaskId, Error> {
     Ok(spawn_task(&app, "server_mods_sync", format!("Syncing mods to {server_id}"), move |p| {
         let inst = instance::get(&server_id)?;
-        to_value(kiln_manage::server::control::sync(&dirs()?, &inst, &mods, p)?)
+        to_value(kiln_manage::server::manage::exact(&dirs()?, &inst, &mods, &answers.clone().unwrap_or_default(), p)?)
     }))
 }
 

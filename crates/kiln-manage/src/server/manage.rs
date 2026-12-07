@@ -1122,3 +1122,168 @@ pub fn backups(dirs: &DataDirs, server_id: &str) -> Result<Vec<ModsBackup>> {
     out.sort_by(|a, b| b.created.cmp(&a.created).then(b.name.cmp(&a.name)));
     Ok(out)
 }
+
+// ---------------------------------------------------------------- a list that is the whole set (a pack on the server)
+
+/// (0.2.0-dev.32.25) What the player said yes to for [`exact`] (a pack put on the server): taking off mods that change
+/// skill costs, adding mods that change characters when players join, replacing copies put there by hand; and the
+/// launcher's mods the list leaves out that stay on the server all the same (the ask's "Keep").
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExactOptions {
+    #[serde(default)]
+    pub skill_costs: bool,
+    #[serde(default)]
+    pub changes_characters: bool,
+    #[serde(default)]
+    pub replace_by_hand: bool,
+    #[serde(default)]
+    pub keep: Vec<ModTarget>,
+}
+
+/// What [`exact`] does to a server, nothing changed yet (the pack install's preview).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExactPlan {
+    /// New on the server, or another version (`by_hand`: replaces a copy put there by hand).
+    pub add: Vec<ServerAddItem>,
+    /// The launcher's mods the list leaves out: they come off into the launcher's backups (`effects`: the warned ones).
+    pub remove: Vec<MatchRemoval>,
+    /// Made for the game client only: not placed on a server.
+    pub not_needed: Vec<ServerAddItem>,
+    /// Can't go on this server (`reason`): the whole change is refused.
+    pub refused: Vec<ServerAddItem>,
+    pub running: bool,
+}
+
+/// What [`exact`] did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExactResult {
+    /// The backup of the mods taken off ([`undo`] puts them back); None when none came off.
+    pub backup: Option<String>,
+    pub backup_dir: Option<PathBuf>,
+    pub removed: Vec<RemovedMod>,
+    /// The launcher's mods the list leaves out that stayed on the player's word, by name.
+    pub kept: Vec<String>,
+    /// Kiln mods the running server unloaded first; removals Kiln.Admin staged for the next start.
+    pub unloaded: Vec<String>,
+    pub next_start: Vec<StagedRemoval>,
+    pub notes: Vec<String>,
+    /// What the install replaced besides the launcher's own copies (copies put there by hand), its own backup.
+    pub replaced_backup: Option<String>,
+    /// Kiln.Admin took the new Kiln mods at once.
+    pub live: bool,
+    /// Made for the game client only, not placed: by id.
+    pub not_needed: Vec<String>,
+    pub mods: Vec<ServerMod>,
+}
+
+/// The plan that makes `refs` the whole set of the launcher's mods on `instance` (what [`control::sync`] did with a
+/// plain delete): `refs` go in or are updated, the launcher's other copies come off. Copies put there by hand, Kiln.Admin
+/// and Kiln's own files stay.
+pub fn exact_plan(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef]) -> Result<ExactPlan> {
+    let server = instance.local_dir()?.to_path_buf();
+    let running = instance.runner != ServerRunner::Rented && super::run::pid(instance).is_some();
+    crate::library::migrate_identities(dirs)?;
+    let refs: Vec<LibraryRef> = refs.iter().map(|r| crate::library::moved_to(dirs, r)).collect();
+    let copies = control::engine_copies(&server)?;
+    let mut plan = ExactPlan { add: Vec::new(), remove: Vec::new(), not_needed: Vec::new(), refused: Vec::new(), running };
+    for item in super::add::plan_refs(dirs, &server, &refs, running)? {
+        match item.action {
+            AddAction::Refused if item.client_only => plan.not_needed.push(item),
+            AddAction::Refused => plan.refused.push(item),
+            AddAction::Same => {}
+            AddAction::New | AddAction::Update => plan.add.push(item),
+        }
+    }
+    // the copies an install replaces anyway are not removals of their own
+    let replaced: Vec<String> = plan.add.iter().flat_map(|i| i.also_replaces.clone()).collect();
+    for (path, kind) in control::exact_removals(dirs, &server, &refs, &copies)? {
+        let Some(folder) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+        let l = locate(&server, &ModTarget { kind: Some(kind), folder: folder.clone() }, &copies)?;
+        if replaced.contains(&l.rel) || plan.remove.iter().any(|m| m.kind == kind && m.folder == folder) { continue; }
+        if control::refuse_admin_mod(kind, &l.id, &l.path, false).is_err() || part_of_kiln(&server, &l.rel)? { continue; }
+        plan.remove.push(MatchRemoval {
+            kind, folder, id: l.id.clone(), name: l.name.clone(), version: l.version.clone(), by_hand: !l.owned, server_only: false,
+            off_in_profile: false, effects: l.effects.clone(),
+        });
+    }
+    Ok(plan)
+}
+
+/// [`exact_plan`] carried out, every ask before anything changes: a removal of a mod that changes skill costs, an add of
+/// one that changes characters when players join, a copy put there by hand replaced: `consent_required` until `opts`
+/// says yes, its detail `{byHand: [names], skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`.
+/// What needs the running server stopped refuses (`game_running`). The launcher's mods the list leaves out go into the
+/// launcher's backups ([`remove`]: Kiln.Admin's staged state of them too; Undo puts them back), except those in
+/// `opts.keep`; then the list goes in ([`super::add::add_with`]). An install that fails puts the removed mods back.
+pub fn exact(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], opts: &ExactOptions, progress: &mut dyn Progress) -> Result<ExactResult> {
+    let plan = exact_plan(dirs, instance, refs)?;
+    if !plan.refused.is_empty() {
+        let said: Vec<String> = plan.refused.iter().map(|i| format!("{}: {}", i.name, i.reason.as_deref().unwrap_or("refused"))).collect();
+        return Err(Error::new(ErrorCode::Refused, format!("{} mod(s) can't go on this server: {}", said.len(), said.join("; "))));
+    }
+    let stop: Vec<&str> = plan.add.iter().filter(|i| i.live == Some(super::add::LiveApply::Stop)).map(|i| i.name.as_str()).collect();
+    if !stop.is_empty() {
+        return Err(Error::new(ErrorCode::GameRunning, format!("Stop the server first: {} can't change while it runs.", stop.join(", "))));
+    }
+    let kept_by = |m: &MatchRemoval| opts.keep.iter().any(|k| k.kind.unwrap_or(ModKind::Kiln) == m.kind && k.folder == m.folder);
+    let (kept, remove): (Vec<MatchRemoval>, Vec<MatchRemoval>) = plan.remove.iter().cloned().partition(|m| kept_by(m));
+    let label = |name: &Option<String>, id: &str| name.clone().unwrap_or_else(|| id.to_string());
+    let by_hand: Vec<String> = if opts.replace_by_hand { Vec::new() } else {
+        plan.add.iter().filter(|i| i.by_hand).map(|i| i.name.clone()).chain(remove.iter().filter(|m| m.by_hand).map(|m| label(&m.name, &m.id))).collect()
+    };
+    let costs: Vec<serde_json::Value> = if opts.skill_costs { Vec::new() } else {
+        remove.iter().filter(|m| !m.effects.skill_costs.is_empty())
+            .map(|m| serde_json::json!({ "id": m.id, "name": label(&m.name, &m.id), "where": m.effects.skill_costs })).collect()
+    };
+    let characters: Vec<serde_json::Value> = if opts.changes_characters { Vec::new() } else {
+        plan.add.iter().filter_map(|i| i.effects.changes_characters.as_ref().map(|what| serde_json::json!({ "id": i.entry.id, "name": i.name, "what": what })))
+            .collect()
+    };
+    if !by_hand.is_empty() || !costs.is_empty() || !characters.is_empty() {
+        let mut said = Vec::new();
+        if !by_hand.is_empty() {
+            said.push(format!("{} was put on the server by hand (it goes to the launcher's backups)", by_hand.join(", ")));
+        }
+        for c in &costs {
+            said.push(format!("{} comes off and changes skill costs: {SKILL_COSTS_WARNING}", c["name"].as_str().unwrap_or("")));
+        }
+        for c in &characters {
+            said.push(format!("{} changes characters when players join: {}", c["name"].as_str().unwrap_or(""), c["what"].as_str().unwrap_or("")));
+        }
+        return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {}", said.join(". ")))
+            .with_detail(serde_json::json!({ "byHand": by_hand, "skillCosts": costs, "changesCharacters": characters })));
+    }
+    let mut out = ExactResult { backup: None, backup_dir: None, removed: Vec::new(), kept: kept.iter().map(|m| label(&m.name, &m.id)).collect(),
+        unloaded: Vec::new(), next_start: Vec::new(), notes: Vec::new(), replaced_backup: None, live: false,
+        not_needed: plan.not_needed.iter().map(|i| i.entry.id.clone()).collect(), mods: Vec::new() };
+    if !remove.is_empty() {
+        let targets: Vec<ModTarget> = remove.iter().map(|m| ModTarget { kind: Some(m.kind), folder: m.folder.clone() }).collect();
+        // the asks were answered above; the removal checks the files again (a mod changed since asks again)
+        let r = self::remove(dirs, instance, &targets, RemoveOptions { by_hand: opts.replace_by_hand, skill_costs: opts.skill_costs }, progress)?;
+        (out.backup, out.backup_dir, out.removed, out.unloaded, out.next_start, out.notes) = (r.backup, r.backup_dir, r.removed, r.unloaded, r.next_start, r.notes);
+    }
+    let todo: Vec<LibraryRef> = plan.add.iter().map(|i| i.entry.clone()).collect();
+    if !todo.is_empty() {
+        let o = super::add::AddOptions { replace_by_hand: opts.replace_by_hand, changes_characters: opts.changes_characters };
+        match super::add::add_with(dirs, instance, &todo, o, progress) {
+            Ok(a) => {
+                out.replaced_backup = a.backup;
+                out.live = a.live;
+            }
+            Err(e) => {
+                // the server as it was before: what came off goes back
+                if let Some(b) = &out.backup
+                    && let Err(back) = undo(dirs, instance, b, progress)
+                {
+                    progress.report(None, &format!("putting back {b}: {}", back.message));
+                }
+                return Err(e);
+            }
+        }
+    }
+    out.mods = control::mods(instance)?;
+    Ok(out)
+}

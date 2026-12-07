@@ -1873,7 +1873,8 @@ line, the last one wins, else `KILN_LAUNCHER_UI=deck|desktop`). The UI: `forced`
 | studio | `studio_publish_check` | packId, request: `PublishRequest` | string[] (what is missing; sends nothing) |
 | studio | `studio_publish` | packId, request: {version, changes?, visibility, attest, gameBuilds?, fresh?}, gameId? | TaskId -> `PublishResult` {pack, version, files, uploaded, skipped, public, needs, file}; signed out: `auth_failed`; a pack gone on Crucible: `refused` with detail.gone |
 | studio | `studio_set_visibility` | packId, visibility, attest | `{pack, public, needs}` (Make public / link only, no new version) |
-| studio | `studio_server_pack` | packId, version, serverId | TaskId -> `ServerInstallResult` (the version's server part + the player modpack) |
+| studio | `studio_server_pack` | packId, version, serverId, answers? (`ExactOptions`) | TaskId -> `ServerInstallResult` (the version's server part + the player modpack; `removed`, `backup` for Undo, `kept`) |
+| studio | `studio_server_pack_plan` | packId, version, serverId | TaskId -> `ServerInstallPlan` (what goes on and comes off the server; nothing changes) |
 | tray | `tray_status` | - | `TrayStatus` {tray, noTray?: 'gamescope'\|'noHost'\|'noLibrary'\|'platform', notifications, active, hidden} (0.2.0-dev.32.9; Settings > General > Tray and notifications: whether this system has a tray and why not, notifications, the icon up, the window hidden in the tray; with `trayOnClose` on, a tray that came up since the start brings the icon now; app.md "Tray and desktop notifications") |
 | tray | `tray_menu` | texts: {open, play, check, quit}, canPlay: boolean | null (the tray menu's words in the launcher's language and whether Play can start now; English until the page sends them) |
 | tray | `tray_hidden` | - | boolean (the main window is hidden in the tray: the page's close guard leaves such a window alone, the close was turned into hiding it; answers in every data folder state) |

@@ -16,6 +16,10 @@ import type {
 import { MOD_KINDS, emptyMods } from "./kinds";
 import { isHiddenGameName } from "./hiddenNames";
 import { OLD_WATER_ITEM } from "./stationWater";
+
+/** (0.2.0-dev.32.25) The mock server's launcher mods a server pack leaves out: one changes skill costs. */
+const ARCHITECT = { id: "free-airborne-architect", folder: "free-airborne-architect", name: "Free Airborne Architect", version: "1.0.0", effects: { skillCosts: ["content/skills.json"] } };
+const NIGHT_OWL = { id: "night-owl", folder: "night-owl", name: "Night Owl", version: "1.0.0", effects: {} };
 /** Hidden in the pickers: an old, test or unused name the game's own data does not use (catalog::used_names; the mock has none). */
 const hiddenEntry = (name: string) => isHiddenGameName(name);
 
@@ -569,9 +573,28 @@ export function studioMockHandlers(d: StudioMockDeps): Record<string, Handler> {
       const s = of(a);
       const v = S(a.version);
       if (!s.source.published?.versions.some((x) => x.version === v)) err("not_found", "version " + v + " of this pack is not kept on this PC");
+      // (0.2.0-dev.32.25) the launcher's mods the pack leaves out come off into the backups; the one that changes skill
+      // costs only on the player's yes, or stays when kept
+      const answers = (a.answers ?? {}) as { skillCosts?: boolean; keep?: { folder: string }[] };
+      const kept = (answers.keep ?? []).some((k) => k.folder === ARCHITECT.folder);
+      if (!answers.skillCosts && !kept) {
+        err("consent_required", "Confirm first. Free Airborne Architect comes off and changes skill costs.",
+          { byHand: [], skillCosts: [{ id: ARCHITECT.id, name: ARCHITECT.name, where: ARCHITECT.effects.skillCosts }], changesCharacters: [] });
+      }
+      const removed = [NIGHT_OWL, ...(kept ? [] : [ARCHITECT])].map((m) => ({ path: "kiln/mods/" + m.folder, kind: "kiln", folder: m.folder, id: m.id, name: m.name, version: m.version, enabled: true, byHand: false }));
       return d.startTask("studio_server_pack", "Building the server pack", ["placing the mods on the server", "building the player modpack"], () => ({
         mods: [], imported: [], overrides: s.source.overrides.map((o) => o.path), settings: !!s.source.serverSettings, leftOut: [],
-        modpack: { file: "/srv/ember-isles/modpacks/" + s.source.id + "-" + v + ".zip", sha256: "cd".repeat(32), size: 12_000_000, manifest: { mods: [] } } }), 300);
+        modpack: { file: "/srv/ember-isles/modpacks/" + s.source.id + "-" + v + ".zip", sha256: "cd".repeat(32), size: 12_000_000, manifest: { mods: [] } },
+        removed, backup: "pack-test-20261206-200000", kept: kept ? [ARCHITECT.name] : [], notes: [] }), 300);
+    },
+    studio_server_pack_plan: (a) => {
+      const s = of(a);
+      const v = S(a.version);
+      return d.startTask("studio_server_pack_plan", "Checking the server pack", ["checking"], () => ({
+        name: s.source.name, version: v, running: false, leftOut: [], notNeeded: [], refused: [],
+        add: [{ entry: { kind: "kiln", id: "alpha", version: "1.0.0", hash: "a".repeat(64) }, name: "Alpha", action: "new", to: "kiln/mods/alpha", side: "both", clients: "mod" }],
+        remove: [ARCHITECT, NIGHT_OWL].map((m) => ({ kind: "kiln", folder: m.folder, id: m.id, name: m.name, version: m.version, byHand: false, serverOnly: false, offInProfile: false, effects: m.effects })),
+      }), 100);
     },
   };
   // every call is recorded for the tests

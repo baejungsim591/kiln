@@ -434,7 +434,8 @@ list's right-click menu have Open folder for a server on this PC.
     copies from ones put there by hand); nothing else in the folder changes. The plan is checked again first: one
     refused entry, or a `stop` entry while the server runs, refuses the whole list and nothing is written. (Up to
     0.2.0-dev.32.25 the page also had "Sync from the library", which made the folder the profile's; Match a profile
-    replaces it, with every change shown and ticked first. `server_mods_sync` stays as a command.)
+    replaces it, with every change shown and ticked first. `server_mods_sync` stays as a command, and since
+    0.2.0-dev.32.25 goes through `server::manage::exact` as a pack does: no plain delete, asks first, Undo.)
   - The player's own profile: a mod players need (`clients: "mod"`) is offered as "Also add <mod> to <profile>"
     (on by default: players need it to join), and a client-only mod as "Add <mod> to <profile> instead" (off by
     default). Both use `library_add_to_profile` on the game's active profile, with the drop's game copy
@@ -444,7 +445,17 @@ list's right-click menu have Open folder for a server on this PC.
     `env.server: "unsupported"`, optional ones as the pack has them by default, and only those go into the Library.
     They join the plan as any dropped mod (rows marked with the pack, `pack`), so every refusal above applies, and the
     install is the same addition (`server_mods_add`: never removes the server's other mods; not Pack Studio's
-    publish to a server, `pack::install_server`, which makes the server's mods exactly the pack's). The players' side
+    publish to a server, `pack::install_server`, which makes the launcher's mods on the server exactly the pack's).
+  - **A pack put on a server** (Pack Studio's "Put on a server", `pack::install_server`; 0.2.0-dev.32.25): it now backs
+    up and asks, as this page does. The launcher's mods the pack leaves out come off through the same removal
+    (`server::manage::exact` → `remove`): into the launcher's backups with an Undo record, Kiln.Admin's staged state of
+    them with them, Kiln.Admin and Kiln's own files never; copies put there by hand stay. Before anything changes, the
+    dialog's preview lists what goes on and what comes off (mods that change skill costs marked), and the change asks:
+    taking off a mod that changes skill costs ("Keep <mod>, put the pack on" first: a declined removal stays on the
+    server), adding a mod that changes characters when players join (kiln-kindred-flame), replacing a copy put there by
+    hand, and stopping a running server (a flow: stop, put on, start). Without the yes the backend refuses with
+    `consent_required`. The result toast has Undo for the mods that came off. A pack whose change needs none of these
+    goes on as before. The players' side
     is the pack itself: no "Add to my profile" offer for a pack's mods. A server's modpack for its players (a `.zip`
     with a format-1 `kiln-modpack.json`) brings the mods it carries the same way. Per pack the dialog shows (`packs`,
     `packSkipped`):

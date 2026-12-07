@@ -247,6 +247,11 @@ pub enum PackCmd {
         modpack_out: Option<PathBuf>,
         #[arg(long)]
         yes: bool,
+        /// Say yes to what the server's mods ask first: taking off a launcher mod the pack leaves out that changes skill
+        /// costs (the game resets talent trees bought at its prices), adding one that changes characters when players
+        /// join, replacing a copy put there by hand. What comes off goes into the launcher's backups either way.
+        #[arg(long)]
+        confirm: bool,
     },
 }
 
@@ -634,14 +639,21 @@ pub fn run(cmd: PackCmd) -> Result<i32> {
             }
             Ok(0)
         }
-        PackCmd::Server { file, dir, optional, no_settings, modpack_out, yes } => {
+        PackCmd::Server { file, dir, optional, no_settings, modpack_out, yes, confirm } => {
             if !yes { bail!("a pack runs code from other people on this server: add --yes if you trust it"); }
             let dirs = data_dirs()?;
             let inst = kiln_manage::server::instance::steam_instance("kilnctl-pack", &dir, None);
+            let answers = kiln_manage::server::manage::ExactOptions { skill_costs: confirm, changes_characters: confirm, replace_by_hand: confirm,
+                keep: Vec::new() };
             let req = ServerInstallRequest { source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
-                optional: switches(&optional, false)?, settings: !no_settings, modpack_out };
-            let r = pack::install_server(&dirs, &inst, &req, &mut Printer::new()).km()?;
+                optional: switches(&optional, false)?, settings: !no_settings, modpack_out, answers };
+            let r = match pack::install_server(&dirs, &inst, &req, &mut Printer::new()) {
+                Err(e) if e.code == kiln_manage::ErrorCode::ConsentRequired => bail!("{} Add --confirm to go ahead.", e.message),
+                r => r.km()?,
+            };
             for m in &r.mods { println!("  {} {}", m.folder, if m.enabled { "" } else { "(off)" }); }
+            for m in &r.removed { println!("  taken off: {} (into the launcher's backups)", m.name.as_deref().unwrap_or(&m.id)); }
+            if let Some(b) = &r.backup { println!("  backup {b}: the launcher's server Mods page puts these back (Undo)"); }
             for o in &r.overrides { println!("  config {o}"); }
             if r.settings { println!("  game settings written"); }
             for id in &r.left_out { println!("  left out (no server folder for its kind): {id}"); }

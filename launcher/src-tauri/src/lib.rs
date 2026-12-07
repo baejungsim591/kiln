@@ -466,6 +466,7 @@ pub fn run() {
             commands::studio::studio_publish,
             commands::studio::studio_set_visibility,
             commands::studio::studio_server_pack,
+            commands::studio::studio_server_pack_plan,
             // the check before Play
             commands::sfi::launch_prepare,
             commands::sfi::launch_confirm,

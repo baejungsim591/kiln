@@ -591,6 +591,38 @@ fn sync_impl(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], ex
     Ok((mods_of(instance)?, answered))
 }
 
+/// (0.2.0-dev.32.25) What [`sync`] would take off for `mods`, nothing changed: the launcher's copies (a folder with its
+/// marker, a `.kiln` package its receipt lists, on or switched off, an engine copy the launcher owns) of ids the list
+/// does not have; copies put there by hand and the loader's folder are not among them. Each: its path and kind.
+/// [`super::manage::exact`] takes them off into the launcher's backups instead of deleting them.
+pub(super) fn exact_removals(dirs: &DataDirs, server: &Path, mods: &[LibraryRef], copies: &EngineCopies) -> Result<Vec<(PathBuf, ModKind)>> {
+    let mut out = Vec::new();
+    for kind in server_kinds() {
+        let mut places = vec![root(server, kind)?];
+        if kind.is_engine() || kind == ModKind::Kiln {
+            places.push(crate::engine_mods::server_disabled_root(kind, server));
+        }
+        for place in &places { crate::engine_mods::refuse_symlink_path(server, place)?; }
+        let mut found: Vec<PathBuf> = places.iter().filter_map(|p| std::fs::read_dir(p).ok()).flat_map(|rd| rd.flatten()).map(|e| e.path()).collect();
+        found.sort();
+        for d in found {
+            if loader_folder(server, &d) { continue; }
+            if kind == ModKind::Kiln && package_file(&d) {
+                if let Some(owner) = package_owner(copies, &d) && !mods.iter().any(|r| r.kind == kind && r.id == owner.id) {
+                    out.push((d, kind));
+                }
+                continue;
+            }
+            if kind == ModKind::Kiln && !d.starts_with(&places[0]) { continue; } // disabled root holds package files only
+            let Some(m) = read_marker(&d) else { continue };
+            if m.library.kind != kind || mods.iter().any(|x| x.kind == kind && x.id == m.library.id) { continue; }
+            if kind.is_engine() && engine_player_files(server, &d, kind, copies, Some(dirs))?.is_none() { continue; }
+            out.push((d, kind));
+        }
+    }
+    Ok(out)
+}
+
 /// Removes one mod folder `d` of `kind`: a synced engine copy's player files (`player`) are kept first
 /// (engine_mods::keep_player_files) and its receipt entry goes with it; a running server unloads a Kiln mod first.
 #[allow(clippy::too_many_arguments)]

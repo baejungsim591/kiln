@@ -305,7 +305,7 @@ fn the_server_part_goes_into_a_server_folder_and_builds_the_player_modpack() {
     let inst = kiln_manage::server::instance::steam_instance("pack-test", &server, None);
     let sreq = pack::ServerInstallRequest {
         source: ModpackSource::Path { path: built.file.clone(), sha256: None }, consent: true, allow_http: false,
-        optional: BTreeMap::new(), settings: true, modpack_out: Some(t.0.join("players")),
+        optional: BTreeMap::new(), settings: true, modpack_out: Some(t.0.join("players")), answers: Default::default(),
     };
     let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
     for id in ["alpha", "beta", "pack.ember-run"] {
@@ -834,4 +834,194 @@ fn share_logs_only_a_rewritten_log_says_so() {
     put(&at, "item-skill-text.ini", b"[Text]\nshow=3\n");
     let e = pack::mod_archive(&dirs, &r, &t.0.join("s.zip")).unwrap_err();
     assert_eq!(e.detail.as_ref().unwrap()["onlyLogs"], false, "a setting changed too");
+}
+
+/// A server with free-airborne-architect (a data pack that makes a skill free) and night-owl, both put there from the
+/// Library on the server's Mods page (launcher-placed), and the creator's pack built for it.
+fn server_with_architect(t: &Path, dirs: &DataDirs) -> (kiln_manage::server::instance::ServerInstance, PathBuf, PathBuf) {
+    let pid = creator(dirs, t);
+    let built = pack::build(dirs, &request(&pid, t, "1.0.0"), &t.join("out"), &mut NoProgress).unwrap();
+    let server = t.join("server");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles", "queryPort": 15637 }"#);
+    std::fs::create_dir_all(server.join("kiln/mods")).unwrap();
+    let inst = kiln_manage::server::instance::steam_instance("pack-safe", &server, None);
+    let faa = t.join("src/free-airborne-architect");
+    put(&faa, "kiln.mod.json", br#"{ "id": "free-airborne-architect", "name": "Free Airborne Architect", "version": "1.0.0", "apiVersion": "0.2", "side": "both", "clients": "kiln" }"#);
+    put(&faa, "content/skills.json", br#"{"format":1,"skills":{"0x4475e8dd":{"costs":0}}}"#);
+    let owl = kiln_mod(t, "night-owl", "1.0.0");
+    let refs = import(dirs, &[faa, owl]);
+    kiln_manage::server::add::add(dirs, &inst, &refs, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file());
+    (inst, server, built.file)
+}
+
+#[test]
+fn a_pack_install_on_a_server_never_takes_off_a_mod_that_changes_skill_costs_without_an_ask() {
+    let t = tmp("server-safe");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let (inst, server, file) = server_with_architect(&t.0, &dirs);
+    let sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: true, modpack_out: None, answers: Default::default(),
+    };
+    // the pack does not list free-airborne-architect: taking it off resets every talent tree bought at its prices
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert_eq!(e.detail.as_ref().unwrap()["skillCosts"][0]["id"], "free-airborne-architect", "{e:?}");
+    // nothing changed before the yes
+    assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file());
+    assert!(server.join("kiln/mods/night-owl").is_dir());
+    assert!(!server.join("kiln/mods/alpha").exists());
+}
+
+#[test]
+fn a_pack_install_on_a_server_backs_up_what_it_takes_off_keeps_what_the_player_keeps_and_undo_puts_it_back() {
+    use kiln_manage::server::manage::{self, ExactOptions, ModTarget};
+    use kiln_manage::manifest::ModKind;
+    let t = tmp("server-undo");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let (inst, server, file) = server_with_architect(&t.0, &dirs);
+    let mut sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: true, modpack_out: None, answers: Default::default(),
+    };
+    // Kiln.Admin, even with a launcher marker: it comes and goes with Kiln, never with a pack
+    put(&server, "kiln/mods/kiln-admin/kiln.mod.json", br#"{ "id": "kiln-admin", "version": "0.2.0", "apiVersion": "0.2", "entryAssembly": "Kiln.Admin.dll", "side": "server" }"#);
+    put(&server, "kiln/mods/kiln-admin/.kiln-source.json",
+        br#"{ "format": 1, "library": { "kind": "kiln", "id": "kiln-admin", "version": "0.2.0", "hash": "x" }, "synced": "2026-12-06T00:00:00Z", "by": "test" }"#);
+    // the preview: the pack's mods go on, the launcher's others come off, the one that changes skill costs marked
+    let plan = pack::plan_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    let on: Vec<&str> = plan.plan.add.iter().map(|i| i.entry.id.as_str()).collect();
+    assert_eq!(on, ["alpha", "pack.ember-run"]);
+    let off: Vec<(&str, bool)> = plan.plan.remove.iter().map(|m| (m.id.as_str(), !m.effects.skill_costs.is_empty())).collect();
+    assert_eq!(off, [("free-airborne-architect", true), ("night-owl", false)]);
+    assert!(!server.join("kiln/mods/alpha").exists(), "the preview changes nothing");
+
+    // "Keep Free Airborne Architect": it stays, the others go into the backups (never deleted), the pack goes in
+    sreq.answers = ExactOptions { keep: vec![ModTarget { kind: Some(ModKind::Kiln), folder: "free-airborne-architect".into() }], ..Default::default() };
+    let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file(), "kept");
+    assert_eq!(r.kept, ["Free Airborne Architect"]);
+    assert!(!server.join("kiln/mods/night-owl").exists());
+    assert!(server.join("kiln/mods/alpha").is_dir() && server.join("kiln/mods/pack.ember-run").is_dir());
+    let removed: Vec<&str> = r.removed.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(removed, ["night-owl"]);
+    let backup = r.backup.clone().expect("a backup of what came off");
+    assert!(dirs.root.join("backups/server-mods").join(&backup).join("files/kiln/mods/night-owl/kiln.mod.json").is_file());
+    // Undo puts night-owl back
+    manage::undo(&dirs, &inst, &backup, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/night-owl/kiln.mod.json").is_file());
+
+    // the yes: free-airborne-architect comes off into the backups too, and Undo brings it back
+    sreq.answers = ExactOptions { skill_costs: true, ..Default::default() };
+    let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    let mut removed: Vec<&str> = r.removed.iter().map(|m| m.id.as_str()).collect();
+    removed.sort();
+    assert_eq!(removed, ["free-airborne-architect", "night-owl"]);
+    assert!(!server.join("kiln/mods/free-airborne-architect").exists());
+    manage::undo(&dirs, &inst, r.backup.as_deref().unwrap(), &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file());
+    assert!(server.join("kiln/mods/kiln-admin/kiln.mod.json").is_file(), "Kiln.Admin stays");
+
+    // the same pack again with nothing risky to take off: no ask, nothing removed
+    std::fs::remove_dir_all(server.join("kiln/mods/free-airborne-architect")).unwrap();
+    std::fs::remove_dir_all(server.join("kiln/mods/night-owl")).unwrap();
+    sreq.answers = Default::default();
+    let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    assert!(r.removed.is_empty() && r.backup.is_none(), "{r:?}");
+}
+
+#[test]
+fn a_pack_that_adds_a_mod_that_changes_characters_asks_before_anything_changes() {
+    let t = tmp("server-chars");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let src = t.0.clone();
+    let refs = import(&dirs, &[kiln_mod(&src, "alpha", "1.0.0"), kiln_mod(&src, "kiln-kindred-flame", "0.2.0")]);
+    let mut p = profile::create(&dirs, "Flame run", None).unwrap();
+    p.mods.kiln = vec![pm(&find(&refs, "alpha"), true), pm(&find(&refs, "kiln-kindred-flame"), true)];
+    profile::save(&dirs, &p).unwrap();
+    let req = BuildRequest { profile: p.id.clone(), version: "1.0.0".into(), ..Default::default() };
+    let built = pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap();
+    let server = t.0.join("server");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles" }"#);
+    std::fs::create_dir_all(server.join("kiln/mods")).unwrap();
+    let inst = kiln_manage::server::instance::steam_instance("pack-chars", &server, None);
+    let mut sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: built.file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: false, modpack_out: None, answers: Default::default(),
+    };
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert_eq!(e.detail.as_ref().unwrap()["changesCharacters"][0]["id"], "kiln-kindred-flame");
+    assert!(!server.join("kiln/mods/alpha").exists(), "nothing changed before the yes");
+    sreq.answers.changes_characters = true;
+    pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/kiln-kindred-flame").is_dir() && server.join("kiln/mods/alpha").is_dir());
+}
+
+/// (0.2.0-dev.32.25 review) What can fail on the pack's content (its game settings, its overrides) is checked before a
+/// mod comes off; a failure after the removals puts them back.
+#[test]
+fn a_pack_install_that_fails_after_the_asks_leaves_the_servers_mods_where_they_were() {
+    use kiln_manage::server::manage::ExactOptions;
+    let t = tmp("server-fail");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let (inst, server, file) = server_with_architect(&t.0, &dirs);
+    let sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: true, modpack_out: None, answers: ExactOptions { skill_costs: true, ..Default::default() },
+    };
+    let as_it_was = |e: &kiln_manage::Error, why: &str| {
+        assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file(), "{why}: {e:?}");
+        assert!(server.join("kiln/mods/night-owl/kiln.mod.json").is_file(), "{why}: {e:?}");
+    };
+    // the server's settings file is broken: the pack's game settings can't go in, so nothing comes off
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles", "#);
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    as_it_was(&e, "a settings file the pack can't edit");
+    assert!(!server.join("kiln/mods/alpha").exists(), "nothing changed: {e:?}");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles", "queryPort": 15637 }"#);
+    // a config file the pack's override can't be merged into: the same
+    put(&server, "kiln/config/alpha.json", b"{ \"range\": ");
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    as_it_was(&e, "a config file the override can't merge into");
+    assert!(!server.join("kiln/mods/alpha").exists(), "nothing changed: {e:?}");
+    std::fs::remove_dir_all(server.join("kiln/config")).unwrap();
+    // a failure once the mods moved (the config folder can't be made): what came off goes back
+    put(&server, "kiln/config", b"not a folder");
+    let e = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap_err();
+    assert!(server.join("kiln/mods/alpha").is_dir(), "the pack's mods went on, so the failure came after the removals: {e:?}");
+    as_it_was(&e, "a write that fails after the removals");
+    assert!(std::fs::read_dir(dirs.root.join("backups/server-mods")).map_or(true, |d| d.count() == 0), "everything came back from the backup");
+}
+
+/// (0.2.0-dev.32.25 review) A mod made for the game client only that the pack lists for the server too is not placed
+/// there, and the result says so (left out); a "both" mod beside it goes on.
+#[test]
+fn a_client_only_mod_a_pack_lists_for_the_server_is_named_as_left_out() {
+    use kiln_manage::modpack::pack::{Env, Need};
+    let t = tmp("server-client-only");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let hud = t.0.join("src/hud-tweaks");
+    put(&hud, "kiln.mod.json", br#"{ "id": "hud-tweaks", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "M.dll", "side": "client" }"#);
+    put(&hud, "M.dll", b"hud");
+    let refs = import(&dirs, &[kiln_mod(&t.0, "alpha", "1.0.0"), hud]);
+    let mut p = profile::create(&dirs, "Hud run", None).unwrap();
+    p.mods.kiln = vec![pm(&find(&refs, "alpha"), true), pm(&find(&refs, "hud-tweaks"), true)];
+    profile::save(&dirs, &p).unwrap();
+    let mut req = BuildRequest { profile: p.id.clone(), version: "1.0.0".into(), ..Default::default() };
+    req.env.insert("hud-tweaks".into(), Env { client: Need::Required, server: Need::Required });
+    let built = pack::build(&dirs, &req, &t.0.join("out"), &mut NoProgress).unwrap();
+    let server = t.0.join("server");
+    put(&server, "enshrouded_server.json", br#"{ "name": "Isles" }"#);
+    std::fs::create_dir_all(server.join("kiln/mods")).unwrap();
+    let inst = kiln_manage::server::instance::steam_instance("pack-client-only", &server, None);
+    let sreq = pack::ServerInstallRequest {
+        source: ModpackSource::Path { path: built.file, sha256: None }, consent: true, allow_http: false,
+        optional: BTreeMap::new(), settings: false, modpack_out: None, answers: Default::default(),
+    };
+    let r = pack::install_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/alpha").is_dir(), "the both-sides mod goes on");
+    assert!(!server.join("kiln/mods/hud-tweaks").exists());
+    assert_eq!(r.left_out, ["hud-tweaks"], "{r:?}");
 }

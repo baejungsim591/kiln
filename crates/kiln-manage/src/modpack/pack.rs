@@ -1980,7 +1980,14 @@ fn pack_mods(ix: &PackIndex, choices: &BTreeMap<String, bool>) -> crate::profile
 
 /// Writes the overrides of a side into a config folder (each a fresh merge onto what is there): the files written.
 fn apply_overrides(config_dir: &Path, r: &ReadPack, side_ok: &dyn Fn(PartSide) -> bool) -> Result<Vec<String>> {
-    let mut written = Vec::new();
+    write_overrides(&merged_overrides(config_dir, r, side_ok)?)
+}
+
+/// (0.2.0-dev.32.25 review) The overrides of a side merged onto what the config folder holds now, nothing written: each
+/// (its path in the pack, the file, the text), in [`apply_overrides`]'s order (a file two overrides change: the second
+/// merged onto the first).
+fn merged_overrides(config_dir: &Path, r: &ReadPack, side_ok: &dyn Fn(PartSide) -> bool) -> Result<Vec<(String, PathBuf, String)>> {
+    let mut out: Vec<(String, PathBuf, String)> = Vec::new();
     // the both-sides override first, the side's own on top of it, whatever order the index lists them in
     let mut list: Vec<&PackOverride> = r.index.overrides.iter().filter(|o| side_ok(o.side)).collect();
     list.sort_by_key(|o| o.side != PartSide::Both);
@@ -1988,14 +1995,26 @@ fn apply_overrides(config_dir: &Path, r: &ReadPack, side_ok: &dyn Fn(PartSide) -
         let text = r.override_text(o.side, &o.path).unwrap_or_default();
         let leaves = merge::leaves(o.mode, &o.path, &text)?;
         let target = config_dir.join(&o.path);
-        let live = std::fs::read(&target).ok().map(|b| crate::manifest::decode_text(&b));
+        let live = match out.iter().rev().find(|(_, f, _)| *f == target) {
+            Some((_, _, merged)) => Some(merged.clone()),
+            None => std::fs::read(&target).ok().map(|b| crate::manifest::decode_text(&b)),
+        };
         let edits: Vec<(Key, Option<Value>)> = leaves.into_iter().collect();
-        let out = merge::apply(o.mode, &o.path, live.as_deref(), &edits)?;
+        let merged = merge::apply(o.mode, &o.path, live.as_deref(), &edits)?;
+        out.push((o.path.clone(), target, merged));
+    }
+    Ok(out)
+}
+
+/// Writes what [`merged_overrides`] made: the files written.
+fn write_overrides(merged: &[(String, PathBuf, String)]) -> Result<Vec<String>> {
+    let mut written = Vec::new();
+    for (path, target, text) in merged {
         if let Some(p) = target.parent() {
             std::fs::create_dir_all(p).map_err(crate::util::io_at(p, "creating"))?;
         }
-        crate::util::write_atomic(&target, out.as_bytes())?;
-        written.push(o.path.clone());
+        crate::util::write_atomic(target, text.as_bytes())?;
+        written.push(path.clone());
     }
     Ok(written)
 }
@@ -3489,6 +3508,11 @@ pub struct ServerInstallRequest {
     /// Build the server modpack players download (`super::build`) into this folder afterwards.
     #[serde(default)]
     pub modpack_out: Option<PathBuf>,
+    /// (0.2.0-dev.32.25) What the player said yes to on the server ([`crate::server::manage::exact`]): taking off a mod
+    /// that changes skill costs, adding one that changes characters when players join, replacing a copy put there by
+    /// hand, and the launcher's mods the pack leaves out that stay ("Keep").
+    #[serde(default)]
+    pub answers: crate::server::manage::ExactOptions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3498,9 +3522,31 @@ pub struct ServerInstallResult {
     pub imported: Vec<LibraryRef>,
     pub overrides: Vec<String>,
     pub settings: bool,
-    /// Mods a server does not take (their kind has no server folder), by id.
+    /// Mods a server does not take (their kind has no server folder; 0.2.0-dev.32.25: or made for the game client only), by id.
     pub left_out: Vec<String>,
     pub modpack: Option<super::BuiltModpack>,
+    /// (0.2.0-dev.32.25) The launcher's mods the pack leaves out, taken off into the launcher's backups (never deleted):
+    /// `backup` is what Undo puts back (server::manage::undo); `kept`: the ones the player kept.
+    #[serde(default)]
+    pub removed: Vec<crate::server::manage::RemovedMod>,
+    #[serde(default)]
+    pub backup: Option<String>,
+    #[serde(default)]
+    pub kept: Vec<String>,
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
+/// (0.2.0-dev.32.25) What putting a pack on a server changes there, nothing changed yet ([`plan_server`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInstallPlan {
+    pub name: String,
+    pub version: String,
+    #[serde(flatten)]
+    pub plan: crate::server::manage::ExactPlan,
+    /// Mods a server does not take (their kind has no server folder), by id.
+    pub left_out: Vec<String>,
 }
 
 /// Puts the server part of a pack on a local server: its server mods (env.server not unsupported, optional ones as
@@ -3518,6 +3564,55 @@ pub fn install_server(dirs: &DataDirs, server: &crate::server::instance::ServerI
     if req.settings && crate::server::run::status(server)?.pid.is_some() {
         return Err(err(ErrorCode::Conflict, "the server is running and rewrites its settings file: stop it first (or leave the game settings out)"));
     }
+    let (r, imported, refs, mut left_out) = server_part(dirs, req, progress)?;
+    // (0.2.0-dev.32.25 review) what can fail on the pack's content (an override that does not merge into the server's
+    // config file, game settings its settings file does not take) fails here, before a mod comes off
+    let overrides = merged_overrides(&dir.join("kiln/config"), &r, &|s| s.for_server())?;
+    let game_settings = r.index.server.as_ref().and_then(|s| s.settings.as_ref()).filter(|_| req.settings);
+    if let Some(s) = game_settings {
+        crate::server::settings::check_write(server, s)?;
+    }
+    progress.report(Some(0.82), "placing the mods on the server");
+    // (0.2.0-dev.32.25) the launcher's mods the pack leaves out go into the launcher's backups, never a plain delete, and
+    // every ask comes before anything on the server changes (server::manage::exact)
+    let placed = crate::server::manage::exact(dirs, server, &refs, &req.answers, &mut Scaled { inner: progress, from: 0.82, to: 0.92 })?;
+    let mods = placed.mods;
+    let written = (|| -> Result<Vec<String>> {
+        let overrides = write_overrides(&overrides)?;
+        if let Some(s) = game_settings {
+            crate::server::settings::write(server, s)?;
+        }
+        Ok(overrides)
+    })();
+    let overrides = match written {
+        Ok(o) => o,
+        Err(e) => {
+            // the server's mods as they were: what came off goes back (the pack's own mods stay; putting it on again
+            // finishes it)
+            if let Some(b) = &placed.backup
+                && let Err(back) = crate::server::manage::undo(dirs, server, b, progress)
+            {
+                progress.report(None, &format!("putting back {b}: {}", back.message));
+                return Err(e.with_detail(serde_json::json!({ "backup": b })));
+            }
+            return Err(e);
+        }
+    };
+    let settings = game_settings.is_some();
+    // client-only mods the pack lists for the server are not placed there (server::manage::exact): named with the others
+    left_out.extend(placed.not_needed);
+    let modpack = match &req.modpack_out {
+        Some(out) => Some(super::build(&dir, out, &r.index.name, &r.index.version, &mut Scaled { inner: progress, from: 0.95, to: 1.0 })?),
+        None => None,
+    };
+    progress.report(Some(1.0), &format!("pack {} {} placed on the server", r.index.name, r.index.version));
+    Ok(ServerInstallResult { mods, imported, overrides, settings, left_out, modpack, removed: placed.removed, backup: placed.backup, kept: placed.kept,
+        notes: placed.notes })
+}
+
+/// The server part of a pack: fetched, its server mods (env.server not unsupported, optional ones as chosen) and the
+/// layer into the Library; the pack, what was imported, the entries for the server and the ids a server does not take.
+fn server_part(dirs: &DataDirs, req: &ServerInstallRequest, progress: &mut dyn Progress) -> Result<(ReadPack, Vec<LibraryRef>, Vec<LibraryRef>, Vec<String>)> {
     let (zip_file, sha, _) = fetch(dirs, &req.source, req.allow_http, progress)?;
     let takes = |k: ModKind| matches!(k, ModKind::Kiln | ModKind::Native)
         || (k.is_engine() && k != ModKind::Xhl && crate::engine_mods::server_root(k, Path::new("")).is_some());
@@ -3529,20 +3624,17 @@ pub fn install_server(dirs: &DataDirs, server: &crate::server::instance::ServerI
     if let Some(l) = &r.index.layer {
         refs.push(LibraryRef { kind: ModKind::Kiln, id: l.id.clone(), version: l.version.clone(), hash: l.hash.clone() });
     }
-    progress.report(Some(0.82), "placing the mods on the server");
-    let mods = crate::server::control::sync(dirs, server, &refs, &mut Scaled { inner: progress, from: 0.82, to: 0.92 })?;
-    let overrides = apply_overrides(&dir.join("kiln/config"), &r, &|s| s.for_server())?;
-    let mut settings = false;
-    if req.settings && let Some(s) = r.index.server.as_ref().and_then(|s| s.settings.as_ref()) {
-        crate::server::settings::write(server, s)?;
-        settings = true;
-    }
-    let modpack = match &req.modpack_out {
-        Some(out) => Some(super::build(&dir, out, &r.index.name, &r.index.version, &mut Scaled { inner: progress, from: 0.95, to: 1.0 })?),
-        None => None,
-    };
-    progress.report(Some(1.0), &format!("pack {} {} placed on the server", r.index.name, r.index.version));
-    Ok(ServerInstallResult { mods, imported, overrides, settings, left_out, modpack })
+    Ok((r, imported, refs, left_out))
+}
+
+/// (0.2.0-dev.32.25) What [`install_server`] would change on the server (the preview): the mods that go on or are
+/// updated, the launcher's mods the pack leaves out that come off (into the backups; the ones that change skill costs
+/// marked), and what the server does not take. The pack's mods go into the Library; the server does not change.
+pub fn plan_server(dirs: &DataDirs, server: &crate::server::instance::ServerInstance, req: &ServerInstallRequest, progress: &mut dyn Progress)
+    -> Result<ServerInstallPlan> {
+    let (r, _, refs, left_out) = server_part(dirs, req, progress)?;
+    let plan = crate::server::manage::exact_plan(dirs, server, &refs)?;
+    Ok(ServerInstallPlan { name: r.index.name.clone(), version: r.index.version.clone(), plan, left_out })
 }
 
 #[cfg(test)]

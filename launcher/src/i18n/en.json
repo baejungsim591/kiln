@@ -7930,10 +7930,24 @@
     },
     "serverPack": {
       "title": "{name} {version} on a server",
-      "lead": "The version's server mods, its server settings and its game settings go onto the server, and the modpack players download is built from it. Stop the server first.",
+      "lead": "The version's server mods, its server settings and its game settings go onto the server, and the modpack players download is built from it. A running server stops for it once you say yes, and starts again when the pack is on.",
       "go": "Put on the server",
       "done": "{version} is on the server",
-      "failed": "The server pack was not made"
+      "failed": "The server pack was not made",
+      "checking": "Checking what changes on the server…",
+      "goesOn": "Goes on the server",
+      "comesOff": "Comes off the server",
+      "offNote": "Mods that come off go into the launcher's backups, nothing is deleted: Undo puts them back. Their settings and data stay on the server.",
+      "removed": "{names} came off into the launcher's backups.",
+      "kept": "{names} stayed on the server.",
+      "keep": "Keep {names}, put the pack on",
+      "stopTitle": "Stop {server} to put the pack on?",
+      "stopText": "Players are disconnected until the server is back. It starts again when the pack is on.",
+      "stopGo": "Stop, put on and start",
+      "flowTitle": "Putting the pack on {server}",
+      "stepPack": "Putting the pack on the server",
+      "runningTitle": "The server is running",
+      "running": "It stops for the install and starts again afterwards (you are asked first)."
     }
   },
   "editor": {

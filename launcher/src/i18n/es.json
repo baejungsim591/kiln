@@ -6571,10 +6571,24 @@
     },
     "serverPack": {
       "title": "{name} {version} en un servidor",
-      "lead": "Los mods de servidor de la versión, su configuración de servidor y sus ajustes de partida van al servidor, y desde ahí se construye el modpack que descargan los jugadores. Detén antes el servidor.",
+      "lead": "Los mods de servidor de la versión, su configuración de servidor y sus ajustes de partida van al servidor, y desde ahí se construye el modpack que descargan los jugadores. Si el servidor está en marcha, se te pregunta antes de detenerlo, y arranca de nuevo cuando el paquete esté puesto.",
       "go": "Poner en el servidor",
       "done": "{version} está en el servidor",
-      "failed": "No se creó el pack de servidor"
+      "failed": "No se creó el pack de servidor",
+      "checking": "Comprobando qué cambia en el servidor…",
+      "goesOn": "Entra en el servidor",
+      "comesOff": "Sale del servidor",
+      "offNote": "Los mods que salen van a las copias de seguridad del launcher, no se borra nada: Deshacer los devuelve. Sus ajustes y datos se quedan en el servidor.",
+      "removed": "{names} pasó a las copias de seguridad del launcher.",
+      "kept": "{names} se quedó en el servidor.",
+      "keep": "Conservar {names} e instalar el paquete",
+      "stopTitle": "¿Detener {server} para instalar el paquete?",
+      "stopText": "Los jugadores se desconectan hasta que el servidor vuelva. Arranca de nuevo cuando el paquete esté puesto.",
+      "stopGo": "Detener, instalar y arrancar",
+      "flowTitle": "Instalando el paquete en {server}",
+      "stepPack": "Instalando el paquete en el servidor",
+      "runningTitle": "El servidor está en marcha",
+      "running": "Se detiene para la instalación y arranca de nuevo después (se te pregunta antes)."
     }
   },
   "editor": {

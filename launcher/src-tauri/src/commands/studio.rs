@@ -264,23 +264,46 @@ pub async fn studio_set_visibility(pack_id: String, visibility: studio::Visibili
 
 /// A server pack from a published version (DESIGN 3.6): the version's server part put on one of the launcher's servers
 /// and the player modpack (format 1) built from it, as kilnctl pack server --modpack-out does (a task; result
-/// pack::ServerInstallResult). Refused while the server runs (its settings file).
+/// pack::ServerInstallResult). Refused while the server runs (its settings file). (0.2.0-dev.32.25) The launcher's mods
+/// the pack leaves out go into the launcher's backups (the result's `backup`: Undo), and a removal of a mod that changes
+/// skill costs, an add of one that changes characters, a copy put there by hand replaced refuse with `consent_required`
+/// until `answers` says yes (server::manage::ExactOptions; `keep`: the ones that stay).
 #[tauri::command]
-pub async fn studio_server_pack(app: AppHandle, pack_id: String, version: String, server_id: String) -> Result<TaskId, Error> {
+pub async fn studio_server_pack(app: AppHandle, pack_id: String, version: String, server_id: String,
+                                answers: Option<kiln_manage::server::manage::ExactOptions>) -> Result<TaskId, Error> {
     let (d, file) = blocking(move || Ok((dirs()?, studio::version_file(&dir(&pack_id)?, &version)?))).await?;
     Ok(spawn_task(&app, "studio_server_pack", "Building the server pack".into(), move |p| {
         let inst = kiln_manage::server::instance::get(&server_id)?;
         let out = d.root.join("modpacks").join("built").join(&inst.id);
-        let req = pack::ServerInstallRequest {
-            source: kiln_manage::modpack::ModpackSource::Path { path: file.clone(), sha256: None },
-            consent: true,
-            allow_http: false,
-            optional: BTreeMap::new(),
-            settings: true,
-            modpack_out: Some(out),
-        };
+        let mut req = server_pack_request(file.clone());
+        req.modpack_out = Some(out);
+        req.answers = answers.clone().unwrap_or_default();
         to_value(pack::install_server(&d, &inst, &req, p)?)
     }))
+}
+
+/// (0.2.0-dev.32.25) What [`studio_server_pack`] would change on the server, nothing changed there (a task; result
+/// pack::ServerInstallPlan): the mods that go on, the launcher's mods that come off (the ones that change skill costs
+/// marked), whether the server runs.
+#[tauri::command]
+pub async fn studio_server_pack_plan(app: AppHandle, pack_id: String, version: String, server_id: String) -> Result<TaskId, Error> {
+    let (d, file) = blocking(move || Ok((dirs()?, studio::version_file(&dir(&pack_id)?, &version)?))).await?;
+    Ok(spawn_task(&app, "studio_server_pack_plan", "Checking the server pack".into(), move |p| {
+        let inst = kiln_manage::server::instance::get(&server_id)?;
+        to_value(pack::plan_server(&d, &inst, &server_pack_request(file.clone()), p)?)
+    }))
+}
+
+fn server_pack_request(file: std::path::PathBuf) -> pack::ServerInstallRequest {
+    pack::ServerInstallRequest {
+        source: kiln_manage::modpack::ModpackSource::Path { path: file, sha256: None },
+        consent: true,
+        allow_http: false,
+        optional: BTreeMap::new(),
+        settings: true,
+        modpack_out: None,
+        answers: Default::default(),
+    }
 }
 
 // ================================================================================================= the game-data catalog

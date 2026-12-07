@@ -98,7 +98,8 @@ mods, installs the pack's **server-side mods** on that server and nothing else:
   author, or make it in Pack Studio;
 - not applied: the pack's game settings, its config overrides and its pack layer, and the players' modpack is not
   built (this page's Build). Pack Studio's publish to a server (`pack::install_server`, `kilnctl pack server`) still
-  does all of that, and makes the server's mods exactly the pack's.
+  does all of that, and makes the launcher's mods on the server exactly the pack's: the others go into the launcher's
+  backups with Undo, after an ask for a mod that changes skill costs (0.2.0-dev.32.25).
 Details: [servers.md](servers.md) "mods", Add mods.
 
 ## Checks done

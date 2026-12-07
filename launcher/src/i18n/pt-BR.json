@@ -6571,10 +6571,24 @@
     },
     "serverPack": {
       "title": "{name} {version} em um servidor",
-      "lead": "Os mods de servidor da versão, as configurações de servidor e de jogo dela vão para o servidor, e o modpack que os jogadores baixam é montado a partir dele. Pare o servidor antes.",
+      "lead": "Os mods de servidor da versão, as configurações de servidor e de jogo dela vão para o servidor, e o modpack que os jogadores baixam é montado a partir dele. Se o servidor estiver rodando, você é perguntado antes de ele parar, e ele inicia de novo quando o pacote estiver instalado.",
       "go": "Colocar no servidor",
       "done": "{version} está no servidor",
-      "failed": "O pack de servidor não foi criado"
+      "failed": "O pack de servidor não foi criado",
+      "checking": "Verificando o que muda no servidor…",
+      "goesOn": "Entra no servidor",
+      "comesOff": "Sai do servidor",
+      "offNote": "Os mods que saem vão para os backups do launcher, nada é apagado: Desfazer os devolve. As configurações e os dados deles ficam no servidor.",
+      "removed": "{names} foi para os backups do launcher.",
+      "kept": "{names} ficou no servidor.",
+      "keep": "Manter {names} e instalar o pacote",
+      "stopTitle": "Parar {server} para instalar o pacote?",
+      "stopText": "Os jogadores são desconectados até o servidor voltar. Ele inicia de novo quando o pacote estiver instalado.",
+      "stopGo": "Parar, instalar e iniciar",
+      "flowTitle": "Instalando o pacote em {server}",
+      "stepPack": "Instalando o pacote no servidor",
+      "runningTitle": "O servidor está rodando",
+      "running": "Ele para para a instalação e inicia de novo depois (você é perguntado antes)."
     }
   },
   "editor": {
