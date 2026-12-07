@@ -51,7 +51,7 @@ internal sealed record ManifestIncompatibility(string Id, string RangeText, Vers
 
 internal sealed record ManifestTests(bool AutoRun, int TimeoutSeconds, string? Filter);
 
-/// <summary>What a mod says it changes when players join (<c>"joinEffects"</c>, 0.2.0-dev.32.26): the <see cref="Changes"/> codes
+/// <summary>What a mod says it changes when players join (<c>"joinEffects"</c>, 0.2.0-dev.32.27): the <see cref="Changes"/> codes
 /// it names (<c>characters</c>, <c>world</c>) and its own words for what it does, by language tag as written
 /// (<see cref="Description"/>: a plain text is <c>{"en": text}</c>; a map always has <c>en</c>, the text shown where a language has
 /// none; empty when absent or not read). Kiln.Host only reads and keeps it: the launcher's server Mods page and pack-on-server asks
@@ -99,7 +99,7 @@ internal sealed class Manifest
         "views",  // 0.2.0-dev.32: "prepare" (default) or "advanced" (the mod reads only advanced registry views)
         "icon",  // 0.2.0-dev.32.2 UI: the mod's icon, a PNG in the mod folder (ParseIcon)
         "built",  // 0.2.0-dev.32.17: the UTC time Kiln.Sdk built the mod (artifact metadata, not game compatibility)
-        "joinEffects",  // 0.2.0-dev.32.26: what the mod changes when players join (ParseJoinEffects); the launcher's asks read it
+        "joinEffects",  // 0.2.0-dev.32.27: what the mod changes when players join (ParseJoinEffects); the launcher's asks read it
     ];
 
     /// <summary>The warning for a <c>"built"</c> that is not a UTC time (kiln-manage's manifest.rs has the same text).</summary>
@@ -190,7 +190,7 @@ internal sealed class Manifest
     /// the launcher then show the default emblem of the mod's engine. Never decides whether the mod loads.</summary>
     public string? Icon { get; init; }
 
-    /// <summary><c>"joinEffects"</c> (0.2.0-dev.32.26): what the mod says it changes when players join (<see cref="ParseJoinEffects"/>).
+    /// <summary><c>"joinEffects"</c> (0.2.0-dev.32.27): what the mod says it changes when players join (<see cref="ParseJoinEffects"/>).
     /// Null when absent or not readable (a warning says why). Never decides whether the mod loads.</summary>
     public ManifestJoinEffects? JoinEffects { get; init; }
 

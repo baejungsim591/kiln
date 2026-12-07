@@ -386,9 +386,9 @@ list's right-click menu have Open folder for a server on this PC.
       entries, never extracted). Removing or switching off such a mod asks first: "Players whose talent trees rely on
       this mod's cheaper skills will have their whole tree reset by the game when they next join." "Keep the mod" is
       the first button; with other mods in the change, "Keep <mod>, remove the rest".
-    - `changesCharacters`: the mod changes characters (or, since 0.2.0-dev.32.26, the world) when players join; the
+    - `changesCharacters`: the mod changes characters (or, since 0.2.0-dev.32.27, the world) when players join; the
       text is what it does. The mod says so itself with `joinEffects` in its `kiln.mod.json`
-      ([manifest.md](../modding/manifest.md#joineffects), 0.2.0-dev.32.26), read from its folder or from inside its
+      ([manifest.md](../modding/manifest.md#joineffects), 0.2.0-dev.32.27), read from its folder or from inside its
       `.kiln`: `changesCharacters` is its `description` (the English text, or "It changes the characters of the
       players who join." / "It changes the world when players join." when it gave none), `changesCharactersIn` the
       same text in the other languages it wrote (tag as written -> text; the page shows the language of the launcher,

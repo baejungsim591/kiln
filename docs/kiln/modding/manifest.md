@@ -124,7 +124,7 @@ next start (kiln.log: `reload <id>: its new build is generation 1 (...); its reg
 the server) restarts`).
 
 <a id="joineffects"></a>
-## What the mod changes when players join (`joinEffects`, since 0.2.0-dev.32.26)
+## What the mod changes when players join (`joinEffects`, since 0.2.0-dev.32.27)
 A mod that writes into every character that joins (Kindred Flame merges the world's shared progression into them), or
 changes the world then, says so here. Nothing in the mod's code shows it plainly, and the owner of a server who adds
 such a mod, switches it on, or takes it off finds out at the next join. With the key the launcher's server Mods page and

@@ -1552,7 +1552,7 @@ fn manifest_reader(out: &mut Out, m: &LMod, schema_errors: &HashSet<String>) {
                 .pointer("/updates"),
         );
     }
-    // a "joinEffects" Kiln can't read, or a part of it (0.2.0-dev.32.26): the mod loads, but the launcher's server Mods page
+    // a "joinEffects" Kiln can't read, or a part of it (0.2.0-dev.32.27): the mod loads, but the launcher's server Mods page
     // does not know what it changes when players join (or says only that it changes something)
     if let Ok(parsed) = crate::manifest::parse_kiln(text)
         && let Some(mem) = root.as_object().into_iter().flatten().rfind(|x| x.key == "joinEffects")

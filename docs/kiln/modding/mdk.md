@@ -87,7 +87,7 @@ the newest artifact time of the assembly and the project's own `sigdb/client.jso
 without inputs). No-op builds keep it unchanged; the source manifest is not edited. Artifact dates do not declare
 game compatibility and do not trigger launcher warnings ([manifest.md](manifest.md#built)).
 
-A mod that changes characters or the world when players join says so with `joinEffects` (since 0.2.0-dev.32.26;
+A mod that changes characters or the world when players join says so with `joinEffects` (since 0.2.0-dev.32.27;
 [manifest.md](manifest.md#joineffects)): the launcher's server asks show it before the mod goes onto a server. The
 build does not generate it: there is no MSBuild property for it, so such a project keeps its own `kiln.mod.json`
 (copied as written, the key validated by the loader's parser: an unreadable one is a `KILN003` warning, never an error).

@@ -441,7 +441,7 @@ pub fn icon_path_rule(path: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
-/// What a mod says it changes when players join (`"joinEffects"`, 0.2.0-dev.32.26): the codes of `changes` it names and
+/// What a mod says it changes when players join (`"joinEffects"`, 0.2.0-dev.32.27): the codes of `changes` it names and
 /// its own words for what it does, by language. Declared by the author; kiln_manage::server::effects reads it before its
 /// short list of known mods, and the launcher's server Mods page and pack-on-server asks show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,7 +670,7 @@ pub struct KilnManifest {
     /// default emblem of the mod's engine (crate::mod_icons). Never decides whether the mod loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// `"joinEffects"` (0.2.0-dev.32.26): what the mod says it changes when players join ([`JoinEffects`]); None when absent
+    /// `"joinEffects"` (0.2.0-dev.32.27): what the mod says it changes when players join ([`JoinEffects`]); None when absent
     /// or not readable (a warning says why). Never decides whether the mod loads: the launcher's server Mods page and
     /// pack-on-server asks read it (kiln_manage::server::effects).
     #[serde(default, skip_serializing_if = "Option::is_none")]

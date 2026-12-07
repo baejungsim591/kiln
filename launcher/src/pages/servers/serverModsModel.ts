@@ -115,7 +115,7 @@ export interface JoinAsk {
   world?: boolean | null;
 }
 
-/** What a mod says it does when players join, in the language shown (0.2.0-dev.32.26): its own text for that language
+/** What a mod says it does when players join, in the language shown (0.2.0-dev.32.27): its own text for that language
  *  (as the launcher falls back: "pt-BR", then "pt"), else the English one. */
 export function joinText(what: string, whatIn?: Record<string, string> | null, language: string = currentLanguage()): string {
   if (whatIn) {

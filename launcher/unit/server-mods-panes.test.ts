@@ -98,7 +98,7 @@ test("a removal asks for the mods that change skill costs and the ones put there
   expect(P.askEmpty(P.addAsk([same]))).toBe(true);
 });
 
-// 0.2.0-dev.32.26: a mod's manifest says itself that it changes characters or the world when players join
+// 0.2.0-dev.32.27: a mod's manifest says itself that it changes characters or the world when players join
 // ("joinEffects"); the asks show its own words in the language shown, and say the world when it is only the world.
 test("a mod's own words for what it does when players join come in the language shown, else in English", async () => {
   const { registerLocale, setLanguage, t } = await import("../src/i18n");

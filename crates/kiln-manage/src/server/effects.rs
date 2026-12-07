@@ -10,7 +10,7 @@
 //!   tree. Removing (or switching off) such a mod asks first.
 //! - **Changes characters or the world when players join.** A mod that writes into every character that joins (Kindred
 //!   Flame merges the world's shared progression into it), or changes the world then. Its code does not show it plainly, so
-//!   the mod says so: the manifest's `"joinEffects"` (0.2.0-dev.32.26: `{"changes": ["characters", "world"],
+//!   the mod says so: the manifest's `"joinEffects"` (0.2.0-dev.32.27: `{"changes": ["characters", "world"],
 //!   "description": "..." | {"en": "...", "de": "..."}}`, [`crate::manifest::JoinEffects`]) is read first, then the mods of
 //!   [`CHANGES_CHARACTERS`], a short list kept here for mods that predate the field (docs/kiln/launcher/servers.md).
 //!   Adding (or switching on) such a mod asks first, showing the mod's own words.
@@ -38,15 +38,15 @@ pub struct ModEffects {
     /// It changes what skill nodes cost: where it does (`content/airborne-architect.json`, `Mod.dll (PlayerRules.SkillCost)`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skill_costs: Vec<String>,
-    /// It changes characters (or, since 0.2.0-dev.32.26, the world) when players join: what it does, in the mod's own
+    /// It changes characters (or, since 0.2.0-dev.32.27, the world) when players join: what it does, in the mod's own
     /// words (its manifest's `"joinEffects"` description in English) or the built-in list's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes_characters: Option<String>,
-    /// (0.2.0-dev.32.26) The same text in the other languages the manifest wrote (tag as written -> text); the launcher
+    /// (0.2.0-dev.32.27) The same text in the other languages the manifest wrote (tag as written -> text); the launcher
     /// shows its language's text (its own order of fallbacks), else `changes_characters`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub changes_characters_in: BTreeMap<String, String>,
-    /// (0.2.0-dev.32.26) The manifest declares `world` and not `characters`: the asks say the world, not characters.
+    /// (0.2.0-dev.32.27) The manifest declares `world` and not `characters`: the asks say the world, not characters.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changes_world_only: bool,
 }

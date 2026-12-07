@@ -434,7 +434,7 @@ fn the_switch_asks_on_the_files_before_a_mod_that_changes_skill_costs_goes_out_o
     assert_eq!(manage::switch(&inst, "kiln-admin", false, SwitchOptions { skill_costs: true, changes_characters: true }).unwrap_err().code, ErrorCode::Refused);
 }
 
-/// A mod says itself that it changes characters or the world when players join (manifest `"joinEffects"`, 0.2.0-dev.32.26):
+/// A mod says itself that it changes characters or the world when players join (manifest `"joinEffects"`, 0.2.0-dev.32.27):
 /// the asks carry its own words, its other languages and whether it is only the world, whatever its id; the built-in list
 /// (Kindred Flame) stays for mods whose manifest has no such field.
 #[test]
