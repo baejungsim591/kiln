@@ -1932,6 +1932,7 @@ struct GateCost {
     size_t turns = 0, edits = 0;
     uint64_t last = 0;
     void look(KilnOwner owner) {
+        const codefront::Burst burst(owner);  // a look that lands nothing of the owner's (as its own next write)
         std::lock_guard lock(store_mutex());
         for (const auto& [h, c] : g.changes) {
             if (c.owner != owner || !c.order || h == last) continue;
@@ -2005,8 +2006,8 @@ void gate_writes_coalesce() {
     // a read after a write sees it: the store's lock, taken by anything but the owner's own next write, lands what waits first
     put(77, bench_name(0), 7);
     std::string out;
-    check(registry_live_read("items", "game:bench_0000", "maxStack", &out) == KILN_OK && out == "7" && bench_at(0) == 7,
-          "a read (the registry's) lands the write first: " + out + ", " + std::to_string(bench_at(0)));
+    const bool read = registry_live_read("items", "game:bench_0000", "maxStack", &out) == KILN_OK;
+    check(read && out == "7" && bench_at(0) == 7, "a read (the registry's) lands the write first: " + out + ", " + std::to_string(bench_at(0)));
     put(77, bench_name(0), 8);
     { std::lock_guard lock(store_mutex()); }  // kiln.content's Get takes it so (t_get), another mod's as well
     check(bench_at(0) == 8, "a Content read lands it too: " + std::to_string(bench_at(0)));
@@ -2029,9 +2030,10 @@ void gate_writes_coalesce() {
     codefront::flush();
     check(bench_at(7) == 400, "the later owner's layer is on top: " + std::to_string(bench_at(7)));
     put(78, bench_name(8), 401);
-    put(77, bench_name(7), 301);  // 77 writes again: its change lands after 78's, on top
+    put(77, bench_name(7), 301);  // 77 writes again: its change lands after 78's, on top, its earlier 108 of entry 8 with it (as today)
     codefront::flush();
-    check(bench_at(7) == 301 && bench_at(8) == 401, "77's newer write is on top again: " + std::to_string(bench_at(7)));
+    check(bench_at(7) == 301 && bench_at(8) == 108,
+          "77's newer turn is on top again: " + std::to_string(bench_at(7)) + " " + std::to_string(bench_at(8)));
     // a reset (the revert of a field) lands what waits first, then takes the field off
     put(77, bench_name(9), 50);
     check(codefront::reset(77, "items", bench_name(9), "maxStackSize") && bench_at(9) == 10, "reset: back to the game's 10: " + std::to_string(bench_at(9)));

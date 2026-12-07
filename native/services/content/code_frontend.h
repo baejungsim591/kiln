@@ -25,10 +25,11 @@ using ojson = nlohmann::ordered_json;
 // over every edit it had made (O(n^2): 3,000 writes, 4.5 million edits composed). kiln.content's per-entry write defers instead: the
 // owner's writes wait and land together, with its earlier edits, in one turn (flush), before anything can see them: the store's lock
 // taken on that thread by anything but the owner's own next write (StoreMutex::lock calls settle first: every read, every other
-// writer, Content.Apply, a pack, the registry's APIs, the next step's Pre), the end of the step (kiln.content's Post), an unload
-// (forget). What the registry refuses at that turn ends in the code band as a refused write did (the caller's fallback, *why the
-// registry's reason), so a write past the registry's edits-per-call cap, or one it refuses alone, lands as before; the last write of
-// a field wins, and the owner's layer keeps its place (another owner's write lands what waits first).
+// writer, Content.Apply, a pack, the registry's APIs, the next step's Pre) or the end of the step (kiln.content's Post); an unload
+// (forget) drops them with the owner's edits. What the registry refuses at that turn ends in the code band as a refused write did
+// (the caller's fallback, *why the registry's reason), so a write past the registry's edits-per-call cap, or one it refuses alone,
+// lands as before; the last write of a field wins, and the owners' layers keep the order of their writes (another owner's write
+// lands what waits first; owners waiting together land in the order of their last writes).
 
 // The owner's own writes on this thread while it lives (kiln.content's t_set): its deferred writes keep waiting at the lock.
 inline thread_local KilnOwner tl_burst = 0;

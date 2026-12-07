@@ -785,6 +785,26 @@ void gate_kept(const std::string& mod, const std::string& what, const std::strin
         LOGI("content: %s (built for the Gate): %s stays a Content code write, below its registry edits' band (%s)", mod.c_str(), what.c_str(), why.c_str());
 }
 
+// fix-gate-writes: a Gate mod's deferred write the registry refused at its owner's turn (codefront::defer): the code band, as t_set
+// writes a refused one (the store's lock held; codefront flushes the store after). t_set checked the code band takes the value.
+void gate_fallback(KilnOwner owner, uint32_t kind, uint32_t id, const std::string& p, const KilnContentValue& v, const std::string& mod,
+                   const std::string& gwhy) {
+    Entry e;
+    const Field* f = nullptr;
+    int32_t sub = -1;
+    std::string why = "the entry or field is gone";
+    if (locate(kind, id, p, &e, &f, &sub) == KILN_OK) {
+        gate_kept(mod, std::string(gate_registry(kind)) + " " + e.name + "." + p, gwhy);
+        const std::string src = owner_label(owner) + ": " + reg(kind).label + " " + e.name + "." + p;
+        if (set_field(owner, next_code_seq(), kind, e, *f, v, src, &why, sub) == KILN_OK) return void(g_modified_stale = true);
+        LOGD("set %s.%s refused: %s", e.name.c_str(), p.c_str(), why.c_str());
+    }
+    LOGW("content: %s (built for the Gate): %s %08x.%s did not land (%s; the registry: %s); its write had returned OK, waiting for the "
+         "registry's turn", mod.c_str(), reg(kind).label, id, p.c_str(), why.c_str(), gwhy.c_str());
+}
+// fix-gate-writes: the end of a step: what still waits lands (a write after the store's last lock in it; the next step's Pre would)
+void KILN_CALL on_post_settle(const KilnTickInfo*, void*) { codefront::settle(); }
+
 KilnResult KILN_CALL t_get(uint32_t kind, uint32_t id, KilnStr path, KilnContentValue* cur, KilnContentValue* orig) {
     if (KilnResult rc = common(kind)) return rc;
     std::lock_guard lock(store_mutex());
@@ -800,6 +820,7 @@ KilnResult KILN_CALL t_get(uint32_t kind, uint32_t id, KilnStr path, KilnContent
 KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr path, const KilnContentValue* v) {
     if (!v) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(kind)) return rc;
+    const codefront::Burst burst(owner);  // fix-gate-writes: its own deferred writes keep waiting at the lock (code_frontend.h)
     if (gate_registry(kind)) codefront::ready(owner);  // the Gate: a base that waits for a first use, prepared before the lock (NS1)
     std::lock_guard lock(store_mutex());
     Entry e;
@@ -815,7 +836,7 @@ KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr 
         const nlohmann::ordered_json value = v->type == KILN_CV_BOOL ? nlohmann::ordered_json(v->i != 0)
                                            : v->type == KILN_CV_INT  ? nlohmann::ordered_json(v->i)
                                                                      : nlohmann::ordered_json(v->f);
-        if (codefront::set_field(owner, mod, "items", en->name, field, value, &gwhy)) {
+        if (codefront::set_field(owner, mod, "items", en->name, field, value, &gwhy)) {  // (its deferred writes land first)
             g_modified_stale = true;
             return KILN_OK;
         }
@@ -828,12 +849,24 @@ KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr 
     if (std::string mod; gate_registry(kind) && sub < 0 && codefront::gate_owner(owner, &mod)) {
         const auto value = gate_value(*f, *v);
         std::string gwhy = "a value with no registry form here";
-        if (!value.is_null() && codefront::set(owner, mod, gate_registry(kind), e.name, p, value, &gwhy)) {
+        // fix-gate-writes: the registry edit waits for the owner's turn, with its other writes (codefront::defer), when the code band
+        // could take the value should the registry refuse it then; a value it cannot take is its own turn now, as before
+        uint8_t bytes[8];
+        std::string ewhy;
+        if (!value.is_null() && f->bytes <= 8 && encode(*f, *v, bytes, &ewhy)) {
+            const KilnContentValue cv = *v;
+            auto fallback = [owner, kind, id, p, cv, mod](const std::string& why) { gate_fallback(owner, kind, id, p, cv, mod, why); };
+            if (codefront::defer(owner, mod, gate_registry(kind), e.name, p, value, std::move(fallback), &gwhy)) {
+                g_modified_stale = true;
+                return KILN_OK;
+            }
+        } else if (!value.is_null() && codefront::set(owner, mod, gate_registry(kind), e.name, p, value, &gwhy)) {
             g_modified_stale = true;
             return KILN_OK;
         }
         gate_kept(mod, std::string(gate_registry(kind)) + " " + e.name + "." + p, gwhy);
     }
+    codefront::flush(owner);  // fix-gate-writes: an owner's code write lands after its deferred ones (nothing waits: nothing)
     const KilnResult rc = set_field(owner, next_code_seq(), kind, e, *f, *v,
                                     owner_label(owner) + ": " + reg(kind).label + " " + reg(kind).get(id)->name + "." + p, &why, sub);
     if (rc != KILN_OK) {
@@ -1522,6 +1555,12 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     if (api->side() == KILN_SIDE_CLIENT)
         crc = api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_PRE, &on_client_pre, nullptr, &ch);
     if (wrc != KILN_OK || crc != KILN_OK) LOGW("world events rc %d, client world tick rc %d", wrc, crc);
+    // fix-gate-writes: a Gate mod's deferred Content writes land by the end of the step that made them (code_frontend.h)
+    KilnHandle ph = 0, cph = 0;
+    const KilnResult prc = api->subscribe_tick(owner, KILN_TICK_POST, &on_post_settle, nullptr, &ph);
+    const KilnResult cprc = api->side() == KILN_SIDE_CLIENT
+                                ? api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_POST, &on_post_settle, nullptr, &cph) : KILN_OK;
+    if (prc != KILN_OK || cprc != KILN_OK) LOGW("Post tick rc %d, client world Post rc %d: deferred Gate writes land at the next Pre", prc, cprc);
     if (api->side() == KILN_SIDE_CLIENT)
         LOGI("on a client: the registries of the hosted server world, else (a joined game) the client world's own");
     return api->register_service(owner, KilnStr{KILN_CONTENT_SERVICE, std::strlen(KILN_CONTENT_SERVICE)}, &kTable);

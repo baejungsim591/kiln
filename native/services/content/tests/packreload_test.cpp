@@ -439,16 +439,59 @@ void hooks_tick() {}  // content.cpp pre: other mods' hooks next to a limits val
 namespace ml {
 void probe_owners() {}
 }  // namespace ml
-// the Gate's Content front-ends (code_frontend.cpp): no mod of these cases is built for the Gate
+// the Gate's Content front-ends (code_frontend.cpp): no mod of these cases is built for the Gate but gate_writes_wait's owner, whose
+// deferred writes this model lands (fix-gate-writes): the registry's value in memory, or (refuse) the caller's code-band fallback
 namespace codefront {
-bool gate_owner(KilnOwner, std::string*) { return false; }
-bool set(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, std::string*) { return false; }
+namespace gatefake {
+constexpr KilnOwner kWriter = 0x6A7E;
+struct Wait {
+    std::string entry;
+    int64_t value = 0;
+    Fallback fallback;
+};
+std::vector<Wait> waiting;
+int settles = 0, sets = 0;
+bool refuse = false;
+void land() {
+    if (waiting.empty()) return;
+    store_settle_due(false);
+    std::lock_guard lock(store_mutex());
+    ++settles;
+    for (Wait& w : waiting)
+        if (refuse) w.fallback("test: the registry refused it");
+        else if (const Entry* e = reg(KILN_CONTENT_ITEMS).lookup(w.entry)) fake::write32(e->addr, static_cast<uint32_t>(w.value));
+    waiting.clear();
+    std::string err;
+    store_flush(&err);
+}
+}  // namespace gatefake
+bool gate_owner(KilnOwner owner, std::string* mod) {
+    if (owner != gatefake::kWriter) return false;
+    if (mod) *mod = "gatewriter";
+    return true;
+}
+bool set(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, std::string* why) {
+    ++gatefake::sets;
+    *why = "test: no registry edit";
+    return false;
+}
 bool reset(KilnOwner, const std::string&, const std::string&, const std::string&) { return false; }
 void apply(KilnOwner, const std::string&, const ojson& doc, ojson* rest, size_t* n, std::vector<std::string>*) { *rest = doc, *n = 0; }
 void forget(KilnOwner) {}
 void ready(KilnOwner) {}
 bool set_field(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, std::string*) { return false; }
 size_t reset_fields(KilnOwner, const std::string&, const std::string&, const std::vector<std::string>&) { return 0; }
+bool defer(KilnOwner owner, const std::string&, const std::string&, const std::string& entry, const std::string&, const ojson& value, Fallback fallback,
+           std::string*) {
+    if (owner != gatefake::kWriter) return false;
+    gatefake::waiting.push_back({entry, value.get<int64_t>(), std::move(fallback)});
+    store_settle_due(true, &settle);
+    return true;
+}
+void flush(KilnOwner) { gatefake::land(); }
+void settle() {
+    if (tl_burst != gatefake::kWriter) gatefake::land();
+}
 }  // namespace codefront
 }  // namespace kc
 
@@ -1156,6 +1199,58 @@ void level_guard_cases() {
 }
 }  // namespace
 
+// fix-gate-writes: kiln.content's Set of a mod built for the Gate waits for the owner's registry turn (codefront::defer, modelled
+// above) and lands before anything can see it: a Get (the store's lock), another owner's write, the end of the step (Post); the
+// owner's own next Set does not land it; a value the code band cannot take is its own turn now, as before; a deferred write the
+// registry refuses at the turn ends in the code band (gate_fallback), said in kiln.log as a refused write is.
+void gate_writes_wait() {
+    using namespace kc::codefront::gatefake;
+    setup();
+    pack_mods(R"([])");
+    world_load();
+    const uint32_t wood = fnv1a("Wood", 4), stone = fnv1a("Stone", 5);
+    const std::string p = "maxStackSize";
+    const KilnStr path{p.data(), p.size()};
+    KilnContentValue v{};
+    v.type = KILN_CV_INT;
+    v.i = 500;
+    check(t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v) == KILN_OK && waiting.size() == 1 && sets == 0 && fake::read32(kWood) == 10,
+          "gate writes: a Gate mod's Set waits for its turn (nothing written yet)");
+    v.i = 600;
+    const KilnResult src = t_set(kWriter, KILN_CONTENT_ITEMS, stone, path, &v);
+    check(src == KILN_OK && waiting.size() == 2 && settles == 0, "gate writes: its next Set waits with the first (its own write does not land it): rc " +
+                                                                     std::to_string(src) + ", " + std::to_string(waiting.size()) + " waiting, " +
+                                                                     std::to_string(settles) + " settle(s)");
+    KilnContentValue cur{}, orig{};
+    check(t_get(KILN_CONTENT_ITEMS, wood, path, &cur, &orig) == KILN_OK && cur.i == 500 && settles == 1 && fake::read32(kStone) == 600,
+          "gate writes: a Get lands what waits first and reads the written value (500)");
+    v.i = 700;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    v.i = 33;
+    check(t_set(0x51DE, KILN_CONTENT_ITEMS, stone, path, &v) == KILN_OK && settles == 2 && fake::read32(kWood) == 700 && fake::read32(kStone) == 33,
+          "gate writes: another owner's Set lands what waits first, then writes its own (Wood 700, Stone 33)");
+    v.i = 800;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    on_post_settle(nullptr, nullptr);
+    check(settles == 3 && fake::read32(kWood) == 800 && waiting.empty(), "gate writes: the end of the step (Post) lands what still waits");
+    on_post_settle(nullptr, nullptr);
+    check(settles == 3, "gate writes: nothing waits, the Post does nothing");
+    refuse = true;
+    fake::lines.clear();
+    v.i = 900;
+    t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v);
+    on_post_settle(nullptr, nullptr);
+    check(fake::read32(kWood) == 900 && logged("gatewriter (built for the Gate): items Wood.maxStackSize stays a Content code write"),
+          "gate writes: a deferred write the registry refused ends in the code band (900), said in kiln.log");
+    refuse = false;
+    v.i = -5;  // u32: the code band cannot take it
+    check(t_set(kWriter, KILN_CONTENT_ITEMS, wood, path, &v) == KILN_ERR_INVALID_ARGUMENT && sets == 1 && waiting.empty(),
+          "gate writes: a value the code band cannot take is its own registry turn now, refused as before (INVALID_ARGUMENT)");
+    world_reset(true, "is stopping");
+    reg(KILN_CONTENT_ITEMS) = Registry{};
+    fs::remove_all(g_root);
+}
+
 int main() {
     level_guard_cases();
     modified_follows_registry_layers();
@@ -1163,6 +1258,7 @@ int main() {
     gate_own_adds();
     gate_invalid_own_adds();
     gate_discovery_spellings();
+    gate_writes_wait();
     run();
     if (failures) std::printf("packreload-test: %d check(s) FAILED\n", failures);
     else std::printf("packreload-test: all checks passed\n");
