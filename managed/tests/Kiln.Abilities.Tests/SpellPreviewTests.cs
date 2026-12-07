@@ -5,6 +5,8 @@
 // random bolt and a channel; A -> B -> A gives each staff its own numbers; a perk Kiln cannot evaluate is a gap that
 // names it. Real game data: SpellPreviewHostTests (KILN_ATTR_JSON).
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Kiln;
 using Xunit;
 
@@ -448,6 +450,33 @@ public sealed class SpellPreviewTests
     private const uint CreateDamageSetup = 0x947a6bd5, FetchAttribute = 0xdb35d7c9, HasWeaponCategory = 0x42c15437, ForEachHitEvent = 0x9f34f4ea;
 
     [Fact]
+    public void AVariableTheProgramWritesIsNotAStartValue()
+    {
+        // createDamageSetup into the first DamageSetup variable: the hit takes the program's damage, not the items'
+        var d = Game();
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. Call(CreateDamageSetup, Args(14, (0, 0))), .. HitCall(), .. BurnCall(), DSelf, Rvm]));
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.Hit.Value);
+        Assert.Contains("changes the damage", r.Hit.Why);
+        // an attack modifier fetchAttribute writes
+        var fetched = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. Call(FetchAttribute, 1, -1, 6), .. HitCall(), DSelf, Rvm]));
+        Assert.Null(fetched.Start(1, Cfg()));
+        Assert.Null(fetched.FloatRange(1, Cfg()));
+        Assert.NotNull(fetched.Start(3, Cfg()));
+        // a COPY's destination (found by name), and a variable a native Kiln does not know takes
+        V[] vars = [.. HitVars, new(0, FloatT, 4, F(2f))];
+        var copied = ImpactProgramModel.Decode(Blob(Explosion, vars, [16, 0x1008, 0x1001, .. HitCall(), DSelf, Rvm]));
+        Assert.Null(copied.Start(1, Cfg()));
+        var unknown = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. Call(0xdeadbeef, 4), .. HitCall(), DSelf, Rvm]));
+        Assert.Null(unknown.Start(4, Cfg()));
+        Assert.NotNull(unknown.Start(3, Cfg()));
+        // a frame opcode (LOAD): the control flow is not followed
+        var framed = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. HitCall(), DSelf, Rvm, 21, 0]));
+        Assert.True(framed.HasBranches);
+        Assert.Null(framed.Repeats(framed.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage)));
+    }
+
+    [Fact]
     public void ARunningChangeWithoutItsStorageIsAGapNotAnError()
     {
         // applyAttributeValue with its stored amount and sign unconnected: the running instance's change cannot be read back
@@ -457,4 +486,24 @@ public sealed class SpellPreviewTests
         var c = SpellAnalysis.Classify(d.Perks[CritPerk], d.Programs[g], RunningCritPerk(d).Vars, id => id == CritAdder);
         Assert.Equal(PreviewEffectRole.Unknown, c.Role);
     }
+
+    [Fact]
+    public void TheNativeTableMatchesTheSurvey()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(NativesPath()));
+        var natives = doc.RootElement.GetProperty("natives");
+        Assert.Equal(natives.GetArrayLength(), ImpactProgramModel.NativeTable.Count);
+        foreach (var n in natives.EnumerateArray())
+        {
+            var name = n.GetProperty("name").GetString();
+            Assert.True(ImpactProgramModel.NativeTable.TryGetValue(Convert.ToUInt32(n.GetProperty("hash").GetString(), 16), out var t), name);
+            var args = n.GetProperty("args");
+            Assert.Equal(args.GetArrayLength(), t.Argc);
+            for (var k = 0; k < t.Argc; k++)
+                if (args[k].GetProperty("dir").GetString() != "in") Assert.True((t.Writes >> k & 1) != 0, $"{name} args[{k}]");
+        }
+    }
+
+    private static string NativesPath([CallerFilePath] string self = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "../../../tools/impact/data/natives.json"));
 }

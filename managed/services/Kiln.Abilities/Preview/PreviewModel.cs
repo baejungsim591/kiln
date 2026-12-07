@@ -132,7 +132,7 @@ internal static class SpellAnalysis
             return new SpellShape(null, spell.ImpactEvents > 0
                 ? $"a channelled spell: its cast sequence starts {spell.ImpactEvents} impact(s) of its own as it loops, and the loop's timing is not decoded yet"
                 : "the spell spawns no entity of its own (a summon, a totem or an effect on the caster)", null, null, applied);
-        var sites = new List<(PreviewSite Site, bool Repeats, long? Life, long? Clear)>();
+        var sites = new List<(PreviewSite Site, bool? Repeats, long? Life, long? Clear)>();
         string? why = null;
         var spawnsAgain = false;
         void Walk(Guid g, int depth)
@@ -160,7 +160,7 @@ internal static class SpellAnalysis
                         clear = TimeOf(p.Start(c.Args[0], cfg));
                         break;
                     case ImpactProgramModel.ApplyDamage:
-                        sites.Add((new PreviewSite(p, c, cfg, t.Name), p.Repeats(c) ?? true, t.LifeNs, null));
+                        sites.Add((new PreviewSite(p, c, cfg, t.Name), p.Repeats(c), t.LifeNs, null));
                         break;
                     case ImpactProgramModel.ApplyBuff:
                         if (GuidOf(p.Start(c.Args[0], cfg)) is not { } buff || buff == Guid.Empty) break;
@@ -191,8 +191,12 @@ internal static class SpellAnalysis
         var (site, repeats, lifeNs, clearNs) = sites[0];
         if (site.Call.Args[14] != site.Program.FirstDamageVar)
             return new SpellShape(null, $"{site.Entity}'s hit does not take the variable the game writes the items' damage into", null, null, applied);
+        if (site.Program.Written(site.Call.Args[14]))
+            return new SpellShape(null, $"{site.Entity}'s program changes the damage its hit takes as it runs", null, null, applied);
         string? hitsWhy = null;
-        if (repeats)
+        if (repeats is null)
+            hitsWhy = $"{site.Entity}'s program uses subroutines, whose control flow Kiln does not follow";
+        else if (repeats == true)
             hitsWhy = $"a zone: {site.Entity} can hit the same target again" + (clearNs is { } cn ? $" (it forgets its hits every {cn / 1e9:0.###} s)" : "")
                 + (lifeNs is { } ln ? $" during its lifetime of {ln / 1e9:0.###} s" : "") + "; how often it hits one target is not decoded (kiln#174 counted more hits than the timer gives)";
         else if (spawnsAgain)
