@@ -503,6 +503,33 @@ public sealed class SidecarTests : IDisposable
         Assert.False(Stale(h), string.Join("\n", h.Lines));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reseed_that_loses_an_entity_another_peer_still_tracks_keeps_its_cached_component_test(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(60);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h, settled);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 60, 10), Ev(b, ReplNetNative.TrackCreated, 60, 10, 4)]);
+        core.Step(1, 1);
+        var tests = h.HasCalls;
+        Assert.Equal(1, tests);
+        // a gap on a: its new map no longer has 60 (it left a's view), b still sees the live entity
+        h.Maps[a] = [];
+        core.OnEvents([Ev(a, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Single(Clears(h, a));
+        Assert.Equal(tests, h.HasCalls);
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Equal(tests, h.HasCalls);
+    }
+
     [Fact]
     public void The_cached_component_test_stays_while_another_peer_still_tracks_the_entity()
     {
@@ -540,10 +567,12 @@ public sealed class SidecarTests : IDisposable
         core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 50, 10), Ev(a, ReplNetNative.TrackCreated, 51, 11),
             Ev(b, ReplNetNative.TrackCreated, 51, 11, 4)]);
         core.Step(1, 1);
+        var tests = h.HasCalls;
         core.OnEvents([Ev(a, ReplNetNative.TrackPeerGone, 0, 0)]);  // 50 has nobody now, 51 still has b
         h.WithFuel.Remove(50);  // destroyed with no peer to see it: no event ever reaches the core
         core.Step(7, 2);
         Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Equal(tests, h.HasCalls);  // b's 51 kept its cached test
         Assert.Equal([51u], core.PeerStates[b].Tracked.Keys.ToList());
     }
 

@@ -342,7 +342,7 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
             }
         p.Tracked.Clear();
         foreach (var (entity, ct) in now) p.Tracked[entity] = ct;
-        foreach (var entity in lost) ForgetMatchIfUntracked(entity);  // after the new map is in: another peer may track it
+        foreach (var entity in lost) ForgetMatchIfUntracked(entity);  // after the new map is in (the old one still had it)
     }
 
     private void UpdateHas(SidecarPeer p, ReplicatedExtension[] exts)
