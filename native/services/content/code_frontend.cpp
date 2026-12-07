@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// gate: binder definitions (the Content code front end of mods built for the Gate: their waiting Content writes land as registry edits, a refused one as a store layer in the code band)
 // kiln.content, the Gate (lane G4): the old code APIs as front-ends for mods built for the Gate (code_frontend.h).
 #include "code_frontend.h"
 
