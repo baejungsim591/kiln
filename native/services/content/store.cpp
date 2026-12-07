@@ -193,6 +193,10 @@ void store_settle_due(bool due, void (*settle)()) {
     if (settle) g_settle.store(settle, std::memory_order_relaxed);
 }
 bool store_settle_due() { return tl_settle; }
+void store_settle_now() {
+    if (tl_depth == 0 && tl_settle)
+        if (const auto settle = g_settle.load(std::memory_order_relaxed)) settle();
+}
 
 void StoreMutex::lock() {
     if (tl_depth > 0) {
@@ -200,9 +204,7 @@ void StoreMutex::lock() {
         ++tl_depth;
         return;
     }
-    // fix-gate-writes: what waits lands before anything of this thread holds the lock (it takes and leaves the lock itself)
-    if (tl_settle)
-        if (const auto settle = g_settle.load(std::memory_order_relaxed)) settle();
+    store_settle_now();  // fix-gate-writes: what waits lands before anything of this thread holds the lock (it takes and leaves the lock itself)
     const int64_t t0 = now_us();
     m_.lock();
     ++acquisitions_;

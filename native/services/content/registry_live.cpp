@@ -248,7 +248,9 @@ std::mutex g_retiring_mu;
 std::set<KilnOwner> g_retiring;
 thread_local bool g_transaction_active = false;
 struct TransactionScope {
-    TransactionScope() { g_transaction_active = true; }
+    // review-gate-writes: a Gate mod's Content writes waiting on this thread (codefront::defer) land before the transaction, as
+    // each was its own turn before it; their turn inside it is refused (UNAVAILABLE), every write would end in the code band
+    TransactionScope() { store_settle_now(); g_transaction_active = true; }
     ~TransactionScope() { g_transaction_active = false; }
 };
 // All callers hold store_mutex, so the token, kind and admission decision are one snapshot.

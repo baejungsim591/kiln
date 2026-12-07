@@ -96,7 +96,14 @@ Turn commit(KilnOwner owner, Owner& o, const std::map<Key, json>& edits, std::st
     } else {
         rc = registry_live_commit(owner, h, &reply);
     }
-    if (rc != KILN_OK || (reply.outcome != RegistryLiveOutcome::Applied && reply.outcome != RegistryLiveOutcome::PendingWorld))
+    if (rc != KILN_OK) {
+        // review-gate-writes: no turn was taken (a registry transaction under way on this thread, another thread, the owner revoked):
+        // its draft goes (an owner's 16 open drafts, everyone's 64: begin refuses then), and the writes are not each tried again
+        RegistryLiveReply ignored;
+        registry_live_revert(owner, h, &ignored);
+        return *why = "the registry did not apply it (" + std::to_string(rc) + ")", Turn::Closed;
+    }
+    if (reply.outcome != RegistryLiveOutcome::Applied && reply.outcome != RegistryLiveOutcome::PendingWorld)
         return *why = reply.reason.empty() ? "the registry did not apply it (" + std::to_string(rc) + ")" : reply.reason, Turn::Refused;
     o.handle = h;
     o.edits = edits;
@@ -162,11 +169,18 @@ void land(KilnOwner owner, Owner& o) {
             return true;
         });
         if (ws.size() != before) continue;
+        bool closed = false;  // review-gate-writes: the registry takes no turn now: the rest as well, not each tried again
         for (auto& [k, w] : ws) {  // a refusal no row names: each write alone, in the order made (one turn each, as before)
+            if (closed) {
+                fall(w, why);
+                continue;
+            }
             auto one = o.edits;
             one[k] = w.op;
             ++turns;
-            if (commit(owner, o, one, &why) != Turn::Landed) fall(w, why);
+            const Turn alone = commit(owner, o, one, &why);
+            if (alone != Turn::Landed) fall(w, why);
+            closed = alone == Turn::Closed;
         }
         break;
     }
