@@ -432,10 +432,8 @@ pub fn scan_proxies(game_dir: &Path) -> Vec<ProxySlot> {
         .collect()
 }
 
-/// OptiScaler installed in a game folder: the DLL whose contents say it is OptiScaler, under one of its names directly
-/// in the folder ([`OPTISCALER_NAMES`], `OptiScaler*.dll`, `OptiScaler*.asi`). Its OptiScaler.ini alone (left behind by
-/// an uninstall) is not OptiScaler. None when there is none.
-pub fn optiscaler_in(game_dir: &Path) -> Option<String> {
+/// The files directly in the game folder that could be OptiScaler by name ([`is_optiscaler_name`]), sorted.
+fn optiscaler_candidates(game_dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(game_dir)
         .into_iter()
         .flatten()
@@ -445,7 +443,26 @@ pub fn optiscaler_in(game_dir: &Path) -> Option<String> {
         .filter(|n| is_optiscaler_name(n))
         .collect();
     names.sort();
-    names.into_iter().find(|n| crate::pe::classify_proxy(&game_dir.join(n)).is_ok_and(|c| c.kind == ProxyKind::OptiScaler))
+    names
+}
+
+/// Whether the file `name` in `game_dir` is OptiScaler by its contents.
+fn is_optiscaler_file(game_dir: &Path, name: &str) -> bool {
+    crate::pe::classify_proxy(&game_dir.join(name)).is_ok_and(|c| c.kind == ProxyKind::OptiScaler)
+}
+
+/// OptiScaler installed in a game folder: the DLL whose contents say it is OptiScaler, under one of its names directly
+/// in the folder ([`OPTISCALER_NAMES`], `OptiScaler*.dll`, `OptiScaler*.asi`). Its OptiScaler.ini alone (left behind by
+/// an uninstall) is not OptiScaler. None when there is none. The first of [`optiscalers_in`].
+pub fn optiscaler_in(game_dir: &Path) -> Option<String> {
+    optiscaler_candidates(game_dir).into_iter().find(|n| is_optiscaler_file(game_dir, n))
+}
+
+/// Every OptiScaler in a game folder, each file named, sorted: the same rule as [`optiscaler_in`], which stops at the
+/// first. More than one means OptiScaler is installed more than once (a copy under `dxgi.dll` and another under
+/// `version.dll`: the game loads both).
+pub fn optiscalers_in(game_dir: &Path) -> Vec<String> {
+    optiscaler_candidates(game_dir).into_iter().filter(|n| is_optiscaler_file(game_dir, n)).collect()
 }
 
 // ---- what a player reads ----

@@ -378,6 +378,28 @@ fn optiscaler_in_the_game_folder_is_found_by_its_contents() {
     assert_eq!(optiscaler_in(g).as_deref(), Some("OptiScaler.asi"));
 }
 
+/// (support-report-gfx) Every OptiScaler in the folder, by contents, sorted: `optiscaler_in` is the first of them.
+#[test]
+fn optiscalers_in_names_every_copy_by_its_contents() {
+    use kiln_manage::engines::{optiscaler_in, optiscalers_in};
+    let t = tmp("optiscaler-copies");
+    let g = &t.0;
+    assert!(optiscalers_in(g).is_empty());
+    put(g, "OptiScaler.ini", b"[Menu]\n");
+    put(g, "dxgi.dll", &build_test_dll(&["CreateDXGIFactory"], b"ReShade 6.3"));
+    assert!(optiscalers_in(g).is_empty(), "the ini and another DLL under its name are no copy");
+    put(g, "version.dll", &build_test_dll(&["GetFileVersionInfoW"], b"OptiScaler.ini"));
+    assert_eq!(optiscalers_in(g), ["version.dll"]);
+    put(g, "winmm.dll", &build_test_dll(&["timeGetTime"], &utf16("OptiScaler.ini")));
+    put(g, "OptiScaler.asi", &build_test_dll(&["x"], b"OptiScaler.log"));
+    assert_eq!(optiscalers_in(g), ["OptiScaler.asi", "version.dll", "winmm.dll"]);
+    assert_eq!(optiscaler_in(g), optiscalers_in(g).into_iter().next());
+    // a folder or a file that is not a DLL under one of its names is none
+    std::fs::create_dir_all(g.join("d3d12.dll")).unwrap();
+    put(g, "winhttp.dll", b"not a PE file but OptiScaler.ini");
+    assert_eq!(optiscalers_in(g).len(), 3);
+}
+
 /// OptiScaler.ini as kiln.ui reads it (native/services/ui/overlay_optiscaler.h, its host test has the same cases).
 #[test]
 fn optiscaler_ini_decides_kilns_overlay() {

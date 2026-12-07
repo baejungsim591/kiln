@@ -5270,6 +5270,7 @@
       "launcher-log": "The launcher's own log",
       "game-start": "What the game printed when the launcher started it",
       "game-log": "The end of the game's own log from the last start",
+      "game-graphics": "The graphics lines from the start of the game's own log",
       "kiln-other": "One of Kiln's logs",
       "state": "What Kiln saw at the last start",
       "profile": "Your profile: which mods are on",

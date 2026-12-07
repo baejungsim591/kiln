@@ -13,7 +13,8 @@
 //!
 //! Layout of the zip: `summary.txt` (for a forum post), `report.json` (findings and failed sections), `game/<path>`
 //! (tails of kiln.log, proxy.log, eml.log, tick-stats.jsonl, shroudlink_client.log, the game's own enshrouded.log or
-//! logs/enshrouded_server.log ([`GAME_LOGS`]), XHL-Core's XHL-Native-Plugin-Host.log,
+//! logs/enshrouded_server.log ([`GAME_LOGS`]) and the graphics lines at the start of the client's log
+//! ([`STARTUP_GRAPHICS_FILE`]), XHL-Core's XHL-Native-Plugin-Host.log,
 //! other mods' logs in the game folder (BuildingTools.log, shroudlink.log, auto-loot-plus.log: OTHER_MOD_LOGS; Advanced Terrain
 //! Edit's AdvancedTerrainEdit/*.log: FOLDER_MOD_LOGS), the newest crash
 //! report; `kiln/state/*.json`, `kiln/state/overlay-start.guard`, `kiln/profile.json`,
@@ -50,6 +51,25 @@ pub const GAME_LOG_MAX: u64 = 64 * 1024;
 pub const GAME_LOG_LINES: usize = 400;
 /// The game's own log: the client's `enshrouded.log` in the game folder, a dedicated server's `logs/enshrouded_server.log`.
 pub const GAME_LOGS: [&str; 2] = ["enshrouded.log", "logs/enshrouded_server.log"];
+/// (support-report-gfx, after 0.2.0-dev.32.25) The game says what it found of the player's graphics (the Vulkan devices, the
+/// vendor ids, whether DLSS, XeSS and the others are on) in the first lines of its log, which a log's tail ([`GAME_LOG_LINES`])
+/// drops after a few minutes of play (report somamint-1207: the DLSS verdict was missing). So the client's log is read
+/// from its start as well, this many bytes of it, and its `[graphics]`, `[render]` and `[vulkan]` lines go into
+/// [`STARTUP_GRAPHICS_FILE`].
+pub const GAME_LOG_HEAD_MAX: u64 = 256 * 1024;
+/// At most this many of those lines, the first ones, with their lists of extensions, features and memory left out
+/// ([`startup_graphics`]).
+pub const STARTUP_GRAPHICS_LINES: usize = 80;
+/// After that many lines, a line that names an upscaler (DLSS, XeSS, FSR, NGX) is still kept, this many of them more.
+pub const STARTUP_GRAPHICS_UPSCALER_EXTRA: usize = 20;
+/// The file's lines together, in bytes.
+pub const STARTUP_GRAPHICS_MAX: usize = 16 * 1024;
+/// A line longer than this is left out whole (a cut line could leave the start of a path the redaction does not know).
+const STARTUP_GRAPHICS_LINE_MAX: usize = 1000;
+/// Where those lines are in the zip: not a file of the game folder, but what the game's log starts with.
+pub const STARTUP_GRAPHICS_FILE: &str = "game/enshrouded-startup-graphics.txt";
+/// Files of the game folder that matter for upscalers and are listed by name, size and time ([`upscaler_files`]).
+const UPSCALER_FILES_MAX: usize = 40;
 /// One Greeneye log or status file (Greeneye Loader's loader.log, a Greeneye mod's own log in its folder).
 pub const GREENEYE_LOG_MAX: u64 = 64 * 1024;
 /// Greeneye mod folders whose own log and status files are read, and files read in each.
@@ -954,7 +974,7 @@ pub struct Finding {
     /// `mod-failed`, `hosted-mods`, `hosted-off`, `crash`, `profile-invalid`, `newer-mods`, `mod-built-for-older-game`, `no-game`,
     /// `sf-startup-failed`, `sf-startup-skipped`,
     /// `sf-mod-bundled-newer`, `ioring-kiln-content`, `server-usergroups-capital-keys`, `auto-loot-double`,
-    /// `optiscaler`, `install-blocked`; from the launcher ([`ReportInput::findings`]): `webkit-sandbox`, `launcher-files-missing`,
+    /// `optiscaler`, `optiscaler-twice`, `install-blocked`; from the launcher ([`ReportInput::findings`]): `webkit-sandbox`, `launcher-files-missing`,
     /// `server-kiln-silent` (since 0.2.0-dev.32.17: a local server runs without the Kiln in its folder, server::run::kiln_silent_finding).
     pub id: String,
     pub level: Level,
@@ -1093,6 +1113,8 @@ pub fn file_kind(path: &str) -> (FileGroup, &'static str) {
         "game/kiln/logs/greeneye-loader.log" => return (Kiln, "greeneye-bridge"),
         // (0.2.0-dev.32.24) the game's own log: support needs it, as the launcher's game-start.log
         "game/enshrouded.log" | "game/logs/enshrouded_server.log" => return (Kiln, "game-log"),
+        // (support-report-gfx) the start of the client's log, its graphics lines only
+        STARTUP_GRAPHICS_FILE => return (Kiln, "game-graphics"),
         "game/kiln/profile.json" => return (Settings, "profile"),
         "game/kiln/chain.ini" | "game/dinput8-chain.ini" => return (Settings, "chain"),
         "game/kiln/kiln.json" => return (Settings, "kiln-json"),
@@ -1354,6 +1376,9 @@ struct GameLog {
 
 struct GameLogContent {
     text: String,
+    /// (support-report-gfx) The start of the client's log: its first [`GAME_LOG_HEAD_MAX`] bytes, whole lines only (empty
+    /// for a server's log). The scan window above reaches only its last [`GAME_LOG_SCAN_MAX`] bytes.
+    head: String,
     report_tail: String,
     truncated: bool,
     modified: Option<SystemTime>,
@@ -1441,6 +1466,14 @@ fn read_game_log(game: &Path, name: &str) -> std::result::Result<Option<GameLogC
     if !m.is_file() {
         return Err("not a file".into());
     }
+    // the client's startup lines (STARTUP_GRAPHICS_FILE), from the same handle and the same sampled length as the tail
+    let head = if name == GAME_LOGS[0] {
+        let mut b = Vec::new();
+        (&mut f).take(m.len().min(GAME_LOG_HEAD_MAX)).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        game_log_text(&b, false)
+    } else {
+        String::new()
+    };
     let start = m.len().saturating_sub(GAME_LOG_SCAN_MAX);
     f.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
@@ -1448,10 +1481,91 @@ fn read_game_log(game: &Path, name: &str) -> std::result::Result<Option<GameLogC
     let report_start = bytes.len().saturating_sub(GAME_LOG_MAX as usize);
     Ok(Some(GameLogContent {
         text: game_log_text(&bytes, start > 0),
+        head,
         report_tail: game_log_text(&bytes[report_start..], start > 0 || report_start > 0),
         truncated: start > 0 || report_start > 0,
         modified: m.modified().ok(),
     }))
+}
+
+/// `[I 00:00:28,936] [graphics] text` is `("graphics", "text")`; a line without the level and time group in front
+/// (`[graphics] text`) too. None: a line that does not start with a tag.
+fn log_tag(line: &str) -> Option<(&str, &str)> {
+    fn bracket(s: &str) -> Option<(&str, &str)> {
+        let s = s.strip_prefix('[')?;
+        let end = s.find(']')?;
+        Some((&s[..end], s[end + 1..].trim_start()))
+    }
+    // "I 00:00:28,936": one level letter and a time
+    fn stamp(g: &str) -> bool {
+        let mut p = g.split(' ');
+        matches!((p.next(), p.next(), p.next()), (Some(l), Some(t), None)
+            if l.len() == 1 && l.bytes().all(|b| b.is_ascii_alphabetic())
+                && !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit() || matches!(b, b':' | b',' | b'.')))
+    }
+    let (first, rest) = bracket(line)?;
+    if stamp(first) { bracket(rest) } else { Some((first, rest)) }
+}
+
+/// What the game prints in its startup graphics lines by the hundred: the Vulkan layers, instance and device extensions
+/// it found, the bullets of the device's features, each memory type, and (later) every device memory it creates or frees.
+/// None of them says what the GPU is or what the game decided about it.
+fn startup_graphics_chatter(tag: &str, msg: &str) -> bool {
+    const ANY: [&str; 5] = ["created device memory", "freed device memory", "prio:", "Vulkan Memory Type #", "Allocated bindless descriptor range"];
+    ANY.iter().any(|p| msg.starts_with(p))
+        || (tag.eq_ignore_ascii_case("vulkan") && (msg.starts_with("- ") || msg.starts_with("Found vulkan ") || msg.starts_with("VkPhysicalDevice")))
+}
+
+/// A line that names an upscaler or the library behind DLSS (the game's verdicts: "Skipping DLSS on non-Nvidia GPU",
+/// "DLSS is not supported on this GPU!!", "XeSS ...", "Required DLSS instance extension [ ... ] is not supported").
+fn names_upscaler(msg: &str) -> bool {
+    let low = msg.to_ascii_lowercase();
+    ["dlss", "xess", "fsr", "ngx", "mfsr", "upscal"].iter().any(|k| low.contains(k))
+}
+
+/// [`startup_graphics`]: the lines, how many, and what was left out.
+#[derive(Debug, Default)]
+struct StartupGraphics {
+    text: String,
+    kept: usize,
+    /// Lines of the lists of [`startup_graphics_chatter`].
+    chatter: usize,
+    /// Other lines past the limits (lines, bytes, or longer than [`STARTUP_GRAPHICS_LINE_MAX`]).
+    over: usize,
+}
+
+/// (support-report-gfx) The `[graphics]`, `[render]` and `[vulkan]` lines at the start of the game's log, the first
+/// [`STARTUP_GRAPHICS_LINES`] of them without the lists of [`startup_graphics_chatter`] and within [`STARTUP_GRAPHICS_MAX`]
+/// bytes. After those, [`STARTUP_GRAPHICS_UPSCALER_EXTRA`] more lines that name an upscaler ([`names_upscaler`]), so a
+/// verdict printed after the device's own lines is not lost. Whole lines only: a line is kept as it is or left out, since a
+/// cut path could be one the redaction does not know. `head` is [`GameLogContent::head`].
+fn startup_graphics(head: &str) -> StartupGraphics {
+    let head = head.strip_prefix('\u{feff}').unwrap_or(head);
+    let mut out = StartupGraphics::default();
+    let (mut plain, mut upscaler) = (0, 0);
+    for line in head.lines() {
+        let Some((tag, msg)) = log_tag(line) else { continue };
+        if !["graphics", "render", "vulkan"].iter().any(|t| tag.eq_ignore_ascii_case(t)) {
+            continue;
+        }
+        if startup_graphics_chatter(tag, msg) {
+            out.chatter += 1;
+            continue;
+        }
+        let fits = line.len() <= STARTUP_GRAPHICS_LINE_MAX && out.text.len() + line.len() < STARTUP_GRAPHICS_MAX;
+        if fits && plain < STARTUP_GRAPHICS_LINES {
+            plain += 1;
+        } else if fits && upscaler < STARTUP_GRAPHICS_UPSCALER_EXTRA && names_upscaler(msg) {
+            upscaler += 1;
+        } else {
+            out.over += 1;
+            continue;
+        }
+        out.text.push_str(line);
+        out.text.push('\n');
+        out.kept += 1;
+    }
+    out
 }
 
 /// The first `max` bytes of a file; (bytes, cut).
@@ -1520,6 +1634,44 @@ fn listing(root: &Path, prefix: &str, depth: usize, out: &mut Vec<String>, skip:
             }
         }
     }
+}
+
+/// (support-report-gfx) A file name that matters for upscalers: NVIDIA's nvapi64.dll, fakenvapi's two files, nvngx.dll (the
+/// DLSS loader another tool left; the game's own `nvngx_dlss.dll` is not one) and the backups other tools make of the
+/// DLLs they replace: `*.dll.b` (Decky Framegen's `fgmod.sh`), `*.orig.dll`. Names match in any case.
+fn is_upscaler_file(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    ["nvapi64.dll", "fakenvapi.dll", "fakenvapi.ini", "nvngx.dll", "_nvngx.dll"].contains(&low.as_str())
+        || low.ends_with(".dll.b")
+        || low.ends_with(".orig.dll")
+}
+
+/// The files of the game folder's top level that [`is_upscaler_file`] names, as `<type> <size> <modified> <name>` lines
+/// ([`listing`]'s form: names, sizes and times, never contents), the first [`UPSCALER_FILES_MAX`] by name, and how many
+/// more there are. A folder of such a name is none; a link is listed, never followed.
+fn upscaler_files(game: &Path) -> (Vec<String>, usize) {
+    let mut found: Vec<(String, std::fs::Metadata)> = std::fs::read_dir(game)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let md = std::fs::symlink_metadata(e.path()).ok()?;
+            (is_upscaler_file(&name) && (md.is_file() || md.file_type().is_symlink())).then_some((name, md))
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let more = found.len().saturating_sub(UPSCALER_FILES_MAX);
+    let lines = found
+        .into_iter()
+        .take(UPSCALER_FILES_MAX)
+        .map(|(name, md)| {
+            let when = md.modified().map(crate::util::fmt_utc).unwrap_or_else(|_| "-".into());
+            let (kind, size) = if md.file_type().is_symlink() { ("l", "-".to_string()) } else { ("f", md.len().to_string()) };
+            format!("{kind}  {size:>10}  {when}  {name}")
+        })
+        .collect();
+    (lines, more)
 }
 
 /// What a proxy DLL is, for a person: `Kiln 0.2.0-dev.21`, `EML (Enshrouded Mod Loader) (text eml_log_file_path)`.
@@ -1804,6 +1956,25 @@ impl Ctx<'_> {
         }
     }
 
+    /// (support-report-gfx) The client's startup graphics lines ([`startup_graphics`]) as [`STARTUP_GRAPHICS_FILE`], with a
+    /// first line that says what they are and what was left out; redacted as every file. No file without such a line.
+    fn add_startup_graphics(&mut self, log: &GameLog) {
+        let Ok(Some(t)) = &log.content else { return };
+        let g = startup_graphics(&t.head);
+        if g.kept == 0 {
+            return;
+        }
+        let mut left = format!("{} lines of the lists of extensions, features and memory", g.chatter);
+        if g.over > 0 {
+            let _ = write!(left, ", {} more lines over the limit", g.over);
+        }
+        let note = format!(
+            "The game's startup graphics lines: the first {} [graphics], [render] and [vulkan] lines of {} (read from its first {}; {left} left out). \
+             The end of the log is in game/{}.",
+            g.kept, log.name, crate::util::human_size(GAME_LOG_HEAD_MAX), log.name);
+        self.add_text(STARTUP_GRAPHICS_FILE, &g.text, Some(&note));
+    }
+
     /// A JSON or INI game file, redacted (JSON field by field when it parses).
     fn add_file(&mut self, r: &str) {
         let Some(game) = self.game else { return };
@@ -2065,6 +2236,30 @@ pub fn build(input: &ReportInput) -> Report {
         };
         cx.add_file(&on_disk("OptiScaler.ini"));
         cx.add_tail(&on_disk("OptiScaler.log"), SMALL_LOG_MAX);
+    }
+    // (support-report-gfx) OptiScaler under more than one name (report somamint-1207: dxgi.dll and version.dll, both loaded):
+    // the finding above names the first; this one names every file
+    let copies = crate::engines::optiscalers_in(&game);
+    if copies.len() > 1 {
+        cx.find("optiscaler-twice", Level::Warning, format!(
+            "OptiScaler is installed more than once in the game folder: {}. More than one copy can run at the same time, and they work against \
+             each other (each hooks the same graphics calls). Keep one copy and remove the others.", copies.join(", ")));
+    }
+    // (support-report-gfx) the files that decide what an upscaler sees, by name, size and time only (a dedicated server draws
+    // nothing: not listed there)
+    if facts.side != Some("server") {
+        let (lines, more) = upscaler_files(&game);
+        if lines.is_empty() {
+            let _ = writeln!(k, "Upscaler files: none found (nvapi64.dll, fakenvapi.dll and .ini, nvngx.dll, *.dll.b and *.orig.dll backups)");
+        } else {
+            let _ = writeln!(k, "Upscaler files in the game folder (type, size, modified, name; no contents):");
+            for l in &lines {
+                let _ = writeln!(k, "  {l}");
+            }
+            if more > 0 {
+                let _ = writeln!(k, "  ... and {more} more");
+            }
+        }
     }
     match crate::chain::read_raw(&game) {
         Ok(t) if t.trim().is_empty() => {
@@ -3285,6 +3480,7 @@ const ALLOCATOR_FATAL: &str = "No allocator set in BaseDynamicArray";
 fn check_game_logs(cx: &mut Ctx, ls: &mut String, game: &Path, logs: &[GameLog; 2]) {
     for log in logs {
         cx.add_game_log(log);
+        cx.add_startup_graphics(log);
     }
     let pass = (!crate::sfi_routing::route_of(game).interpreter()).then(|| crate::sf_startup::applied(game)).flatten();
     for log in logs {
