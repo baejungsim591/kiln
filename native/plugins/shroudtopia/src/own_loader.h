@@ -58,11 +58,12 @@ inline std::string own_loader_in_process(const std::filesystem::path& game) {
         if (kcompat::kiln_own_module(modules[i], file)) continue;  // Kiln's proxy and plugins name every engine
         // A file named shroudtopia.dll is the loader by its text, not its name: the RU voice mod ships a shroudtopia.dll of
         // its own (kiln#201: F3, a SoundStart hook) whose text names none of the three. A mod exporting CreateModInstance is not.
+        // A file whose text cannot be read is taken by its name, as before: unread is not proof it is some other mod's.
         if (kcompat::lower(kcompat::path_utf8(file.filename())) == "shroudtopia.dll" &&
             !kcompat::pe_exports_name(file, "CreateModInstance")) {
             std::string d;
-            kcompat::read_file(p, &d);
-            if (names_shroudtopia(d, true)) return "Shroudtopia's loader is loaded (" + kcompat::to_utf8(p) + ")";
+            if (!kcompat::read_file(p, &d) || names_shroudtopia(d, true))
+                return "Shroudtopia's loader is loaded (" + kcompat::to_utf8(p) + ")";
             continue;  // below, only text naming Shroudtopia or Shroudweave counts: none of it here
         }
         std::error_code ec;
