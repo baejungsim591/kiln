@@ -5883,6 +5883,13 @@
           "gamePending": true
         },
         {
+          "title": "\"What's new\" after mod updates",
+          "text": "When a Kiln mod you have updates and its author wrote notes for the new version, the main menu shows them once, in one window for all the mods that updated. Every mod's notes are also on its Mods page under WHAT'S NEW, and you can turn the window off in Kiln settings (\"Mod changelogs\"). Mods only have notes once their authors add them.",
+          "area": "launcher",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
           "title": "Keys page: a draggable scroll bar and search",
           "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR). A dialog that opens over a list's scroll bar no longer scrolls the list behind it when you click the dialog.",
           "area": "launcher",
