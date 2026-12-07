@@ -24,7 +24,7 @@ import { sk } from "./serverApi";
 import { entryKey, installEntries, liveNeed, needStop, offerDefault, packSections, planGroups, profileOffers, type ProfileOffer } from "./serverAddMods";
 import { SERVER_MOD_FILE_FILTERS } from "../../shell/modFiles";
 import { ModIcon } from "../../shell/modIcons";
-import { addAsk, askEmpty } from "./serverModsModel";
+import { addAsk, askEmpty, joinHint, joinText, joinTitle } from "./serverModsModel";
 
 const modalOpen = () => typeof document !== "undefined" && !!document.querySelector('[role="dialog"][aria-modal="true"]');
 
@@ -167,7 +167,7 @@ export function PlanRow({ item }: { item: ServerAddItem }) {
         {item.to && <span className="k-mono k-srv-add-to">{"→ "}{item.to}</span>}
         {item.reason && <span className="k-hint k-tone-err">{item.reason}</span>}
         {lines.length > 0 && <span className="k-hint">{lines.join(" ")}</span>}
-        {chars && <span className="k-hint k-tone-warn" data-warn="characters"><b>{t("servers.mods.ask.charsTitle", { name: item.name })}</b> {chars} {t("servers.mods.ask.charsText")}</span>}
+        {chars && <span className="k-hint k-tone-warn" data-warn="characters"><b>{joinTitle(t, item.name, item.effects?.changesWorldOnly)}</b> {joinText(chars, item.effects?.changesCharactersIn)} {joinHint(t, item.effects?.changesWorldOnly)}</span>}
       </div>
     </li>
   );
@@ -321,7 +321,9 @@ export function ServerAddDialog({ id, name, paths, onClose }: { id: string; name
             )}
             {plan.items.length > 0 && !entries.length && <span className="k-hint">{t("servers.addMods.nothing")}</span>}
             {packs.map((p) => <PackSection key={p.pack.file + p.pack.name} section={p} />)}
-            {asks.changesCharacters.length > 0 && <Banner tone="warn" title={t("servers.addMods.charsTitle")}>{t("servers.addMods.charsText", { names: asks.changesCharacters.map((c) => c.name).join(", ") })}</Banner>}
+            {asks.changesCharacters.length > 0 && (asks.changesCharacters.every((c) => c.world)
+              ? <Banner tone="warn" title={t("servers.addMods.worldTitle")}>{t("servers.addMods.worldText", { names: asks.changesCharacters.map((c) => c.name).join(", ") })}</Banner>
+              : <Banner tone="warn" title={t("servers.addMods.charsTitle")}>{t("servers.addMods.charsText", { names: asks.changesCharacters.map((c) => c.name).join(", ") })}</Banner>)}
             {asks.byHand.length > 0 && <span className="k-hint">{t("servers.mods.ask.byHandAdd", { names: asks.byHand.join(", ") })}</span>}
             {need === "stop" && <Banner tone="warn" title={t("servers.addMods.stopTitle")}>{t("servers.addMods.stopText", { names: stopFor.map((i) => i.name).join(", ") })}</Banner>}
             {need === "restart" && <Banner tone="info" title={t("servers.addMods.runningTitle")}>{t("servers.addMods.restartText")}</Banner>}

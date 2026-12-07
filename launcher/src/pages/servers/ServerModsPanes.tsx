@@ -25,7 +25,7 @@ import { ModIcon } from "../../shell/modIcons";
 import { Banner, Button, EmptyState, Menu, Modal, Skeleton, Toggle, WellInput, errorText, fmtAgo, shortHash, type MenuItem } from "../../ui";
 import { useT } from "../../i18n";
 import {
-  addDefault, addKey, entryKey, matchChoice, matchDefaults, refOf, removalDefault, removalKey, type LibraryRow, type ModsAsk,
+  addDefault, addKey, entryKey, joinHint, joinText, joinTitle, matchChoice, matchDefaults, refOf, removalDefault, removalKey, type LibraryRow, type ModsAsk,
 } from "./serverModsModel";
 
 // ---------------------------------------------------------------- the drag
@@ -116,8 +116,10 @@ export function PaneDrop({ at, pane, text }: { at: DragAt | null; pane: PaneName
 
 // ---------------------------------------------------------------- effects
 
-/** A mod's warnings as small badges: it changes skill costs, it changes characters when players join. */
-export function EffectBadges({ skillCosts, changesCharacters }: { skillCosts?: string[] | null; changesCharacters?: string | null }) {
+/** A mod's warnings as small badges: it changes skill costs, it changes characters (or the world) when players join. */
+export function EffectBadges({ skillCosts, changesCharacters, changesCharactersIn, world }: {
+  skillCosts?: string[] | null; changesCharacters?: string | null; changesCharactersIn?: Record<string, string> | null; world?: boolean | null;
+}) {
   const t = useT();
   return (
     <>
@@ -127,8 +129,8 @@ export function EffectBadges({ skillCosts, changesCharacters }: { skillCosts?: s
         </span>
       )}
       {!!changesCharacters && (
-        <span className="k-badge k-tone-warn k-effect" title={changesCharacters} data-effect="characters">
-          <UserRoundCog size={12} aria-hidden />{t("servers.mods.changesCharacters")}
+        <span className="k-badge k-tone-warn k-effect" title={joinText(changesCharacters, changesCharactersIn)} data-effect={world ? "world" : "characters"}>
+          <UserRoundCog size={12} aria-hidden />{world ? t("servers.mods.changesWorld") : t("servers.mods.changesCharacters")}
         </span>
       )}
     </>
@@ -193,10 +195,10 @@ export function AskHost() {
           </Banner>
         ))}
         {chars.map((c) => (
-          <Banner key={c.id} tone="warn" title={t("servers.mods.ask.charsTitle", { name: c.name })}>
+          <Banner key={c.id} tone="warn" title={joinTitle(t, c.name, c.world)}>
             <span className="k-stack" style={{ gap: 4 }}>
-              <span>{c.what}</span>
-              <span className="k-hint">{t("servers.mods.ask.charsText")}</span>
+              <span>{joinText(c.what, c.whatIn)}</span>
+              <span className="k-hint">{joinHint(t, c.world)}</span>
             </span>
           </Banner>
         ))}
@@ -448,7 +450,7 @@ function MatchAddRow({ item, on, onTick }: { item: ServerAddItem; on: boolean; o
         {chars && (
           <div className="k-match-warn" role="note" data-warn="characters">
             <AlertTriangle size={14} aria-hidden />
-            <span><b>{t("servers.mods.ask.charsTitle", { name: item.name })}</b> {chars} {t("servers.mods.ask.charsText")}</span>
+            <span><b>{joinTitle(t, item.name, item.effects?.changesWorldOnly)}</b> {joinText(chars, item.effects?.changesCharactersIn)} {joinHint(t, item.effects?.changesWorldOnly)}</span>
           </div>
         )}
       </div>

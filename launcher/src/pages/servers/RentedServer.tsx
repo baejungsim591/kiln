@@ -20,7 +20,7 @@ import { qk, useLibrary } from "../../api/hooks";
 import { Badge, Banner, Button, Card, ConfirmDanger, EmptyState, Field, IconButton, Menu, Modal, Skeleton, TextInput, Toggle, fmtBytes, pickPaths, runTask, toast, type MenuItem } from "../../ui";
 import { AskHost, DragChip, EffectBadges, LibraryPane, MatchDialog, PaneDrop, VersionDialog, askFirst, useModDrag, type DragLoad, type PaneName } from "./ServerModsPanes";
 import {
-  addAsk, askEmpty, askOf, entryKey, entryOf, isAdmin, libraryRows, modKey, modName, modPath, refOf, removalAsk, targetOf, updateChoices, type LibraryRow,
+  addAsk, askEmpty, askOf, entryKey, entryOf, isAdmin, joinAsk, libraryRows, modKey, modName, modPath, refOf, removalAsk, targetOf, updateChoices, type LibraryRow,
 } from "./serverModsModel";
 import { copyText } from "./ServerFolder";
 import { useT } from "../../i18n";
@@ -293,7 +293,7 @@ export default function RentedServer({ id }: { id: string }) {
       options.skillCosts = true;
     }
     if (on && m.effects?.changesCharacters) {
-      const a = await askFirst({ what: "on", server: name, ask: { byHand: [], skillCosts: [], changesCharacters: [{ id: m.id, name: modName(m), what: m.effects.changesCharacters }] }, others: 0 });
+      const a = await askFirst({ what: "on", server: name, ask: { byHand: [], skillCosts: [], changesCharacters: [joinAsk(m.id, modName(m), m.effects)] }, others: 0 });
       if (a !== "yes") return;
       options.changesCharacters = true;
     }
@@ -407,7 +407,7 @@ export default function RentedServer({ id }: { id: string }) {
                               <Toggle checked={m.enabled} disabled={busy || (admin && m.enabled)} aria-label={t("servers.rented.mods.switch", { name: m.id })}
                                 onChange={(on) => void switchOne(m, on)} />
                               <span><strong>{m.id}</strong> {m.version ?? ""} <span className="k-hint">{m.source ? t("servers.rented.mods.synced") : t("servers.rented.mods.byHand")}</span>{" "}
-                                <EffectBadges skillCosts={m.effects?.skillCosts} changesCharacters={m.effects?.changesCharacters} /></span>
+                                <EffectBadges skillCosts={m.effects?.skillCosts} changesCharacters={m.effects?.changesCharacters} changesCharactersIn={m.effects?.changesCharactersIn} world={m.effects?.changesWorldOnly} /></span>
                               <span className="k-spacer" />
                               <Button size="s" variant="ghost" onClick={() => setRemoveMod(m.folder)} disabled={busy || admin} data-testid={`rented-remove-${m.folder}`}>{t("common.remove")}</Button>
                               <Menu label={t("servers.mods.moreFor", { name: modName(m) })} icon={<MoreHorizontal />} size="s" items={menuFor(m)} />

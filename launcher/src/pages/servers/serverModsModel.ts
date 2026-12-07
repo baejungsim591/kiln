@@ -2,7 +2,9 @@
 // manage them", 0.2.0-dev.32.25): what the Library pane says of each entry against the server's mods, where a server mod
 // is, what the backend asks before a change (consent_required's detail), and what "Match a profile" starts ticked.
 // Pure, for the unit tests (unit/server-mods-panes.test.ts); the panes are ServerModsPanes.tsx.
-import type { LibraryEntry, LibraryRef, LibraryVersion, MatchPlan, MatchRemoval, ModKind, ServerAddItem, ServerMod, ServerModTarget } from "../../api/commands";
+import type { LibraryEntry, LibraryRef, LibraryVersion, MatchPlan, MatchRemoval, ModEffects, ModKind, ServerAddItem, ServerMod, ServerModTarget } from "../../api/commands";
+import { currentLanguage, lookupOrder, type TFunction } from "../../i18n";
+import { normalizeTag } from "../../i18n/format";
 import { defaultVersion } from "../../shell/mods";
 
 /** Kiln's own admin mod: it comes and goes with Kiln (the backend refuses to remove or switch it off). */
@@ -103,12 +105,46 @@ export function updateChoices(entry: LibraryEntry | null, m: Pick<ServerMod, "ve
   return (entry?.versions ?? []).map((v) => ({ version: v, current: m.source ? m.source.hash === v.hash : m.version === v.version }));
 }
 
+/** A mod that changes characters or the world when players join, as an ask names it: the mod's words (`what`, English),
+ *  its other languages (`whatIn`) and whether its manifest says the world, not characters (`world`). */
+export interface JoinAsk {
+  id: string;
+  name: string;
+  what: string;
+  whatIn?: Record<string, string> | null;
+  world?: boolean | null;
+}
+
+/** What a mod says it does when players join, in the language shown (0.2.0-dev.32.26): its own text for that language
+ *  (as the launcher falls back: "pt-BR", then "pt"), else the English one. */
+export function joinText(what: string, whatIn?: Record<string, string> | null, language: string = currentLanguage()): string {
+  if (whatIn) {
+    const own = new Map(Object.entries(whatIn).map(([tag, text]) => [normalizeTag(tag), text]));
+    for (const tag of lookupOrder(language)) {
+      const hit = own.get(tag);
+      if (hit) return hit;
+    }
+  }
+  return what;
+}
+
+/** A mod's effects as the ask names it (kiln_manage::server::effects::ModEffects::ask_item's shape). */
+export const joinAsk = (id: string, name: string, fx: ModEffects): JoinAsk =>
+  ({ id, name, what: fx.changesCharacters ?? "", whatIn: fx.changesCharactersIn, world: fx.changesWorldOnly });
+
+/** The heading of the warning about a mod that changes characters, or only the world, when players join. */
+export const joinTitle = (t: TFunction, name: string, world?: boolean | null) =>
+  world ? t("servers.mods.ask.worldTitle", { name }) : t("servers.mods.ask.charsTitle", { name });
+/** The line under it. */
+export const joinHint = (t: TFunction, world?: boolean | null) =>
+  world ? t("servers.mods.ask.worldText") : t("servers.mods.ask.charsText");
+
 /** What the backend asked before a change (`consent_required`'s detail): copies put there by hand, mods that change
- *  skill costs (a removal), mods that change characters when players join (an add). Null: not such an ask. */
+ *  skill costs (a removal), mods that change characters or the world when players join (an add). Null: not such an ask. */
 export interface ModsAsk {
   byHand: string[];
   skillCosts: { id: string; name: string; where: string[] }[];
-  changesCharacters: { id: string; name: string; what: string }[];
+  changesCharacters: JoinAsk[];
 }
 export function askOf(e: unknown): ModsAsk | null {
   const k = e as { code?: string; detail?: { byHand?: unknown; skillCosts?: unknown; changesCharacters?: unknown } } | null;
@@ -137,7 +173,7 @@ export function addAsk(items: ServerAddItem[]): ModsAsk {
   return {
     byHand: go.filter((i) => i.byHand).map((i) => i.name),
     skillCosts: [],
-    changesCharacters: go.filter((i) => i.effects?.changesCharacters).map((i) => ({ id: i.entry.id, name: i.name, what: i.effects!.changesCharacters! })),
+    changesCharacters: go.filter((i) => i.effects?.changesCharacters).map((i) => joinAsk(i.entry.id, i.name, i.effects!)),
   };
 }
 

@@ -3291,6 +3291,7 @@
       "skillCosts": "Skill costs",
       "skillCostsWhere": "Changes skill costs in {where}",
       "changesCharacters": "Changes characters",
+      "changesWorld": "Changes the world",
       "dragMany": {
         "one": "{count} mod",
         "other": "{count} mods"
@@ -3441,6 +3442,8 @@
         "costsText": "Players whose talent trees rely on this mod's cheaper skills will have their whole tree reset by the game when they next join.",
         "charsTitle": "{name} changes characters when players join",
         "charsText": "It does this to each player's character when they next join this server.",
+        "worldTitle": "{name} changes the world when players join",
+        "worldText": "It does this to the world when players next join this server.",
         "byHandAdd": "Replaces the copy put there by hand ({names}): it goes into the launcher's backups, nothing is deleted.",
         "byHandRemove": "Put there by hand: {names}. It goes into the launcher's backups, nothing is deleted.",
         "removeNote": "Settings and data stay on the server. Undo puts the mod back."
@@ -3737,7 +3740,9 @@
       "byHand": "Replaces a copy put there by hand: it goes into the launcher's backups.",
       "alsoReplaces": "Also replaces {list} (into the launcher's backups).",
       "charsTitle": "Changes characters when players join",
-      "charsText": "{names}: changes every player's character at their next join (what it does is under its name above). Install only if your players agree."
+      "charsText": "{names}: changes every player's character at their next join (what it does is under its name above). Install only if your players agree.",
+      "worldTitle": "Changes the world when players join",
+      "worldText": "{names}: changes the world at the next player's join (what it does is under its name above). Install only if your players agree."
     },
     "rented": {
       "link": {

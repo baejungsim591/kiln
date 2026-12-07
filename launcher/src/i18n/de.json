@@ -2505,6 +2505,7 @@
       "skillCosts": "Fertigkeitskosten",
       "skillCostsWhere": "Ändert Fertigkeitskosten in {where}",
       "changesCharacters": "Ändert Charaktere",
+      "changesWorld": "Ändert die Welt",
       "dragMany": {
         "one": "{count} Mod",
         "other": "{count} Mods"
@@ -2655,6 +2656,8 @@
         "costsText": "Spielern, deren Talentbäume auf die günstigeren Fertigkeiten dieser Mod angewiesen sind, setzt das Spiel beim nächsten Beitreten den ganzen Baum zurück.",
         "charsTitle": "{name} ändert Charaktere, wenn Spieler beitreten",
         "charsText": "Das passiert mit dem Charakter jedes Spielers, wenn er diesem Server das nächste Mal beitritt.",
+        "worldTitle": "{name} ändert die Welt, wenn Spieler beitreten",
+        "worldText": "Das passiert mit der Welt, wenn Spieler diesem Server das nächste Mal beitreten.",
         "byHandAdd": "Ersetzt die von Hand abgelegte Kopie ({names}): Sie geht in die Sicherungen des Launchers, nichts wird gelöscht.",
         "byHandRemove": "Von Hand dort abgelegt: {names}. Sie geht in die Sicherungen des Launchers, nichts wird gelöscht.",
         "removeNote": "Einstellungen und Daten bleiben auf dem Server. Rückgängig legt die Mod zurück."
@@ -2774,7 +2777,9 @@
       "byHand": "Ersetzt eine von Hand abgelegte Kopie: Sie geht in die Sicherungen des Launchers.",
       "alsoReplaces": "Ersetzt auch {list} (in die Sicherungen des Launchers).",
       "charsTitle": "Ändert Charaktere, wenn Spieler beitreten",
-      "charsText": "{names}: ändert den Charakter jedes Spielers beim nächsten Beitreten (was genau, steht oben unter dem Namen). Installiere nur, wenn deine Spieler einverstanden sind."
+      "charsText": "{names}: ändert den Charakter jedes Spielers beim nächsten Beitreten (was genau, steht oben unter dem Namen). Installiere nur, wenn deine Spieler einverstanden sind.",
+      "worldTitle": "Ändert die Welt, wenn Spieler beitreten",
+      "worldText": "{names}: ändert die Welt beim nächsten Beitreten eines Spielers (was genau, steht oben unter dem Namen). Installiere nur, wenn deine Spieler einverstanden sind."
     },
     "rented": {
       "link": {

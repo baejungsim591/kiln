@@ -9,7 +9,7 @@ import * as api from "../api/commands";
 import type { GameId, PackServerInstallPlan, PackServerInstallResult, ServerExactOptions, Studio, StudioPublishResult, StudioVisibility } from "../api/commands";
 import { confirm } from "../admin/ui";
 import { AskHost, EffectBadges, askFirst } from "../pages/servers/ServerModsPanes";
-import { askOf } from "../pages/servers/serverModsModel";
+import { askOf, joinAsk } from "../pages/servers/serverModsModel";
 import { undoRemoval } from "../pages/servers/serverModsFlows";
 import { runFlow } from "../pages/servers/serverActions";
 import { stepStart, stepStop } from "../pages/servers/serverFlows";
@@ -224,7 +224,7 @@ function ServerPack({ studio: st, version, onClose }: { studio: Studio; version:
       const byHand = p.add.filter((i) => i.byHand);
       if (chars.length || byHand.length) {
         const a = await askFirst({ what: "add", server: target.name, others: 0, ask: { byHand: byHand.map((i) => i.name), skillCosts: [],
-          changesCharacters: chars.map((i) => ({ id: i.entry.id, name: i.name, what: i.effects?.changesCharacters ?? "" })) } });
+          changesCharacters: chars.map((i) => joinAsk(i.entry.id, i.name, i.effects ?? {})) } });
         if (a !== "yes") return;
         answers.changesCharacters = chars.length > 0;
         answers.replaceByHand = byHand.length > 0;
@@ -274,7 +274,7 @@ function ServerPack({ studio: st, version, onClose }: { studio: Studio; version:
           {p.add.length > 0 && (
             <div data-testid="studio-server-pack-on">
               <h4 className="kst-h3">{t("studio.serverPack.goesOn")}</h4>
-              <ul>{p.add.map((i) => <li key={i.entry.kind + ":" + i.entry.id}>{i.name} <span className="kst-dim">{i.entry.version}</span> <EffectBadges changesCharacters={i.effects?.changesCharacters} /></li>)}</ul>
+              <ul>{p.add.map((i) => <li key={i.entry.kind + ":" + i.entry.id}>{i.name} <span className="kst-dim">{i.entry.version}</span> <EffectBadges changesCharacters={i.effects?.changesCharacters} changesCharactersIn={i.effects?.changesCharactersIn} world={i.effects?.changesWorldOnly} /></li>)}</ul>
             </div>
           )}
           {p.remove.length > 0 && (
