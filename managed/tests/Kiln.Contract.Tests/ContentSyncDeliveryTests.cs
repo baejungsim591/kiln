@@ -1245,6 +1245,24 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
     }
 
     [Fact]
+    public void The_first_report_waits_a_second_after_the_final_answer_for_a_lacking_set_made_with_what_it_applied()
+    {
+        JoinedAnswering();          // answered at this time: the set the native side has may be older than what that answer applied
+        _missingIds = [0x0badf00d, 0xd115f667];
+        ContentSync.MissingTick();
+        Later(0.5);
+        ContentSync.MissingTick();
+        Assert.Empty(Reports());    // not yet: kiln-content makes its set at most once a second
+        _missingState = Answering(2);
+        _missingIds = [0xd115f667];  // made again after the registry took the definitions: one of the two is there now
+        Later(0.6);
+        ContentSync.MissingTick();
+        _loop.Pump();
+        var report = Assert.Single(Reports());
+        Assert.Equal(new uint[] { 0xd115f667 }, report.Ids);
+    }
+
+    [Fact]
     public void A_report_is_made_when_the_native_state_changed_and_at_most_once_a_second()
     {
         JoinedAnswering();

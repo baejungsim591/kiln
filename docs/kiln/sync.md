@@ -154,8 +154,9 @@ Status for displays: `ContentSync.Status` (client: state, fields, bytes), `Conte
       server tick got nothing).
     - A client that shows the items it lacks as "Missing mod item" tells the server which (message 3 on `kiln:content`,
       `MissingItemsMsg`: flags answering/overflow, the state id and at most 2048 sorted ids), only to a server whose WELCOME
-      has the handshake property `kiln.content.missing-items`, and only after this connection's first final answer (before
-      it every item the server defines is missing here, and the server would block them all). Once a second at most, and
+      has the handshake property `kiln.content.missing-items`, and only from a second after this connection's first final answer
+      (before it every item the server defines is missing here, and the server would block them all; the second lets
+      kiln-content make the set again with what that answer applied). Once a second at most, and
       only when the native state changed; a game that answers no unknown ids says so once. The server keeps the ids it has
       that are no game items, per connection, and takes at most 10 reports of a connection in 10 s (a client that sends
       more has its newest report taken when those 10 s are over; kiln.log says so once). The server's item index goes with the document (`@kilnItems`; the client

@@ -1515,7 +1515,14 @@ public static unsafe class ContentSync
     private static void Answer(AckMsg a)
     {
         lock (Lock) _lastAnswer = a;
-        if (a.Result is not (AckDeferred or 2)) _finalAnswerGiven = true;  // applied, failed or refused: MissingTick may report now
+        if (a.Result is not (AckDeferred or 2) && !_finalAnswerGiven)
+        {
+            // applied, failed or refused: MissingTick may report, a second from now. By then kiln-content's step (once a second, after
+            // the registry took this answer's definitions) has made the lacking set again: one made before would still count the ids
+            // the join asked for that this content then defined, and the server would refuse them for a moment.
+            _missingAt = Clock().AddSeconds(1);
+            _finalAnswerGiven = true;
+        }
         _channel?.SendToServer(a);
     }
 
