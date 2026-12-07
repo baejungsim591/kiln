@@ -16,10 +16,25 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
     private readonly Mods _list = new();
     private ulong _owner = 500;
 
+    // what kiln.content's status says: the world's registries are ready, and a re-application is queued for its next Pre
+    // (pack_mods with a changed list, pack_mod_reloaded: reload_pending)
+    private static bool _ready, _pending;
+    private static ulong _generation = 1;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int FakeStatus(ContentNative.Status* s)
+    {
+        s->Ready = (byte)(_ready ? 1 : 0);
+        s->ReloadPending = (byte)(_pending ? 1 : 0);
+        s->Generation = _generation;
+        return 0;
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int FakePackMods(NativeStr json)
     {
         Calls.Add("mods " + json);
+        _pending |= _ready;
         return 0;
     }
 
@@ -27,6 +42,7 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
     private static int FakeReloaded(NativeStr mod, NativeStr reason)
     {
         Calls.Add($"reloaded {mod}: {reason}");
+        _pending |= _ready;
         return 0;
     }
 
@@ -60,11 +76,13 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
     public ContentPackReloadTests()
     {
         Calls.Clear();
+        _ready = _pending = false;
         ModsBackend.Current = _list;
     }
 
     public override void Dispose()
     {
+        foreach (var m in _live.Values) m.Retire();  // their OnReady handlers go with them
         ModsBackend.Current = _mods;
         base.Dispose();
     }
@@ -74,6 +92,7 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
         var t = Alloc<ContentNative.Table>();
         var size = withReloaded ? (uint)sizeof(ContentNative.Table) : (uint)Marshal.OffsetOf<ContentNative.Table>(nameof(ContentNative.Table.PackModReloaded));
         t->Header = new ServiceHeader { Size = size, Version = 4 };
+        t->GetStatus = &FakeStatus;
         t->PackMods = &FakePackMods;
         t->LabelOwner = &FakeLabel;
         t->RevertOwner = &FakeRevert;
@@ -248,6 +267,102 @@ public sealed unsafe class ContentPackReloadTests : FakeTableTest
         Content.OnModReloaded(Reloaded("a", "1.0.0"));
         Content.SyncMods();
         Assert.Equal(["mods [\"a\",\"b\",\"c\"]"], Calls);  // pack_mods re-applies at the next Pre: a ReloadPacks now would be a second one
+    }
+
+    // fix-reload-onready (lab 32.25): a mod loaded again with no data packs, its Content.OnReady handler never ran until the next
+    // Content.ReloadPacks. The handler was posted to the next tick, which saw kiln.content's re-application queued (the reload
+    // it had just been told about) and left the handler to it; kiln.content's next Pre drops the queue without applying anything
+    // for a mod without packs, so no ready dispatch came.
+    [Fact]
+    public void A_reloaded_mod_without_data_packs_gets_its_OnReady_handler_after_kiln_content_looked()
+    {
+        var ran = StartReloadedMod();
+        Step();  // the mod's scheduled work: Kiln.Content tells kiln.content the mod was loaded again (a re-application is queued)
+        Assert.Equal(["reloaded lab: was reloaded (1.0.0 -> 1.0.1)"], Calls);
+        Assert.Empty(ran);
+        NativePre(applies: false);  // kiln.content's Pre: the mod has no packs, now or before: nothing is re-applied, no ready
+        Assert.Empty(ran);
+        Step();
+        Assert.Equal([false], ran);  // the handler ran, as for any mod loaded after the world
+        Step();
+        Step();
+        Assert.Equal([false], ran);  // once
+    }
+
+    [Fact]
+    public void A_reloaded_mod_with_data_packs_runs_its_OnReady_handler_once_in_the_re_application()
+    {
+        var ran = StartReloadedMod();
+        Step();
+        NativePre(applies: true);  // the mod has packs: they apply again, then every handler runs (Reload true)
+        Assert.Equal([true], ran);
+        Step();
+        Step();
+        Assert.Equal([true], ran);  // the scheduled check saw the re-application and left it at that
+    }
+
+    [Fact]
+    public void A_handler_a_re_application_already_ran_is_not_run_again_at_the_next_tick()
+    {
+        var ran = StartReloadedMod();
+        Content.SyncMods();  // Kiln.Content's own tick looked first: the reload is told, a re-application is queued
+        NativePre(applies: true);
+        Assert.Equal([true], ran);
+        Step();  // the scheduled work of OnReady: nothing queued now, but the dispatch has already run the handler
+        Assert.Equal([true], ran);
+    }
+
+    /// <summary>The registries are ready; <c>lab</c> (no data packs) is loaded again and registers an OnReady handler. Every
+    /// call of the handler is noted as its event's Reload.</summary>
+    private List<bool> StartReloadedMod()
+    {
+        Table(withReloaded: true);
+        _ready = true;
+        Load("lab", "1.0.0");
+        Publish("lab");
+        Content.SyncMods();
+        Calls.Clear();
+        _pending = false;
+        Load("lab", "1.0.1");  // `mod_reload lab`
+        Publish("lab");
+        var ran = new List<bool>();
+        HostAccess.Current = _live["lab"];  // OnLoad of the new load
+        Content.OnReady(e => ran.Add(e.Reload));
+        Content.OnModReloaded(Reloaded("lab", "1.0.1"));
+        return ran;
+    }
+
+    /// <summary>One step's scheduled mod work (what was queued before it began), as the host runs it.</summary>
+    private void Step()
+    {
+        var mod = _live["lab"];
+        Action[] work;
+        lock (mod.PendingLock)
+        {
+            work = mod.Pending.ToArray();
+            mod.Pending.Clear();
+        }
+        var previous = HostAccess.Current;
+        HostAccess.Current = mod;
+        try
+        {
+            foreach (var w in work) w();
+        }
+        finally
+        {
+            HostAccess.Current = previous;
+        }
+    }
+
+    /// <summary>kiln.content's Pre with a re-application queued: <paramref name="applies"/> false = the reloaded mod has no
+    /// packs, so it drops the queue and applies nothing (no ready callbacks); true = it applies and runs them.</summary>
+    private static void NativePre(bool applies)
+    {
+        var queued = _pending;
+        _pending = false;
+        if (!queued || !applies) return;
+        _generation++;
+        Content.Dispatch(_generation, reload: true);
     }
 
     private static ModReloadedEvent Reloaded(string id, string version, params string[] cascade) => new(id, version, true, cascade);

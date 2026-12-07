@@ -33,6 +33,7 @@ public static unsafe partial class Content
     internal static PackModLoads Loads = new();  // replaced by tests
     private static EventSubscription? _reloads;
     private static bool _syncSoon;
+    private static ulong _dispatches;  // ready dispatches so far (tick thread): a handler added before one has run in it
 
     internal static ContentNative.Table* T
     {
@@ -131,21 +132,29 @@ public static unsafe partial class Content
         var t = Require("Content.OnReady");
         Track(mod);
         lock (Lock) ReadyHandlers.Add((mod, handler));
-        if (Ready)
-        {
-            // Loaded after the world: first make sure this mod's own data packs are in (the mod list changed), then run
-            // the handler. When a pack re-application is queued, Dispatch calls the handler right after it.
-            mod.Scheduler.Post(() =>
-            {
-                SyncMods();
-                var st = Native();
-                if (st.ReloadPending != 0) return;
-                lock (Lock)
-                    if (!ReadyHandlers.Contains((mod, handler))) return;
-                handler(new ContentReadyEvent(st.Generation, false));
-            });
-        }
+        if (Ready) RunAtNextTick(mod, handler, _dispatches);
     }
+
+    /// <summary>Loaded after the world: first make sure this mod's own data packs are in (the mod list changed), then run the
+    /// handler. When a pack re-application is queued, Dispatch calls the handler right after it. That queue also holds a
+    /// mod loaded again that has no packs, which kiln.content drops at its next Pre without applying or dispatching anything:
+    /// the handler has not run then, so the check goes on at the next tick (<paramref name="seen"/>: the dispatches made
+    /// before the handler was added, as every later one ran it).</summary>
+    private static void RunAtNextTick(ModContext mod, Action<ContentReadyEvent> handler, ulong seen) =>
+        mod.Scheduler.Post(() =>
+        {
+            SyncMods();
+            if (_dispatches != seen) return;  // a re-application ran every handler, this one too
+            var st = Native();
+            if (st.ReloadPending != 0)
+            {
+                if (st.Ready != 0) RunAtNextTick(mod, handler, seen);  // not yet known whether Dispatch comes
+                return;
+            }
+            lock (Lock)
+                if (!ReadyHandlers.Contains((mod, handler))) return;
+            handler(new ContentReadyEvent(st.Generation, false));
+        });
 
     // ------------------------------------------------------------------------------------------- data packs ----
 
@@ -411,8 +420,9 @@ public static unsafe partial class Content
         }
     }
 
-    private static void Dispatch(ulong generation, bool reload)
+    internal static void Dispatch(ulong generation, bool reload)
     {
+        _dispatches++;
         MissingContent.OnReady(reload);  // placeholders for recorded items nobody defines, before the save is read
         (ModContext Mod, Action<ContentReadyEvent> Handler)[] handlers;
         lock (Lock) handlers = ReadyHandlers.ToArray();
