@@ -1210,6 +1210,50 @@ managed	Kiln.Abilities	Kiln.SpellTargetProfile.SpellTargetProfile(Kiln.SpellTarg
 managed	Kiln.Abilities	[KILNX001]static Kiln.Abilities.Natives.LabCounters.get -> (ulong SyncCalls, ulong SyncFaults, ulong SyncSlow, ulong DeadCalls, uint Inflight, ulong AttachEntered, ulong AttachSkipped, ulong TypedRefused, ulong TypedUnconnected)?	0.2.0-dev.29	0.2.4
 managed	Kiln.Abilities	[KILNX001]static Kiln.Abilities.Natives.LabLockBypass.get -> ulong?	0.2.0-dev.29	0.2.4
 managed	Kiln.Abilities	[KILNX001]static Kiln.Abilities.Natives.LabRetire.get -> (ulong Deferred, uint PendingCore, int PendingManaged, ulong Watchdog)?	0.2.0-dev.29	0.2.4
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.<Clone>$() -> Kiln.SpellAppliedEffect!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DamagePerTick.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DamagePerTick.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Deconstruct(out string! Id, out string! DisplayName, out Kiln.DisplayNameSource DisplayNameSource, out Kiln.SpellAppliedEffectKind Kind, out Kiln.PreviewValue Duration, out Kiln.PreviewValue TickInterval, out Kiln.PreviewValue DamagePerTick) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DisplayName.get -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DisplayName.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DisplayNameSource.get -> Kiln.DisplayNameSource	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.DisplayNameSource.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Duration.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Duration.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Equals(Kiln.SpellAppliedEffect? other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Id.get -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Id.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Kind.get -> Kiln.SpellAppliedEffectKind	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.Kind.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.SpellAppliedEffect(string! Id, string! DisplayName, Kiln.DisplayNameSource DisplayNameSource, Kiln.SpellAppliedEffectKind Kind, Kiln.PreviewValue Duration, Kiln.PreviewValue TickInterval, Kiln.PreviewValue DamagePerTick) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.TickInterval.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffect.TickInterval.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffectKind	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffectKind.Buff = 2 -> Kiln.SpellAppliedEffectKind	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffectKind.Debuff = 1 -> Kiln.SpellAppliedEffectKind	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellAppliedEffectKind.Periodic = 0 -> Kiln.SpellAppliedEffectKind	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.Applied.get -> System.Collections.Generic.IReadOnlyList<Kiln.SpellAppliedEffect!>!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.Applied.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.ChargeTime.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.ChargeTime.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.CritDamageMax.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.CritDamageMax.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.DamagePerSecond.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.DamagePerSecond.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.FireTime.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.FireTime.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.Hit.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.Hit.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.HitMax.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.HitMax.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.HitsPerCast.get -> Kiln.PreviewValue	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]Kiln.SpellCombatPreview.HitsPerCast.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]override Kiln.SpellAppliedEffect.Equals(object? obj) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]override Kiln.SpellAppliedEffect.GetHashCode() -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]override Kiln.SpellAppliedEffect.ToString() -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]static Kiln.SpellAppliedEffect.operator !=(Kiln.SpellAppliedEffect? left, Kiln.SpellAppliedEffect? right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Abilities	[KILNX034]static Kiln.SpellAppliedEffect.operator ==(Kiln.SpellAppliedEffect? left, Kiln.SpellAppliedEffect? right) -> bool	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Abilities	const Kiln.Gems.CraftCapability = "gems.craft" -> string!	0.2.0-dev.29.11	0.2.5
 managed	Kiln.Abilities	const Kiln.Gems.PayersCapability = "gems.payers" -> string!	0.2.0-dev.29.15	0.2.7
 managed	Kiln.Abilities	const Kiln.Gems.SocketsCapability = "gems.sockets" -> string!	0.2.0-dev.29.11	0.2.5
@@ -22727,6 +22771,9 @@ managed	Kiln.Map	Kiln.MapFogMask.Texels.get -> System.ReadOnlySpan<byte>	0.2.0-d
 managed	Kiln.Map	Kiln.MapFogMask.ValueAt(Kiln.WorldPosition position) -> byte	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapFogMask.Width.get -> int	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapFogMask.this[int column, int row].get -> byte	0.2.0-dev.32.13	0.2.41
+managed	Kiln.Map	Kiln.MapFogPlacement	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapFogPlacement.AboveFog = 1 -> Kiln.MapFogPlacement	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapFogPlacement.BelowFog = 0 -> Kiln.MapFogPlacement	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	Kiln.MapFogRefusal	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapFogRefusal.None = 0 -> Kiln.MapFogRefusal	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	Kiln.MapFogRefusal.NotInWorld = 2 -> Kiln.MapFogRefusal	0.2.0-dev.32.13	0.2.41
@@ -22814,6 +22861,62 @@ managed	Kiln.Map	Kiln.MapGameMenuOpening.Cancel() -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapGameMenuOpening.Cancelled.get -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapGameMenuOpening.CancelledBy.get -> string?	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapGameMenuOpening.Click.get -> Kiln.MapClick!	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	Kiln.MapLayer	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.ClearLayer() -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.DisplayName.get -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.DisplayName.set -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Dispose() -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Fog.get -> Kiln.MapFogPlacement	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Fog.set -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.IsDisposed.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Opacity.get -> float	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Opacity.set -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.ReleaseTile(ulong key) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.SortOrder.get -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.SortOrder.set -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Stats.get -> Kiln.MapLayerStats!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Supply(ulong generation, ulong key, int width, int height, System.ReadOnlySpan<byte> rgba8, int stride = 0) -> Kiln.MapSupplyResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Visible.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayer.Visible.set -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerDrawHandler	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.DrawTile(ulong key, Kiln.MapWorldBounds bounds) -> Kiln.MapTileResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.Generation.get -> ulong	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.InMenuTab.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.Layer.get -> Kiln.MapLayer!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.PixelsPerMetre.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.View.get -> Kiln.MapView!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerFrame.VisibleWorld.get -> Kiln.MapWorldBounds	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.<Clone>$() -> Kiln.MapLayerOptions!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Deconstruct(out string! DisplayName) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.DisplayName.get -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.DisplayName.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Equals(Kiln.MapLayerOptions? other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Fog.get -> Kiln.MapFogPlacement	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Fog.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.MapLayerOptions(string! DisplayName) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Opacity.get -> float	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Opacity.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.SortOrder.get -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.SortOrder.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Visible.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerOptions.Visible.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.<Clone>$() -> Kiln.MapLayerStats!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Deconstruct(out int Tiles, out int Pending, out long GpuBytes, out long Uploaded, out long Evicted) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Equals(Kiln.MapLayerStats? other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Evicted.get -> long	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Evicted.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.GpuBytes.get -> long	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.GpuBytes.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.MapLayerStats(int Tiles, int Pending, long GpuBytes, long Uploaded, long Evicted) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Pending.get -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Pending.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Tiles.get -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Tiles.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Uploaded.get -> long	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapLayerStats.Uploaded.init -> void	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	Kiln.MapMarkerKind	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapMarkerKind.Kiln = 0 -> Kiln.MapMarkerKind	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapMarkerRef	0.2.0-dev.32	0.2.33
@@ -22970,6 +23073,36 @@ managed	Kiln.Map	Kiln.MapState.ZoomStep.get -> int?	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	Kiln.MapState.ZoomStep.init -> void	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	Kiln.MapState.ZoomStepCount.get -> int?	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	Kiln.MapState.ZoomStepCount.init -> void	0.2.0-dev.32.11	0.2.39
+managed	Kiln.Map	Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.BadKey = 7 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.BadSize = 1 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.BadStride = 2 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.Busy = 10 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.LayerRemoved = 6 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.None = 0 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.NotReady = 4 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.OutOfMemory = 5 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.ShortBuffer = 9 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.Stale = 8 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyReason.TooLarge = 3 -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Accepted.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Deconstruct(out Kiln.MapSupplyStatus Status, out Kiln.MapSupplyReason Reason) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Equals(Kiln.MapSupplyResult other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.MapSupplyResult() -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.MapSupplyResult(Kiln.MapSupplyStatus Status, Kiln.MapSupplyReason Reason) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Reason.get -> Kiln.MapSupplyReason	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Reason.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Status.get -> Kiln.MapSupplyStatus	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyResult.Status.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyStatus	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyStatus.Accepted = 1 -> Kiln.MapSupplyStatus	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyStatus.Deferred = 2 -> Kiln.MapSupplyStatus	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapSupplyStatus.Refused = 3 -> Kiln.MapSupplyStatus	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapTileResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapTileResult.Drawn = 1 -> Kiln.MapTileResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapTileResult.Missing = 3 -> Kiln.MapTileResult	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapTileResult.Pending = 2 -> Kiln.MapTileResult	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	Kiln.MapTrigger	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapTrigger.<Clone>$() -> Kiln.MapTrigger!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapTrigger.Equals(Kiln.MapTrigger? other) -> bool	0.2.0-dev.32	0.2.33
@@ -23001,6 +23134,23 @@ managed	Kiln.Map	Kiln.MapView.WorldRect.get -> Kiln.MapRect	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapView.WorldToScreen(Kiln.WorldPosition world) -> System.Numerics.Vector2	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapView.WorldWidth.get -> double	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapView.Zoom.get -> double	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	Kiln.MapWorldBounds	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.Deconstruct(out double MinX, out double MinZ, out double MaxX, out double MaxZ) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.Depth.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.Equals(Kiln.MapWorldBounds other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.Intersects(Kiln.MapWorldBounds other) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.IsValid.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MapWorldBounds() -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MapWorldBounds(double MinX, double MinZ, double MaxX, double MaxZ) -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MaxX.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MaxX.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MaxZ.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MaxZ.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MinX.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MinX.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MinZ.get -> double	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.MinZ.init -> void	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	Kiln.MapWorldBounds.Width.get -> double	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	[KILNX001]Kiln.MapActionsLab	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	[KILNX001]static Kiln.MapActionsLab.Enabled.get -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	[KILNX001]static Kiln.MapActionsLab.Submit(Kiln.EntityId player, string! mod, string! action, Kiln.WorldPosition at, Kiln.MapMarkerRef? marker = null, string? argument = null) -> System.Threading.Tasks.Task<Kiln.MapActionResult!>!	0.2.0-dev.32	0.2.33
@@ -23046,6 +23196,14 @@ managed	Kiln.Map	override Kiln.MapGameMarkerRow.ToString() -> string!	0.2.0-dev.
 managed	Kiln.Map	override Kiln.MapGameMarkerRule.Equals(object? obj) -> bool	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	override Kiln.MapGameMarkerRule.GetHashCode() -> int	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	override Kiln.MapGameMarkerRule.ToString() -> string!	0.2.0-dev.32.13	0.2.41
+managed	Kiln.Map	override Kiln.MapLayer.ToString() -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerFrame.ToString() -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerOptions.Equals(object? obj) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerOptions.GetHashCode() -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerOptions.ToString() -> string!	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerStats.Equals(object? obj) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerStats.GetHashCode() -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	override Kiln.MapLayerStats.ToString() -> string!	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	override Kiln.MapMarkerRef.Equals(object? obj) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapMarkerRef.GetHashCode() -> int	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapMarkerRef.ToString() -> string!	0.2.0-dev.32	0.2.33
@@ -23066,12 +23224,15 @@ managed	Kiln.Map	override Kiln.MapScreen.GetHashCode() -> int	0.2.0-dev.32.11	0.
 managed	Kiln.Map	override Kiln.MapState.Equals(object? obj) -> bool	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	override Kiln.MapState.GetHashCode() -> int	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	override Kiln.MapState.ToString() -> string!	0.2.0-dev.32.11	0.2.39
+managed	Kiln.Map	override Kiln.MapSupplyResult.GetHashCode() -> int	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	override Kiln.MapTrigger.Equals(object? obj) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapTrigger.GetHashCode() -> int	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapTrigger.ToString() -> string!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapView.Equals(object? obj) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapView.GetHashCode() -> int	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	override Kiln.MapView.ToString() -> string!	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	override Kiln.MapWorldBounds.GetHashCode() -> int	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.Map.AddLayer(Kiln.MapLayerOptions! options, Kiln.MapLayerDrawHandler! draw) -> Kiln.MapLayer!	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	static Kiln.Map.Available.get -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.Map.CanControl(Kiln.MapOperation operation) -> bool	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.Map.CanSetZoomSteps.get -> bool	0.2.0-dev.32.13	0.2.41
@@ -23084,6 +23245,8 @@ managed	Kiln.Map	static Kiln.Map.CursorPosition.get -> Kiln.WorldPosition?	0.2.0
 managed	Kiln.Map	static Kiln.Map.GameMarkersAvailable.get -> bool	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Map	static Kiln.Map.GameMarkersUnavailableReason.get -> string!	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Map	static Kiln.Map.IsOpen.get -> bool	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	static Kiln.Map.LayersAvailable.get -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.Map.LayersUnavailableReason.get -> string!	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	static Kiln.Map.Open(Kiln.MapScreenKind kind = Kiln.MapScreenKind.Standalone) -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.Map.SetZoomSteps(params float[]! scales) -> System.IDisposable!	0.2.0-dev.32.13	0.2.41
 managed	Kiln.Map	static Kiln.Map.State.get -> Kiln.MapState!	0.2.0-dev.32.11	0.2.39
@@ -23151,6 +23314,10 @@ managed	Kiln.Map	static Kiln.MapGameMenu.Opening -> System.Action<Kiln.MapGameMe
 managed	Kiln.Map	static Kiln.MapGameMenu.Rebind(Kiln.MapTrigger! trigger) -> Kiln.MapGameMenuBinding!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapGameMenu.SetBy.get -> string?	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapGameMenu.Trigger.get -> Kiln.MapTrigger?	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	static Kiln.MapLayerOptions.operator !=(Kiln.MapLayerOptions? left, Kiln.MapLayerOptions? right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.MapLayerOptions.operator ==(Kiln.MapLayerOptions? left, Kiln.MapLayerOptions? right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.MapLayerStats.operator !=(Kiln.MapLayerStats? left, Kiln.MapLayerStats? right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.MapLayerStats.operator ==(Kiln.MapLayerStats? left, Kiln.MapLayerStats? right) -> bool	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	static Kiln.MapMarkerRef.operator !=(Kiln.MapMarkerRef? left, Kiln.MapMarkerRef? right) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapMarkerRef.operator ==(Kiln.MapMarkerRef? left, Kiln.MapMarkerRef? right) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapMenu.Add(Kiln.MapMenuEntry! entry) -> Kiln.MapMenuRegistration!	0.2.0-dev.32	0.2.33
@@ -23186,6 +23353,8 @@ managed	Kiln.Map	static Kiln.MapScreen.operator !=(Kiln.MapScreen left, Kiln.Map
 managed	Kiln.Map	static Kiln.MapScreen.operator ==(Kiln.MapScreen left, Kiln.MapScreen right) -> bool	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.MapState.operator !=(Kiln.MapState? left, Kiln.MapState? right) -> bool	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	static Kiln.MapState.operator ==(Kiln.MapState? left, Kiln.MapState? right) -> bool	0.2.0-dev.32.11	0.2.39
+managed	Kiln.Map	static Kiln.MapSupplyResult.operator !=(Kiln.MapSupplyResult left, Kiln.MapSupplyResult right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.MapSupplyResult.operator ==(Kiln.MapSupplyResult left, Kiln.MapSupplyResult right) -> bool	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	static Kiln.MapTrigger.Never.get -> Kiln.MapTrigger!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapTrigger.RightClick.get -> Kiln.MapTrigger!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapTrigger.RightClickWith(Kiln.KeyMods mods) -> Kiln.MapTrigger!	0.2.0-dev.32	0.2.33
@@ -23193,6 +23362,9 @@ managed	Kiln.Map	static Kiln.MapTrigger.operator !=(Kiln.MapTrigger? left, Kiln.
 managed	Kiln.Map	static Kiln.MapTrigger.operator ==(Kiln.MapTrigger? left, Kiln.MapTrigger? right) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapView.operator !=(Kiln.MapView? left, Kiln.MapView? right) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	static Kiln.MapView.operator ==(Kiln.MapView? left, Kiln.MapView? right) -> bool	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	static Kiln.MapWorldBounds.operator !=(Kiln.MapWorldBounds left, Kiln.MapWorldBounds right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	static Kiln.MapWorldBounds.operator ==(Kiln.MapWorldBounds left, Kiln.MapWorldBounds right) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	virtual Kiln.MapLayerDrawHandler.Invoke(Kiln.MapLayerFrame! frame) -> void	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Map	virtual Kiln.MapPermission.EqualityContract.get -> System.Type!	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	virtual Kiln.MapPermission.Equals(Kiln.MapPermission? other) -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	virtual Kiln.MapPermission.PrintMembers(System.Text.StringBuilder! builder) -> bool	0.2.0-dev.32	0.2.33
@@ -23202,6 +23374,10 @@ managed	Kiln.Map	~override Kiln.MapRect.Equals(object obj) -> bool	0.2.0-dev.32	
 managed	Kiln.Map	~override Kiln.MapRect.ToString() -> string	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	~override Kiln.MapScreen.Equals(object obj) -> bool	0.2.0-dev.32.11	0.2.39
 managed	Kiln.Map	~override Kiln.MapScreen.ToString() -> string	0.2.0-dev.32.11	0.2.39
+managed	Kiln.Map	~override Kiln.MapSupplyResult.Equals(object obj) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	~override Kiln.MapSupplyResult.ToString() -> string	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	~override Kiln.MapWorldBounds.Equals(object obj) -> bool	0.2.0-dev.32.25	0.2.49
+managed	Kiln.Map	~override Kiln.MapWorldBounds.ToString() -> string	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Markers	Kiln.MarkerAnchor	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerAnchor.Dispose() -> void	0.2.0-dev.31	0.2.17
 managed	Kiln.Markers	Kiln.MarkerAnchor.Entity.get -> Kiln.EntityId	0.2.0-dev.31	0.2.17
@@ -31809,6 +31985,7 @@ managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryChangeResult.operat
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.AbilityEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.AbilityEntry!>! configure) -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.BuffEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.BuffEntry!>! configure) -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.CreatureEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.CreatureEntry!>! configure) -> void	0.2.0-dev.32	0.2.33
+managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.DropTableEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.DropTableEntry!>! configure) -> void	0.2.0-dev.32.25	0.2.49
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.ImpactEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.ImpactEntry!>! configure) -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.ItemEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.ItemEntry!>! configure) -> void	0.2.0-dev.31	0.2.17
 managed	Kiln.Registry	[KILNX031]static Kiln.Registry.RegistryEntryOperations.AddLike(this Kiln.Registry.RegistryEntries<Kiln.Registry.ItemLootEntry!>! entries, Kiln.Registry.RegistryId id, Kiln.Registry.RegistryId like, System.Action<Kiln.Registry.ItemLootEntry!>! configure) -> void	0.2.0-dev.32	0.2.33
@@ -44157,6 +44334,14 @@ native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_range	0.2.0-dev.32
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_read	0.2.0-dev.32.13	0.2.41
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:fog_reveal	0.2.0-dev.32.13	0.2.41
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:invalidate_markers	0.2.0-dev.32.13	0.2.41
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_clear	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_create	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_destroy	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_draw_tile	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_info	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_release_tile	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_supply	0.2.0-dev.32.25	0.2.49
+native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:layer_update	0.2.0-dev.32.25	0.2.49
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:request	0.2.0-dev.32.11	0.2.39
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:state	0.2.0-dev.32.11	0.2.39
 native	services/kiln_map.h	services/kiln_map.h:KilnMapApi:view	0.2.0-dev.32	0.2.33
@@ -44204,6 +44389,14 @@ native	services/kiln_mod_values.h	services/kiln_mod_values.h:KilnModValuesApi:re
 native	services/kiln_mod_values.h	services/kiln_mod_values.h:KilnModValuesApi:read_synced	0.2.0-dev.31	0.2.17
 native	services/kiln_mod_values.h	services/kiln_mod_values.h:KilnModValuesApi:subscribe	0.2.0-dev.31	0.2.17
 native	services/kiln_mod_values.h	services/kiln_mod_values.h:KilnModValuesApi:unsubscribe	0.2.0-dev.31	0.2.17
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:clear	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:pool_create	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:pool_destroy	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:release	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:resolve	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:set_idle	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:status	0.2.0-dev.32.25	0.2.49
+native	services/kiln_native_image.h	services/kiln_native_image.h:KilnNativeImageApi:supply	0.2.0-dev.32.25	0.2.49
 native	services/kiln_net.h	services/kiln_net.h:KilnNetApi:entity_withheld	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_net.h	services/kiln_net.h:KilnNetApi:gate_info	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_net.h	services/kiln_net.h:KilnNetApi:gate_release	<=0.2.0-dev.10	<=0.2.0

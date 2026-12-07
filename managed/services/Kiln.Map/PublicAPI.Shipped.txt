@@ -147,6 +147,9 @@ Kiln.MapFogMask.Texels.get -> System.ReadOnlySpan<byte>
 Kiln.MapFogMask.ValueAt(Kiln.WorldPosition position) -> byte
 Kiln.MapFogMask.Width.get -> int
 Kiln.MapFogMask.this[int column, int row].get -> byte
+Kiln.MapFogPlacement
+Kiln.MapFogPlacement.AboveFog = 1 -> Kiln.MapFogPlacement
+Kiln.MapFogPlacement.BelowFog = 0 -> Kiln.MapFogPlacement
 Kiln.MapFogRefusal
 Kiln.MapFogRefusal.None = 0 -> Kiln.MapFogRefusal
 Kiln.MapFogRefusal.NotInWorld = 2 -> Kiln.MapFogRefusal
@@ -234,6 +237,62 @@ Kiln.MapGameMenuOpening.Cancel() -> void
 Kiln.MapGameMenuOpening.Cancelled.get -> bool
 Kiln.MapGameMenuOpening.CancelledBy.get -> string?
 Kiln.MapGameMenuOpening.Click.get -> Kiln.MapClick!
+Kiln.MapLayer
+Kiln.MapLayer.ClearLayer() -> void
+Kiln.MapLayer.DisplayName.get -> string!
+Kiln.MapLayer.DisplayName.set -> void
+Kiln.MapLayer.Dispose() -> void
+Kiln.MapLayer.Fog.get -> Kiln.MapFogPlacement
+Kiln.MapLayer.Fog.set -> void
+Kiln.MapLayer.IsDisposed.get -> bool
+Kiln.MapLayer.Opacity.get -> float
+Kiln.MapLayer.Opacity.set -> void
+Kiln.MapLayer.ReleaseTile(ulong key) -> void
+Kiln.MapLayer.SortOrder.get -> int
+Kiln.MapLayer.SortOrder.set -> void
+Kiln.MapLayer.Stats.get -> Kiln.MapLayerStats!
+Kiln.MapLayer.Supply(ulong generation, ulong key, int width, int height, System.ReadOnlySpan<byte> rgba8, int stride = 0) -> Kiln.MapSupplyResult
+Kiln.MapLayer.Visible.get -> bool
+Kiln.MapLayer.Visible.set -> void
+Kiln.MapLayerDrawHandler
+Kiln.MapLayerFrame
+Kiln.MapLayerFrame.DrawTile(ulong key, Kiln.MapWorldBounds bounds) -> Kiln.MapTileResult
+Kiln.MapLayerFrame.Generation.get -> ulong
+Kiln.MapLayerFrame.InMenuTab.get -> bool
+Kiln.MapLayerFrame.Layer.get -> Kiln.MapLayer!
+Kiln.MapLayerFrame.PixelsPerMetre.get -> double
+Kiln.MapLayerFrame.View.get -> Kiln.MapView!
+Kiln.MapLayerFrame.VisibleWorld.get -> Kiln.MapWorldBounds
+Kiln.MapLayerOptions
+Kiln.MapLayerOptions.<Clone>$() -> Kiln.MapLayerOptions!
+Kiln.MapLayerOptions.Deconstruct(out string! DisplayName) -> void
+Kiln.MapLayerOptions.DisplayName.get -> string!
+Kiln.MapLayerOptions.DisplayName.init -> void
+Kiln.MapLayerOptions.Equals(Kiln.MapLayerOptions? other) -> bool
+Kiln.MapLayerOptions.Fog.get -> Kiln.MapFogPlacement
+Kiln.MapLayerOptions.Fog.init -> void
+Kiln.MapLayerOptions.MapLayerOptions(string! DisplayName) -> void
+Kiln.MapLayerOptions.Opacity.get -> float
+Kiln.MapLayerOptions.Opacity.init -> void
+Kiln.MapLayerOptions.SortOrder.get -> int
+Kiln.MapLayerOptions.SortOrder.init -> void
+Kiln.MapLayerOptions.Visible.get -> bool
+Kiln.MapLayerOptions.Visible.init -> void
+Kiln.MapLayerStats
+Kiln.MapLayerStats.<Clone>$() -> Kiln.MapLayerStats!
+Kiln.MapLayerStats.Deconstruct(out int Tiles, out int Pending, out long GpuBytes, out long Uploaded, out long Evicted) -> void
+Kiln.MapLayerStats.Equals(Kiln.MapLayerStats? other) -> bool
+Kiln.MapLayerStats.Evicted.get -> long
+Kiln.MapLayerStats.Evicted.init -> void
+Kiln.MapLayerStats.GpuBytes.get -> long
+Kiln.MapLayerStats.GpuBytes.init -> void
+Kiln.MapLayerStats.MapLayerStats(int Tiles, int Pending, long GpuBytes, long Uploaded, long Evicted) -> void
+Kiln.MapLayerStats.Pending.get -> int
+Kiln.MapLayerStats.Pending.init -> void
+Kiln.MapLayerStats.Tiles.get -> int
+Kiln.MapLayerStats.Tiles.init -> void
+Kiln.MapLayerStats.Uploaded.get -> long
+Kiln.MapLayerStats.Uploaded.init -> void
 Kiln.MapMarkerKind
 Kiln.MapMarkerKind.Kiln = 0 -> Kiln.MapMarkerKind
 Kiln.MapMarkerRef
@@ -390,6 +449,36 @@ Kiln.MapState.ZoomStep.get -> int?
 Kiln.MapState.ZoomStep.init -> void
 Kiln.MapState.ZoomStepCount.get -> int?
 Kiln.MapState.ZoomStepCount.init -> void
+Kiln.MapSupplyReason
+Kiln.MapSupplyReason.BadKey = 7 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.BadSize = 1 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.BadStride = 2 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.Busy = 10 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.LayerRemoved = 6 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.None = 0 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.NotReady = 4 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.OutOfMemory = 5 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.ShortBuffer = 9 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.Stale = 8 -> Kiln.MapSupplyReason
+Kiln.MapSupplyReason.TooLarge = 3 -> Kiln.MapSupplyReason
+Kiln.MapSupplyResult
+Kiln.MapSupplyResult.Accepted.get -> bool
+Kiln.MapSupplyResult.Deconstruct(out Kiln.MapSupplyStatus Status, out Kiln.MapSupplyReason Reason) -> void
+Kiln.MapSupplyResult.Equals(Kiln.MapSupplyResult other) -> bool
+Kiln.MapSupplyResult.MapSupplyResult() -> void
+Kiln.MapSupplyResult.MapSupplyResult(Kiln.MapSupplyStatus Status, Kiln.MapSupplyReason Reason) -> void
+Kiln.MapSupplyResult.Reason.get -> Kiln.MapSupplyReason
+Kiln.MapSupplyResult.Reason.init -> void
+Kiln.MapSupplyResult.Status.get -> Kiln.MapSupplyStatus
+Kiln.MapSupplyResult.Status.init -> void
+Kiln.MapSupplyStatus
+Kiln.MapSupplyStatus.Accepted = 1 -> Kiln.MapSupplyStatus
+Kiln.MapSupplyStatus.Deferred = 2 -> Kiln.MapSupplyStatus
+Kiln.MapSupplyStatus.Refused = 3 -> Kiln.MapSupplyStatus
+Kiln.MapTileResult
+Kiln.MapTileResult.Drawn = 1 -> Kiln.MapTileResult
+Kiln.MapTileResult.Missing = 3 -> Kiln.MapTileResult
+Kiln.MapTileResult.Pending = 2 -> Kiln.MapTileResult
 Kiln.MapTrigger
 Kiln.MapTrigger.<Clone>$() -> Kiln.MapTrigger!
 Kiln.MapTrigger.Equals(Kiln.MapTrigger? other) -> bool
@@ -421,6 +510,23 @@ Kiln.MapView.WorldRect.get -> Kiln.MapRect
 Kiln.MapView.WorldToScreen(Kiln.WorldPosition world) -> System.Numerics.Vector2
 Kiln.MapView.WorldWidth.get -> double
 Kiln.MapView.Zoom.get -> double
+Kiln.MapWorldBounds
+Kiln.MapWorldBounds.Deconstruct(out double MinX, out double MinZ, out double MaxX, out double MaxZ) -> void
+Kiln.MapWorldBounds.Depth.get -> double
+Kiln.MapWorldBounds.Equals(Kiln.MapWorldBounds other) -> bool
+Kiln.MapWorldBounds.Intersects(Kiln.MapWorldBounds other) -> bool
+Kiln.MapWorldBounds.IsValid.get -> bool
+Kiln.MapWorldBounds.MapWorldBounds() -> void
+Kiln.MapWorldBounds.MapWorldBounds(double MinX, double MinZ, double MaxX, double MaxZ) -> void
+Kiln.MapWorldBounds.MaxX.get -> double
+Kiln.MapWorldBounds.MaxX.init -> void
+Kiln.MapWorldBounds.MaxZ.get -> double
+Kiln.MapWorldBounds.MaxZ.init -> void
+Kiln.MapWorldBounds.MinX.get -> double
+Kiln.MapWorldBounds.MinX.init -> void
+Kiln.MapWorldBounds.MinZ.get -> double
+Kiln.MapWorldBounds.MinZ.init -> void
+Kiln.MapWorldBounds.Width.get -> double
 [KILNX001]Kiln.MapActionsLab
 [KILNX001]static Kiln.MapActionsLab.Enabled.get -> bool
 [KILNX001]static Kiln.MapActionsLab.Submit(Kiln.EntityId player, string! mod, string! action, Kiln.WorldPosition at, Kiln.MapMarkerRef? marker = null, string? argument = null) -> System.Threading.Tasks.Task<Kiln.MapActionResult!>!
@@ -466,6 +572,14 @@ override Kiln.MapGameMarkerRow.ToString() -> string!
 override Kiln.MapGameMarkerRule.Equals(object? obj) -> bool
 override Kiln.MapGameMarkerRule.GetHashCode() -> int
 override Kiln.MapGameMarkerRule.ToString() -> string!
+override Kiln.MapLayer.ToString() -> string!
+override Kiln.MapLayerFrame.ToString() -> string!
+override Kiln.MapLayerOptions.Equals(object? obj) -> bool
+override Kiln.MapLayerOptions.GetHashCode() -> int
+override Kiln.MapLayerOptions.ToString() -> string!
+override Kiln.MapLayerStats.Equals(object? obj) -> bool
+override Kiln.MapLayerStats.GetHashCode() -> int
+override Kiln.MapLayerStats.ToString() -> string!
 override Kiln.MapMarkerRef.Equals(object? obj) -> bool
 override Kiln.MapMarkerRef.GetHashCode() -> int
 override Kiln.MapMarkerRef.ToString() -> string!
@@ -486,12 +600,15 @@ override Kiln.MapScreen.GetHashCode() -> int
 override Kiln.MapState.Equals(object? obj) -> bool
 override Kiln.MapState.GetHashCode() -> int
 override Kiln.MapState.ToString() -> string!
+override Kiln.MapSupplyResult.GetHashCode() -> int
 override Kiln.MapTrigger.Equals(object? obj) -> bool
 override Kiln.MapTrigger.GetHashCode() -> int
 override Kiln.MapTrigger.ToString() -> string!
 override Kiln.MapView.Equals(object? obj) -> bool
 override Kiln.MapView.GetHashCode() -> int
 override Kiln.MapView.ToString() -> string!
+override Kiln.MapWorldBounds.GetHashCode() -> int
+static Kiln.Map.AddLayer(Kiln.MapLayerOptions! options, Kiln.MapLayerDrawHandler! draw) -> Kiln.MapLayer!
 static Kiln.Map.Available.get -> bool
 static Kiln.Map.CanControl(Kiln.MapOperation operation) -> bool
 static Kiln.Map.CanSetZoomSteps.get -> bool
@@ -504,6 +621,8 @@ static Kiln.Map.CursorPosition.get -> Kiln.WorldPosition?
 static Kiln.Map.GameMarkersAvailable.get -> bool
 static Kiln.Map.GameMarkersUnavailableReason.get -> string!
 static Kiln.Map.IsOpen.get -> bool
+static Kiln.Map.LayersAvailable.get -> bool
+static Kiln.Map.LayersUnavailableReason.get -> string!
 static Kiln.Map.Open(Kiln.MapScreenKind kind = Kiln.MapScreenKind.Standalone) -> System.Threading.Tasks.Task<Kiln.MapControlResult!>!
 static Kiln.Map.SetZoomSteps(params float[]! scales) -> System.IDisposable!
 static Kiln.Map.State.get -> Kiln.MapState!
@@ -571,6 +690,10 @@ static Kiln.MapGameMenu.Opening -> System.Action<Kiln.MapGameMenuOpening!>?
 static Kiln.MapGameMenu.Rebind(Kiln.MapTrigger! trigger) -> Kiln.MapGameMenuBinding!
 static Kiln.MapGameMenu.SetBy.get -> string?
 static Kiln.MapGameMenu.Trigger.get -> Kiln.MapTrigger?
+static Kiln.MapLayerOptions.operator !=(Kiln.MapLayerOptions? left, Kiln.MapLayerOptions? right) -> bool
+static Kiln.MapLayerOptions.operator ==(Kiln.MapLayerOptions? left, Kiln.MapLayerOptions? right) -> bool
+static Kiln.MapLayerStats.operator !=(Kiln.MapLayerStats? left, Kiln.MapLayerStats? right) -> bool
+static Kiln.MapLayerStats.operator ==(Kiln.MapLayerStats? left, Kiln.MapLayerStats? right) -> bool
 static Kiln.MapMarkerRef.operator !=(Kiln.MapMarkerRef? left, Kiln.MapMarkerRef? right) -> bool
 static Kiln.MapMarkerRef.operator ==(Kiln.MapMarkerRef? left, Kiln.MapMarkerRef? right) -> bool
 static Kiln.MapMenu.Add(Kiln.MapMenuEntry! entry) -> Kiln.MapMenuRegistration!
@@ -606,6 +729,8 @@ static Kiln.MapScreen.operator !=(Kiln.MapScreen left, Kiln.MapScreen right) -> 
 static Kiln.MapScreen.operator ==(Kiln.MapScreen left, Kiln.MapScreen right) -> bool
 static Kiln.MapState.operator !=(Kiln.MapState? left, Kiln.MapState? right) -> bool
 static Kiln.MapState.operator ==(Kiln.MapState? left, Kiln.MapState? right) -> bool
+static Kiln.MapSupplyResult.operator !=(Kiln.MapSupplyResult left, Kiln.MapSupplyResult right) -> bool
+static Kiln.MapSupplyResult.operator ==(Kiln.MapSupplyResult left, Kiln.MapSupplyResult right) -> bool
 static Kiln.MapTrigger.Never.get -> Kiln.MapTrigger!
 static Kiln.MapTrigger.RightClick.get -> Kiln.MapTrigger!
 static Kiln.MapTrigger.RightClickWith(Kiln.KeyMods mods) -> Kiln.MapTrigger!
@@ -613,6 +738,9 @@ static Kiln.MapTrigger.operator !=(Kiln.MapTrigger? left, Kiln.MapTrigger? right
 static Kiln.MapTrigger.operator ==(Kiln.MapTrigger? left, Kiln.MapTrigger? right) -> bool
 static Kiln.MapView.operator !=(Kiln.MapView? left, Kiln.MapView? right) -> bool
 static Kiln.MapView.operator ==(Kiln.MapView? left, Kiln.MapView? right) -> bool
+static Kiln.MapWorldBounds.operator !=(Kiln.MapWorldBounds left, Kiln.MapWorldBounds right) -> bool
+static Kiln.MapWorldBounds.operator ==(Kiln.MapWorldBounds left, Kiln.MapWorldBounds right) -> bool
+virtual Kiln.MapLayerDrawHandler.Invoke(Kiln.MapLayerFrame! frame) -> void
 virtual Kiln.MapPermission.EqualityContract.get -> System.Type!
 virtual Kiln.MapPermission.Equals(Kiln.MapPermission? other) -> bool
 virtual Kiln.MapPermission.PrintMembers(System.Text.StringBuilder! builder) -> bool
@@ -622,3 +750,7 @@ virtual Kiln.MapPermission.PrintMembers(System.Text.StringBuilder! builder) -> b
 ~override Kiln.MapRect.ToString() -> string
 ~override Kiln.MapScreen.Equals(object obj) -> bool
 ~override Kiln.MapScreen.ToString() -> string
+~override Kiln.MapSupplyResult.Equals(object obj) -> bool
+~override Kiln.MapSupplyResult.ToString() -> string
+~override Kiln.MapWorldBounds.Equals(object obj) -> bool
+~override Kiln.MapWorldBounds.ToString() -> string
