@@ -105,7 +105,7 @@ internal sealed unsafe partial class ReplNetFake
             }
             if (scratch is not null && !failed) scratch.CopyTo(bytes, 0);
             lock (repl.Lock)
-                if ((caps & CapRemap) != 0 && net.RemapPeers.Contains(peer.Peer) && net.ItemSites.TryGetValue(hash, out var sites))
+                if ((caps & CapRemap) != 0 && net.Remaps(machine, peer.Peer, peer.Flags) && net.ItemSites.TryGetValue(hash, out var sites))
                     ApplyRemap(net, sites, bytes);
         }
     }
@@ -170,7 +170,12 @@ internal sealed unsafe partial class ReplNetFake
         if (!OnTickThread) return WrongThread;
         if (count > ReplAbi.Machines || (count != 0 && peers == null)) return InvalidArgument;
         var repl = ReplFake.StateOf(harness);
-        lock (repl.Lock) repl.Net.RemapPeers = new HashSet<uint>(new ReadOnlySpan<uint>(peers, (int)count).ToArray());
+        lock (repl.Lock)
+        {
+            repl.Net.RemapPeers = new HashSet<uint>(new ReadOnlySpan<uint>(peers, (int)count).ToArray());
+            for (var m = 0; m < repl.Machines.Length; m++) repl.Net.RemapSeen[m] = repl.Machines[m]?.Peer ?? 0;
+            repl.Net.RemapPublished = true;
+        }
         return Ok;
     }
 

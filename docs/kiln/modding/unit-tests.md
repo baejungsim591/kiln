@@ -638,7 +638,8 @@ stand in for a ready Kiln peer with current content.
   IDs in call order. Script another `Send` to test what a fresh snapshot would contain.
 - **Item remap.** Call `kiln.ReplNet.ConfigureItemRemap` with the fixture's item ID fields, game item IDs and
   look-alikes, then step to resolve the peers. Vanilla peers receive look-alikes or zero for non-game IDs.
-  A mod can select additional peers with `Replication.RemapItems`. Remapping runs after filters, and
+  As on a server, a peer that connected since the last step is remapped too, Kiln peers included, until a step
+  classifies it. A mod can select additional peers with `Replication.RemapItems`. Remapping runs after filters, and
   `Replication.RemapStats()` reports the sites and counters from the fixture.
 - **Messages.** Register `Replication.OnMessage` on the tick thread, then call
   `kiln.ReplNet.DriveMessage(peerId, channel, direction, bytes)`. It returns the resulting bytes or `null` for a
