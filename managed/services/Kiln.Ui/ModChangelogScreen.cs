@@ -9,8 +9,8 @@
 // bullet, and nothing else is read as markup. The window takes the mouse and keyboard while open, so the main menu cannot start a
 // world under it. Closing it (Got it, the X, Escape, the controller's back) is what counts as reading it (ModChangelogNotice).
 // Drawn on the render thread; the layout is the UiKit's (docs/kiln/modding/ui-kit.md "The inspector's body and its buttons").
-// Every text it draws is made once (the window's words when it is made, an entry's caption and bullets at its first frame), and
-// its kit keeps every paragraph it wraps, so a frame makes nothing again.
+// Its texts are made once (the window's words when it is made, an entry's caption and bullets at its first frame), and its kit
+// keeps every paragraph it wraps, so no frame makes or wraps them again.
 
 #pragma warning disable KILNX033 // Kiln's own use of the experimental UiKit and game-look widgets
 
@@ -27,9 +27,9 @@ internal sealed class ModChangelogScreen : IChangelogWindow
     private readonly UiKit _kit;
     private readonly object _lock = new();
     private readonly Dictionary<string, bool> _boxes = new(StringComparer.Ordinal);
-    // the window's words, made once: the count, Got it, where to turn it off, and each mod's "from → to" and check box
+    // the window's words, made once: the count, Got it, where to turn it off, and each mod's "from → to", older versions and box
     private readonly string _count, _close, _where;
-    private readonly string[] _fromTo, _mute;
+    private readonly string[] _fromTo, _older, _mute;
 
     private ModChangelogScreen(IReadOnlyList<ModChangelogShow> show)
     {
@@ -39,6 +39,7 @@ internal sealed class ModChangelogScreen : IChangelogWindow
         _close = KilnText.T("changelog.close") + "##kiln.changelog.close";
         _where = KilnText.T("changelog.where");
         _fromTo = [.. show.Select(s => KilnText.T("changelog.from_to", ("from", s.From), ("to", s.To)))];
+        _older = [.. show.Select(s => s.Older > 0 ? KilnText.Plural("changelog.more_older", s.Older) : "")];
         _mute = [.. show.Select(s => KilnText.T("changelog.mute") + "##kiln.changelog.mute." + s.Id)];
         var outer = ModContext.CurrentMod;
         ModContext.CurrentMod = null;  // Kiln's own screen, not the mod whose tick happened to start it
@@ -173,7 +174,7 @@ internal sealed class ModChangelogScreen : IChangelogWindow
             y += k.U(10);
         }
         if (s.Older > 0)
-            y += k.Paragraph(body.X0, y, body.Width, KilnText.Plural("changelog.more_older", s.Older), GameTextStyle.UiSecondary, 17, UiToken.Muted) + k.U(12);
+            y += k.Paragraph(body.X0, y, body.Width, _older[i], GameTextStyle.UiSecondary, 17, UiToken.Muted) + k.U(12);
 
         k.At(body.X0, y);
         bool on;

@@ -528,7 +528,6 @@ public sealed class ModChangelogNoticeTests : IDisposable
     private readonly FakeTicks _ticks = new();
     private readonly List<FakeWindow> _windows = [];
     private readonly List<string> _log = [];
-    private long _now;
 
     // the screens as Kiln.Ui reads them
     private bool _known = true, _menuOpen;
