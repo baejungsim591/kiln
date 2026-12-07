@@ -114,6 +114,23 @@ kiln.boot opens a snapshot without these files (made by an older producer) and s
 is loaded at the first query that needs it (one file of at most 32 MiB). The producer requires both files, so a
 snapshot made without them is made again at the next start through the launcher.
 
+## In a ShroudForge kiln-mode start
+When ShroudForge mods run on Kiln's own interpreter ([shroudforge-kiln-mode.md](../shroudforge-kiln-mode.md)), `OnBoot`
+does not read the snapshot (a same-version ShroudForge or EML change would make it stale). It reads the game data
+kiln-eml committed for this start, the startup mods' changes included, and the row `mods.boot.game_data` says
+"committed". What answers there:
+
+| Query | Answer |
+|---|---|
+| `item:<debugName>`, `template:<name>` | the record, like the snapshot's. kiln-eml finds the names of a kind once per start, at the first read of that kind (it reads that kind's resources then). Builds before the kiln#200 fix answered unavailable for every `item:` and `template:` read here |
+| `resource:<GUID>/<type>/<part>` | the resource's value, of any type |
+| `skill:`, `material:` | unavailable: they name a row inside a resource. The answer says so; read the resource that holds the row with `resource:` |
+| `names:...` | unavailable: no name list is made there yet. The answer says so; read by `item:` / `template:` name or by `resource:` GUID |
+
+Values come as the snapshot's where the committed data carries them: enum and flag values stay numbers (no names),
+impact configurations keep their stored structure (no alias vocabulary), and an array of bytes is one number per
+element. A record a startup mod changed reads changed.
+
 ## The value
 One JSON object: the same camelCase object Kiln's live game-data reader gives for that record after world load.
 Member names as the game's reflection names them, GUIDs as canonical strings, arrays in order, resource references as

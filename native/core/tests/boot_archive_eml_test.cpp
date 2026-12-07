@@ -574,6 +574,7 @@ void reads_case() {
     for (const char* q : {"names:items", "names:templates/MiningNode", "names:resources/keen::SceneResource"}) {
         Read n = tree_of(v, q);
         CHECK(n.rc == KILN_ERR_UNAVAILABLE && n.why.find("boot snapshot") != std::string::npos);
+        CHECK(n.why.find("item:<name>, template:<name> or resource:<GUID>/<type hash>/<part>") != std::string::npos);  // what to do instead (kiln#200)
     }
     CHECK(f.queries.size() == asked && tree_of(v, "bogus").rc == KILN_ERR_INVALID_ARGUMENT);
     // the provider's refusals: never another generation's answer
@@ -581,6 +582,13 @@ void reads_case() {
     f.fails["template:Named"] = {KILN_ERR_UNAVAILABLE, ""};
     Read nidx = tree_of(v, "template:Named");
     CHECK(nidx.rc == KILN_ERR_UNAVAILABLE && nidx.why == "kiln-eml cannot answer it from the committed archive generation");
+    // skill: and material: have no name index in kiln-eml (they name rows): the answer says where the record is (kiln#200)
+    f.fails["skill:0x00000001"] = {KILN_ERR_UNAVAILABLE, ""};
+    f.fails["material:Iron"] = {KILN_ERR_UNAVAILABLE, ""};
+    for (const char* q : {"skill:0x00000001", "material:Iron"}) {
+        Read row = tree_of(v, q);
+        CHECK(row.rc == KILN_ERR_UNAVAILABLE && row.why.find("by resource:<GUID>/<type hash>/<part>") != std::string::npos);
+    }
     f.fails["item:Broken"] = {KILN_ERR_INTERNAL, std::string("resource 1: decoding failed\0here", 32)};
     Read fault = tree_of(v, "item:Broken");
     CHECK(fault.rc == KILN_ERR_UNAVAILABLE && fault.why.find("decoding failed") != std::string::npos && f.tokens.empty() && f.tokens_released == 1);

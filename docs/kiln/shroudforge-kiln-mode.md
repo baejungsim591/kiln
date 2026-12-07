@@ -38,6 +38,11 @@ Kiln mode also stands aside (and no ShroudForge mod runs through Kiln) when:
   again. A start from Steam's own Play button skips this dialog: you get only the in-game notice.
 - **Startup mods** (mods that change game data before the game starts) run in one pass before the game starts, as
   they do under ShroudForge.
+- **Boot mods** (Kiln mods with an `OnBoot`) read the game's data in `OnBoot` from what the startup pass committed, not
+  from the boot snapshot: `item:`, `template:` and `resource:` reads answer; `skill:`, `material:` and `names:` lists
+  answer "unavailable" with the reason, so read by name or by GUID there
+  ([boot-gamedata.md](modding/boot-gamedata.md), "In a ShroudForge kiln-mode start"). Older builds answered
+  "unavailable" to every `item:` and `template:` read in kiln mode (kiln#200).
 - **In the game**, the Lua side of each mod runs on Kiln's interpreter. Kiln mode has:
   - each mod's lifecycle (`on_load`, updates, `on_unload`), settings, logging, clock, file access inside its own
     folder and `game.types`;

@@ -17,7 +17,9 @@
 //    eml.archive.read, their acquire, identity, release and resource_json rows: boot_service.cpp); a held, off or absent
 //    row refuses (refuse()). Anything else leaves the view unbound with the reason: OnBoot's game data is unavailable.
 //  - tree() answers item:, template:, skill:, material: and resource: through resource_json; names:... lists are the
-//    snapshot's and answer unavailable. Each reply's pin must be the view's. The lossless envelope is translated into
+//    snapshot's and answer unavailable, saying how to read a record without them. kiln-eml names the item: and template:
+//    resources itself (a kiln-backend start's OnBoot answers them since kiln#200); skill: and material: name a row, not a
+//    resource, and answer unavailable there until kiln-eml indexes them. Each reply's pin must be the view's. The lossless envelope is translated into
 //    kiln.boot's result {"resourceId","typeHash","part","value"}, the value as the snapshot holds values
 //    (docs/kiln/modding/boot-gamedata.md "The value") as far as the tree carries it (translate_value below). A
 //    refused, faulted or revoked read is unavailable, never another generation's answer.
@@ -570,7 +572,9 @@ class CommittedView final : public BaseView {
         if (colon == std::string_view::npos) return KILN_ERR_INVALID_ARGUMENT;
         const std::string_view form = query.substr(0, colon), arg = query.substr(colon + 1);
         if (form == "names")
-            return *why = "name lists (names:...) come from the boot snapshot, which a kiln-backend start does not read", KILN_ERR_UNAVAILABLE;
+            return *why = "name lists (names:...) come from the boot snapshot, which a kiln-backend start does not read; read a record by "
+                          "item:<name>, template:<name> or resource:<GUID>/<type hash>/<part>",
+                   KILN_ERR_UNAVAILABLE;
         if (form == "skill") return *q = "skill:" + boot_gd::lowered(arg), KILN_OK;
         if (form == "resource") {
             const size_t a = arg.find('/'), b = arg.rfind('/');
@@ -626,16 +630,20 @@ class CommittedView final : public BaseView {
         e.size = sizeof e;
         return KILN_EML_ARCHIVE_HAS(p.api, error_copy) && KILN_EML_ARCHIVE_HAS(p.api, error_release) ? &e : nullptr;
     }
-    KilnResult refused(const Pinned& p, KilnResult rc, KilnArchiveErrorV1& e, std::string* why) {
+    KilnResult refused(const Pinned& p, KilnResult rc, KilnArchiveErrorV1& e, std::string_view query, std::string* why) {
         const std::string c = cause(p, e);
         const std::string tail = c.empty() ? std::string() : " (" + c + ")";
+        // unavailable with no cause: skill: and material: have no name index here (kiln-eml names item: and template: itself)
+        const bool row = query.rfind("skill:", 0) == 0 || query.rfind("material:", 0) == 0;
+        const std::string row_tail = " (a kiln-backend start's OnBoot has no skill: or material: names; read the record by resource:<GUID>/<type hash>/<part>)";
         switch (rc) {
             case KILN_ERR_NOT_FOUND: return *why = "not in the committed archive generation", KILN_ERR_NOT_FOUND;
             case KILN_ERR_REVOKED:
                 stale();
                 return *why = "kiln-eml closed the committed archive generation's view (a stale handle)", KILN_ERR_UNAVAILABLE;
             case KILN_ERR_UNAVAILABLE:
-                return *why = "kiln-eml cannot answer it from the committed archive generation" + tail, KILN_ERR_UNAVAILABLE;
+                return *why = "kiln-eml cannot answer it from the committed archive generation" + (c.empty() && row ? row_tail : tail),
+                       KILN_ERR_UNAVAILABLE;
             case KILN_ERR_INVALID_ARGUMENT: return *why = "kiln-eml refused the query" + tail, KILN_ERR_UNAVAILABLE;
             default: return *why = "kiln-eml failed to read the committed archive generation" + tail, KILN_ERR_UNAVAILABLE;
         }
@@ -648,7 +656,7 @@ class CommittedView final : public BaseView {
         KilnResult rc = p.api->resource_json(p.view, qs, nullptr, 0, &req, record(p, e));
         if (rc != KILN_ERR_BUFFER_TOO_SMALL) {
             if (rc == KILN_OK) return *why = "kiln-eml answered an empty reply", KILN_ERR_UNAVAILABLE;
-            return refused(p, rc, e, why);
+            return refused(p, rc, e, q, why);
         }
         if (req == 0 || req > (64u << 20)) return *why = "kiln-eml's reply is empty or larger than 64 MiB", KILN_ERR_UNAVAILABLE;
         std::string buf(req, '\0');
@@ -656,7 +664,7 @@ class CommittedView final : public BaseView {
         rc = p.api->resource_json(p.view, qs, buf.data(), buf.size(), &got, record(p, e));
         if (rc != KILN_OK) {
             if (rc == KILN_ERR_BUFFER_TOO_SMALL) return *why = "kiln-eml's reply changed size between two reads", KILN_ERR_UNAVAILABLE;
-            return refused(p, rc, e, why);
+            return refused(p, rc, e, q, why);
         }
         if (got != req) return *why = "kiln-eml's reply changed size between two reads", KILN_ERR_UNAVAILABLE;
         *reply = std::move(buf);
@@ -670,12 +678,12 @@ class CommittedView final : public BaseView {
         size_t req = 0;
         KilnResult rc = p.api->read_resource(p.owner, p.view, &key, &probe, 0, &req, record(p, e));
         if (rc == KILN_OK && req == 0) return out->clear(), KILN_OK;
-        if (rc != KILN_ERR_BUFFER_TOO_SMALL) return refused(p, rc == KILN_OK ? KILN_ERR_INTERNAL : rc, e, why);
+        if (rc != KILN_ERR_BUFFER_TOO_SMALL) return refused(p, rc == KILN_OK ? KILN_ERR_INTERNAL : rc, e, {}, why);
         if (req > max) return *why = "the resource is larger than the read may be", KILN_ERR_UNAVAILABLE;
         std::string buf(req, '\0');
         size_t got = 0;
         rc = p.api->read_resource(p.owner, p.view, &key, buf.data(), buf.size(), &got, record(p, e));
-        if (rc != KILN_OK) return refused(p, rc == KILN_ERR_BUFFER_TOO_SMALL ? KILN_ERR_INTERNAL : rc, e, why);
+        if (rc != KILN_OK) return refused(p, rc == KILN_ERR_BUFFER_TOO_SMALL ? KILN_ERR_INTERNAL : rc, e, {}, why);
         if (got != req) return *why = "kiln-eml's resource changed size between two reads", KILN_ERR_UNAVAILABLE;
         *out = std::move(buf);
         return KILN_OK;
