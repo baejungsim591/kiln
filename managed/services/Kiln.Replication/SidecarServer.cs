@@ -131,7 +131,8 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
         {
             if (e.Kind == ReplNetNative.TrackPeerGone)
             {
-                _peers.Remove(e.Peer);
+                if (_peers.Remove(e.Peer, out var gone))
+                    foreach (var entity in gone.Tracked.Keys) ForgetMatchIfUntracked(entity);  // nobody sees them destroyed now
                 _settled?.Forget(e.Peer);
                 ExtensionAdvert.Forget(e.Peer);
                 continue;
@@ -151,6 +152,7 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
                 case ReplNetNative.TrackDestroyed:
                 case ReplNetNative.TrackLeft:
                     if (p.Tracked.Remove(e.Entity, out var ct)) Forget(p, e.Entity, clear: true, ct);
+                    ForgetMatchIfUntracked(e.Entity);
                     break;
                 case ReplNetNative.TrackGap:
                     p.Reseed = true;
@@ -176,6 +178,16 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
     private void ForgetMatch(uint entity)
     {
         foreach (var ext in Sidecars.Registered()) _match.Remove((ext.Id, entity));
+    }
+
+    /// <summary>A destroy, leave or lost peer: once no peer tracks the entity, its cached component tests go too (a destroyed
+    /// entity's would be stale for the safety net; a later create of the id, or a reseed that finds it, forgets them anyway).
+    /// A peer that still tracks it keeps them: the entity lives.</summary>
+    private void ForgetMatchIfUntracked(uint entity)
+    {
+        foreach (var q in _peers.Values)
+            if (q.Tracked.ContainsKey(entity)) return;
+        ForgetMatch(entity);
     }
 
     /// <summary>A RESYNC from a Kiln client (at most one a second is honoured): its values of those generations go out again.</summary>
@@ -321,10 +333,16 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
             }
             now[entity] = ct != 0 ? ct : old;  // createTick 0: the tracking does not know it, so the one we had stays
         }
+        var lost = new List<uint>();
         foreach (var (entity, ct) in p.Tracked)
-            if (!now.ContainsKey(entity)) Forget(p, entity, clear: true, ct);
+            if (!now.ContainsKey(entity))
+            {
+                Forget(p, entity, clear: true, ct);
+                lost.Add(entity);
+            }
         p.Tracked.Clear();
         foreach (var (entity, ct) in now) p.Tracked[entity] = ct;
+        foreach (var entity in lost) ForgetMatchIfUntracked(entity);  // after the new map is in: another peer may track it
     }
 
     private void UpdateHas(SidecarPeer p, ReplicatedExtension[] exts)
