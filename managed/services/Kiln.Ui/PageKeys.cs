@@ -203,7 +203,12 @@ internal sealed class PageKeys : IKilnPage
         Refresh();
         var id = target["binding:".Length..];
         if (Find(id) is null) return false;
-        if (_search.Length > 0 && !_shown.Any(g => g.Actions.Any(a => a.Id == id))) ClearSearch();  // never hidden by a term
+        if (_search.Length > 0 && !_shown.Any(g => g.Actions.Any(a => a.Id == id)))
+        {
+            // never hidden by a term; no scroll to the top: the focus brings the cell into view
+            _search = "";
+            _shown = _groups;
+        }
         _selected = id;
         _pendingFocus = CellKey(id, KeyDevice.Keyboard);
         return true;
@@ -372,13 +377,6 @@ internal sealed class PageKeys : IKilnPage
         if (st.Focused || st.Active) ctx.Focused(SearchFocus);
         _searchTyping = st.Active;
         if (_searchTyping && Capture.Armed) StopCapture(restoreCell: false);
-    }
-
-    private void ClearSearch()
-    {
-        _search = "";
-        _shown = _groups;
-        _toTop = true;
     }
 
     // The scrolled body: the caption, the column heads, each owner's caption and its rows.
