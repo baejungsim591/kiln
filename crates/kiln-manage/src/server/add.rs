@@ -431,7 +431,7 @@ pub(super) fn missing_item(r: &LibraryRef) -> ServerAddItem {
         entry: r.clone(), name: r.id.clone(), action: AddAction::Refused, to: None, replaces: None,
         reason: Some(format!("{} {} is not in your Library any more.", r.id, r.version)), client_only: false, side: None, clients: None,
         stays_off: false, live: None, profile_entry: None, pack: None, by_hand: false, also_replaces: Vec::new(),
-        effects: super::effects::ModEffects { skill_costs: Vec::new(), changes_characters: super::effects::known(&r.id) },
+        effects: super::effects::ModEffects::built_in(&r.id),
     }
 }
 
@@ -634,8 +634,7 @@ pub fn checked_with(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running
         items.iter().filter(goes_in).filter(|i| i.by_hand).map(|i| i.name.as_str()).collect()
     };
     let characters: Vec<serde_json::Value> = if opts.changes_characters { Vec::new() } else {
-        items.iter().filter(goes_in).filter_map(|i| i.effects.changes_characters.as_ref().map(|what|
-            serde_json::json!({ "id": i.entry.id, "name": i.name, "what": what }))).collect()
+        items.iter().filter(goes_in).filter_map(|i| i.effects.ask_item(&i.entry.id, &i.name)).collect()
     };
     if !by_hand.is_empty() || !characters.is_empty() {
         let mut said = Vec::new();
@@ -644,7 +643,7 @@ pub fn checked_with(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running
                 by_hand.len(), by_hand.join(", ")));
         }
         for c in &characters {
-            said.push(format!("{} changes characters when players join: {}", c["name"].as_str().unwrap_or(""), c["what"].as_str().unwrap_or("")));
+            said.push(super::effects::said(c));
         }
         return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {}.", said.join(". ")))
             .with_detail(serde_json::json!({ "byHand": by_hand, "changesCharacters": characters })));

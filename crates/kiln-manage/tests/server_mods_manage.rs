@@ -434,6 +434,62 @@ fn the_switch_asks_on_the_files_before_a_mod_that_changes_skill_costs_goes_out_o
     assert_eq!(manage::switch(&inst, "kiln-admin", false, SwitchOptions { skill_costs: true, changes_characters: true }).unwrap_err().code, ErrorCode::Refused);
 }
 
+/// A mod says itself that it changes characters or the world when players join (manifest `"joinEffects"`, 0.2.0-dev.32.26):
+/// the asks carry its own words, its other languages and whether it is only the world, whatever its id; the built-in list
+/// (Kindred Flame) stays for mods whose manifest has no such field.
+#[test]
+fn a_mod_that_declares_join_effects_asks_in_its_own_words_before_it_goes_in_or_comes_on() {
+    let t = tmp("join-effects");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let server = t.0.join("server");
+    let inst = instance(&server);
+    let song = kiln_mod(&t.0, "ward-song", "1.0.0", "server");
+    put(&song, "kiln.mod.json", br#"{ "id": "ward-song", "name": "Ward Song", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "M.dll", "side": "server", "clients": "none",
+        "joinEffects": { "changes": ["characters", "world"], "description": { "en": "Sings a ward onto every joining character.", "de": "Singt jedem Charakter einen Schutz zu." } } }"#);
+    let tide = kiln_mod(&t.0, "tide-clock", "1.0.0", "server");
+    put(&tide, "kiln.mod.json", br#"{ "id": "tide-clock", "name": "Tide Clock", "version": "1.0.0", "apiVersion": "0.2", "entryAssembly": "M.dll", "side": "server", "clients": "none",
+        "joinEffects": { "changes": ["world"], "description": "Sets the tide for each player who joins." } }"#);
+    let plain = kiln_mod(&t.0, "night-owl", "1.0.0", "server");
+    let refs = import(&dirs, &inst, &[song, tide, plain]);
+
+    // the plan says it before anything is added
+    let plan = add::plan_refs(&dirs, &server, &refs, false).unwrap();
+    let fx = |id: &str| plan.iter().find(|i| i.entry.id == id).unwrap().effects.clone();
+    assert_eq!(fx("ward-song").changes_characters.as_deref(), Some("Sings a ward onto every joining character."));
+    assert_eq!(fx("ward-song").changes_characters_in.get("de").map(String::as_str), Some("Singt jedem Charakter einen Schutz zu."));
+    assert!(!fx("ward-song").changes_world_only && fx("tide-clock").changes_world_only);
+    assert!(fx("night-owl").is_empty());
+
+    // adding all three asks about the two that declare it, with their words; nothing goes in before the yes
+    let e = add::add(&dirs, &inst, &refs, &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    let asked = e.detail.as_ref().unwrap()["changesCharacters"].as_array().unwrap().clone();
+    let item = |id: &str| asked.iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("{id} not asked: {asked:#?}")).clone();
+    assert_eq!(asked.len(), 2, "{asked:#?}");
+    assert_eq!(item("ward-song")["what"], "Sings a ward onto every joining character.");
+    assert_eq!(item("ward-song")["whatIn"]["de"], "Singt jedem Charakter einen Schutz zu.");
+    assert!(item("ward-song").get("world").is_none());
+    assert_eq!(item("tide-clock")["world"], true);
+    assert!(e.message.contains("Tide Clock changes the world when players join: Sets the tide for each player who joins."), "{}", e.message);
+    assert!(e.message.contains("Ward Song changes characters when players join: Sings a ward"), "{}", e.message);
+    assert!(!server.join("kiln/mods/ward-song").exists());
+    add::add_with(&dirs, &inst, &refs, AddOptions { changes_characters: true, ..Default::default() }, &mut NoProgress).unwrap();
+
+    // the Mods page lists them with it, and a switch off and on asks again on the files
+    let rows = control::mods(&inst).unwrap();
+    assert!(rows.iter().find(|m| m.id == "tide-clock").unwrap().effects.changes_world_only);
+    assert!(rows.iter().find(|m| m.id == "night-owl").unwrap().effects.is_empty());
+    manage::switch(&inst, "tide-clock", false, SwitchOptions::default()).unwrap();
+    let e = manage::switch(&inst, "tide-clock", true, SwitchOptions::default()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    let d = &e.detail.as_ref().unwrap()["changesCharacters"][0];
+    assert_eq!((d["id"].as_str(), d["what"].as_str(), d["world"].as_bool()), (Some("tide-clock"), Some("Sets the tide for each player who joins."), Some(true)), "{d}");
+    manage::switch(&inst, "tide-clock", true, SwitchOptions { changes_characters: true, ..Default::default() }).unwrap();
+    // a mod without the field asks nothing
+    manage::switch(&inst, "night-owl", false, SwitchOptions::default()).unwrap();
+    manage::switch(&inst, "night-owl", true, SwitchOptions::default()).unwrap();
+}
+
 /// A removal that stops part way (a mod folder that can't move) keeps the record of what went into its backup, so Undo
 /// puts back the staged update it took off the server.
 #[cfg(unix)]
