@@ -275,6 +275,7 @@ void map_trace_frame_begin();  // GameUiFrame's link, before the game's frame
 void map_trace_centering(bool read, const float rect[4], bool parent_read, const float parent[4], bool clip);
 void map_trace_link(bool first, bool view_ok);  // MapCanvasDraw's link: called; the first call's view read was valid
 void map_trace_gate(bool view_ok, bool clip);   // the link's gate before map_layers_draw: why it stops, or that it passes
+enum ClipSource : uint8_t { kClipNone, kClipNode, kClipParent, kClipAncestor, kClipWindow };  // what map layers clip to
 struct MapTraceEnd {
     bool drawn = false;            // MapCanvasDraw's link ran in this frame (the map drew)
     uint32_t screen = 0;           // KILN_MAP_SCREEN_*
@@ -282,6 +283,8 @@ struct MapTraceEnd {
     bool window_ok = false;        // the UI system's mapping is known: window = the game window in UI units
     float window[4] = {};
     float canvas[2] = {};
+    ClipSource clip_src = kClipNone;  // where the rectangle map layers clip to came from, and that rectangle
+    float clip_used[4] = {};
 };
 void map_trace_frame_end(const MapTraceEnd& e);  // after the game's frame: merge, and write a block when it is time
 void map_layers_reset_for_tests();

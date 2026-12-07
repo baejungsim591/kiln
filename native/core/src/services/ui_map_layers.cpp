@@ -136,8 +136,9 @@ enum Counter : int {
 struct Trace {
     uint32_t n[kCounters] = {};
     uint32_t frames = 0;
-    float rect[4] = {}, parent[4] = {}, screen[4] = {}, canvas[2] = {};
+    float rect[4] = {}, parent[4] = {}, screen[4] = {}, canvas[2] = {}, used[4] = {};
     bool have_rect = false, have_parent = false, have_screen = false;
+    ClipSource src = kClipNone;  // where the rectangle layers clip to (used) came from, in the last frame that had one
     uint32_t kind = 0;  // the context kind the last failed kind check read
     KilnMapWorldBounds visible{};
     double ppm = 0;
@@ -166,6 +167,7 @@ void trace_merge(Trace& to, const Trace& f) {
     to.frames += f.frames;
     if (f.have_rect) std::memcpy(to.rect, f.rect, sizeof to.rect), to.have_rect = true;
     if (f.have_parent) std::memcpy(to.parent, f.parent, sizeof to.parent), to.have_parent = true;
+    if (f.src != kClipNone) std::memcpy(to.used, f.used, sizeof to.used), to.src = f.src;
     if (f.have_screen) {
         std::memcpy(to.screen, f.screen, sizeof to.screen);
         std::memcpy(to.canvas, f.canvas, sizeof to.canvas);
@@ -194,10 +196,12 @@ void trace_emit(int w, uint64_t now, const char* why) {
                   static_cast<double>(now - win.start_ms) / 1000.0, why);
     logf(KILN_LOG_INFO, "%s 1 link: frames=%u link_calls=%u first_calls=%u view_read_ok=%u (the game's map draw reached Kiln's "
                         "link; its numbers read)", head, t.frames, n[kLink], n[kLinkFirst], n[kLinkViewOk]);
-    logf(KILN_LOG_INFO, "%s 2 clip: centering_mid=%u rect_read=%u rect_valid=%u rect=%s parent=%s window=%s canvas=%.0fx%.0f",
-         head, n[kCentering], n[kCenteringRead], n[kCenteringClip], rect_text(t.have_rect, t.rect).c_str(),
-         rect_text(t.have_parent, t.parent).c_str(), rect_text(t.have_screen, t.screen).c_str(),
-         static_cast<double>(t.canvas[0]), static_cast<double>(t.canvas[1]));
+    static const char* const kSource[] = {"none", "node", "parent", "ancestor", "window"};
+    logf(KILN_LOG_INFO, "%s 2 clip: centering_mid=%u rect_read=%u rect_valid=%u rect=%s parent=%s window=%s canvas=%.0fx%.0f "
+                        "source=%s used=%s", head, n[kCentering], n[kCenteringRead], n[kCenteringClip],
+         rect_text(t.have_rect, t.rect).c_str(), rect_text(t.have_parent, t.parent).c_str(),
+         rect_text(t.have_screen, t.screen).c_str(), static_cast<double>(t.canvas[0]), static_cast<double>(t.canvas[1]),
+         kSource[t.src], rect_text(t.src != kClipNone, t.used).c_str());
     logf(KILN_LOG_INFO, "%s 3 gate: calls=%u stopped[view=%u no_clip=%u not_planned=%u state_not_on=%u no_visible_layer=%u] "
                         "reached=%u (planned=%d state=%d layers=%zu)", head, n[kGate], n[kStopView], n[kStopClip], n[kStopPlan],
          n[kStopState], n[kStopLayers], n[kReached], g_planned.load() ? 1 : 0, static_cast<int>(layers().state()),
@@ -287,6 +291,8 @@ void map_trace_frame_end(const MapTraceEnd& e) {
             g_shown = w;
         }
         g_tf.frames = 1;
+        g_tf.src = e.clip_src;
+        std::memcpy(g_tf.used, e.clip_used, sizeof g_tf.used);
         if (e.window_ok) {
             std::memcpy(g_tf.screen, e.window, sizeof g_tf.screen);
             std::memcpy(g_tf.canvas, e.canvas, sizeof g_tf.canvas);

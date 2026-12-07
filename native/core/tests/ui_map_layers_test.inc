@@ -463,8 +463,9 @@ void trace() {
         CHECK(count_logs("kiln.map trace") == 0, "the trace is off by default: no trace line, whatever the map did");
     }
 
-    // The shape the real game gave on 32.25 (kiln#184): MapCenteringFrame is a zero-size anchor, so its rectangle is no clip:
-    // the draw link runs, no layer callback ever does, and each stage's line says where it stopped.
+    // The shape the real game gave on 32.25 (kiln#184): MapCenteringFrame is a zero-size anchor, so its rectangle is no game
+    // clip (rect_valid=0, as before); layers clip to its parent's rectangle, and each stage's line says what it saw. (The
+    // choice of the rectangle: anchor() below.)
     reset();
     g_trace_switch = true;
     fake::logs.clear();
@@ -495,11 +496,14 @@ void trace() {
               "stage 2: the clip mid ran, read the zero-size rect, took no clip; the parent's rect is shown (%s)", clip.c_str());
         CHECK(has(clip, "window=(0.0,0.0,1920.0,1080.0) canvas=1920x1080"),
               "stage 2: the game window in UI units and the canvas are there for the next decision (%s)", clip.c_str());
-        CHECK(has(gate, "calls=22 stopped[view=0 no_clip=22 not_planned=0 state_not_on=0 no_visible_layer=0] reached=0 "
+        CHECK(has(gate, "calls=22 stopped[view=0 no_clip=0 not_planned=0 state_not_on=0 no_visible_layer=0] reached=22 "
                         "(planned=1 state=1 layers=1)"),
-              "stage 3: every call stopped at the missing clip (%s)", gate.c_str());
-        CHECK(has(draw, "calls=0") && has(lay5, "passes=0") && s.frames.empty(),
-              "stages 4 and 5 were never reached, and no callback ran (%s | %s)", draw.c_str(), lay5.c_str());
+              "stage 3: every call passed the clip gate on the parent's rectangle (%s)", gate.c_str());
+        CHECK(has(clip, "source=parent used=(0.0,0.0,1920.0,1080.0)"), "stage 2 names where the layers' clip came from (%s)",
+              clip.c_str());
+        CHECK(has(draw, "calls=22 view_open=22 view_clip=22 context_ok=22") && has(lay5, "passes=22") &&
+                  s.frames.size() == 22,
+              "stages 4 and 5 ran, and the callbacks with them (%s | %s)", draw.c_str(), lay5.c_str());
     }
 
     // The same map with a real clip: every stage reaches the callbacks, and the counts say so.
@@ -650,6 +654,74 @@ void trace() {
     env().map_trace = nullptr;
 }
 
+// ---- the real game's zero-size MapCenteringFrame (kiln#184): the clip map layers get ----
+// The frame is a point at the view's centre (the game sizes it 0 x 0), so its rectangle is no clip. Layers clip to the nearest
+// ancestor node that has an area (the parent first), else to the game window; Map.View (HasVisibleFrame) is not touched.
+void anchor() {
+    env().map_trace = +[] { return g_trace_switch; };
+    struct Want {
+        const char* name;
+        const char* source;
+        double min_x, max_x, min_z, max_z;  // the visible world the callback got (metres)
+    };
+    const auto run_case = [&](const Want& w, int shape) {
+        reset();
+        g_trace_switch = true;
+        fake::logs.clear();
+        alignas(16) uint8_t grand[0x200] = {};
+        FakeGame g;
+        const float anchor[4] = {960, 540, 0, 0};  // MapCenteringFrame: a point at the centre
+        std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
+        if (shape == 0) {  // a parent with an area
+            const float parent[4] = {20, 30, 1880, 1020};
+            std::memcpy(g.node_parent + 0x114, parent, sizeof parent);
+        } else if (shape == 1) {  // a zero-size parent, a grandparent with an area (the build knows the parent pointer)
+            fake::constants["ui/node.parent"] = 0x40;
+            FakeGame::put(g.node_parent, 0x40, reinterpret_cast<uintptr_t>(grand));
+            const float gp[4] = {50, 40, 1800, 1000};
+            std::memcpy(grand + 0x114, gp, sizeof gp);
+        } else {  // a zero-size parent, nothing above it with an area: the window
+            fake::constants["ui/node.parent"] = 0x40;
+        }
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        fake::ticks = 600000;
+        frame(g);
+        CHECK(s.frames.size() == 1, "%s: the layer's callback ran (%zu)", w.name, s.frames.size());
+        if (s.frames.size() == 1) {
+            const KilnMapWorldBounds& b = s.frames[0].visible;
+            CHECK(std::fabs(b.min_x - w.min_x) < 0.5 && std::fabs(b.max_x - w.max_x) < 0.5 &&
+                      std::fabs(b.min_z - w.min_z) < 0.5 && std::fabs(b.max_z - w.max_z) < 0.5,
+                  "%s: the visible world is the chosen rectangle's (x %.1f..%.1f z %.1f..%.1f)", w.name, b.min_x, b.max_x,
+                  b.min_z, b.max_z);
+            CHECK((s.views[0].flags & KILN_MAP_VIEW_OPEN) && (s.views[0].flags & KILN_MAP_VIEW_CLIP),
+                  "%s: the layer's view carries the clip (the ABI says so)", w.name);
+        }
+        KilnMapView pv{};
+        pv.size = sizeof pv;
+        map_table()->view(&pv);
+        CHECK((pv.flags & KILN_MAP_VIEW_OPEN) && !(pv.flags & KILN_MAP_VIEW_CLIP) && pv.clip_width == 0,
+              "%s: Map.View keeps its meaning: the game's frame has no area, so HasVisibleFrame is false", w.name);
+        fake::ticks = 602500;
+        frame(g);
+        const std::string clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:");
+        char src[48];
+        std::snprintf(src, sizeof src, "source=%s", w.source);
+        CHECK(has(clip, src) && has(clip, "rect_valid=0"), "%s: the trace's clip line names the source (%s)", w.name,
+              clip.c_str());
+        CHECK(has(gate, "no_clip=0") && has(gate, "reached=2"), "%s: the gate let both calls through (%s)", w.name,
+              gate.c_str());
+    };
+    run_case({"parent first", "parent", 1680, 9200, 1240, 5320}, 0);
+    run_case({"sized grandparent", "ancestor", 1800, 9000, 1280, 5280}, 1);
+    run_case({"no sized ancestor: the window", "window", 1600, 9280, 1120, 5440}, 2);
+    g_trace_switch = false;
+    env().map_trace = nullptr;
+}
+
 void run() {
     install();
     table();
@@ -658,6 +730,7 @@ void run() {
     threads_sessions_owners();
     a_fault();
     trace();
+    anchor();
     g_passes = {true};
 }
 }  // namespace lay
