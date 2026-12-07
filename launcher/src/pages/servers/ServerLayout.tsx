@@ -226,7 +226,7 @@ function ServerHead({ id, live }: { id: string; live: boolean }) {
         {stateWord && <span className={`k-word k-tone-${stateWord.tone} k-server-word`}>{stateWord.word}</span>}
         {pick && <ServerPicker current={id} servers={servers.data ?? []} onClose={() => setPick(false)} onPick={(sid) => { setPick(false); nav(`/servers/${encodeURIComponent(sid)}/overview`); }} />}
         <p className="k-page-sub" style={{ marginTop: 1 }}>{say}</p>
-        {/* (0.2.0-dev.32.26) where the server's files are: the folder (Open, Copy), or a remote host's */}
+        {/* (0.2.0-dev.32.25) where the server's files are: the folder (Open, Copy), or a remote host's */}
         <ServerFolder server={s} label={false} />
       </div>
       <div className="k-page-actions" style={{ paddingTop: 8 }}>

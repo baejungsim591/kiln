@@ -2346,7 +2346,7 @@ const handlers: Record<string, Handler> = {
           }
         });
       }
-      // (dev.32.26) the Mods page's change of several mods: removals, then adds, with the player's yes
+      // (dev.32.25) the Mods page's change of several mods: removals, then adds, with the player's yes
       if (q.kind === "change") {
         const c = a.request as { add: LibraryRef[]; remove: { kind: string | null; folder: string }[]; replaceByHand?: boolean; changesCharacters?: boolean; removeOptions?: { byHand?: boolean; skillCosts?: boolean } };
         const gone = c.remove.map((t) => r.mods.find((x) => x.folder === t.folder) ?? reject("not_found", `no mod folder ${t.folder}`));
@@ -2521,7 +2521,7 @@ const handlers: Record<string, Handler> = {
       if (refused.length) reject("refused", `${refused.length} mod(s) can't go on this server: ${refused.map((i) => `${i.name}: ${i.reason}`).join("; ")}`);
       const stop = items.filter((i) => i.live === "stop");
       if (stop.length) reject("game_running", `Stop the server first: ${stop.map((i) => i.name).join(", ")} can't change while it runs.`);
-      // (dev.32.26) what needs the player's yes (kiln_manage::server::add::checked_with)
+      // (dev.32.25) what needs the player's yes (kiln_manage::server::add::checked_with)
       const opts = (a.options ?? {}) as { replaceByHand?: boolean; changesCharacters?: boolean };
       const go = items.filter((i) => i.action === "new" || i.action === "update");
       const byHand = opts.replaceByHand ? [] : go.filter((i) => i.byHand).map((i) => i.name);
@@ -2535,7 +2535,7 @@ const handlers: Record<string, Handler> = {
       return { items, mods: serverModsMockHooks.list() as unknown as ServerAddResult["mods"], live: running && items.some((i) => i.live === "hot"), backup };
     }, 300);
   },
-  // (0.2.0-dev.32.26) the two panes of the server's Mods page (kiln_manage::server::manage)
+  // (0.2.0-dev.32.25) the two panes of the server's Mods page (kiln_manage::server::manage)
   server_mods_check: (a) => {
     const rec = srvOf(a);
     const running = rec.status.state === "running";
@@ -2934,7 +2934,7 @@ function serverAddItem(ref: LibraryRef, running: boolean): ServerAddItem {
   const to = `${root}/${ref.id}`;
   const cur = (serverModsMockHooks.list() as { id: string; folder: string; kind?: string | null; enabled: boolean; version: string | null; source: LibraryRef | null }[])
     .find((m) => m.folder === ref.id && (m.kind ?? "kiln") === ref.kind);
-  // (dev.32.26) a copy put there by hand is replaced on the player's yes (it goes into the launcher's backups)
+  // (dev.32.25) a copy put there by hand is replaced on the player's yes (it goes into the launcher's backups)
   const byHand = !!cur && !cur.source;
   const action: ServerAddItem["action"] = !cur ? "new" : !byHand && cur.source!.hash === ref.hash ? "same" : "update";
   const staysOff = !!cur && !cur.enabled;
@@ -3108,9 +3108,9 @@ if (typeof window !== "undefined") (window as unknown as { __kilnMock?: unknown 
   planActivation: (report: Pick<Activation, "retained" | "keptFiles" | "warnings">) => { activationPlan = report; },
   /** "Open web panel": Kilnwarden and/or Kiln Web Admin on the lab server (src/pages/servers/mockServers.ts). */
   webPanelMods: webPanelModMockHooks,
-  /** (dev.32.26) The lab server's mods (rows as server_mods answers them) and the launcher's backups of removed ones. */
+  /** (dev.32.25) The lab server's mods (rows as server_mods answers them) and the launcher's backups of removed ones. */
   serverMods: { put: serverModsMockHooks.put, list: serverModsMockHooks.list, backups: serverModsMockHooks.backups },
-  /** (dev.32.26) A mod in the Library (as an import puts it there); a rented server's mod row (`rentedMod`). */
+  /** (dev.32.25) A mod in the Library (as an import puts it there); a rented server's mod row (`rentedMod`). */
   addLibraryMod: (kind: ModKind, m: MockManifest) => {
     const fresh = entryFor(kind, m, now());
     const ex = library.find((l) => l.kind === kind && l.id === m.id);
@@ -3118,7 +3118,7 @@ if (typeof window !== "undefined") (window as unknown as { __kilnMock?: unknown 
     return refOfEntry(kind, m);
   },
   rentedMod: (serverId: string, row: Record<string, unknown>) => { const r = rentedMock.get(serverId); if (r) r.mods.push(row); },
-  /** (dev.32.26) A Library mod into a profile (tests: "Match a profile" with a mod that changes characters). */
+  /** (dev.32.25) A Library mod into a profile (tests: "Match a profile" with a mod that changes characters). */
   profileMod: (profileId: string, ref: LibraryRef, enabled = true) => {
     const p = profiles.get(profileId);
     if (p) (p.mods[ref.kind] ??= []).push({ id: ref.id, version: ref.version, hash: ref.hash, enabled });

@@ -34,7 +34,7 @@ export default function LogsPage() {
 }
 
 /** Logs of a game or a server. `embedded`: inside a layout with its own title (a server); `tabs`: which tabs show. */
-/** `mod`: a mod's id whose log opens first (the server Mods page's "Open its log", 0.2.0-dev.32.26): the Mods tab, its
+/** `mod`: a mod's id whose log opens first (the server Mods page's "Open its log", 0.2.0-dev.32.25): the Mods tab, its
  *  file (the first whose name has the id). */
 export function LogsFor({ target, folder, embedded, mod, tabs: wanted = ["kiln", "game", "proxy", "launcher", "mods", "crash", "ticks", "engines"] }: { target: LogTarget; folder?: string; embedded?: boolean; mod?: string; tabs?: LogTab[] }) {
   const t = useT();

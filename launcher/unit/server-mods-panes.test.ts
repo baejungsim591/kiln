@@ -1,4 +1,4 @@
-// The server Mods page's two panes (owner 12-06, 0.2.0-dev.32.26; src/pages/servers/serverModsModel.ts): what the
+// The server Mods page's two panes (owner 12-06, 0.2.0-dev.32.25; src/pages/servers/serverModsModel.ts): what the
 // Library pane says of each entry against the server's mods, where a server mod is, what the backend's consent_required
 // asks, and what "Match a profile" starts ticked (a mod that changes skill costs never comes off, and a mod that changes
 // characters when players join never goes on, until the player ticks it).

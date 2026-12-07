@@ -159,7 +159,7 @@ test("the ··· menu: Restart, Open the console, Open folder, Back up now, Rein
   await row(page, "Hollow Lab").getByRole("button", { name: "More actions for Hollow Lab" }).click();
   await expect(items.nth(4)).toHaveText("Update Kiln0.2.0-dev.30.4");
   await expect(items.nth(4)).toBeEnabled();
-  // (0.2.0-dev.32.26) Open folder opens the server's folder on this PC
+  // (0.2.0-dev.32.25) Open folder opens the server's folder on this PC
   await items.filter({ hasText: "Open folder" }).click();
   await expect.poll(() => mock(page, "openedPaths")).toContain("/home/player/srv/enshrouded/hollow-lab");
   await row(page, "Hollow Lab").getByRole("button", { name: "More actions for Hollow Lab" }).click();

@@ -8,7 +8,7 @@
 // Kilnwarden's web panel. A modpack file in the drop (0.2.0-dev.32.3): its server-side mods join the plan; the dialog
 // lists, per pack, what stays off the server and why (client-side mods first), warns when the file was made for players
 // (server-only mods are not in it) and says what of the pack a drop does not apply. Pure parts: ./serverAddMods.ts.
-// (0.2.0-dev.32.26) A mod whose copy on the server was put there by hand is replaced (the copy goes into the launcher's
+// (0.2.0-dev.32.25) A mod whose copy on the server was put there by hand is replaced (the copy goes into the launcher's
 // backups), and a mod that changes characters when players join says so: the plan's rows and a warning say both, and
 // Install is the player's yes.
 import { useQueryClient } from "@tanstack/react-query";
@@ -153,7 +153,7 @@ export function PlanRow({ item }: { item: ServerAddItem }) {
   const t = useT();
   const lines = [
     item.replaces ? t("servers.addMods.replaces", { version: item.replaces }) : null,
-    // (dev.32.26) a copy put there by hand (or another copy of the id) is replaced: it goes into the launcher's backups
+    // (dev.32.25) a copy put there by hand (or another copy of the id) is replaced: it goes into the launcher's backups
     item.byHand ? t("servers.addMods.byHand") : item.alsoReplaces?.length ? t("servers.addMods.alsoReplaces", { list: item.alsoReplaces.join(", ") }) : null,
     item.staysOff ? t("servers.addMods.staysOff") : null,
     liveWord(item, t),
@@ -253,7 +253,7 @@ export function ServerAddDialog({ id, name, paths, onClose }: { id: string; name
   const entries = installEntries(plan ?? undefined);
   const packs = packSections(plan ?? undefined);
   const picks = offers.filter((o) => chosen.has(entryKey(o.entry)) && !!profileId && !!game);
-  // (dev.32.26) the plan's rows say what replaces a copy put there by hand and which mod changes characters when
+  // (dev.32.25) the plan's rows say what replaces a copy put there by hand and which mod changes characters when
   // players join: Install is the player's yes to both
   const asks = addAsk(plan?.items ?? []);
   const options: ServerAddOptions | undefined = askEmpty(asks) ? undefined : { replaceByHand: asks.byHand.length > 0, changesCharacters: asks.changesCharacters.length > 0 };

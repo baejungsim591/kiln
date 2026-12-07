@@ -246,7 +246,7 @@ fn kilnwarden_on_the_server_is_named_with_its_own_https_address_only() {
     }
 }
 
-/// (0.2.0-dev.32.26) The Mods page's change of several mods at once on a rented server (a multi-select removal, "Match a
+/// (0.2.0-dev.32.25) The Mods page's change of several mods at once on a rented server (a multi-select removal, "Match a
 /// profile"): one plan, removals and adds together, a backup of everything it removes or replaces; copies put there by
 /// hand and mods that change skill costs go on the player's yes only.
 #[test]
@@ -260,7 +260,7 @@ fn a_change_of_several_mods_is_one_plan_and_asks_for_copies_put_there_by_hand_fi
     let layout = Layout::new(t.0.join("srv"));
     let mut s = session(&h);
     ops::status_at(&dirs, "gtx", &spec(), layout.clone(), &mut s, &mut NoProgress).unwrap();
-    // switching it off is the same for the game at the next join: asked first too (dev.32.26 review)
+    // switching it off is the same for the game at the next join: asked first too (dev.32.25 review)
     let off = |yes: bool| Request::Enable { folder: "free-arch".into(), enabled: false,
         options: kiln_manage::server::manage::SwitchOptions { skill_costs: yes, ..Default::default() } };
     let e = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &off(false), &mut NoProgress).unwrap_err();

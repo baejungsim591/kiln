@@ -198,7 +198,7 @@ function Steady({ id, panel }: { id: string; panel: ReactNode }) {
           <p>{update ? <span className="k-tone-warn">{t("servers.overview.stat.isOut", { latest: update.latest })}</span> : null}{query.data?.version ? ` ${t("servers.overview.stat.game", { version: query.data.version })}` : ""}</p>
         </div>
       </dl>
-      {/* (0.2.0-dev.32.26) where the server's files are */}
+      {/* (0.2.0-dev.32.25) where the server's files are */}
       <div className="k-sov-folder"><ServerFolder server={s} /></div>
       <nav className="k-slinks" aria-label={t("servers.overview.sections")}>
         <NavLink className="k-slink" to={`${base}/console`}><b>{t("shell.serverNav.console")}</b><span>{running ? t("servers.overview.link.consoleLive") : t("servers.overview.link.consoleLast")}</span></NavLink>

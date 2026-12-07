@@ -1,4 +1,4 @@
-// The parts of a server's Mods page that a server on this PC and a rented one share (owner 12-06, 0.2.0-dev.32.26:
+// The parts of a server's Mods page that a server on this PC and a rented one share (owner 12-06, 0.2.0-dev.32.25:
 // "a simple 'add from library' where you can drag mods in and out and manage them"):
 //   - the drag between the two panes: pointer events (the desktop webview's file drop handler turns HTML5 drag and drop
 //     off on Windows, as ui/SortableList.tsx says), a row dragged a few pixels becomes a chip under the pointer; a

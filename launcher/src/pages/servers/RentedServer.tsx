@@ -5,7 +5,7 @@
 // up first (rented_apply). No process control: the host starts, stops and restarts it from its own panel (linked when
 // the player gave it), and Kilnwarden, when installed, is named for live control. Missing password: asked; a host key or
 // certificate that changed: shown with both fingerprints before it is trusted again.
-// (0.2.0-dev.32.26) The Mods card is the server Mods page's two panes (ServerModsPanes.tsx): the server's mods beside
+// (0.2.0-dev.32.25) The Mods card is the server Mods page's two panes (ServerModsPanes.tsx): the server's mods beside
 // the Library, a drag between them, several picked at once, a right click (or ···) per mod with Switch on/off,
 // Update to…, Remove, Copy its remote path, Copy id; "Match a profile…". Each is one plan (a `change` request: removals,
 // then adds) with the same asks as on a server on this PC (a mod that changes skill costs coming off, one that changes
@@ -146,7 +146,7 @@ export default function RentedServer({ id }: { id: string }) {
   const [removing, setRemoving] = useState(false);
   const [removeMod, setRemoveMod] = useState<string | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
-  // (dev.32.26) the two panes: the Library, what is picked on each side, the version picker, Match a profile
+  // (dev.32.25) the two panes: the Library, what is picked on each side, the version picker, Match a profile
   const lib = useLibrary(null);
   const [lq, setLq] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -181,7 +181,7 @@ export default function RentedServer({ id }: { id: string }) {
   const planWith = async (start: () => Promise<TaskId>, request?: RentedRequest): Promise<boolean> => {
     setBusy(true);
     try { setPlan(await runTask<RentedPlan>(start, { quiet: true })); return true; } catch (e) {
-      // (dev.32.26) the plan needs a yes (a copy put there by hand, a mod that changes skill costs or characters):
+      // (dev.32.25) the plan needs a yes (a copy put there by hand, a mod that changes skill costs or characters):
       // asked, then planned again as a change with the player's yes
       const more = askOf(e);
       if (more && request?.kind === "enable") {
@@ -212,7 +212,7 @@ export default function RentedServer({ id }: { id: string }) {
       const r = await runTask<RentedApplied | RentedStatus>(() => rentedApply(id, plan.id), { quiet: true });
       const applied = "status" in r && "plan" in r ? r : null;
       setStatus(applied ? applied.status : (r as RentedStatus));
-      // (dev.32.26) a removal's backup: Undo plans putting it back
+      // (dev.32.25) a removal's backup: Undo plans putting it back
       const backup = applied?.backup;
       const undo = backup && (plan.what === "remove" || plan.what === "change");
       toast.ok(t("servers.rented.plan.written"), t("servers.rented.plan.restartHost"),
@@ -241,7 +241,7 @@ export default function RentedServer({ id }: { id: string }) {
     : status.loader === "none" ? t("servers.rented.kiln.none") : t("servers.rented.kiln.otherLoader", { loader: status.loader });
   const otherLoader = !!status && status.loader !== "none" && status.loader !== "kiln";
 
-  // ---------------------------------------------------------------- (dev.32.26) the Mods card's two panes
+  // ---------------------------------------------------------------- (dev.32.25) the Mods card's two panes
   const mods = status?.mods ?? [];
   const library = lib.data ?? [];
   const libAll = useMemo(() => libraryRows(library, mods), [library, mods]);
@@ -461,7 +461,7 @@ export default function RentedServer({ id }: { id: string }) {
         onConfirm={async () => {
           const f = removeMod;
           setRemoveMod(null);
-          // (dev.32.26) one plan with the asks of the Mods page (a mod that changes skill costs: keep it?); the dialog
+          // (dev.32.25) one plan with the asks of the Mods page (a mod that changes skill costs: keep it?); the dialog
           // was the yes for a copy put there by hand
           const m = mods.find((x) => x.folder === f);
           if (m) void removeMods([m], true);

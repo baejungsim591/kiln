@@ -357,7 +357,7 @@ pub fn sync_add(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef],
     sync_impl(dirs, instance, mods, false, &[], progress)
 }
 
-/// (0.2.0-dev.32.26) [`sync_add`], with the entries of `keep_off` placed switched off when nothing is at their place
+/// (0.2.0-dev.32.25) [`sync_add`], with the entries of `keep_off` placed switched off when nothing is at their place
 /// (the copy they replace was put aside first, [`super::manage`], and was off: the new copy stays off, as an update of a
 /// switched-off launcher copy does). A running server does not load those.
 pub(super) fn sync_add_with(dirs: &DataDirs, instance: &ServerInstance, mods: &[LibraryRef], keep_off: &[LibraryRef], progress: &mut dyn Progress)
@@ -767,7 +767,7 @@ fn mods_of(instance: &ServerInstance) -> Result<Vec<ServerMod>> {
 }
 
 /// Kiln's own admin mod (`kiln-admin`): Kiln.Admin serves the launcher's live pages and the update ops; it comes and goes
-/// with Kiln, never on its own (0.2.0-dev.32.26: refused here too, not only on the page). `enabled`: the switch.
+/// with Kiln, never on its own (0.2.0-dev.32.25: refused here too, not only on the page). `enabled`: the switch.
 pub(super) fn refuse_admin_mod(kind: ModKind, id: &str, path: &Path, switching: bool) -> Result<()> {
     let named = |n: &str| n.eq_ignore_ascii_case(super::manage::ADMIN_ID);
     let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("");

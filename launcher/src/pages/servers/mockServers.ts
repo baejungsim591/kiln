@@ -46,17 +46,17 @@ const mods: Record<string, unknown>[] = [
   { id: "isle-icons", version: "1.1.0", folder: "isle-icons", enabled: true, source: { kind: "kiln", id: "isle-icons", version: "1.1.0", hash: hash("a") }, clients: "mod", state: "loaded", kind: "kiln", steamMessages: true },
   { id: "fps-unlock", version: "2.0.0", folder: "fps-unlock", enabled: false, source: { kind: "native", id: "fps-unlock", version: "2.0.0", hash: hash("b") }, clients: "mod", state: null, kind: "native" },
 ];
-/** (0.2.0-dev.32.26) What a mod does to players' characters (kiln_manage::server::effects), by id: the known list
+/** (0.2.0-dev.32.25) What a mod does to players' characters (kiln_manage::server::effects), by id: the known list
  *  (Kindred Flame), and the mock's mod that makes a skill free (as free-airborne-architect's content/skills.json). */
 export const MOCK_EFFECTS: Record<string, { skillCosts?: string[]; changesCharacters?: string }> = {
   "kiln-kindred-flame": { changesCharacters: "It merges the world's shared progression into every character that joins: quest progress, dialogue, Shroud Roots and Elixir Wells with their skill points, Ancient Obelisks, lore pages and journal collections, places on the map, and experience caught up to the highest in the world." },
   "free-airborne-architect": { skillCosts: ["content/skills.json"] },
 };
 const withEffects = (r: Record<string, unknown>) => (MOCK_EFFECTS[String(r.id)] && !r.effects ? { ...r, effects: MOCK_EFFECTS[String(r.id)] } : r);
-/** (0.2.0-dev.32.26) The launcher's backups of removed mods (server_mods_remove), newest first. */
+/** (0.2.0-dev.32.25) The launcher's backups of removed mods (server_mods_remove), newest first. */
 const modBackups: { name: string; created: string; what: string; mods: Record<string, unknown>[]; rows: Record<string, unknown>[] }[] = [];
 /** (0.2.0-dev.31.31) A drop on the server's Mods page put these in (server_mods_add): a row replaces the one of its
- *  folder and kind, or joins the list. (dev.32.26) Removals go into the backups; undo puts them back. */
+ *  folder and kind, or joins the list. (dev.32.25) Removals go into the backups; undo puts them back. */
 export const serverModsMockHooks = {
   list: () => [...mods, ...(webAdmin ? [webadminMod] : []), ...panelMods.map(panelModRow)].map(withEffects),
   put: (rows: Record<string, unknown>[]) => {
@@ -220,7 +220,7 @@ export const serverMockHandlers: Record<string, (args: Args) => unknown> = {
     return { path: "/home/player/srv/enshrouded/lab/enshrouded_server.json", values, schema, running: false };
   },
   server_mods: () => serverModsMockHooks.list(),
-  // (dev.32.26) as kiln_manage::server::manage::switch: the mod's files (MOCK_EFFECTS by id) ask first, whatever the list
+  // (dev.32.25) as kiln_manage::server::manage::switch: the mod's files (MOCK_EFFECTS by id) ask first, whatever the list
   // said: off for a mod that changes skill costs, on for one that changes characters
   server_mod_enable: (a) => {
     const i = mods.findIndex((m) => m.folder === a.folder);

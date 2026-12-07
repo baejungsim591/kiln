@@ -5730,6 +5730,11 @@
           "title": "Spell combat preview",
           "text": "Mods can preview a spell's hit and critical hit with your attributes and a staff swapped in, its hits per cast, charge and fire times and the effects it puts on (kiln#166, thanks Enhok).",
           "area": "api"
+        },
+        {
+          "title": "Safer modpacks on servers",
+          "text": "Putting a modpack on a server backs up the mods it takes off, with Undo, and asks before removing a mod that changes skill costs, adding one that changes characters, or stopping a running server.",
+          "area": "servers"
         }
       ]
     },

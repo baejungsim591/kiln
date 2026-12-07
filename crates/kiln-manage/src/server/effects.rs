@@ -1,4 +1,4 @@
-//! (0.2.0-dev.32.26) What a mod does to players' characters that a change of a server's mods must say first (work-2d,
+//! (0.2.0-dev.32.25) What a mod does to players' characters that a change of a server's mods must say first (work-2d,
 //! 12-06: on the owner's server a mod that made a skill free, free-airborne-architect, was removed, and both players'
 //! talent trees were reset by the game at their next join).
 //!

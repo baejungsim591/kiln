@@ -195,7 +195,7 @@ export function ActionsCell({ row, act, target }: { row: ServerRow; act: RowActi
   const items: MenuItem[] = [
     { label: t("servers.head.restart"), disabled: !!busy || state !== "running", onSelect: () => act.restart(row) },
     { label: t("servers.activity.console"), onSelect: () => act.console(row) },
-    // (0.2.0-dev.32.26) where its files are
+    // (0.2.0-dev.32.25) where its files are
     ...(srv.dir && !row.remote ? [{ label: t("servers.folder.open"), onSelect: () => openServerPath(srv.dir!) }] : []),
     { label: t("servers.backups.now"), disabled: !!busy || moving, onSelect: () => act.backup(row) },
     ...(!row.remote ? [{

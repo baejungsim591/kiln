@@ -158,7 +158,7 @@ fn client_only_mods_and_other_tools_packages_are_refused_with_the_reason_and_a_c
     let carry = plan.items.iter().find(|i| i.entry.kind == ModKind::Dllmod).unwrap_or_else(|| panic!("{plan:#?}"));
     assert_eq!((carry.action, carry.client_only), (AddAction::Refused, true));
     assert!(carry.reason.as_deref().unwrap().contains("Enshrouded ModLoader"), "{carry:#?}");
-    // (0.2.0-dev.32.26) every mod in kiln/mods is the Mods page's to manage: a copy of this very mod put there by hand is
+    // (0.2.0-dev.32.25) every mod in kiln/mods is the Mods page's to manage: a copy of this very mod put there by hand is
     // an update that waits for the player's yes (tests/server_mods_manage.rs)
     let own = item(&plan.items, ModKind::Kiln, "owners-mod");
     assert_eq!((own.action, own.to.as_deref(), own.by_hand, own.replaces.as_deref()),

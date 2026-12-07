@@ -1,5 +1,5 @@
 // The server Mods page's two panes (owner 12-06: "a simple 'add from library' where you can drag mods in and out and
-// manage them", 0.2.0-dev.32.26): what the Library pane says of each entry against the server's mods, where a server mod
+// manage them", 0.2.0-dev.32.25): what the Library pane says of each entry against the server's mods, where a server mod
 // is, what the backend asks before a change (consent_required's detail), and what "Match a profile" starts ticked.
 // Pure, for the unit tests (unit/server-mods-panes.test.ts); the panes are ServerModsPanes.tsx.
 import type { LibraryEntry, LibraryRef, LibraryVersion, MatchPlan, MatchRemoval, ModKind, ServerAddItem, ServerMod, ServerModTarget } from "../../api/commands";

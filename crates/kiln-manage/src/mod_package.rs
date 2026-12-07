@@ -128,7 +128,7 @@ pub(crate) fn manifest(path: &Path) -> Result<crate::manifest::KilnManifest> {
 #[cfg(not(feature = "zip"))]
 pub(crate) fn manifest(_: &Path) -> Result<crate::manifest::KilnManifest> { Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support")) }
 
-/// (0.2.0-dev.32.26) The files of a package whose names `want` takes, read without extracting anything (what a mod
+/// (0.2.0-dev.32.25) The files of a package whose names `want` takes, read without extracting anything (what a mod
 /// does to characters, server::effects).
 #[cfg(feature = "zip")]
 pub(crate) fn read_files(path: &Path, want: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {

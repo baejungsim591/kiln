@@ -1,5 +1,5 @@
 // /servers/:id/mods: the server's mods, one page for the files and the running server. Two panes (owner 12-06,
-// 0.2.0-dev.32.26: "Add from library", replacing "Sync from the library"): the server's mods on the left, the Library on
+// 0.2.0-dev.32.25: "Add from library", replacing "Sync from the library"): the server's mods on the left, the Library on
 // the right. Drag a Library mod onto the server's pane to put it on (or replace the version there), drag a server mod
 // onto the Library pane to take it off; pick several to drag or act on them at once. The table lists every mod in the
 // server folder (server_mods: kiln/mods folders and .kiln packages, kiln/native, the engines' folders; put there by

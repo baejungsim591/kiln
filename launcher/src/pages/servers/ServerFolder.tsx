@@ -1,4 +1,4 @@
-// Where a server's folder is (owner 12-06: "an easy way to see where the server's folder is", 0.2.0-dev.32.26): the
+// Where a server's folder is (owner 12-06: "an easy way to see where the server's folder is", 0.2.0-dev.32.25): the
 // path in mono, shortened in the middle (the whole path on hover), with Open folder and Copy path. A remote server: its
 // host and the folder over there, with Copy. The server's head, its Overview and the server list's menu use it.
 import { Copy, FolderOpen } from "lucide-react";

@@ -198,7 +198,7 @@ pub async fn server_mods_plan(app: AppHandle, server_id: String, paths: Vec<Stri
 }
 
 /// Step 2: installs the confirmed Library entries into the server folder (kiln_manage::server::add::add); a running
-/// server takes its Kiln mods at once. (0.2.0-dev.32.26) `options`: what the player said yes to (replacing copies put
+/// server takes its Kiln mods at once. (0.2.0-dev.32.25) `options`: what the player said yes to (replacing copies put
 /// there by hand, mods that change characters when players join); without it those refuse the list with
 /// `consent_required`, the detail naming them.
 #[tauri::command]
@@ -210,7 +210,7 @@ pub async fn server_mods_add(app: AppHandle, server_id: String, entries: Vec<Lib
     }))
 }
 
-/// (0.2.0-dev.32.26) The server whose mods the Mods page reads: a local server's folder, a rented server's mirror
+/// (0.2.0-dev.32.25) The server whose mods the Mods page reads: a local server's folder, a rented server's mirror
 /// (as its last status read it; its changes go through `rented_plan`).
 fn mods_instance(server_id: &str) -> Result<ServerInstance, Error> {
     let inst = instance::get(server_id)?;
@@ -221,7 +221,7 @@ fn mods_instance(server_id: &str) -> Result<ServerInstance, Error> {
     Ok(inst)
 }
 
-/// (0.2.0-dev.32.26) The Mods page's check of Library entries before they go on the server (the Library pane's drag,
+/// (0.2.0-dev.32.25) The Mods page's check of Library entries before they go on the server (the Library pane's drag,
 /// Add, Update to): per entry what happens, as `server_mods_plan`'s items. Nothing changes.
 #[tauri::command]
 pub async fn server_mods_check(server_id: String, entries: Vec<LibraryRef>) -> Result<Vec<kiln_manage::server::add::ServerAddItem>, Error> {
@@ -233,7 +233,7 @@ pub async fn server_mods_check(server_id: String, entries: Vec<LibraryRef>) -> R
     .await
 }
 
-/// (0.2.0-dev.32.26) Mods off a server into the launcher's backups (kiln_manage::server::manage::remove): the result
+/// (0.2.0-dev.32.25) Mods off a server into the launcher's backups (kiln_manage::server::manage::remove): the result
 /// names the backup that `server_mods_undo` puts back. `options` as `server_mods_add`'s (copies put there by hand,
 /// mods that change skill costs). A rented server's removal is a `rented_plan` change.
 #[tauri::command]
@@ -249,7 +249,7 @@ pub async fn server_mods_remove(app: AppHandle, server_id: String, mods: Vec<kil
     }))
 }
 
-/// (0.2.0-dev.32.26) Undo of a removal: backup `backup` put back (kiln_manage::server::manage::undo).
+/// (0.2.0-dev.32.25) Undo of a removal: backup `backup` put back (kiln_manage::server::manage::undo).
 #[tauri::command]
 pub async fn server_mods_undo(app: AppHandle, server_id: String, backup: String) -> Result<TaskId, Error> {
     Ok(spawn_task(&app, "server_mods_undo", format!("Putting back mods on {server_id}"), move |p| {
@@ -258,20 +258,20 @@ pub async fn server_mods_undo(app: AppHandle, server_id: String, backup: String)
     }))
 }
 
-/// (0.2.0-dev.32.26) The server's backups of removed and replaced mods, newest first.
+/// (0.2.0-dev.32.25) The server's backups of removed and replaced mods, newest first.
 #[tauri::command]
 pub async fn server_mods_backups(server_id: String) -> Result<Vec<kiln_manage::server::manage::ModsBackup>, Error> {
     blocking(move || kiln_manage::server::manage::backups(&dirs()?, &server_id)).await
 }
 
-/// (0.2.0-dev.32.26) "Match a profile…": what makes the server's mods the profile's (adds, updates, removals). Nothing
+/// (0.2.0-dev.32.25) "Match a profile…": what makes the server's mods the profile's (adds, updates, removals). Nothing
 /// changes; the page applies it with `server_mods_remove` + `server_mods_add` (a rented server: one `rented_plan` change).
 #[tauri::command]
 pub async fn server_mods_match(server_id: String, profile_id: String) -> Result<kiln_manage::server::manage::MatchPlan, Error> {
     blocking(move || kiln_manage::server::manage::match_plan(&dirs()?, &mods_instance(&server_id)?, &profile_id)).await
 }
 
-/// A mod switched on or off for the next start. (0.2.0-dev.32.26) `options`: what the player said yes to; switching off a
+/// A mod switched on or off for the next start. (0.2.0-dev.32.25) `options`: what the player said yes to; switching off a
 /// mod that changes skill costs, or on one that changes characters when players join, refuses with `consent_required`
 /// without it (kiln_manage::server::manage::switch checks the mod's files).
 #[tauri::command]

@@ -1,4 +1,4 @@
-// A server's Mods page (owner 12-06, 0.2.0-dev.32.26): the server's mods beside the Library. A Library mod dragged onto
+// A server's Mods page (owner 12-06, 0.2.0-dev.32.25): the server's mods beside the Library. A Library mod dragged onto
 // the server goes on it; a server mod dragged onto the Library comes off into the launcher's backups, with Undo on the
 // toast. Right-click on a row opens its menu (Remove, Show in files, Copy id...). Removing a mod that changes skill costs
 // (free-airborne-architect's content/skills.json "costs") asks first and offers to keep it; adding a mod that changes
@@ -169,7 +169,7 @@ test("removing a mod that changes skill costs warns first and offers to keep it"
 
 test("switching off a mod that changes skill costs asks first, even when the page's list did not know it yet", async ({ page }) => {
   await open(page, "/about");
-  // the list read before the mod's files said so (no effects on the row): the backend asks on the files (dev.32.26 review)
+  // the list read before the mod's files said so (no effects on the row): the backend asks on the files (dev.32.25 review)
   await mock(page, (m) => m.serverMods.put([{
     id: "free-airborne-architect", name: "Free Airborne Architect", version: "1.0.0", folder: "free-airborne-architect", enabled: true,
     source: { kind: "kiln", id: "free-airborne-architect", version: "1.0.0", hash: "kdh1:" + "f".repeat(64) }, clients: "none", state: "loaded", kind: "kiln", effects: {},

@@ -1,4 +1,4 @@
-//! (0.2.0-dev.32.26) The server Mods page's own changes (owner, 12-06: "a simple 'add from library' where you can drag
+//! (0.2.0-dev.32.25) The server Mods page's own changes (owner, 12-06: "a simple 'add from library' where you can drag
 //! mods in and out and manage them"):
 //! - [`remove`]: mods off the server, any kind the page lists (folders, `.kiln` packages on or off, native and engine
 //!   mods), put there by the launcher or by hand. Never a plain delete: each goes into the launcher's backups,
@@ -44,7 +44,7 @@ pub struct ModTarget {
     pub folder: String,
 }
 
-/// (0.2.0-dev.32.26) What the player said yes to for a [`remove`]: removing copies put there by hand, and mods that
+/// (0.2.0-dev.32.25) What the player said yes to for a [`remove`]: removing copies put there by hand, and mods that
 /// change skill costs (super::effects). What the list needs and these lack refuses it with `consent_required`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +58,7 @@ pub struct RemoveOptions {
 /// What removing a mod that changes skill costs does (the ask's words; the launcher's own are in its locales).
 pub const SKILL_COSTS_WARNING: &str = "Players whose talent trees rely on this mod's cheaper skills will have their whole tree reset by the game when they next join.";
 
-/// (0.2.0-dev.32.26) What the player said yes to for a [`switch`]: switching off a mod that changes skill costs, switching
+/// (0.2.0-dev.32.25) What the player said yes to for a [`switch`]: switching off a mod that changes skill costs, switching
 /// on one that changes characters when players join (super::effects).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -295,7 +295,7 @@ fn part_of_kiln(server: &Path, rel: &str) -> Result<bool> {
     })))
 }
 
-/// (0.2.0-dev.32.26 review) Why the copy at `path` of mod `id` is Kiln's own (Kiln.Admin, or a place Kiln's receipt
+/// (0.2.0-dev.32.25 review) Why the copy at `path` of mod `id` is Kiln's own (Kiln.Admin, or a place Kiln's receipt
 /// lists): it comes and goes with Kiln, so the Mods page never removes it nor replaces it with a Library copy.
 pub(super) fn kiln_owned(server: &Path, kind: ModKind, id: &str, path: &Path) -> Result<Option<String>> {
     if control::refuse_admin_mod(kind, id, path, false).is_err() {

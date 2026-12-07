@@ -1,4 +1,4 @@
-// What the server Mods page's actions do on a server on this PC (0.2.0-dev.32.26; a rented server's go through
+// What the server Mods page's actions do on a server on this PC (0.2.0-dev.32.25; a rented server's go through
 // rented_plan, RentedServer.tsx): add Library entries (a drag, Add, Update to…), take mods off into the launcher's
 // backups with an Undo, switch one on or off, apply "Match a profile". Each asks first when the backend (or the list)
 // says a change needs a yes (ServerModsPanes.tsx askFirst): a mod that changes skill costs coming off or going out,

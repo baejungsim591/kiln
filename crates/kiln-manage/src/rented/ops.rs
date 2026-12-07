@@ -219,7 +219,7 @@ pub enum Request {
     Add { entries: Vec<LibraryRef> },
     /// One mod folder off the server (a copy is kept in the backup).
     Remove { folder: String },
-    /// (0.2.0-dev.32.26) `options`: the player's yes (server::manage::switch: off for a mod that changes skill costs, on
+    /// (0.2.0-dev.32.25) `options`: the player's yes (server::manage::switch: off for a mod that changes skill costs, on
     /// for one that changes characters when players join).
     Enable {
         folder: String,
@@ -229,7 +229,7 @@ pub enum Request {
     },
     /// A backup of an earlier change put back.
     Restore { backup: String },
-    /// (0.2.0-dev.32.26) The Mods page's change of several mods at once (a multi-select removal, "Match a profile"):
+    /// (0.2.0-dev.32.25) The Mods page's change of several mods at once (a multi-select removal, "Match a profile"):
     /// `remove` first, then `add` installed or updated. `replaceByHand`: the player said yes to replacing copies put
     /// there by hand (server::add::AddOptions). Every copy that goes is in the change's backup.
     Change {

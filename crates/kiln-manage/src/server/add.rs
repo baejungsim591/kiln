@@ -87,22 +87,22 @@ pub struct ServerAddItem {
     /// The name of the modpack of the drop this mod comes from (0.2.0-dev.32.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<String>,
-    /// (0.2.0-dev.32.26) What it replaces was put on the server by hand (no launcher marker or receipt): an `update`
+    /// (0.2.0-dev.32.25) What it replaces was put on the server by hand (no launcher marker or receipt): an `update`
     /// that needs the player's yes ([`AddOptions::replace_by_hand`]); the old copy goes into the launcher's backups.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_hand: bool,
-    /// (0.2.0-dev.32.26) Other copies of the same Kiln mod that go with the install, relative to the server folder (a
+    /// (0.2.0-dev.32.25) Other copies of the same Kiln mod that go with the install, relative to the server folder (a
     /// folder beside a `.kiln` package of the same id: Kiln loads only the folder): after it the id is on the server
     /// once. They go into the launcher's backups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_replaces: Vec<String>,
-    /// (0.2.0-dev.32.26) What it does to players' characters (super::effects): one that changes characters when players
+    /// (0.2.0-dev.32.25) What it does to players' characters (super::effects): one that changes characters when players
     /// join goes in only on the player's yes ([`AddOptions::changes_characters`]).
     #[serde(default, skip_serializing_if = "super::effects::ModEffects::is_empty")]
     pub effects: super::effects::ModEffects,
 }
 
-/// (0.2.0-dev.32.26) What an install may do besides adding and updating the launcher's own copies.
+/// (0.2.0-dev.32.25) What an install may do besides adding and updating the launcher's own copies.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
@@ -202,7 +202,7 @@ pub struct ServerAddResult {
     pub mods: Vec<ServerMod>,
     /// Kiln.Admin answered: the Kiln mods marked `hot` are loaded now.
     pub live: bool,
-    /// (0.2.0-dev.32.26) The backup (`<data>/backups/server-mods/<name>`) holding the copies put there by hand and the
+    /// (0.2.0-dev.32.25) The backup (`<data>/backups/server-mods/<name>`) holding the copies put there by hand and the
     /// other copies the install replaced; None when it replaced none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup: Option<String>,
@@ -425,7 +425,7 @@ fn rel(server: &Path, p: &Path) -> String {
     p.strip_prefix(server).unwrap_or(p).components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
-/// (0.2.0-dev.32.26) A profile's entry the Library no longer has: refused with the reason ([`super::manage::match_plan`]).
+/// (0.2.0-dev.32.25) A profile's entry the Library no longer has: refused with the reason ([`super::manage::match_plan`]).
 pub(super) fn missing_item(r: &LibraryRef) -> ServerAddItem {
     ServerAddItem {
         entry: r.clone(), name: r.id.clone(), action: AddAction::Refused, to: None, replaces: None,
@@ -494,7 +494,7 @@ pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &Librar
         }
     }
     item.to = Some(rel(server, &target));
-    // (0.2.0-dev.32.26 review) Kiln.Admin and the places Kiln's receipt lists are never replaced from the Library (a copy
+    // (0.2.0-dev.32.25 review) Kiln.Admin and the places Kiln's receipt lists are never replaced from the Library (a copy
     // of one imported there): their copy put there "by hand" is Kiln's own
     if let Some(why) = super::manage::kiln_owned(server, r.kind, &r.id, &target)? {
         return refuse(item, why);
@@ -503,7 +503,7 @@ pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &Librar
         let marked = if package.is_some() { control::package_owner(copies, &target).cloned() }
             else { control::read_marker(&target).map(|m| m.library) };
         match marked {
-            // (0.2.0-dev.32.26) a copy of this very mod put there by hand (its manifest says this id): every mod in
+            // (0.2.0-dev.32.25) a copy of this very mod put there by hand (its manifest says this id): every mod in
             // kiln/mods and kiln/native is the Mods page's to manage, so it is replaced once the player says yes
             None if !engine && super::manage::hand_copy_of(r.kind, &target).is_some_and(|(id, _)| id == r.id) => {
                 item.action = AddAction::Update;
@@ -527,7 +527,7 @@ pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &Librar
     } else {
         item.action = AddAction::New;
     }
-    // (0.2.0-dev.32.26) a Kiln mod's other copies (a folder and a .kiln package of one id; Kiln loads the folder): the
+    // (0.2.0-dev.32.25) a Kiln mod's other copies (a folder and a .kiln package of one id; Kiln loads the folder): the
     // install replaces them too, so the id is on the server once, switched on or off as Kiln has it now
     if r.kind == ModKind::Kiln {
         let all = super::manage::kiln_copies(server, &r.id, copies)?;
@@ -575,7 +575,7 @@ pub fn add(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], prog
     add_with(dirs, instance, refs, AddOptions::default(), progress)
 }
 
-/// [`add`], and (0.2.0-dev.32.26) with `opts.replace_by_hand` the copies put there by hand that the plan replaces
+/// [`add`], and (0.2.0-dev.32.25) with `opts.replace_by_hand` the copies put there by hand that the plan replaces
 /// (`by_hand`) and other copies of a Kiln mod's id (`also_replaces`) go into the launcher's backups first
 /// ([`super::manage::set_aside`]; the result names the backup). A copy that was off leaves the new one off.
 pub fn add_with(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], opts: AddOptions, progress: &mut dyn Progress) -> Result<ServerAddResult> {

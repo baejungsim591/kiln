@@ -133,7 +133,7 @@ fn kiln_admin_and_the_files_kilns_receipt_lists_are_never_removed_or_switched_of
     let inst = instance(&server);
     put(&server, "kiln/mods/Kiln.Admin/kiln.mod.json", &manifest("kiln-admin", "0.2.0", "server"));
     put(&server, "kiln/mods/kiln-network/kiln.mod.json", &manifest("kiln-network", "0.2.0", "both"));
-    put(&server, "kiln/.install.json", br#"{"format":1,"installId":"t","installed":"2026-12-06T00:00:00Z","runtime":{"version":"0.2.0-dev.32.26","components":["runtime"]},"side":"server","files":[{"path":"kiln/mods/kiln-network/kiln.mod.json","sha256":"00","size":1}]}"#);
+    put(&server, "kiln/.install.json", br#"{"format":1,"installId":"t","installed":"2026-12-06T00:00:00Z","runtime":{"version":"0.2.0-dev.32.25","components":["runtime"]},"side":"server","files":[{"path":"kiln/mods/kiln-network/kiln.mod.json","sha256":"00","size":1}]}"#);
     put(&server, "kiln/mods/night-owl/kiln.mod.json", &manifest("night-owl", "1.0.0", "both"));
 
     let e = manage::remove(&dirs, &inst, &[kiln("night-owl"), kiln("Kiln.Admin")], YES, &mut NoProgress).unwrap_err();
@@ -153,7 +153,7 @@ fn kiln_admin_and_the_files_kilns_receipt_lists_are_never_removed_or_switched_of
     assert!(!dirs.backups().join("server-mods").exists() || std::fs::read_dir(dirs.backups().join("server-mods")).unwrap().next().is_none());
 
     // nor replaced from the Library (a copy of Kiln.Admin or of a file Kiln's receipt lists imported there): an add
-    // that would put Kiln's own copy into the backups is refused, whatever the yes (dev.32.26 review)
+    // that would put Kiln's own copy into the backups is refused, whatever the yes (dev.32.25 review)
     let refs = import(&dirs, &inst, &[kiln_mod(&t.0, "kiln-admin", "9.9.9", "server"), kiln_mod(&t.0, "kiln-network", "9.9.9", "both")]);
     for item in add::plan_refs(&dirs, &server, &refs, false).unwrap() {
         assert_eq!(item.action, AddAction::Refused, "{item:#?}");

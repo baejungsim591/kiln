@@ -278,7 +278,7 @@ Content, Permissions), Files (Settings, Configs, Mods, Backups, Saves, Modpack, 
 (`ServerLayout.tsx`) shows the server's name (a button: change server), its live sentence (state, uptime, players, the
 admin connection) and Start or Restart and Stop; Update the game, Install Kiln (Update Kiln once the folder has Kiln:
 `ServerStatus.installed` or a running Kiln), the admin transport and Remove sit in its `···` menu (Install Kiln only for
-local servers). It holds the shared admin session while the server runs. (0.2.0-dev.32.26, owner: "an easy way to see
+local servers). It holds the shared admin session while the server runs. (0.2.0-dev.32.25, owner: "an easy way to see
 where the server's folder is"; `pages/servers/ServerFolder.tsx`) Under the live sentence, the server's folder: the path
 in mono, shortened in the middle (the whole path on hover), with Open folder and Copy path; a remote or rented server
 shows its host and the folder there, with Copy. Overview shows it too, labelled, and the `···` menu and the server
@@ -315,7 +315,7 @@ list's right-click menu have Open folder for a server on this PC.
 - **configs**: while the server runs, the live configs (admin ops `config_list`, `config_set`, `config_reload`: Kiln
   checks each change and applies it at once, except entries marked Restart); while it is stopped, the shared
   ConfigEditor on `{server: id}` (offline JSONC edits).
-- **mods** (0.2.0-dev.32.26, owner: "a simple 'add from library' where you can drag mods in and out and manage
+- **mods** (0.2.0-dev.32.25, owner: "a simple 'add from library' where you can drag mods in and out and manage
   them"; `pages/servers/ServerModsPage.tsx`, `ServerModsPanes.tsx`, `serverModsModel.ts`, `serverModsFlows.ts`,
   `kiln_manage::server::{manage, effects}`). Two panes:
   - **The server's mods**: one table of every mod in the server folder the page knows (`kiln/mods/*` folders and `.kiln`
@@ -708,7 +708,7 @@ every topic; `false`: final, after admin_disconnect or an auth failure), `error 
   only with the rest listed, a pack made for players, a format-1 modpack, an unreadable pack), `bun test
   unit/server-dragdrop.test.tsx` (the drop zone, the plan's rows and choices, a pack's section),
   `tests/server-dragdrop.spec.ts` (the page on the mock, a .kilnpack drop).
-- The Mods page's panes (0.2.0-dev.32.26): `cargo test -p kiln-manage --features full --test server_mods_manage`
+- The Mods page's panes (0.2.0-dev.32.25): `cargo test -p kiln-manage --features full --test server_mods_manage`
   (removal into the backups and Undo for folders, `.kiln` on and off, native and engine mods, by-hand copies, a Kiln
   entry's staged state, Kiln.Admin and receipt files refused, the skill-cost and character asks, match a profile),
   `--test server_add` (by-hand replace, the other copies of an id), `--features full,rented --test rented` (a rented
