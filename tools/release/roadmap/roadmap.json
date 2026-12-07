@@ -5767,9 +5767,15 @@
       "version": "0.2.0-dev.32.27",
       "status": "next",
       "title": "Graphics in support reports, mods that say what they change",
-      "summary": "Support reports show which graphics card and driver the game found. Mods can say for themselves that they change your characters or the world when players join. Map layers draw on the game's map, and players without Kiln see look-alikes of Kiln-only items from the first moment. Mod API 0.2.49, unchanged.",
+      "summary": "A server item from a mod your game doesn't have shows as a \"Missing mod item\" instead of an empty slot. Support reports show which graphics card and driver the game found. Mods can say for themselves that they change your characters or the world when players join. Map layers draw on the game's map, and players without Kiln see look-alikes of Kiln-only items from the first moment. Mod API 0.2.49, unchanged.",
       "patch": true,
       "features": [
+        {
+          "title": "\"Missing mod item\" instead of an empty slot",
+          "text": "If a server has an item from a mod your game doesn't have, you see a \"Missing mod item\" shaped like the real thing, with the item's and the mod's names in its tooltip. You can't use it until you add the mod, but it stays in your bag and nothing is lost. Players without Kiln still see an empty slot.",
+          "area": "servers",
+          "gamePending": true
+        },
         {
           "title": "Graphics card and driver in support reports",
           "text": "The support report keeps the graphics lines from the start of the game's log (which graphics card and driver the game found and whether it turned DLSS on), warns when OptiScaler is installed twice, and lists leftover upscaler files such as nvapi64.dll and fakenvapi.",
