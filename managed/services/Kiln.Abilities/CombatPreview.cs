@@ -312,7 +312,7 @@ public static class CombatPreview
     internal const string HitCapability = "combat.preview_hit", CastCapability = "combat.preview_cast";
 
     // the hit kinds the game's damage writer adds (docs/re/creatures.md section 16): healing and the whole-number kinds
-    // (wood, stone, metal, explosion) are not hit damage
+    // (wood, stone, metal, explosion) are not scaled shares
     private static readonly GearDamageKind[] HitKinds =
         [GearDamageKind.Cut, GearDamageKind.Pierce, GearDamageKind.Blunt, GearDamageKind.Fire, GearDamageKind.Ice, GearDamageKind.Shroud, GearDamageKind.Lightning,
          GearDamageKind.Poison];
@@ -446,7 +446,7 @@ public static class CombatPreview
         };
         // the hit's damage config as the game's damage writer fills it (server 26430253 0x192250, RE.md section 6): the
         // staff's shares, each unlocked damage perk's in the order of the staff's perk list, then the spell's, added in float,
-        // each kind times (float)(uint)(staff power + spell power); the whole-number kinds (wood to explosion) are not hit damage
+        // each kind times (float)(uint)(staff power + spell power); the whole-number kinds (wood to explosion) are not scaled
         var acc = new float[PreviewMath.Kinds];
         void Add(IReadOnlyDictionary<GearDamageKind, double> shares, bool healing)
         {
@@ -472,6 +472,10 @@ public static class CombatPreview
         var power = (float)(uint)(x.StaffDamage.Power + x.SpellDamage.Power);
         var raw = new float[PreviewMath.Kinds];
         for (var k = 0; k < 9; k++) raw[k] = power * acc[k];
+        // the whole-number kinds: the items' own numbers, not scaled (docs/re/abilities.md section 2); the hit's sum takes them,
+        // and SpellPreviewNumbers names them as a gap
+        for (var j = 0; j < WholeKinds.Length; j++)
+            raw[9 + j] = (float)(x.StaffDamage.Shares.GetValueOrDefault(WholeKinds[j]) + x.SpellDamage.Shares.GetValueOrDefault(WholeKinds[j]));
 
         var healing = x.SpellDamage.Shares.GetValueOrDefault(GearDamageKind.Healing) > 0 && HitKinds.All(k => x.SpellDamage.Shares.GetValueOrDefault(k) == 0);
         var interval = PreviewValue.NotMapped("s", SpellPreviewNumbers.IntervalWhy);
@@ -621,10 +625,12 @@ public static class CombatPreview
         return v.Name is { } name ? name.Equals("Staff", StringComparison.OrdinalIgnoreCase) : v.Integer == 6;
     }
 
+    private static readonly GearDamageKind[] WholeKinds = [GearDamageKind.Wood, GearDamageKind.Stone, GearDamageKind.Metal, GearDamageKind.Explosion];
+
     private static IReadOnlyDictionary<GearDamageKind, double> SharesOf(GearStats g)
     {
         var d = new Dictionary<GearDamageKind, double>();
-        foreach (var k in HitKinds.Append(GearDamageKind.Healing))
+        foreach (var k in HitKinds.Append(GearDamageKind.Healing).Concat(WholeKinds))
             if (g.Damage(k) is var v and not 0) d[k] = v;
         return d;
     }

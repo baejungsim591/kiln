@@ -255,8 +255,10 @@ internal static class SpellPreviewNumbers
 
         // ---- the hit and the critical hit ----
         // a damage config with healing is a healing hit: applyDamage drops every kind of damage for it (applydamage-new.c,
-        // the healing test before the sum)
-        string? configWhy = raw[7] != 0 ? "the hit's damage config has healing, which makes the game's hit a healing one without its damage" : null;
+        // the healing test before the sum); the whole-number kinds (wood, stone, metal, explosion) are in the game's sum, and
+        // what the damage writer makes of the items' whole numbers is not decoded
+        string? configWhy = raw[7] != 0 ? "the hit's damage config has healing, which makes the game's hit a healing one without its damage"
+            : raw.Skip(9).Any(v => v != 0) ? "the items carry wood, stone, metal or explosion damage, whose part in the hit is not decoded" : null;
         var hitWhy = x.HitCodeWhy ?? configWhy ?? siteWhy;
         var critWhy = hitWhy;
         float? statScale = null, weaponScale = null;

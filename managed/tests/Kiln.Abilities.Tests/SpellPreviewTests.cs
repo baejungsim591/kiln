@@ -465,6 +465,20 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void WholeNumberDamageOfTheItemsMakesTheHitAGap()
+    {
+        // the game's sum takes the wood, stone, metal and explosion numbers the damage writer puts in
+        var d = Game();
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)) with
+        {
+            StaffDamage = new PreviewItemDamage(14, new Dictionary<GearDamageKind, double> { [GearDamageKind.Explosion] = 20 }),
+        });
+        Assert.Null(r.Hit.Value);
+        Assert.Contains("explosion", r.Hit.Why);
+        Assert.Equal(108.0, r.BaseHitDamage.Value);
+    }
+
+    [Fact]
     public void AVariableTheProgramWritesIsNotAStartValue()
     {
         // createDamageSetup into the first DamageSetup variable: the hit takes the program's damage, not the items'
