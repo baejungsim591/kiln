@@ -5952,8 +5952,30 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.33",
+      "version": "0.2.0-dev.32.29",
       "status": "next",
+      "title": "Kiln's menus on 4 GB graphics cards",
+      "summary": "Kiln's menus no longer switch themselves off on 4 GB graphics cards, and a new setting turns the graphics-memory check off completely. Mod API 0.2.50, unchanged.",
+      "patch": true,
+      "features": [
+        {
+          "title": "Kiln's menus stay on with 4 GB of graphics memory",
+          "text": "On cards such as the GTX 1650 the game fills the graphics memory budget on its own, and Kiln turned its menus off. Kiln now lets its menus go a little over the budget and only turns them off beyond that.",
+          "area": "core",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "A setting for the graphics-memory check",
+          "text": "\"Graphics memory check for Kiln's menus\" in Settings > Kiln (or kiln.json) turns the check off completely, from the next game start. With it off, a card that is truly out of memory can make the game stutter or crash.",
+          "area": "core",
+          "gamePending": true
+        }
+      ]
+    },
+    {
+      "version": "0.2.0-dev.33",
+      "status": "planned",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
