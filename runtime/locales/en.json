@@ -1017,6 +1017,8 @@
   },
   "keyspage": {
     "title": "Key bindings",
+    "search": "Search by mod name",
+    "no_match": "No mods match that search.",
     "caption": "Action bindings",
     "kiln": "Kiln",
     "menu": "Open Kiln menu",

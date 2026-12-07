@@ -345,7 +345,11 @@ internal static unsafe class FakeUiTable
         StatusError = "";
         // the tests free the tables they put here right after this: a backend still installed must not hand them out
         Other.Clear();
-        if (Table != null) NativeMemory.Free(Table);
+        var table = Table;
         Table = null;
+        // and nothing may keep the table it handed out: UiNative caches it, most Dispose methods do not reset that, and the
+        // next test to ask would read freed memory (a crash of the test host, exit code 139)
+        UiNative.ForgetTables();
+        if (table != null) NativeMemory.Free(table);
     }
 }

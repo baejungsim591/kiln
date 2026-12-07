@@ -121,6 +121,54 @@ public sealed class KeysModelTests
     }
 
     [Fact]
+    public void TheSearchKeepsTheModsWhoseNameHasTheTermWithAllTheirBindings()
+    {
+        var g = Sample();  // Kiln, Flame Altars, Hearth & Home
+        // any case, anywhere in the name; the mod's bindings come whole and the page's order stays
+        Assert.Equal(["Flame Altars"], KeysModel.Filter(g, "altars").Select(x => x.Name));
+        Assert.Equal(["Flame Altars"], KeysModel.Filter(g, "FLAME").Select(x => x.Name));
+        Assert.Equal(["Flame Altars", "Hearth & Home"], KeysModel.Filter(g, "ar").Select(x => x.Name));
+        Assert.Equal(["altars.ledger", "altars.pin"], KeysModel.Filter(g, "flame")[0].Actions.Select(a => a.Id));
+        Assert.Equal(["Kiln"], KeysModel.Filter(g, "kiln").Select(x => x.Name));
+        Assert.Equal(["Hearth & Home"], KeysModel.Filter(g, "  & home ").Select(x => x.Name));  // blanks around the term do not count
+        Assert.Empty(KeysModel.Filter(g, "nothing"));
+    }
+
+    [Fact]
+    public void TheSearchMatchesTheModsNameNotItsBindingsNorTheirIds()
+    {
+        var g = Sample();
+        Assert.Empty(KeysModel.Filter(g, "ledger"));       // a binding's name
+        Assert.Empty(KeysModel.Filter(g, "altars.pin"));   // a binding's id
+        Assert.Empty(KeysModel.Filter(g, "Open Kiln menu"));
+    }
+
+    [Fact]
+    public void AnEmptySearchShowsEveryMod()
+    {
+        var g = Sample();
+        Assert.Same(g, KeysModel.Filter(g, ""));
+        Assert.Same(g, KeysModel.Filter(g, null));
+        Assert.Same(g, KeysModel.Filter(g, "   "));
+    }
+
+    [Fact]
+    public void TheSearchIsTheSameInEveryCulture()
+    {
+        // an upper-case term and a Turkish culture: "KILN" still finds Kiln (a culture's own i / I rules do not decide it)
+        var was = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+        try
+        {
+            Assert.Equal(["Kiln"], KeysModel.Filter(Sample(), "KILN").Select(x => x.Name));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = was;
+        }
+    }
+
+    [Fact]
     public void AKeyShowsInItsDevicesColumnAndTheOtherReadsUnbound()
     {
         var g = Sample();
@@ -493,6 +541,74 @@ public sealed class KeysPageCaptureTests : IDisposable
         Frame();
         Assert.False(_page.Capture.Armed);
         Assert.False(Press(0x4B));  // K is not taken
+    }
+
+    [Fact]
+    public void TypingInTheSearchBoxIsNeverABindingsKeyNorTheCapturesKey()
+    {
+        var fired = 0;
+        using var typed = KeyBindings.Register("test.keyspage.typed." + Guid.NewGuid().ToString("N"), "K", () => fired++, "Typed", "Tests");
+        _page.StartCapture(Action(), KeyDevice.Keyboard);
+        Frame();
+        Assert.True(_page.Capture.Armed);
+        // the player clicked the search box while the cell listened: what kiln.ui hands over is text now (TextInput)
+        _page.SearchForTests("ti", typing: true);
+        var letter = new UiNative.Key { Size = 24, Vk = 0x4B, Down = 1, TextInput = 1, Captured = 1 };
+        KilnShell.TakeQueuedForTests();
+        Assert.False(UiEngine.Key(letter));              // not taken: the box types it
+        UiEngine.Key(letter with { Down = 0 });
+        Assert.Equal("F2", _binding.Key.ToString());     // the capture bound nothing
+        Assert.Equal(0, fired);                          // and no binding on that key fired
+        Assert.Equal(0, typed.TakePresses());
+        // more typing, with Shift and with a letter the shell takes for its own: still text
+        Assert.False(UiEngine.Key(letter with { Vk = 0x51 }));
+        Assert.False(UiEngine.Key(letter with { Vk = 0x4B, Mods = (uint)KeyMods.Shift }));
+        Assert.Equal(0, KilnShell.TakeQueuedForTests().Steps);
+        // the page ends the capture and keeps the focus in the box (no cell takes it back from what is typed)
+        Frame();
+        Assert.False(_page.Capture.Armed);
+        Assert.False(_page.RestoresCellForTests);
+        Assert.Null(UiEngine.CaptureId);
+    }
+
+    [Fact]
+    public void ACaptureThatEndsAnyOtherWayGivesItsCellTheFocusBack()
+    {
+        _page.StartCapture(Action(), KeyDevice.Keyboard);
+        Frame();
+        UiEngine.EndMenuFrame();  // the box goes without the search having the keyboard (the menu closed)
+        Frame();
+        Assert.False(_page.Capture.Armed);
+        Assert.True(_page.RestoresCellForTests);
+    }
+
+    [Fact]
+    public void TheSearchLeavesTheModsWithThatNameAndAnEmptyBoxEveryOne()
+    {
+        _page.RefreshForTests();
+        var all = _page.ShownForTests.Select(g => g.Name).ToArray();
+        Assert.Contains("Tests", all);
+        _page.SearchForTests("tEsT");
+        var shown = _page.ShownForTests.Select(g => g.Name).ToArray();
+        Assert.Contains("Tests", shown);
+        Assert.DoesNotContain("Kiln", shown);
+        Assert.All(shown, n => Assert.Contains("test", n, StringComparison.OrdinalIgnoreCase));
+        _page.SearchForTests("no such mod");
+        Assert.Empty(_page.ShownForTests);
+        _page.SearchForTests("");
+        Assert.Equal(all, _page.ShownForTests.Select(g => g.Name));
+        // the model stays whole under a search: a shared key is still shared with a mod the term hides
+        _page.SearchForTests("no such mod");
+        Assert.NotNull(_page.Action(_binding.Id));
+    }
+
+    [Fact]
+    public void ABindingTheSearchHidesIsShownWhenTheMenuOpensItDirectly()
+    {
+        _page.SearchForTests("no such mod");
+        Assert.Empty(_page.ShownForTests);
+        Assert.True(_page.Open("binding:" + _binding.Id, _ctx));  // "show me this action" (a mod's menu entry, a toast)
+        Assert.Contains(_page.ShownForTests, g => g.Actions.Any(a => a.Id == _binding.Id));
     }
 
     [Fact]

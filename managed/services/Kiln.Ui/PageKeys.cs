@@ -28,6 +28,10 @@ internal sealed class PageKeys : IKilnPage
     internal const float GlyphUnits = 28;
     // an owner's caption: 20 units over its line, 4 under it to its first row (was 26 and 12)
     internal const float CaptionOver = 20, CaptionUnder = 4;
+    // the search over the list (the Commands page's: 30 units in, 47 tall, 108 down under a head that ends at 111) and the gap
+    // under it; its focus key for the shell
+    private const float SearchX = 30, SearchH = 47, SearchLift = 3, SearchGap = 8;
+    internal const string SearchFocus = "keys.search";
 
     /// <summary>A binding's row height in UI units: one line, or a second one under the name (a shared key), at the
     /// player's text scale <paramref name="grow"/>.</summary>
@@ -36,6 +40,9 @@ internal sealed class PageKeys : IKilnPage
     private readonly SystemDraw _d = new();
     internal readonly KeyCapture Capture = new();
     private IReadOnlyList<KeyGroup> _groups = [];
+    private IReadOnlyList<KeyGroup> _shown = [];  // the groups the search leaves (all of them when it is empty)
+    private string _search = "";
+    private bool _searchTyping, _toTop;           // the search box has the keyboard; the list starts at its top (a new search)
     private IReadOnlyDictionary<KeyChord, IReadOnlyList<KeyAction>> _clashes = new Dictionary<KeyChord, IReadOnlyList<KeyAction>>();
     private string? _selected;         // the action the inspector shows (follows the focus, or a click)
     private string? _confirmGroup;     // "reset this owner's keys?" is asked
@@ -80,6 +87,7 @@ internal sealed class PageKeys : IKilnPage
         _builtStamp = stamp;
         _groups = KeysModel.Build(all, KeyBindings.MenuKey, KilnText.T("keyspage.kiln"), KilnText.T("keyspage.menu"));
         _clashes = KeysModel.Clashes(_groups);
+        _shown = KeysModel.Filter(_groups, _search);
         var text = new Dictionary<string, RowText>(StringComparer.Ordinal);
         foreach (var g in _groups)
             foreach (var a in g.Actions)
@@ -92,6 +100,28 @@ internal sealed class PageKeys : IKilnPage
     {
         _builtCount = -1;
         Refresh();
+    }
+
+    /// <summary>Tests: the search term as the box would have it (the list it leaves), and the box having the keyboard or not.</summary>
+    internal void SearchForTests(string term, bool typing = false)
+    {
+        Refresh();
+        _search = term;
+        _shown = KeysModel.Filter(_groups, term);
+        _searchTyping = typing;
+    }
+
+    /// <summary>Tests: the focus goes back to the cell a capture started from.</summary>
+    internal bool RestoresCellForTests => _restoreCell;
+
+    /// <summary>Tests: the groups the search leaves.</summary>
+    internal IReadOnlyList<KeyGroup> ShownForTests
+    {
+        get
+        {
+            Refresh();
+            return _shown;
+        }
     }
 
     /// <summary>Tests and the preview: an action of the page by its binding's id.</summary>
@@ -127,6 +157,7 @@ internal sealed class PageKeys : IKilnPage
         var split = SystemSplit.Of(ctx.Content, d.S);
         DrawBook(d, split.Book);
         DrawInfo(d, split.Info);
+        if (_searchTyping) ctx.HoldKeys();  // the search has the keyboard (its Esc and B are its own): the shell's keys wait
     }
 
     public bool Back(ShellPageContext ctx)
@@ -160,6 +191,7 @@ internal sealed class PageKeys : IKilnPage
             hints.Add(ShellHintAction.Back, KilnText.T("keyspage.hint.cancel"));
             return;
         }
+        hints.Add(ShellHintAction.Search, KilnText.T("shell.hints.search"));
         hints.Add(ShellHintAction.Scroll, KilnText.T("shell.hints.scroll"));
         hints.Add(ShellHintAction.Confirm, KilnText.T("keyspage.hint.rebind"));
     }
@@ -171,6 +203,12 @@ internal sealed class PageKeys : IKilnPage
         Refresh();
         var id = target["binding:".Length..];
         if (Find(id) is null) return false;
+        if (_search.Length > 0 && !_shown.Any(g => g.Actions.Any(a => a.Id == id)))
+        {
+            // never hidden by a term; no scroll to the top: the focus brings the cell into view
+            _search = "";
+            _shown = _groups;
+        }
         _selected = id;
         _pendingFocus = CellKey(id, KeyDevice.Keyboard);
         return true;
@@ -194,11 +232,11 @@ internal sealed class PageKeys : IKilnPage
     private volatile string _captureName = "";
     private volatile bool _captureMenu;
 
-    private void StopCapture()
+    private void StopCapture(bool restoreCell = true)
     {
         Capture.Cancel();
         if (UiEngine.CaptureId == BoxId) UiEngine.ArmCapture(null);
-        _restoreCell = true;
+        _restoreCell = restoreCell;
     }
 
     // The window thread: a press while the capture box is armed.
@@ -250,9 +288,10 @@ internal sealed class PageKeys : IKilnPage
             StopCapture();
         if (Capture.Armed && UiEngine.CaptureId != BoxId)
         {
-            // the box went (the menu closed, a text field took the keyboard) or a press ended it
+            // the box went (the menu closed, a text field took the keyboard) or a press ended it: the focus goes back to the
+            // cell, unless the search box is where the player is typing
             Capture.Cancel();
-            _restoreCell = true;
+            _restoreCell = !_searchTyping;
         }
         else if (!Capture.Armed && UiEngine.CaptureId == BoxId) UiEngine.ArmCapture(null);
         if (Capture.Armed)
@@ -299,9 +338,12 @@ internal sealed class PageKeys : IKilnPage
         try
         {
             var headBottom = d.Head(b, KilnText.T("keyspage.title"), null);
+            var searchTop = headBottom - d.U(SearchLift);
+            Search(d, b.X + d.U(SearchX), b.Right - d.U(SearchX), searchTop);
+            var bodyTop = searchTop + d.U(SearchH + SearchGap);
             var footH = d.U(58);
             var footTop = b.Bottom - footH;
-            Body(d, new PageRect(b.X + d.U(1), headBottom, b.Width - d.U(2), Math.Max(d.U(40), footTop - headBottom)));
+            Body(d, new PageRect(b.X + d.U(1), bodyTop, b.Width - d.U(2), Math.Max(d.U(40), footTop - bodyTop)));
             d.Rule(b.X + d.U(30), b.Right - d.U(30), footTop, UiToken.Rule, 0.8f);
             // the foot's line (the inspector and the hint bar say what a capture waits for)
             var foot = KilnText.T("keyspage.foot.idle");
@@ -312,6 +354,29 @@ internal sealed class PageKeys : IKilnPage
         {
             ui.EndGamePanel();
         }
+    }
+
+    // The search over the list: the mods whose name has the term (any case) stay, each with its bindings; empty shows every one.
+    // Esc in the box clears a term and then leaves the box (kiln.ui's search field), and while it has the keyboard the shell's
+    // keys wait (Draw): what is typed is text, never a binding's key (UiEngine.Key lets no press through to bindings or a
+    // capture while a text field has the keyboard), and a capture that was listening ends instead of taking the first letter.
+    private void Search(SystemDraw d, float x0, float x1, float top)
+    {
+        var ui = d.Ui;
+        var ctx = d.Ctx;
+        if (ctx.WantsFocus(SearchFocus)) ui.FocusKeyboardHere();
+        ui.PlaceNextWidget(x0, top, x1, top + d.U(SearchH));
+        var term = _search;
+        if (ui.SearchField("##kiln.keys.search", ref term, KilnText.T("keyspage.search")))
+        {
+            _search = term;
+            _shown = KeysModel.Filter(_groups, term);
+            _toTop = true;  // a new search starts at its first match
+        }
+        var st = ui.LastWidget;
+        if (st.Focused || st.Active) ctx.Focused(SearchFocus);
+        _searchTyping = st.Active;
+        if (_searchTyping && Capture.Armed) StopCapture(restoreCell: false);
     }
 
     // The scrolled body: the caption, the column heads, each owner's caption and its rows.
@@ -339,7 +404,13 @@ internal sealed class PageKeys : IKilnPage
             var view0 = c.WindowY;
             var view1 = c.WindowY + c.WindowHeight;
             var first = true;
-            foreach (var g in _groups)
+            if (_shown.Count == 0)
+            {
+                y += d.U(CaptionOver);
+                d.Text(x0 + d.U(10), y, d.Fit(KilnText.T("keyspage.no_match"), GameTextStyle.UiBody, 22, x1 - x0 - d.U(10)), GameTextStyle.UiBody, 22, UiToken.Muted);
+                y += d.Line(GameTextStyle.UiBody, 22);
+            }
+            foreach (var g in _shown)
             {
                 // the owner's caption, close over its rows (CaptionOver, CaptionUnder)
                 y += d.U(CaptionOver);
@@ -357,6 +428,11 @@ internal sealed class PageKeys : IKilnPage
             d.At(x0, y + d.U(24));
             ui.Selectable("##kiln.keys.end", false, 1, 1, UiSelectableFlags.Disabled);
             var after = ui.Cursor;
+            if (_toTop)
+            {
+                _toTop = false;
+                d.Kit.ScrollTo(0);
+            }
             d.ScrollRail(c.WindowX + c.WindowWidth - d.U(12), c.WindowY + d.U(6), c.WindowY + c.WindowHeight - d.U(6), after.ScrollY, after.ScrollMaxY);
         }
         finally

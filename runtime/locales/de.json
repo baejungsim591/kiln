@@ -633,6 +633,10 @@
       "chat_log_mouse": "Die Taste des Chatprotokolls kann nicht auf der Maus liegen ({key}): Es öffnet sich über eine Taste oder eine Controller-Taste"
     }
   },
+  "keyspage": {
+    "search": "Nach Mod-Namen suchen",
+    "no_match": "Keine Mod passt zur Suche."
+  },
   "network": {
     "on": "Kilns Netzwerk ist an: Mods können zwischen diesem Spiel und einem Kiln-Server Daten austauschen.",
     "off": "Kilns Netzwerk läuft in dieser Sitzung nicht.",

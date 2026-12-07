@@ -1302,14 +1302,21 @@ internal static unsafe class UiNative
         _blocksTried = table != null;
     }
 
-    /// <summary>Forgets the cached tables (tests swap the backend).</summary>
-    internal static void ResetForTests()
+    /// <summary>Tests: forgets only the kiln.ui tables read from the backend (T, T2, T3, T4, T6), which the next use reads
+    /// again. A fake table a test frees must not stay cached: the next test would read freed memory.</summary>
+    internal static void ForgetTables()
     {
         _table = null;
         _table2 = null;
         _table3 = null;
         _table4 = null;
         _table6 = null;
+    }
+
+    /// <summary>Forgets the cached tables (tests swap the backend).</summary>
+    internal static void ResetForTests()
+    {
+        ForgetTables();
         _blocks = null;
         _blocksTried = false;
         _input = null;
