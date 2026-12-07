@@ -9,8 +9,9 @@
 // comes late; createTick 0 = created before the tracking began, or, after a GAP, a generation nobody trusts: a full ring
 // drops records whole, and the map is built from the ones kept, so an id that went and came back inside the dropped span
 // still shows its old generation, and the client (which saw the real create) would drop every value named with it as
-// stale. A GAP therefore sets that peer's ticks to 0 and sends every value of it again; the client applies a createTick 0
-// value to the generation it has, and the next create event for an id names its generation again. DEFS go to a Kiln peer
+// stale. A GAP therefore sets that peer's ticks to 0 and sends every value of it again (a CLEAR for one it may hold that is
+// gone now; not for the hosted world's own client, which drops nothing as stale); the client applies a createTick 0 value
+// to the generation it has, and the next create event for an id names its generation again. DEFS go to a Kiln peer
 // after its handshake and whenever an extension comes or goes (its values are then sent again under the new ids). Every 5 s
 // a safety net compares the cached component tests with World.Find. A vanilla peer, a lab fake no kiln.net peer stands for,
 // and a peer without kiln:repl never get a frame; a hosted world's own client (machine 0) gets none either: the providers'
@@ -318,11 +319,15 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
 
     private int _lastDefs = -1;
 
+    // Sent after a GAP: the peer may hold a value. Empty, so never equal to a provider's (new arrays of 1 byte or more): the
+    // comparison sends the value again, or a CLEAR when there is none now.
+    private static readonly byte[] Unconfirmed = [];
+
     private void Reseed(SidecarPeer p)
     {
         var map = host.PeerEntities(p.Id);
         if (map is null) return;
-        var gap = p.AfterGap;
+        var gap = p.AfterGap && !p.Facts.Local;  // the hosted world's own client drops nothing as stale: a gap loses it nothing
         p.Reseed = false;
         p.AfterGap = false;
         p.SettledGeneration++;
@@ -336,8 +341,14 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
                 // client, which saw the real destroy and create, holds a newer one and drops anything named with the old
                 // tick as stale. So no generation is trusted: the tick is 0 (the client applies it to the generation it has),
                 // and every value goes again, since which ids came back is not known. The next create event for an id names
-                // its generation again.
-                Forget(p, entity, clear: false);
+                // its generation again. What the peer was sent stays as Unconfirmed, not forgotten: an id that did not come
+                // back still holds it on the client, so a value gone now (or a CLEAR still in the queue) must go as a CLEAR.
+                foreach (var ext in Sidecars.Registered())
+                {
+                    var key = (entity, ext.Id);
+                    p.Queue.Remove(key);
+                    if (p.Sent.ContainsKey(key)) p.Sent[key] = Unconfirmed;
+                }
                 ForgetMatch(entity);
                 now[entity] = 0;
                 continue;

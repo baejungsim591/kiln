@@ -214,9 +214,13 @@ so a value can never land on a reused id. A client reads it with `TryGet` (any t
 hosted world's own client reads the server's values directly. A vanilla client, and a Kiln client without the extension,
 never get a frame. Since 0.2.0-dev.32.28, when Kiln's buffer for a machine was full and dropped records (a `Gap`: it
 drops whole records, so it cannot say which ids went and came back inside them), the server stops trusting that peer's
-generations: it sends every value of that peer again with `createTick` 0, which the client applies to the generation it
-has, and `Changed` reports `CreateTick` 0 for them until the entity's next create names a generation again. That costs
-one UPDATE item per tracked value of the peer (and extension it has), once per gap, within the peer's budget. `T`: an
+generations: it sends every value of that peer again with `createTick` 0 (a CLEAR for one the client may still hold
+that is gone now), which the client applies to the generation it has, and `Changed` reports `CreateTick` 0 for them
+until the entity's next create names a generation again. That costs one UPDATE item per tracked value of the peer (and
+extension it has), once per gap, within the peer's budget. A hosted world's own client drops nothing as stale, so its
+gap resends nothing. Known limit: while some of a peer's ticks are 0 after a gap, the shared-data skip for players who
+track the same entities (`KILN_REPL_SETTLED`) does not cover that peer: it compares its own values each step until
+those entities are created again for it or it reconnects. `T`: an
 unmanaged struct, `Pack = 1`, numeric fields, enums of them and nested structs only (analyzer rule KILN199), at most
 1,024 bytes. Sample: `mods/samples/BigCan` (a 2,000-charge can; the game's own 16-bit water stops at
 1,023 charges, the sidecar carries the true value to Kiln clients).
