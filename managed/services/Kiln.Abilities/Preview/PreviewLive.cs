@@ -15,7 +15,7 @@ internal sealed class LivePreviewData : IPreviewData
     private readonly Dictionary<Guid, PreviewTemplate?> _templates = new();
     private readonly Dictionary<Guid, ImpactProgramModel?> _programs = new();
     private readonly Dictionary<Guid, PreviewEffectData?> _perks = new();
-    private readonly Dictionary<Guid, int[]> _sequences = new();
+    private readonly Dictionary<(Guid Sequence, Guid Placed), int[]> _sequences = new();  // the counts depend on the item's own entity
     private Dictionary<uint, (PreviewBuffData Data, PreviewEffectData Effect)>? _buffs;
     private Dictionary<uint, PreviewEffectData>? _nodes;
     private IReadOnlyList<PreviewAttrGroup>? _groups;
@@ -110,27 +110,29 @@ internal sealed class LivePreviewData : IPreviewData
             var placed = GuidAt(d, t, "equipment.placedEntity");
             var perks = new List<Guid>();
             for (var i = 0; i < 5; i++) perks.Add(GuidAt(d, t, $"perkReferences[{i}]"));
-            int spawns = 0, impacts = 0;
+            int spawns = 0, impacts = 0, others = 0;
             for (var i = 0; i < CountAt(d, t, "sequences"); i++)
             {
-                var (s, im) = SequenceEvents(GuidAt(d, t, $"sequences[{i}].sequence"), placed);
+                var (s, im, o) = SequenceEvents(GuidAt(d, t, $"sequences[{i}].sequence"), placed);
                 spawns += s;
                 impacts += im;
+                others += o;
             }
             return new PreviewItemData(id, placed, GuidAt(d, t, "equipment.program"), ConfigsAt(d, t, "impactValues"), perks, spawns, impacts)
             {
-                AmmoType = (int)U32(d, t, "ammunitionType"),
+                AmmoType = (int)U32(d, t, "ammunitionType"), OtherSpawns = others,
             };
         });
     }
 
-    // SpawnEntityEvents of the item's own entity (no template of its own, or the placed entity) and SpawnImpact events
-    private (int Spawns, int Impacts) SequenceEvents(Guid sequence, Guid placed)
+    // SpawnEntityEvents of the item's own entity (no template of its own, or the placed entity), SpawnImpact events and
+    // SpawnEntityEvents of another template
+    private (int Spawns, int Impacts, int Others) SequenceEvents(Guid sequence, Guid placed)
     {
-        if (sequence == Guid.Empty) return (0, 0);
-        if (!_sequences.TryGetValue(sequence, out var counts))
+        if (sequence == Guid.Empty) return (0, 0, 0);
+        if (!_sequences.TryGetValue((sequence, placed), out var counts))
         {
-            counts = [0, 0];
+            counts = [0, 0, 0];
             if (ReflectedResources.Get(sequence, "keen::actor::ActorSequenceResource") is { } r)
             {
                 var d = r.Bytes;
@@ -143,15 +145,15 @@ internal sealed class LivePreviewData : IPreviewData
                         if (name.EndsWith("::SpawnEntityEvent", StringComparison.Ordinal))
                         {
                             var g = GuidAt(d, t, e + ".templateReference");
-                            if (g == Guid.Empty || g == placed) counts[0]++;
+                            counts[g == Guid.Empty || g == placed ? 0 : 2]++;
                         }
                         else if (name.EndsWith("::SpawnImpact", StringComparison.Ordinal) && GuidAt(d, t, e + ".impact") != Guid.Empty)
                             counts[1]++;
                     }
             }
-            _sequences[sequence] = counts;
+            _sequences[(sequence, placed)] = counts;
         }
-        return (counts[0], counts[1]);
+        return (counts[0], counts[1], counts[2]);
     }
 
     public PreviewTemplate? Template(Guid guid)

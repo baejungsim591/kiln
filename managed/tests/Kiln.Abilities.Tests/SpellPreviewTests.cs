@@ -533,6 +533,21 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void OtherEntitiesOrImpactsOfTheCastMakeTheHitsPerCastAGap()
+    {
+        var d = Game();
+        d.Items[FireballItem] = d.Items[FireballItem] with { ImpactEvents = 1 };
+        var impact = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, impact.Hit.Value);
+        Assert.Null(impact.HitsPerCast.Value);
+        Assert.Null(impact.ExpectedDamagePerCycle.Value);
+        d.Items[FireballItem] = d.Items[FireballItem] with { ImpactEvents = 0, OtherSpawns = 2 };
+        var spawns = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(spawns.HitsPerCast.Value);
+        Assert.Contains("other", spawns.HitsPerCast.Why);
+    }
+
+    [Fact]
     public void TheNativeTableMatchesTheSurvey()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(NativesPath()));

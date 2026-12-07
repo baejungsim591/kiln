@@ -15,6 +15,9 @@ internal sealed record PreviewTemplate(Guid Guid, string Name, Guid Program, lon
 internal sealed record PreviewItemData(uint Id, Guid PlacedEntity, Guid Program, IReadOnlyDictionary<uint, byte[]?> Configs,
     IReadOnlyList<Guid> Perks, int SpawnEvents, int ImpactEvents)
 {
+    /// <summary>The SpawnEntityEvents of its sequences that spawn a template other than its own entity.</summary>
+    public int OtherSpawns { get; init; }
+
     /// <summary>ItemInfo.ammunitionType (Invalid 0, Arrow 1, Spell 2, FishingBait 3): the cast builder takes the arrow
     /// duration attributes for 1 and the spell ones otherwise; -1: not read.</summary>
     public int AmmoType { get; init; } = -1;
@@ -203,6 +206,8 @@ internal static class SpellAnalysis
             hitsWhy = "an entity of the spell can spawn the damage entity more than once";
         else if (spell.SpawnEvents != 1)
             hitsWhy = spell.SpawnEvents == 0 ? "the spell's sequences do not spawn its entity themselves" : $"one cast spawns the spell's entity {spell.SpawnEvents} times; how many land on one target depends on where they land";
+        else if (spell.OtherSpawns > 0 || spell.ImpactEvents > 0)
+            hitsWhy = $"the spell's sequences also start {spell.OtherSpawns + spell.ImpactEvents} other entit(ies) or impact(s), whose hits Kiln does not follow";
         return new SpellShape(site, null, hitsWhy is null ? 1 : null, hitsWhy, applied);
     }
 
