@@ -635,7 +635,7 @@
   },
   "keyspage": {
     "search": "Nach Mod-Namen suchen",
-    "no_match": "Keine Mods passen zur Suche."
+    "no_match": "Keine Mod passt zur Suche."
   },
   "network": {
     "on": "Kilns Netzwerk ist an: Mods können zwischen diesem Spiel und einem Kiln-Server Daten austauschen.",
