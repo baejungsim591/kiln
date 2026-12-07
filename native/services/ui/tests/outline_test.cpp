@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../outline_core.h"
+#include "../outline_mem.h"
 
 namespace {
 int g_fail = 0, g_pass = 0;
@@ -244,6 +245,85 @@ int main() {
         o = blank();
         check(w.book.shape(1, &o, nullptr, 0, false) == KILN_ERR_NOT_FOUND || o.state == KILN_RENDER_SHAPE_NONE,
               "shapes: a cleared owner's request has none (its mod unloaded)");
+    }
+    // ---- the stage's game memory (outline_mem.h, fix-outline-read): core's checked read, one call per read ----
+    {
+        // a stand-in for kiln.hooks' read_owned: serves ShapeMem's blocks as a Gate raw view does (a miss: NOT_FOUND)
+        struct Hooks {
+            KilnHooksApi api{};
+            ShapeMem mem;
+            int calls = 0;
+            KilnOwner owner = 0;
+            KilnResult force = KILN_OK;
+        };
+        static Hooks h;  // read_owned has no user pointer
+        h = Hooks{};
+        h.api.header.size = sizeof h.api;
+        h.api.header.version = 2;
+        h.api.read_owned = [](KilnOwner o, uintptr_t at, void* out, size_t n) -> KilnResult {
+            ++h.calls;
+            h.owner = o;
+            if (h.force != KILN_OK) return h.force;
+            return h.mem.read(at, out, n) ? KILN_OK : KILN_ERR_NOT_FOUND;
+        };
+        h.mem.blocks[0x1000] = std::vector<uint8_t>(0x100);
+        h.mem.put<uint64_t>(0x1010, 0x1122334455667788ull);
+        kout::OwnedMem mem(&h.api, 77);
+        uint64_t v = 0;
+        check(mem.read(0x1010, &v, sizeof v) && v == 0x1122334455667788ull && h.calls == 1 && h.owner == 77,
+              "memory: a read is one read_owned call for kiln.ui's owner");
+        check(!mem.read(0x9000, &v, sizeof v) && h.calls == 2, "memory: unreadable memory is a refused read");
+        for (const KilnResult rc : {KILN_ERR_NOT_FOUND, KILN_ERR_REVOKED, KILN_ERR_UNAVAILABLE, KILN_ERR_INTERNAL}) {
+            h.force = rc;
+            check(!mem.read(0x1010, &v, sizeof v), "memory: any answer but OK is a refused read");
+        }
+        h.force = KILN_OK;
+        h.calls = 0;
+        check(!mem.read(0, &v, 8) && !mem.read(0x1010, &v, 0) && !mem.read(0x1010, &v, kout::kMaxHead + 1) &&
+                  !mem.read(UINTPTR_MAX - 3, &v, 8) && h.calls == 0,
+              "memory: a null address, no bytes, more than Kiln's bound or an address overflow are refused before core is asked");
+        KilnHooksApi old = h.api;  // a kiln-core whose table ends before read_owned
+        old.header.size = offsetof(KilnHooksApi, read_owned);
+        check(!kout::OwnedMem::usable(&old) && !kout::OwnedMem(&old, 77).read(0x1010, &v, 8) && h.calls == 0,
+              "memory: a kiln.hooks table without read_owned reads nothing");
+        old = h.api;
+        old.read_owned = nullptr;
+        check(!kout::OwnedMem::usable(&old) && !kout::OwnedMem::usable(nullptr) && kout::OwnedMem::usable(&h.api),
+              "memory: usable() asks for the member itself");
+        // read_shape through it: the same shape as straight over the bytes, and the reads it costs per outline and step
+        kout::ShapeLayout l;
+        l.inst_resource = 0x108, l.res_model = 0x38, l.inst_pose = 0x38;
+        l.model_size = 352, l.mesh_size = 56, l.lod_size = 12, l.pose_size = 56, l.meshes = 108, l.lods = 116;
+        for (int k = 0; k < 3; ++k) l.pos[k] = 8 * k, l.scl[k] = 40 + 4 * k;
+        for (int k = 0; k < 4; ++k) l.rot[k] = 24 + 4 * k;
+        const uintptr_t inst = 0x10000, res = 0x20000, model = 0x30000;
+        h.mem.blocks[inst] = std::vector<uint8_t>(0x200);
+        h.mem.blocks[res] = std::vector<uint8_t>(0x100);
+        h.mem.blocks[model] = std::vector<uint8_t>(2000);
+        h.mem.put<uint64_t>(inst + 0x108, res);
+        h.mem.put<uint64_t>(res + 0x38, model);
+        h.mem.put<int64_t>(inst + 0x38, int64_t(512) << 32);
+        h.mem.put<int64_t>(inst + 0x40, int64_t(41) << 32);
+        h.mem.put<int64_t>(inst + 0x48, int64_t(2048) << 32);
+        h.mem.put<float>(inst + 0x38 + 36, 1.0f);
+        for (int k = 0; k < 3; ++k) h.mem.put<float>(inst + 0x38 + 40 + 4 * k, 1.0f);
+        h.mem.put<int32_t>(model + 108, 400 - 108), h.mem.put<uint32_t>(model + 112, 2);
+        h.mem.put<int32_t>(model + 116, 512 - 116), h.mem.put<uint32_t>(model + 120, 1);
+        kout::HeadCache cache;
+        kout::Shape sh;
+        bool copied = false, faulted = true;
+        h.calls = 0;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_OK && copied && !faulted && sh.pos[0] == 512 && sh.head && sh.head->size() == 524,
+              "memory: read_shape works through core's read");
+        check(h.calls == 5, "memory: an outline's first step reads the resource, the model pointer, the pose, the root and the head");
+        h.calls = 0;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_OK && !copied && h.calls == 4,
+              "memory: every later step is 4 reads per outline (resource, model pointer, pose, root)");
+        h.force = KILN_ERR_NOT_FOUND;
+        kout::read_shape(mem, l, inst, cache, sh, &copied, &faulted);
+        check(sh.state == KILN_RENDER_SHAPE_UNREADABLE && faulted, "memory: a refused read is the faulted answer the stage turns shapes off on");
     }
     // ---- one mod, one chest: shown, then removed and given back ----
     {
