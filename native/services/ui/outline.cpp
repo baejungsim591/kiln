@@ -268,7 +268,7 @@ void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<u
     kout::OwnedMem mem(g_read_hooks, g_owner);
     for (size_t i = 0; i < plan.targets.size() && i < res.size(); ++i) {
         const kout::Target& t = plan.targets[i];
-        if (!kout::reads_shape(t, res[i])) continue;  // not a NO_SHAPES-only target (the Box skip): no read of it at all
+        if (!kout::reads_shape(t, res[i])) continue;  // not shown, or every request on it has NO_SHAPES (the Box skip): no read
         uint8_t* inst = nullptr;
         if (shapes.size() >= kout::kMaxShapes) break;
         bool faulted = !seh_instance(renderer, t.model, &inst);
