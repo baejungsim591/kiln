@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 // CropStageEvent: a planted crop's growth stage appeared (docs/kiln/services/queries.md#crops). Kiln watches the growth roots'
 // DynamicUpgrade (the stage each one names) once a step, only while some handler subscribes: with none, no step reads
-// anything and nothing is kept. Nothing is hooked and no program of the game's is wrapped: the game's own growth program
-// spawns the stage, and the root names it at the end of that step, which is what is seen in the next one.
+// anything and nothing is kept. The roots are found by one pass over the world's entity map every few steps (a pass is the
+// costly part, as it is for the doors); between passes each root already followed is read once a step, so a crop that grows
+// or is made again is seen at once and a crop just planted within a third of a second. Nothing is hooked and no program of
+// the game's is wrapped: the game's own growth program spawns the stage, and the root names it at the end of that step,
+// which is what is seen in the next one.
 namespace Kiln;
 
 /// <summary>Why a crop's stage appeared (<see cref="CropStageEvent.Cause"/>).</summary>
@@ -27,7 +30,10 @@ public enum CropStageCause
 /// <remarks>
 /// <para>The stage is a new entity each time and is not saved: after a load the game spawns it again, so this event is
 /// also how a mod learns of a crop's stage in a new session. Key per-crop data on <see cref="Crop"/>, the root, which keeps
-/// its id until the crop is gone.</para>
+/// its id while the game runs (<c>EntityData</c> on it follows the crop across restarts).</para>
+/// <para>While a handler subscribes, Kiln walks the world's entities for new growth roots once every
+/// few steps and reads each crop it follows once a step: a crop that grows is seen in the next step, a crop just planted
+/// within about a third of a second.</para>
 /// <para>Subscribing late reports every live crop once (<see cref="CropStageCause.Appeared"/>). Several stages of one crop in
 /// one step (a mod setting its level twice) raise one event, for the stage that is there when Kiln looks.</para>
 /// </remarks>
@@ -103,11 +109,16 @@ internal static class CropWatch
         public ulong Mark;
     }
 
+    /// <summary>Steps between two passes over the world's entity map for new growth roots (24.5 steps are a second).</summary>
+    internal const int PassEvery = 8;
+
     private static readonly object Lock = new();
     private static IDisposable? _tick;
     private static int _tickGeneration = -1;
     private static readonly Dictionary<EntityId, State> Seen = [];
-    private static bool _failed;
+    private static List<EntityId> _known = [];   // the roots the last pass found, read again at every step in between
+    private static ulong _passedAt;
+    private static bool _passed, _failed;
 
     /// <summary>Adds the step handler (once per service tick generation: tests that reset the tick add it again).</summary>
     internal static void Start()
@@ -134,6 +145,8 @@ internal static class CropWatch
     internal static void Reset()
     {
         Seen.Clear();
+        _known = [];
+        _passed = false;
         _failed = false;
     }
 
@@ -143,6 +156,8 @@ internal static class CropWatch
     private static void Idle()
     {
         if (Seen.Count > 0) Seen.Clear();
+        _known = [];
+        _passed = false;
     }
 
     private static void Poll(in TickInfo tick)
@@ -153,6 +168,9 @@ internal static class CropWatch
             return;
         }
         var world = CropReads.World;
+        var step = tick.Step;
+        // a pass over the entity map at the first step with a handler and every PassEvery steps after it; in between, the roots it found
+        var pass = !_passed || step - _passedAt >= PassEvery;
         IReadOnlyList<EntityId> roots;
         try
         {
@@ -161,7 +179,13 @@ internal static class CropWatch
                 Idle();
                 return;
             }
-            roots = world.Roots();
+            if (pass)
+            {
+                roots = world.Roots();
+                _known = [.. roots];
+                (_passed, _passedAt) = (true, step);
+            }
+            else roots = _known;
         }
         catch (Exception e) when (e is InvalidOperationException or KilnUnavailableException or NotSupportedException)
         {
@@ -172,19 +196,22 @@ internal static class CropWatch
             return;
         }
         _failed = false;
-        var step = tick.Step;
         var found = new List<(EntityId Root, CropRoot Data, State State)>();
         foreach (var root in roots)
         {
-            if (!Seen.TryGetValue(root, out var state)) Seen[root] = state = new State { IsCrop = world.HasGrowth(root) };
-            state.Mark = step;
+            if (!Seen.TryGetValue(root, out var state))
+            {
+                if (!pass) continue;  // a root is followed from the pass that found it
+                Seen[root] = state = new State { IsCrop = world.HasGrowth(root) };
+            }
+            if (pass) state.Mark = step;
             if (!state.IsCrop || world.ReadRoot(root, out _) is not { } data || data.Stage.IsNone) continue;
             if (state.Has && state.Stage == data.Stage) continue;
             if (!world.Exists(data.Stage)) continue;  // named, not there yet: looked at again in the next step
             found.Add((root, data, state));
         }
-        // roots that are gone (not in this step's pass) are forgotten: an id can be used again
-        if (Seen.Count > roots.Count)
+        // roots that are gone (not in this pass) are forgotten: an id can be used again
+        if (pass && Seen.Count > roots.Count)
             foreach (var gone in Seen.Where(kv => kv.Value.Mark != step).Select(kv => kv.Key).ToList()) Seen.Remove(gone);
         foreach (var (root, data, state) in found)
         {

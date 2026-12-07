@@ -372,7 +372,7 @@ Events.On<LootEvent>(e =>
 {
     var plant = Crops.Of(e.Host);                   // the stage a player harvests, or a wild plant of the same template
     if (plant.Part != CropPart.Stage || !plant.IsLastStage) return;   // wild, not a plant, still growing, or not known: the game's way
-    Regrow(plant.Crop);                             // per-crop data goes on the root (Crop): it keeps its id, the stage does not
+    Regrow(plant.Crop);                             // per-crop data goes on the root (Crop): it keeps its id for the session, the stage does not
 });
 Events.On<CropStageEvent>(e =>
 {
@@ -385,7 +385,8 @@ the game's `Growth` and `Upgrade` template parts), and spawns a second one for w
 When the crop grows, the game spawns the next stage; the root names the current one (`DynamicUpgrade.entityId`) and links
 the stage back to itself (`DespawnLink`, `OwnerRelationship`, the spawn's parent). The stage is a new entity every time and
 is **not saved**: after a load the game spawns the root's stage again, under a new id. The root is saved and keeps its id
-until the crop is gone. So:
+while the game runs; a restart gives every entity a new id, and `EntityData` on the root follows the crop (Kiln matches
+entities again by template and place). So:
 
 - **Key your per-crop data on the root** (`CropResult.Crop`, `CropStageEvent.Crop`), never on the stage.
 - A stage you remembered is gone after the next growth step and after every load: ask `Crops.Of` again, or take the new
@@ -428,7 +429,10 @@ pass over the crops that every `Crops.Of` of the step shares, so asking again in
 The event is not cancelable. Several changes of one crop within one step raise one event, for the stage that is there when
 Kiln looks. An entity filter (`EventFilter.ForEntity`) matches the crop or the stage. It is **demand-driven**: while no
 handler subscribes, no step reads anything and nothing is kept; the first subscription starts the watch (and reports the
-live crops), the last handler to leave stops it. Subscribing while `queries.crops` is off throws `KilnUnavailableException`.
+live crops), the last handler to leave stops it. While it runs, Kiln walks the world's entities for new growth roots once every
+8 steps (about a third of a second; the walk is the costly part, as it is for doors) and reads each crop it follows once a step:
+a crop that grows or is made again is seen in the next step, a crop just planted within about a third of a second. Subscribing
+while `queries.crops` is off throws `KilnUnavailableException`.
 
 **Server world only.** The growth data lives in the server world: a dedicated server, or the world of a game that hosts.
 A game joined to a server has none of its own, so `queries.crops` is off there (`WrongSide`), `Crops.Of`, `IsPlanted` and

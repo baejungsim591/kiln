@@ -66,7 +66,7 @@ public sealed class CropEventTests : IDisposable
         using var kiln = Started();
         var sub = kiln.Run(() => Events.On<CropStageEvent>(_ => { }));
         kiln.Step(2);
-        Assert.True(_game.RootsCalls >= 2);
+        Assert.True(_game.RootsCalls >= 1 && _game.ReadCalls >= 2);
         Assert.Equal(1, CropWatch.Followed);
         sub.Dispose();
         var (roots, reads, growth, exists) = (_game.RootsCalls, _game.ReadCalls, _game.GrowthCalls, _game.ExistsCalls);
@@ -209,10 +209,10 @@ public sealed class CropEventTests : IDisposable
         kiln.Step(2);
         Assert.Single(seen);
         _game.Order.Remove(E(10));  // gone
-        kiln.Step(2);
+        kiln.Step(CropWatch.PassEvery + 1);
         Assert.Equal(0, CropWatch.Followed);
         _game.Order.Add(E(10));
-        kiln.Step(2);
+        kiln.Step(CropWatch.PassEvery + 1);
         Assert.Equal(2, seen.Count);
         Assert.Equal(CropStageCause.Appeared, seen[1].Cause);
     }
@@ -227,6 +227,50 @@ public sealed class CropEventTests : IDisposable
         var seen = Watch(kiln);
         kiln.Step(5);
         Assert.Empty(seen);
+    }
+
+    // ---- cost ----
+
+    [Fact]
+    public void The_world_is_walked_every_few_steps_and_a_followed_crop_is_read_every_step()
+    {
+        _game.Crop(10, stage: 11, level: 1);
+        using var kiln = Started();
+        Watch(kiln);
+        kiln.Step(1);
+        Assert.Equal(1, _game.RootsCalls);  // the first step with a handler walks it
+        var (roots, reads) = (_game.RootsCalls, _game.ReadCalls);
+        var steps = 3 * CropWatch.PassEvery;
+        kiln.Step(steps);
+        Assert.InRange(_game.RootsCalls - roots, 2, 4);  // about one pass in every PassEvery steps, not one in every step
+        Assert.True(_game.ReadCalls - reads >= steps, "the one followed crop is read in every step");
+    }
+
+    [Fact]
+    public void A_crop_that_grows_between_two_passes_is_seen_in_the_next_step()
+    {
+        _game.Crop(10, stage: 11, level: 1);
+        using var kiln = Started();
+        var seen = Watch(kiln);
+        kiln.Step(2);
+        var roots = _game.RootsCalls;
+        _game.Name(10, 12, 2);
+        kiln.Step(1);
+        Assert.Equal(2, seen.Count);
+        Assert.Equal(roots, _game.RootsCalls);  // no pass was needed
+    }
+
+    [Fact]
+    public void A_crop_planted_between_two_passes_is_found_by_the_next_pass()
+    {
+        _game.Crop(10, stage: 11, level: 1);
+        using var kiln = Started();
+        var seen = Watch(kiln);
+        kiln.Step(3);
+        _game.Crop(20, stage: 21, level: 1);
+        kiln.Step(CropWatch.PassEvery);
+        Assert.Equal([E(10), E(20)], seen.Select(e => e.Crop).OrderBy(c => c.Value));
+        Assert.All(seen, e => Assert.Equal(CropStageCause.Appeared, e.Cause));
     }
 
     // ---- handlers ----
