@@ -531,13 +531,18 @@ const kc::pre_parts::Hooks kPreHooks{&pre_now_us, &pre_note, &pre_warn};
 kc::pre_parts::Part g_part_world{"kiln.content: world change"}, g_part_ready{"kiln.content: registries ready check"},
     g_part_callbacks{"kiln.content: content-ready callbacks"}, g_part_probe{"kiln.content: owner probe"},
     g_part_reload{"kiln.content: mod reload check"}, g_part_packs{"kiln.content: data packs"},
-    g_part_publish{"kiln.content: registry publish"}, g_part_hooks{"kiln.content: limits hooks"};
+    g_part_publish{"kiln.content: registry publish"}, g_part_hooks{"kiln.content: limits hooks"},
+    g_part_gate{"kiln.content: Gate mods' waiting Content writes"};
 #if KC_GAMEDATA
 kc::pre_parts::Part g_part_gamedata{"kiln.content: kiln.gamedata step"};
 #endif
 
 void pre(const KilnTickInfo* tick, uint32_t kind, uintptr_t world) {
     kc::pre_parts::Laps laps;
+    // review-gate-writes: what a Gate mod wrote since the last Post (a Post handler after kiln.content's, an event) lands first, a
+    // part of its own: never inside the first part of this Pre that takes the store's lock (whose time would then name that part)
+    codefront::settle();
+    laps.lap(g_part_gate);
     g_step.store(tick->step);
     if (g_ready.load() && (g_kind.load() != kind || g_world.load() != world)) {
         LOGW("a new %s world without a stop of the last one (no world.lifecycle?): starting over", kind_name(kind));
@@ -616,6 +621,17 @@ void KILN_CALL on_client_pre(const KilnTickInfo* tick, void*) {
     pre(tick, KILN_WORLD_CLIENT, g_api->world(KILN_WORLD_CLIENT));
 }
 
+// gate-writes-loops: the store's lock for a Content read, which lands no Gate write that waits (code_frontend.h Look): the read
+// lands what it can see itself (codefront::settle_read). The drop-table hook (F5) lands nothing: the next Post or Pre does.
+std::unique_lock<StoreMutex> read_lock() {
+    const codefront::Look look;
+    return std::unique_lock<StoreMutex>(store_mutex());
+}
+// The registry of the Gate a Content kind's entries are (code_frontend.h); nullptr: none
+const char* gate_registry(uint32_t kind) {
+    return kind == KILN_CONTENT_ITEMS ? "items" : kind == KILN_CONTENT_RECIPES ? "recipes" : kind == KILN_CONTENT_LOOT ? "loot" : nullptr;
+}
+
 // ---- drop tables: the game's DefaultInventoryResource acquire ----
 kiln::RawHook g_acquire_hook;
 
@@ -623,6 +639,9 @@ kiln::RawHook g_acquire_hook;
 // (pack rules, new items' stacks) once. A table counts as seen only once its patch is in memory: a second caller of a
 // table another thread is still patching (two job threads rolling it in one step; in a hosted game also the main thread,
 // whose prediction world acquires drop tables) waits for the store lock instead of walking a half-written table.
+// gate-writes-loops (F5): on the world thread mid-step, with the world's job threads running, its lock lands no Gate write that
+// waits (a registry turn and the store's flush there would hold every job thread's acquire and write items they read); the table's
+// patch reads none of them (its rules and new items' stacks); Post lands them, as any write after the step's last lock.
 void note_table(const uint8_t guid[16], uintptr_t data) {
     {
         std::lock_guard lock(g_seen_mu);
@@ -631,7 +650,7 @@ void note_table(const uint8_t guid[16], uintptr_t data) {
     const bool job = !g_api->on_world_thread(g_kind.load());
     timing_mark_job_thread(job);
     PhaseTimer pt(PH_DROP_TABLE);
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     timing_mark_job_thread(false);
     if (!g_ready.load()) return;  // the world went away while this caller waited (world_reset): nothing to patch or mark
     const auto seen = [&] {
@@ -729,16 +748,18 @@ KilnResult KILN_CALL t_status(KilnContentStatus* out) {
 
 uint32_t KILN_CALL t_count(uint32_t kind) {
     if (common(kind) != KILN_OK) return 0;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();  // gate-writes-loops: no Gate write adds or takes an entry
     return static_cast<uint32_t>(reg(kind).entries.size());
 }
 
 KilnResult KILN_CALL t_entry_at(uint32_t kind, uint32_t index, KilnContentEntry* out) {
     if (!out || out->size < sizeof *out) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(kind)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const Registry& r = reg(kind);
     if (index >= r.entries.size()) return KILN_ERR_NOT_FOUND;
+    // gate-writes-loops: the entry's waiting writes land first (its MODIFIED flag)
+    if (codefront::settle_read(gate_registry(kind), r.entries[index].name) && index >= r.entries.size()) return KILN_ERR_NOT_FOUND;
     fill_entry(r, r.entries[index], out);
     return KILN_OK;
 }
@@ -746,10 +767,11 @@ KilnResult KILN_CALL t_entry_at(uint32_t kind, uint32_t index, KilnContentEntry*
 KilnResult KILN_CALL t_find(uint32_t kind, KilnStr key, KilnContentEntry* out) {
     if (!out || out->size < sizeof *out) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(kind)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const Registry& r = reg(kind);
     const Entry* e = r.lookup(str(key));
     if (!e) return KILN_ERR_NOT_FOUND;
+    if (codefront::settle_read(gate_registry(kind), e->name) && !(e = r.lookup(str(key)))) return KILN_ERR_NOT_FOUND;  // gate-writes-loops
     fill_entry(r, *e, out);
     return KILN_OK;
 }
@@ -828,9 +850,6 @@ KilnResult locate(uint32_t kind, uint32_t id, const std::string& path, Entry* e,
 }
 
 // ---- the Gate (lane G4, code_frontend.h): a mod built for the Gate's code writes of a one-to-one path are its registry edits ----
-const char* gate_registry(uint32_t kind) {
-    return kind == KILN_CONTENT_ITEMS ? "items" : kind == KILN_CONTENT_RECIPES ? "recipes" : kind == KILN_CONTENT_LOOT ? "loot" : nullptr;
-}
 // A content value as a data pack writes it (an enum's game name; a set of flags has no registry form here: null)
 nlohmann::ordered_json gate_value(const Field& f, const KilnContentValue& v) {
     if (f.enum_kind == KILN_CONTENT_ENUM && f.en)
@@ -863,13 +882,36 @@ void gate_kept(const std::string& mod, const std::string& what, const std::strin
         LOGI("content: %s (built for the Gate): %s stays a Content code write, below its registry edits' band (%s)", mod.c_str(), what.c_str(), why.c_str());
 }
 
+// fix-gate-writes: a Gate mod's deferred write the registry refused at its owner's turn (codefront::defer): the code band, as t_set
+// writes a refused one (the store's lock held; codefront flushes the store after). t_set checked the code band takes the value.
+void gate_fallback(KilnOwner owner, uint32_t kind, uint32_t id, const std::string& p, const KilnContentValue& v, const std::string& mod,
+                   const std::string& gwhy) {
+    Entry e;
+    const Field* f = nullptr;
+    int32_t sub = -1;
+    std::string why = "the entry or field is gone";
+    if (locate(kind, id, p, &e, &f, &sub) == KILN_OK) {
+        gate_kept(mod, std::string(gate_registry(kind)) + " " + e.name + "." + p, gwhy);
+        const std::string src = owner_label(owner) + ": " + reg(kind).label + " " + e.name + "." + p;
+        if (set_field(owner, next_code_seq(), kind, e, *f, v, src, &why, sub) == KILN_OK) return void(g_modified_stale = true);
+        LOGD("set %s.%s refused: %s", e.name.c_str(), p.c_str(), why.c_str());
+    }
+    LOGW("content: %s (built for the Gate): %s %08x.%s did not land (%s; the registry: %s); its write had returned OK, waiting for the "
+         "registry's turn", mod.c_str(), reg(kind).label, id, p.c_str(), why.c_str(), gwhy.c_str());
+}
+// fix-gate-writes: the end of a step: what still waits lands (a write after the store's last lock in it; the next step's Pre would)
+void KILN_CALL on_post_settle(const KilnTickInfo*, void*) { codefront::settle(); }
+
 KilnResult KILN_CALL t_get(uint32_t kind, uint32_t id, KilnStr path, KilnContentValue* cur, KilnContentValue* orig) {
     if (KilnResult rc = common(kind)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     Entry e;
     const Field* f = nullptr;
     int32_t sub = -1;
     if (KilnResult rc = locate(kind, id, str(path), &e, &f, &sub)) return rc;
+    // gate-writes-loops: the waiting writes to these bytes of the entry land first (a drop table's: no Gate write waits there)
+    if (codefront::settle_read(sub < 0 ? gate_registry(kind) : nullptr, e.name, f->offset, f->bytes))
+        if (KilnResult rc = locate(kind, id, str(path), &e, &f, &sub)) return rc;
     if (cur) *cur = current_value(e, *f);
     if (orig) *orig = original_value(e, *f);
     return KILN_OK;
@@ -878,6 +920,7 @@ KilnResult KILN_CALL t_get(uint32_t kind, uint32_t id, KilnStr path, KilnContent
 KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr path, const KilnContentValue* v) {
     if (!v) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(kind)) return rc;
+    const codefront::Burst burst(owner);  // fix-gate-writes: its own deferred writes keep waiting at the lock (code_frontend.h)
     if (gate_registry(kind)) codefront::ready(owner);  // the Gate: a base that waits for a first use, prepared before the lock (NS1)
     std::lock_guard lock(store_mutex());
     Entry e;
@@ -893,7 +936,7 @@ KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr 
         const nlohmann::ordered_json value = v->type == KILN_CV_BOOL ? nlohmann::ordered_json(v->i != 0)
                                            : v->type == KILN_CV_INT  ? nlohmann::ordered_json(v->i)
                                                                      : nlohmann::ordered_json(v->f);
-        if (codefront::set_field(owner, mod, "items", en->name, field, value, &gwhy)) {
+        if (codefront::set_field(owner, mod, "items", en->name, field, value, &gwhy)) {  // (its deferred writes land first)
             g_modified_stale = true;
             return KILN_OK;
         }
@@ -906,12 +949,23 @@ KilnResult KILN_CALL t_set(KilnOwner owner, uint32_t kind, uint32_t id, KilnStr 
     if (std::string mod; gate_registry(kind) && sub < 0 && codefront::gate_owner(owner, &mod)) {
         const auto value = gate_value(*f, *v);
         std::string gwhy = "a value with no registry form here";
-        if (!value.is_null() && codefront::set(owner, mod, gate_registry(kind), e.name, p, value, &gwhy)) {
+        // fix-gate-writes: the registry edit waits for the owner's turn, with its other writes (codefront::defer), when the code band
+        // could take the value should the registry refuse it then; a value it cannot take is its own turn now, as before
+        uint8_t bytes[8];
+        std::string ewhy;
+        if (!value.is_null() && f->bytes <= 8 && encode(*f, *v, bytes, &ewhy)) {
+            const KilnContentValue cv = *v;
+            auto fallback = [owner, kind, id, p, cv, mod](const std::string& why) { gate_fallback(owner, kind, id, p, cv, mod, why); };
+            // (gate-writes-loops: nothing in the store changed; its turn's flush moves the store's generation, MODIFIED follows it)
+            if (codefront::defer(owner, mod, gate_registry(kind), e.name, p, value, codefront::Spot{f->offset, f->bytes}, std::move(fallback), &gwhy))
+                return KILN_OK;
+        } else if (!value.is_null() && codefront::set(owner, mod, gate_registry(kind), e.name, p, value, &gwhy)) {
             g_modified_stale = true;
             return KILN_OK;
         }
         gate_kept(mod, std::string(gate_registry(kind)) + " " + e.name + "." + p, gwhy);
     }
+    codefront::flush(owner);  // fix-gate-writes: an owner's code write lands after its deferred ones (nothing waits: nothing)
     const KilnResult rc = set_field(owner, next_code_seq(), kind, e, *f, *v,
                                     owner_label(owner) + ": " + reg(kind).label + " " + reg(kind).get(id)->name + "." + p, &why, sub);
     if (rc != KILN_OK) {
@@ -956,9 +1010,10 @@ KilnResult KILN_CALL t_stacks(uint32_t kind, uint32_t id, uint32_t which, KilnCo
     if (out_count) *out_count = 0;
     if (cap && !out) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(kind)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const Entry* e = reg(kind).get(id);
     if (!e) return KILN_ERR_NOT_FOUND;
+    if (codefront::settle_read(gate_registry(kind), e->name) && !(e = reg(kind).get(id))) return KILN_ERR_NOT_FOUND;  // gate-writes-loops
     std::vector<KilnContentStack> st;
     if (kind == KILN_CONTENT_RECIPES && which <= KILN_CONTENT_OUTPUTS) {
         if (!read_recipe_stacks(*e, which, &st)) return KILN_ERR_INTERNAL;
@@ -1177,6 +1232,7 @@ KilnResult KILN_CALL t_unsubscribe_ready(KilnHandle h) {
 }
 
 KilnResult KILN_CALL t_stack_guard(int32_t mode, uint8_t* out_on) {
+    store_settle_now();  // gate-writes-loops: a raised max stack that waits turns the guard on when it lands (store.cpp guard_maybe)
     if (mode >= 0) {
         if (!tick()) return KILN_ERR_WRONG_THREAD;
         std::string why;
@@ -1601,6 +1657,12 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
     if (api->side() == KILN_SIDE_CLIENT)
         crc = api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_PRE, &on_client_pre, nullptr, &ch);
     if (wrc != KILN_OK || crc != KILN_OK) LOGW("world events rc %d, client world tick rc %d", wrc, crc);
+    // fix-gate-writes: a Gate mod's deferred Content writes land by the end of the step that made them (code_frontend.h)
+    KilnHandle ph = 0, cph = 0;
+    const KilnResult prc = api->subscribe_tick(owner, KILN_TICK_POST, &on_post_settle, nullptr, &ph);
+    const KilnResult cprc = api->side() == KILN_SIDE_CLIENT
+                                ? api->subscribe_world_tick(owner, KILN_WORLD_CLIENT, KILN_TICK_POST, &on_post_settle, nullptr, &cph) : KILN_OK;
+    if (prc != KILN_OK || cprc != KILN_OK) LOGW("Post tick rc %d, client world Post rc %d: deferred Gate writes land at the next Pre", prc, cprc);
     if (api->side() == KILN_SIDE_CLIENT)
         LOGI("on a client: the registries of the hosted server world, else (a joined game) the client world's own");
     return api->register_service(owner, KilnStr{KILN_CONTENT_SERVICE, std::strlen(KILN_CONTENT_SERVICE)}, &kTable);

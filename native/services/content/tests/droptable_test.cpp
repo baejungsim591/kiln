@@ -53,6 +53,7 @@ std::atomic<int> patches{0};           // nc_drops_table calls: the table was pa
 std::atomic<bool> hold_patch{false};   // the patch waits for `release` (a slow first patch on one job thread)
 std::atomic<bool> in_patch{false};
 std::atomic<int> lock_waits{0};       // StoreMutex::lock calls that found the lock held
+std::atomic<int> landing_locks{0};    // gate-writes-loops: locks taken outside a Look (the real one lands this thread's waiting Gate writes)
 std::mutex mu;
 std::condition_variable cv;
 bool release = false;
@@ -91,6 +92,10 @@ void forget(KilnOwner) {}
 void ready(KilnOwner) {}
 bool set_field(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, std::string*) { return false; }
 size_t reset_fields(KilnOwner, const std::string&, const std::string&, const std::vector<std::string>&) { return 0; }
+bool defer(KilnOwner, const std::string&, const std::string&, const std::string&, const std::string&, const ojson&, Spot, Fallback, std::string*) { return false; }
+void flush(KilnOwner) {}
+void settle() {}
+bool settle_read(const char*, const std::string&, uint32_t, uint32_t) { return false; }
 }  // namespace codefront
 // what note_table reaches in the service's other files
 Registry& reg(uint32_t kind) {
@@ -122,10 +127,12 @@ void drops_table_loaded(const Entry& table) {
     nc_drops_table(table);
 }
 size_t store_flush(std::string*) { return 0; }
+void store_settle_now() {}  // gate-writes-loops: the stack guard's read (no Gate write waits here)
 void timing_mark_job_thread(bool) {}
 PhaseTimer::PhaseTimer(Phase) {}
 PhaseTimer::~PhaseTimer() {}
 void StoreMutex::lock() {
+    if (!codefront::tl_look) fake::landing_locks.fetch_add(1);
     if (m_.try_lock()) return;
     fake::lock_waits.fetch_add(1);  // a thread is waiting for the store lock now
     m_.lock();
@@ -347,6 +354,17 @@ void case_reset_while_waiting() {
 }
 
 // A joined client: kiln.content serves the client world, whose thread is the main thread.
+// gate-writes-loops (review-gate-writes F5): the server world's thread acquiring a table mid-step, with the step's jobs running, takes
+// the store's lock as a read does: a Gate mod's writes waiting on that thread (written in a Pre handler) do not land inside the game's
+// hook, a whole registry turn and store write while job threads read the items; the step's Post lands them
+void case_no_landing_in_the_hook() {
+    ready(KILN_WORLD_SERVER);
+    fake::t_world = KILN_WORLD_SERVER;
+    note_table(kTableGuid, kData);
+    check(fake::patches == 1 && fake::landing_locks == 0,
+          "the world thread's acquire patches the table under a lock that lands no waiting write: " + std::to_string(fake::landing_locks.load()));
+}
+
 void case_joined() {
     ready(KILN_WORLD_CLIENT);
     fake::t_world = KILN_WORLD_PREDICTION;
@@ -416,6 +434,7 @@ int main() {
         {"hosted: the main thread first", &case_hosted_main_first},
         {"the world goes away while a caller waits", &case_reset_while_waiting},
         {"joined", &case_joined},
+        {"no Gate landing inside the hook", &case_no_landing_in_the_hook},
         {"legacy Content drop stack indices", &case_content_stack_order},
     };
     std::string failed;

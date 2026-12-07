@@ -10,6 +10,7 @@
 // A mod built before the Gate (generation 0) never comes here: its writes are the code band exactly as before.
 // Threads: the tick thread, as the APIs it serves (registry_live enforces the world thread); takes the store's lock.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,65 @@
 namespace kc::codefront {
 
 using ojson = nlohmann::ordered_json;
+
+// fix-gate-writes: a mod writing many entries one at a time (ContentEntry.MaxStack = x per item) paid a whole registry turn per write
+// over every edit it had made (O(n^2): 3,000 writes, 4.5 million edits composed). kiln.content's per-entry write defers instead: the
+// owner's writes wait and land together, with its earlier edits, in one turn (flush), before anything can see them: the store's lock
+// taken on that thread by anything but the owner's own next write (StoreMutex::lock calls settle first: every read, every other
+// writer, Content.Apply, a pack, the registry's APIs, the next step's Pre) or the end of the step (kiln.content's Post); an unload
+// (forget) drops them with the owner's edits. What the registry refuses at that turn ends in the code band as a refused write did
+// (the caller's fallback, *why the registry's reason), so a write past the registry's edits-per-call cap, or one it refuses alone,
+// lands as before; the last write of a field wins, and the owners' layers keep the order of their writes (another owner's write
+// lands what waits first; owners waiting together land in the order of their last writes).
+
+// The owner's own writes on this thread while it lives (kiln.content's t_set): its deferred writes keep waiting at the lock.
+inline thread_local KilnOwner tl_burst = 0;
+struct Burst {
+    explicit Burst(KilnOwner owner) : prev_(tl_burst) { tl_burst = owner; }
+    ~Burst() { tl_burst = prev_; }
+    Burst(const Burst&) = delete;
+    Burst& operator=(const Burst&) = delete;
+
+private:
+    KilnOwner prev_;
+};
+// What a deferred write ends as when the registry refuses it at the owner's turn: the old code band's write, with the reason (the
+// store's lock held; the caller flushes the store once after).
+using Fallback = std::function<void(const std::string& why)>;
+// gate-writes-loops: the bytes a deferred write lands on in its entry (the Content field's offset and size there)
+struct Spot {
+    uint32_t offset = 0, bytes = 0;
+};
+// As set, deferred to the owner's next turn. false + *why: not a registry edit (no Kiln field is the path one to one); the caller
+// writes the old code band now, as for set.
+bool defer(KilnOwner owner, const std::string& mod, const std::string& registry, const std::string& entry, const std::string& path,
+           const ojson& value, Spot spot, Fallback fallback, std::string* why);
+// The owner's deferred writes land now, in one turn (0: every owner's). The world thread; any lock state.
+void flush(KilnOwner owner = 0);
+// The store's lock is about to be taken on a thread whose writes wait (StoreMutex::lock), or the step ends: every owner's but the
+// one writing now (tl_burst) lands. Not under a Look.
+void settle();
+
+// gate-writes-loops: a loop that looks entries up or reads values between its writes (foreach over Content.Items, e.MaxStack =
+// e.MaxStack * 10) paid a registry turn per write again: each read's lock landed what waited. A Content read (kiln.content's
+// Count, EntryAt, Find, Get, Stacks; the drop-table hook) takes the store's lock under a Look, which lands nothing, then lands only
+// what it can see (settle_read; why it sees nothing else: code_frontend.cpp, above settle_read).
+inline thread_local bool tl_look = false;
+struct Look {
+    Look() : prev_(tl_look) { tl_look = true; }
+    ~Look() { tl_look = prev_; }
+    Look(const Look&) = delete;
+    Look& operator=(const Look&) = delete;
+
+private:
+    bool prev_;
+};
+// A Content read of one entry of registry ("items", "recipes", "loot"; nullptr: a registry no write waits on) by its Content
+// name, on the thread whose writes wait, the store's lock held or not: what waits lands first, all of it, when the read could
+// see any of it (a write to the bytes [offset, offset + bytes) of that entry; bytes 0: to any of the entry, its MODIFIED flag
+// and stacks), or anything of it could change another entry (a field another field's binding reads, an owner whose change is
+// not the last one composed, more than one owner waiting). true: it landed (what the caller found may have changed).
+bool settle_read(const char* registry, const std::string& entry, uint32_t offset = 0, uint32_t bytes = 0);
 
 // The owner's mod is built for the Gate (*mod: its id). false: generation 0, or an owner bound to no mod (Kiln's own).
 bool gate_owner(KilnOwner owner, std::string* mod);
@@ -48,7 +108,8 @@ void apply(KilnOwner owner, const std::string& mod, const ojson& doc, ojson* res
 // registry's base waits for a first use, it is prepared here, without the lock (review4 NS1). Nothing otherwise.
 void ready(KilnOwner owner);
 
-// The owner is gone (revoke_owner, an unload): its bookkeeping goes (the live change goes with the owner).
+// The owner is gone (revoke_owner, an unload): its bookkeeping goes (the live change goes with the owner), and its writes that
+// still wait with it.
 void forget(KilnOwner owner);
 
 }  // namespace kc::codefront

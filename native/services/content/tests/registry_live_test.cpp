@@ -8,6 +8,7 @@
 // registry_live_test.sh builds and runs it.
 #include <windows.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -1880,6 +1881,271 @@ void gear_typed_fields_of_a_gate_mod() {
     g_generations.clear();
 }
 
+// fix-gate-writes: a mod built for the Gate writing many entries one at a time (ContentEntry.MaxStack = x per item, as a stack
+// raise over every item does). n made-up items "Bench_0000".. at 0x60000 (16 bytes apart, maxStack 10), in the base and the store.
+constexpr size_t BENCH_AT = 0x60000;
+std::string bench_name(size_t i) {
+    char b[24];
+    std::snprintf(b, sizeof b, "Bench_%04u", static_cast<unsigned>(i));
+    return b;
+}
+uint32_t bench_at(size_t i) { return at<uint32_t>(BENCH_AT + 16 * i); }
+// owners 77 ("change") and 78 ("other"), both built for the Gate
+std::string two_bound_mods(KilnOwner owner, bool* revoked) {
+    *revoked = false;
+    return owner == 77 ? "change" : owner == 78 ? "other" : std::string();
+}
+void bench_world(size_t n) {
+    world();
+    g_files.clear();
+    g_generations = {{"change", 1}, {"other", 1}};
+    Registry& I = g_regs[KILN_CONTENT_ITEMS];
+    I.entries.reserve(I.entries.size() + n);
+    for (size_t i = 0; i < n; ++i) {
+        const uint8_t guid[16] = {0xB0, static_cast<uint8_t>(i >> 8), static_cast<uint8_t>(i), 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7};
+        add_entry(I, 0x70000 + static_cast<uint32_t>(i), "", BENCH_AT + 16 * i, guid);
+        I.entries.back().name = bench_name(i);
+        mem<uint32_t>(BENCH_AT + 16 * i, 10);
+    }
+    g_stage_extra = [n](RegistryLive& in) {
+        for (size_t i = 0; i < n; ++i) {
+            const Entry& e = g_regs[KILN_CONTENT_ITEMS].entries[3 + i];
+            registry::BaseModel::Entry b;
+            b.id = "game:" + lower(e.name);
+            b.fields["maxStack"] = registry::Value::integer(10);
+            in.base.registries["items"].push_back(b);
+            in.ids["items|" + b.id] = guid_text(e.guid);
+            in.nums["items|" + b.id] = e.id;
+        }
+    };
+    stage({});
+    registry_live_world_begin();
+    apply_registry_files({});
+    registry::stage::LiveTableEnv env;
+    env.bound_mod = &two_bound_mods;
+    env.generation = [] { return uint64_t(1); };
+    registry::stage::live_table(env);
+}
+// What an owner's writes cost the registry: turns (a retained change each) and the edits those turns carried, counted from the
+// live back-end's own state after each write.
+struct GateCost {
+    size_t turns = 0, edits = 0;
+    uint64_t last = 0;
+    void look(KilnOwner owner) {
+        const codefront::Burst burst(owner);  // a look that lands nothing of the owner's (as its own next write)
+        std::lock_guard lock(store_mutex());
+        for (const auto& [h, c] : g.changes) {
+            if (c.owner != owner || !c.order || h == last) continue;
+            last = h, ++turns;
+            for (const auto& b : c.batches) edits += b.edits.size();
+        }
+    }
+};
+// The writes that ended in the code band (a deferred write's fallback): entry -> the registry's reason.
+std::map<std::string, std::string> g_fell;
+codefront::Fallback fell(const std::string& entry) {
+    return [entry](const std::string& why) { g_fell[entry] = why; };
+}
+// the bytes of an items field in its entry (kiln.content's t_set hands them with the write)
+codefront::Spot spot_of(const std::string& path) {
+    const Field* f = g_regs[KILN_CONTENT_ITEMS].schema.find(path);
+    return f ? codefront::Spot{f->offset, f->bytes} : codefront::Spot{};
+}
+bool put(KilnOwner owner, const std::string& entry, int64_t v, const std::string& path = "maxStackSize") {
+    std::string why;
+    const codefront::Burst burst(owner);  // as kiln.content's t_set
+    return codefront::defer(owner, owner == 77 ? "change" : "other", "items", entry, path, codefront::ojson(v), spot_of(path), fell(entry), &why);
+}
+
+// KILN_GATE_COST_N="100,1000,3000" (gate_writes_cost_test.sh, -O2): the numbers for the report; no checks.
+void gate_writes_cost() {
+    const char* list = std::getenv("KILN_GATE_COST_N");
+    std::string ns = list && *list ? list : "100";
+    for (size_t at_ = 0; at_ < ns.size();) {
+        const size_t comma = ns.find(',', at_);
+        const size_t n = std::stoul(ns.substr(at_, comma - at_));
+        at_ = comma == std::string::npos ? ns.size() : comma + 1;
+        bench_world(n);
+        g_fell.clear();
+        GateCost cost;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (size_t i = 0; i < n; ++i) {
+            put(77, bench_name(i), 100 + i % 50);
+            cost.look(77);
+        }
+        const double write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        codefront::flush(77);  // the next flush point (a read, the step's end)
+        cost.look(77);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        size_t landed = 0;
+        for (size_t i = 0; i < n; ++i) landed += bench_at(i) == 100 + i % 50;
+        std::printf("gate writes n=%zu: %.1f ms (writes %.1f ms, flush %.1f ms), %zu registry turn(s), %zu edit(s) serialized, %zu to the code band, "
+                    "%zu landed\n", n, ms, write_ms, ms - write_ms, cost.turns, cost.edits, g_fell.size(), landed);
+        codefront::forget(77);
+    }
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// fix-gate-writes: a Gate mod's per-entry writes (kiln.content's t_set: codefront::defer) land in one registry turn at the next flush
+// point, not one turn each over every edit so far (n turns, n(n+1)/2 edits composed); a read lands them first; the last write of a
+// field wins; a write the registry refuses ends in the code band (the caller's fallback, as a refused write did); another owner's
+// write lands what waits first, so the owners' layers keep the order of their writes; an unload takes them off with the rest.
+void gate_writes_coalesce() {
+    constexpr size_t N = 200;
+    bench_world(N);
+    g_fell.clear();
+    GateCost cost;
+    bool deferred = true;
+    for (size_t i = 0; i < N; ++i) {
+        deferred = put(77, bench_name(i), 100 + i) && deferred;
+        cost.look(77);
+    }
+    codefront::flush(77);
+    cost.look(77);
+    size_t landed = 0;
+    for (size_t i = 0; i < N; ++i) landed += bench_at(i) == 100 + i;
+    check(deferred && cost.turns == 1 && cost.edits == N && landed == N && g_fell.empty(),
+          "200 writes, one turn of 200 edits, every value in place: " + std::to_string(cost.turns) + " turn(s), " + std::to_string(cost.edits) +
+              " edit(s), " + std::to_string(landed) + " landed, " + std::to_string(g_fell.size()) + " to the code band");
+    // a read after a write sees it: the store's lock, taken by anything but the owner's own next write, lands what waits first
+    put(77, bench_name(0), 7);
+    std::string out;
+    const bool read = registry_live_read("items", "game:bench_0000", "maxStack", &out) == KILN_OK;
+    check(read && out == "7" && bench_at(0) == 7, "a read (the registry's) lands the write first: " + out + ", " + std::to_string(bench_at(0)));
+    put(77, bench_name(0), 8);
+    { std::lock_guard lock(store_mutex()); }  // kiln.content's Get takes it so (t_get), another mod's as well
+    check(bench_at(0) == 8, "a Content read lands it too: " + std::to_string(bench_at(0)));
+    // the last write of a field wins; the owner's other edits stay (the turn carries all N)
+    cost.look(77);
+    const size_t edits0 = cost.edits;
+    put(77, bench_name(1), 5), put(77, bench_name(2), 11), put(77, bench_name(1), 9);
+    codefront::flush(77);
+    cost.look(77);
+    check(bench_at(1) == 9 && bench_at(2) == 11 && bench_at(3) == 103 && cost.edits - edits0 == N,
+          "the last write wins (9), one turn of the owner's N edits: " + std::to_string(bench_at(1)) + " " + std::to_string(cost.edits - edits0));
+    // a write the registry refuses (a field the base did not read at the start) ends in the code band, the others land in one turn
+    put(77, bench_name(4), 3, "itemLevelRange.minLevel"), put(77, bench_name(5), 60), put(77, bench_name(6), 61);
+    codefront::flush(77);
+    check(g_fell.size() == 1 && g_fell.count(bench_name(4)) && bench_at(5) == 60 && bench_at(6) == 61,
+          "the refused write went to the code band, the rest landed: " + (g_fell.empty() ? std::string("none") : g_fell.begin()->first + ": " + g_fell.begin()->second));
+    // another owner's write lands what waits first: the owners' layers in the order of their writes (the later one on top)
+    put(77, bench_name(7), 300);
+    put(78, bench_name(7), 400);
+    codefront::flush();
+    check(bench_at(7) == 400, "the later owner's layer is on top: " + std::to_string(bench_at(7)));
+    put(78, bench_name(8), 401);
+    put(77, bench_name(7), 301);  // 77 writes again: its change lands after 78's, on top, its earlier 108 of entry 8 with it (as today)
+    codefront::flush();
+    check(bench_at(7) == 301 && bench_at(8) == 108,
+          "77's newer turn is on top again: " + std::to_string(bench_at(7)) + " " + std::to_string(bench_at(8)));
+    // a reset (the revert of a field) lands what waits first, then takes the field off
+    put(77, bench_name(9), 50);
+    check(codefront::reset(77, "items", bench_name(9), "maxStackSize") && bench_at(9) == 10, "reset: back to the game's 10: " + std::to_string(bench_at(9)));
+    // an unload (Content.RevertOwner) takes the owner's edits off, what waits included, and nothing of it ends in the code band
+    g_fell.clear();
+    put(77, bench_name(10), 77);
+    codefront::forget(77);
+    codefront::forget(78);
+    check(bench_at(10) == 10 && bench_at(0) == 10 && bench_at(7) == 10 && g_fell.empty(),
+          "forget: every edit off, the waiting one never lands: " + std::to_string(bench_at(10)) + " " + std::to_string(bench_at(7)));
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// fix-gate-writes: the registry takes 4,096 edits of the items registry in one call (schema editsPerCall); a mod writing more items
+// one at a time had its first 4,096 as registry edits and the later ones in the code band, each write refused alone. One turn keeps
+// that: the writes past the cap, in the order they were made, end in the code band; the rest land.
+void gate_writes_over_the_cap() {
+    constexpr size_t N = 4100;
+    bench_world(N);
+    g_fell.clear();
+    GateCost cost;
+    for (size_t i = 0; i < N; ++i) put(77, bench_name(N - 1 - i), 20);  // written from the last item down
+    codefront::flush(77);
+    cost.look(77);
+    size_t landed = 0;
+    for (size_t i = 0; i < N; ++i) landed += bench_at(i) == 20;
+    const bool firsts = g_fell.count(bench_name(0)) && g_fell.count(bench_name(3)) && !g_fell.count(bench_name(4));
+    check(g_fell.size() == 4 && firsts && cost.turns == 1 && cost.edits == 4096 && landed == N - 4,
+          "the last 4 writes (items 3..0) in the code band, 4,096 edits in one turn: " + std::to_string(g_fell.size()) + " " +
+              std::to_string(cost.edits) + " " + std::to_string(landed) + (g_fell.empty() ? std::string() : " " + g_fell.begin()->second));
+    codefront::forget(77);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// review-gate-writes: a registry transaction begun while a Gate mod's writes wait (kiln.registry.live's commit or revert, another
+// mod's or its own; Registry.Reauthor's landing) lands them first, as each write was its own turn before it. Their turn inside the
+// transaction was refused (UNAVAILABLE): every write went to the code band, one turn each, and each turn left its draft behind
+// (an owner's 16 open drafts, then everyone's 64: begin refused from then on).
+void gate_writes_before_a_transaction() {
+    bench_world(4);
+    g_fell.clear();
+    uint64_t h = 0;
+    RegistryLiveReply reply;
+    const std::string ir = R"({"ir":1,"mod":"other","stage":"alter","edits":[{"registry":"items","select":{"id":"game:bench_0001"},"field":"maxStack","op":42}]})";
+    check(registry_live_begin(78, "other", KILN_REGISTRY_LIVE_MANUAL, &h) == KILN_OK && registry_live_submit(78, h, ir, &reply, nullptr) == KILN_OK,
+          "another mod's live change, begun and submitted");
+    put(77, bench_name(0), 300), put(77, bench_name(1), 301), put(77, bench_name(2), 302);
+    const KilnResult rc = registry_live_commit(78, h, &reply);
+    uint32_t drafts = registry_live_status().drafts;
+    check(rc == KILN_OK && reply.outcome == RegistryLiveOutcome::Applied && bench_at(0) == 300 && bench_at(1) == 42 && bench_at(2) == 302 &&
+              g_fell.empty() && drafts == 0,
+          "its commit lands the waiting writes first, as registry edits (its own change on top: 42): rc " + std::to_string(rc) + ", " +
+              std::to_string(bench_at(0)) + " " + std::to_string(bench_at(1)) + ", " + std::to_string(g_fell.size()) + " to the code band, " +
+              std::to_string(drafts) + " draft(s) left");
+    put(77, bench_name(3), 303);
+    const KilnResult rrc = registry_live_revert(78, h, &reply);
+    drafts = registry_live_status().drafts;
+    check(rrc == KILN_OK && bench_at(3) == 303 && bench_at(1) == 301 && g_fell.empty() && drafts == 0,
+          "its revert lands them first too (77's 301 beneath it again): rc " + std::to_string(rrc) + ", " + std::to_string(bench_at(3)) + " " +
+              std::to_string(bench_at(1)) + ", " + std::to_string(g_fell.size()) + " to the code band, " + std::to_string(drafts) + " draft(s) left");
+    codefront::forget(77);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// review-gate-writes: a client-only field's edit on a server is skipped (registry::CLIENT_ONLY_SKIP_REASON: it applies on each
+// player's own game), not refused: as before the deferral it stays the owner's edit and never goes to the code band, whether its
+// turn lands (the change's skip row) or another edit's refusal sends the turn round again (the submit report's "skipped" rows).
+void gate_writes_client_only_skip() {
+    bench_world(4);
+    g_fell.clear();
+    // items.rarity as a client-only field on this server (as unmapped.h's guard skips one; recipes.unlock is such a field)
+    g.in->check = [](registry::Batch* b, std::vector<registry::Refusal>* refused) {
+        std::erase_if(b->edits, [&](const registry::Edit& e) {
+            if (e.field != "rarity") return false;
+            refused->push_back({b->mod, b->source, b->stage, e.n, registry::CLIENT_ONLY_SKIP_REASON, "", e.registry, e.select.id, e.field});
+            return true;
+        });
+    };
+    std::string why;
+    const auto rarity = [&](size_t i) {
+        const codefront::Burst burst(77);  // as kiln.content's t_set
+        return codefront::defer(77, "change", "items", bench_name(i), "rarity", codefront::ojson("Epic"), spot_of("rarity"), fell(bench_name(i)), &why);
+    };
+    const auto fallen = [] {
+        std::string s;
+        for (const auto& [entry, reason] : g_fell) s += " " + entry + " (" + reason + ")";
+        return s;
+    };
+    put(77, bench_name(0), 300);
+    const bool deferred = rarity(1);
+    codefront::flush(77);
+    check(deferred && bench_at(0) == 300 && g_fell.empty(), "a landed turn's skipped client-only edit is no refusal:" + fallen());
+    put(77, bench_name(2), 3, "itemLevelRange.minLevel");  // refused (the base did not read it): the turn goes round again without it
+    rarity(3);
+    put(77, bench_name(0), 310);
+    codefront::flush(77);
+    check(bench_at(0) == 310 && g_fell.size() == 1 && g_fell.count(bench_name(2)),
+          "a refused turn sends only the refused write to the code band, not the skipped one:" + fallen());
+    g.in->check = {};
+    codefront::forget(77);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
 // P2: an explicit retained live change, reverted by handle, must compose over packs and never overtake code.
 void live_transactions() {
     world();
@@ -2262,6 +2528,133 @@ void prepared_level_bounds() {
               }), "a prepared level edit's diagnostic never names the stack guard");
     }
     g_level_ok = true;
+}
+
+// gate-writes-loops: a Content read as kiln.content makes one (t_get, t_entry_at, t_find): the store's lock under a Look, which lands
+// nothing, then what of the waiting writes the read can see (settle_read): the bytes [offset, offset + bytes) of the entry, or any
+// of it (bytes 0: a lookup's MODIFIED flag). true: it landed.
+bool content_read(const std::string& entry, uint32_t offset = 0, uint32_t bytes = 0) {
+    std::unique_lock<StoreMutex> lock;
+    {
+        const codefront::Look look;
+        lock = std::unique_lock<StoreMutex>(store_mutex());
+    }
+    return codefront::settle_read("items", entry, offset, bytes);
+}
+
+// gate-writes-loops: the review's cost case (review-gate-writes F4): a loop that reads each entry before it writes it (foreach over
+// Content.Items: EntryAt, then Get, then Set) took a registry turn per write, n turns over every edit so far (3,000 writes: 80 s).
+// A read lands only what it can see, and none of the loop's writes is of an entry it reads before writing it: one turn.
+// KILN_GATE_LOOP_N="300,1000,3000" (gate_writes_cost_test.sh, -O2): the numbers for the report, no checks.
+void gate_writes_read_loop() {
+    const char* list = std::getenv("KILN_GATE_LOOP_N");
+    const std::string ns = list && *list ? list : "300";
+    for (size_t at_ = 0; at_ < ns.size();) {
+        const size_t comma = ns.find(',', at_);
+        const size_t n = std::stoul(ns.substr(at_, comma - at_));
+        at_ = comma == std::string::npos ? ns.size() : comma + 1;
+        bench_world(n);
+        g_fell.clear();
+        GateCost cost;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (size_t i = 0; i < n; ++i) {
+            content_read(bench_name(i));        // EntryAt: the entry, its MODIFIED flag
+            content_read(bench_name(i), 0, 4);  // Get("maxStackSize")
+            put(77, bench_name(i), bench_at(i) * 10 + i % 50);
+            cost.look(77);
+        }
+        codefront::flush(77);  // the step's Post
+        cost.look(77);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        size_t landed = 0;
+        for (size_t i = 0; i < n; ++i) landed += bench_at(i) == 100 + i % 50;
+        std::printf("gate reads-then-writes n=%zu: %.1f ms, %zu registry turn(s), %zu edit(s) serialized, %zu to the code band, %zu landed\n", n, ms,
+                    cost.turns, cost.edits, g_fell.size(), landed);
+        if (!list)
+            check(cost.turns == 1 && cost.edits == n && landed == n && g_fell.empty(),
+                  "a loop that reads each entry, then writes it: " + std::to_string(cost.turns) + " turn(s), " + std::to_string(cost.edits) + " edit(s), " +
+                      std::to_string(landed) + " of " + std::to_string(n) + " landed");
+        codefront::forget(77);
+    }
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// gate-writes-loops: what a read lands. A Get of the written field and a lookup of the written entry (its MODIFIED flag) land the
+// write first; a read of another entry or of another field does not. A write that can change another entry lands at any read: a
+// field another field's binding reads (the power and armor formulas read itemLevelRange.minLevel), and an owner whose change is not
+// the last one composed (its turn puts its earlier edits on top again, above another owner's change).
+void gate_writes_reads_see() {
+    bench_world(8);  // (16 bytes apart: entry i's itemLevelRange.minLevel is entry i+1's maxStackSize; entry 7's has no neighbour)
+    g_fell.clear();
+    put(77, bench_name(0), 100);
+    const bool same = content_read(bench_name(0), 0, 4);
+    check(same && bench_at(0) == 100, "read-after-write: a Get of the written field lands it first (100): " + std::to_string(bench_at(0)));
+    put(77, bench_name(1), 101);
+    const bool other = content_read(bench_name(2), 0, 4), field = content_read(bench_name(1), 4, 4);
+    check(!other && !field && bench_at(1) == 10, "a Get of another entry, or of another field of the written one, lands nothing: " + std::to_string(bench_at(1)));
+    const bool looked = content_read(bench_name(1));
+    check(looked && bench_at(1) == 101, "a lookup of the written entry (EntryAt, Find: its MODIFIED flag) lands it: " + std::to_string(bench_at(1)));
+    put(77, bench_name(3), 103);
+    size_t landings = 0;
+    for (size_t i = 0; i < 8; ++i) landings += content_read(bench_name(i));
+    check(landings == 1 && bench_at(3) == 103, "enumerating after a write lands once, at the written entry: " + std::to_string(landings) + " landing(s)");
+    put(77, bench_name(7), 3, "itemLevelRange.minLevel");  // refused at its turn (the base never read it): the code band then
+    const bool linked = content_read(bench_name(5), 0, 4);
+    check(linked && g_fell.count(bench_name(7)), "a write of a formula's input (levels.min) lands at a read of any entry");
+    std::string why;
+    const bool held = codefront::set(77, "change", "items", bench_name(6), "maxStackSize", codefront::ojson{{"mul", 2}}, &why) &&
+                      codefront::set(78, "other", "items", bench_name(6), "maxStackSize", codefront::ojson(100), &why);
+    put(77, bench_name(5), 55);
+    const bool below = bench_at(6) == 100 && content_read(bench_name(6), 0, 4);
+    check(held && below && bench_at(6) == 200 && bench_at(5) == 55,
+          "an owner under another's change: its write lands at a read of any entry, its mul on top again (100 x2): " + std::to_string(bench_at(6)) + " " + why);
+    put(77, bench_name(5), 56);
+    const bool on_top = content_read(bench_name(6), 0, 4);
+    check(!on_top && bench_at(5) == 55, "its change the last one again, a read of another entry lands nothing");
+    codefront::flush();
+    codefront::forget(77), codefront::forget(78);
+    g_generations.clear();
+    g_stage_extra = {};
+}
+
+// gate-writes-loops: a dependency between entries, for real. Another mod's change holds Sword_T2's level minimum (5) and Wood's max
+// stack (999); a Gate mod's waiting write lowers Sword_T2's level maximum below that minimum (4). Its turn checks both bounds
+// together (save_check), the other mod's binding fails, and its change leaves whole (reject_unbound_changes), Wood's 999 with it.
+// A read of Wood, which no write waits on, lands the write first and sees the game's 10, as each write's own turn showed.
+void gate_writes_level_bound_dependency() {
+    world();
+    g_files.clear();
+    g_generations = {{"change", 1}, {"other", 1}};
+    g_stage_extra = [](RegistryLive& in) {
+        for (auto& entry : in.base.registries["items"])
+            if (entry.id == "game:sword_t2")
+                entry.fields["levels.min"] = registry::Value::integer(10), entry.fields["levels.max"] = registry::Value::integer(15);
+        in.decoded.insert({"items.levels.min", "items.levels.max"});
+    };
+    stage({});
+    registry_live_world_begin();
+    apply_registry_files({});
+    registry::stage::LiveTableEnv env;
+    env.bound_mod = &two_bound_mods;
+    env.generation = [] { return uint64_t(1); };
+    registry::stage::live_table(env);
+    g_registry_level_guard = &fake_level_guard;
+    g_level_ok = true;
+    g_fell.clear();
+    std::string why;
+    const bool held = codefront::set(78, "other", "items", "Sword_T2", "itemLevelRange.minLevel", codefront::ojson(5), &why) &&
+                      codefront::set(78, "other", "items", "Material_T1_Wood_Logs", "maxStackSize", codefront::ojson(999), &why);
+    check(held && at<uint32_t>(SWORD_AT + 0x10) == 5 && at<uint32_t>(WOOD_AT) == 999, "the other mod's change: Sword_T2 levels 5..15, Wood 999 " + why);
+    put(77, "Sword_T2", 4, "itemLevelRange.maxLevel");
+    const uint32_t before = at<uint32_t>(WOOD_AT);
+    const bool landed = content_read("Material_T1_Wood_Logs", 0, 4);
+    check(before == 999 && landed && at<uint32_t>(WOOD_AT) == 10,
+          "a read of Wood lands the level write: the other change left whole, Wood is the game's 10: " + std::to_string(before) + " -> " +
+              std::to_string(at<uint32_t>(WOOD_AT)));
+    codefront::forget(77), codefront::forget(78);
+    g_generations.clear();
+    g_stage_extra = {};
 }
 
 // J3c 2: a replayed package's live saves check at the world's load refuses the package whole, never one field of it: its
@@ -3108,6 +3501,14 @@ int main() {
         {"content_front_end_prepares_the_base_unlocked", content_front_end_prepares_the_base_unlocked},
         {"one_to_one_buffs_and_skills", one_to_one_buffs_and_skills},
         {"gear_typed_fields_of_a_gate_mod", gear_typed_fields_of_a_gate_mod},
+        {"fix-gate-writes gate_writes_coalesce", gate_writes_coalesce},
+        {"fix-gate-writes gate_writes_over_the_cap", gate_writes_over_the_cap},
+        {"fix-gate-writes gate_writes_cost", gate_writes_cost},
+        {"review-gate-writes gate_writes_before_a_transaction", gate_writes_before_a_transaction},
+        {"review-gate-writes gate_writes_client_only_skip", gate_writes_client_only_skip},
+        {"gate-writes-loops gate_writes_read_loop", gate_writes_read_loop},
+        {"gate-writes-loops gate_writes_reads_see", gate_writes_reads_see},
+        {"gate-writes-loops gate_writes_level_bound_dependency", gate_writes_level_bound_dependency},
         {"callback_order_survives_reloads", callback_order_survives_reloads},
         {"live_recipe_report", live_recipe_report},
         {"live_formula_report", live_formula_report},
@@ -3156,7 +3557,9 @@ int main() {
         {"G11b tool_wear_cells", tool_wear_cells},
     };
     int failed = 0;
+    const char* only = std::getenv("KILN_TEST_ONLY");  // one case by name (gate_writes_cost_test.sh)
     for (auto& [name, fn] : tests) {
+        if (only && *only && std::string(name) != only) continue;
         try {
             fn();
             std::printf("ok   %s\n", name);
