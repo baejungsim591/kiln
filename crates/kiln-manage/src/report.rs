@@ -2636,6 +2636,15 @@ pub fn build(input: &ReportInput) -> Report {
                     "EMF runs its own mods; that's how this setup works. {} stood aside at the last start for EMF's own loader ({why}), \
                      which runs the EMF mods in emf\\mods.", e.plugin));
             }
+        } else if stood_aside(st) && e.kind == ModKind::Shroudtopia
+            && profile.as_ref().is_some_and(|p| !p.mods.shroudtopia.iter().any(|m| m.enabled))
+        {
+            // kiln#201: a shroudtopia.dll of some other mod (the RU voice mod's) was taken for Shroudtopia's loader. With no
+            // Shroudtopia mod switched on in the profile, standing aside left nothing unloaded: a note, and no advice to
+            // switch a file off, which may be a mod's own.
+            let why = jstr(st.get("steppedAsideReason")).unwrap_or_else(|| "Shroudtopia's own loader runs in the game".into());
+            cx.find("own-loader", Level::Info, format!(
+                "{} stood aside at the last start: {why}. The profile has no Shroudtopia mods, so none was left unloaded.", e.plugin));
         } else if stood_aside(st) {
             let n = kind_name(e.kind);
             cx.find("own-loader", Level::Problem, format!(

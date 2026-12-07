@@ -695,8 +695,7 @@ void note_idle_loader() {
         if (!kcompat::exists(f)) continue;
         std::string d;
         kcompat::read_file(f, &d);
-        const std::string l = kcompat::lower(d);
-        if (l.find("shroudtopia") == std::string::npos && l.find("shroudweave") == std::string::npos) continue;
+        if (!kshroud::names_shroudtopia(d)) continue;
         H.logf(KILN_LOG_INFO, "%s is Shroudtopia's; it did not start in this process (as under Wine without a winmm "
                               "override): kiln-shroudtopia loads the mods",
                path_utf8(f).c_str());

@@ -541,7 +541,7 @@ def shroudtopia_eml_entry_with_a_module():
 def shroudtopia_aside():
     g = Game("shroudtopia-aside")
     g.dll("shroudtopia_test.dll", "mods/shroudtopia_test.dll")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
     g.has("kiln-shroudtopia steps aside: Shroudtopia's loader is loaded")
     g.lacks("Registered mod")
@@ -727,7 +727,7 @@ def greeneye_hot_factory_faults():
 def shroudtopia_late_loader():
     g = Game("shroudtopia-late-loader")
     g.dll("shroudtopia_test.dll", "mods/test.dll")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 500, "updateDelay": 50})
     g.run(g.plugin("kiln-shroudtopia.dll"), 900, "--load-at", "100", "shroudtopia.dll")
     g.expect(g.result("late_loader") == "ok", "late real loader stand-in loaded")
@@ -1145,7 +1145,7 @@ def shroudtopia_aside_profile():
     g.put("mods/sa/mod.json", {"id": "sa"})
     g.dll("shroudtopia_test.dll", "mods/sa/sa.dll")
     marker(g, "mods/sa", "shroudtopia", "sa")
-    g.dll("dummy.dll", "shroudtopia.dll")
+    g.dll("fakeloader.dll", "shroudtopia.dll")
     g.profile({"shroudtopia": [{"id": "sa", "path": winpath(g.p("library/sa"))}, {"id": "sb", "path": winpath(g.p("library/sb"))},
                                {"id": "soff", "path": winpath(g.p("library/soff")), "enabled": False}]})
     g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
@@ -1318,6 +1318,51 @@ def kiln_files_not_a_loader():
     return combined
 
 
+def shroudtopia_pdb_path_not_a_loader():
+    """A DLL in the game folder whose only mention of Shroudtopia is the build path in its debug directory (a mod built in
+    a folder with that name, or a test DLL built under a lane's name) is not Shroudtopia's loader: the adapter loads the
+    mods. The same marker as file text still is one (shroudtopia-renamed-loader, kiln-files-not-a-loader)."""
+    g = Game("shroudtopia-pdb-path")
+    g.dll("shroudtopia_test.dll", "mods/test.dll")
+    g.dll("pdbpath.dll", "builder.dll")
+    g.expect(b"shroudtopia" in open(g.p("builder.dll"), "rb").read().lower(), "the fixture's build path names Shroudtopia")
+    g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 0, "updateDelay": 50,
+                                                  "mods": {"Kiln Test Mod": TEST_MOD_CONFIG}})
+    g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "builder.dll")
+    g.has("[host] preloaded builder.dll ok")
+    g.expect(g.state("shroudtopia").get("steppedAside") is not True, "not stepped aside for a build path")
+    g.lacks("steps aside")
+    g.has("Registered mod: Kiln Test Mod")
+    return g
+
+
+def shroudtopia_plain_dll_not_a_loader():
+    """A shroudtopia.dll is Shroudtopia's loader by its contents, not its name: the RU voice mod (Nexus 174) ships its own
+    shroudtopia.dll (F3, a SoundStart hook), whose text names neither CreateModInstance, Shroudtopia nor Shroudweave
+    (kiln#201). Loaded, it never makes the adapter step aside: the mods load, and with no mods the adapter idles. The
+    same name with the loader's text (shroudtopia-aside, shroudtopia-late-loader, shroudtopia-aside-profile) still does."""
+    g = Game("shroudtopia-plain-dll")
+    g.dll("shroudtopia_test.dll", "mods/test.dll")
+    g.dll("dummy.dll", "shroudtopia.dll")
+    g.expect(b"createmodinstance" not in open(g.p("shroudtopia.dll"), "rb").read().lower(), "the fixture's text lacks the entry point")
+    g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 0, "updateDelay": 50,
+                                                  "mods": {"Kiln Test Mod": TEST_MOD_CONFIG}})
+    g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "shroudtopia.dll")
+    g.has("[host] preloaded shroudtopia.dll ok")
+    g.expect(g.state("shroudtopia").get("steppedAside") is not True, "not stepped aside for a plain shroudtopia.dll")
+    g.lacks("steps aside")
+    g.has("Registered mod: Kiln Test Mod")
+    # the voice mod's player has no Shroudtopia mods: nothing to load, so the adapter is idle, not stepped aside
+    g2 = Game("shroudtopia-plain-dll-no-mods")
+    g2.dll("dummy.dll", "shroudtopia.dll")
+    g2.run(g2.plugin("kiln-shroudtopia.dll"), 300, "--load", "shroudtopia.dll")
+    g2.has("[host] preloaded shroudtopia.dll ok")
+    g2.has("kiln-shroudtopia 1.0.0: no Shroudtopia mods")
+    g2.lacks("steps aside")
+    g.failures += [g2.name + ": " + f for f in g2.failures]
+    return g
+
+
 def wine_builtin_not_a_loader():
     """Under Wine, a native loader in the game folder under a builtin's name (winmm.dll) does not run without a DLL
     override, yet Wine's builtin reports that path: the adapters must not stand aside for it. With winmm=n it runs, and
@@ -1354,7 +1399,7 @@ SCENARIOS = {f.__name__.replace("_", "-"): f for f in [
     greeneye_chaining, greeneye_lifetime, ancestor_symlinks, greeneye_hot_callback_faults,
     greeneye_manifest_bounds, shroudtopia_loader_named_mod, greeneye_default_dll_profile,
     greeneye_aside_profile, greeneye_aside_player_copy, flame_aside_profile, shroudtopia_aside_profile, emf_aside_profile, emf_aside_hand_copy, copy_dedupe,
-    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_preloaded_by_other_loader,
+    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_pdb_path_not_a_loader, shroudtopia_plain_dll_not_a_loader, shroudtopia_preloaded_by_other_loader,
     shroudtopia_copy_preloaded_by_other_loader, shroudtopia_original_code]}
 
 
