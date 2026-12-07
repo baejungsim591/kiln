@@ -120,13 +120,17 @@ bool finite_all(const float* v, int n) {
 }
 bool in_range(float v, float lo, float hi) { return std::isfinite(v) && v >= lo && v <= hi; }
 
-bool node_rect_of(uintptr_t scope, float out[4]) {
+// The scope's node rectangle as the game keeps it (guarded reads), whatever it holds.
+bool node_rect_raw(uintptr_t scope, float out[4]) {
     uintptr_t node = 0;
     if (!scope || !game_read(scope + static_cast<uintptr_t>(g_ml.scope_node), &node) || !node) return false;
-    if (!env().read(out, node + static_cast<uintptr_t>(g_ml.node_rect), sizeof(float) * 4)) return false;
+    return env().read(out, node + static_cast<uintptr_t>(g_ml.node_rect), sizeof(float) * 4);
+}
+bool node_rect_ok(const float out[4]) {
     return finite_all(out, 4) && out[2] > 0 && out[3] > 0 && in_range(out[0], -1e6f, 1e6f) &&
            in_range(out[1], -1e6f, 1e6f) && out[2] < 1e7f && out[3] < 1e7f;
 }
+bool node_rect_of(uintptr_t scope, float out[4]) { return node_rect_raw(scope, out) && node_rect_ok(out); }
 
 // The scope object itself is in the map menu's frame at rsp + map/centering.scope (`lea rcx, [rsp+d8]` before
 // UiScopeOpen, which fills it: [0] the parent node, + ui/scope.node the frame's own node), as MapCanvasDraw's argument is
@@ -135,8 +139,18 @@ void KILN_CALL on_centering(KilnRegisters* r, void*) {
     MapCollect* c = t_map;
     if (!c || !r || !r->rsp) return;
     float rect[4];
-    c->clip = node_rect_of(r->rsp + static_cast<uintptr_t>(g_ml.centering_scope), rect);
+    const uintptr_t scope = r->rsp + static_cast<uintptr_t>(g_ml.centering_scope);
+    const bool read = node_rect_raw(scope, rect);
+    c->clip = read && node_rect_ok(rect);
     if (c->clip) std::memcpy(c->clip_rect, rect, sizeof rect);
+    if (map_trace_on()) {  // the trace's: what the game's node held (also when it is no clip), and its parent's rectangle
+        // the scope object's [0] is the parent node, the node's rectangle sits at the same offset as any node's
+        uintptr_t parent = 0;
+        float prect[4] = {};
+        const bool pread = game_read(scope, &parent) && parent &&
+                           env().read(prect, parent + static_cast<uintptr_t>(g_ml.node_rect), sizeof prect);
+        map_trace_centering(read, rect, pread, prect, c->clip);
+    }
 }
 
 // The world box a hovered entry's position must be in (Kiln's own bound for marker positions, kiln.markers' select.h).
@@ -209,6 +223,7 @@ void hk_map_draw(void* scope, const void* view) {
             }
         }
     }
+    if (map_trace_on()) map_trace_link(first != nullptr, first && first->ok);
     g_map_draw_next(scope, view);
     // v2 (map-178-center): after the game drew the map, still inside MapCanvas: the zoom step, a CENTER
     if (first && first->ok) map_draw_after(reinterpret_cast<uintptr_t>(view), *first);
@@ -277,6 +292,7 @@ uint32_t layer_screen(const MapCollect& c, uint32_t hud);  // the control sectio
 // v4: after the game drew the map (every drawing call of the frame): map layers, with the view of this frame. Its frame
 // number is the frame being drawn (kiln.ui's last completed one + 1; provisional until kiln.ui says the frame it builds).
 void layers_after_draw(void* scope, MapCollect& c) {
+    if (map_trace_on()) map_trace_gate(c.ok, c.clip);
     if (!c.ok || !c.clip || !map_layers_drawing()) return;
     if (!c.layer_view_built) {
         view_of(c, c.sys10, c.layer_view);
@@ -1061,6 +1077,31 @@ void hook_control() {
          g_ctl.zoom.load() ? "on" : "off", why.c_str());
 }
 
+// The draw-pass trace's end of a frame (ui_map_layers.cpp): the screen shown, the game window in UI units as the UI
+// system's mapping says (the part of it Map.CursorWorld uses), and whether the HUD showed the M map without the link.
+void trace_frame_end(const MapCollect& c) {
+    MapTraceEnd e;
+    e.drawn = c.drawn;
+    KilnUiScreen screen{};
+    const bool have = env().screen && env().screen(&screen);
+    e.screen = layer_screen(c, have ? screen.hud_screen : 0);
+    e.hud_map_no_link = !c.drawn && have && huds_known() && static_cast<int64_t>(screen.hud_screen) == g_ctl.hud_map.load();
+    if (c.drawn) {
+        KilnMapView v;
+        view_of(c, c.sys10, v);
+        if (v.flags & KILN_MAP_VIEW_PIXELS) {
+            const double ppu = v.pixels_per_unit;
+            e.window_ok = true;
+            e.window[0] = static_cast<float>((0.0 - v.viewport_x) / ppu);
+            e.window[1] = static_cast<float>((0.0 - v.viewport_y) / ppu);
+            e.window[2] = static_cast<float>((v.viewport_width + 2.0 * v.viewport_x) / ppu);
+            e.window[3] = static_cast<float>((v.viewport_height + 2.0 * v.viewport_y) / ppu);
+            e.canvas[0] = v.canvas_width, e.canvas[1] = v.canvas_height;
+        }
+    }
+    map_trace_frame_end(e);
+}
+
 void hk_map_frame(void* sys10, void* p2) {
     if (t_map) {  // a frame inside a frame (not seen): not collected on its own
         g_map_frame_next(sys10, p2);
@@ -1070,10 +1111,13 @@ void hk_map_frame(void* sys10, void* p2) {
     c.sys10 = reinterpret_cast<uintptr_t>(sys10);
     t_map = &c;
     map_layers_frame();  // v4: the UI thread, a world change (the layers' next tile generation)
+    const bool trace = map_trace_on();
+    if (trace) map_trace_frame_begin();
     map_native_frame_begin();
     g_map_frame_next(sys10, p2);
     map_native_frame_end();
     t_map = nullptr;
+    if (trace) trace_frame_end(c);
     publish_map(c, reinterpret_cast<uintptr_t>(sys10));
     control_after_frame(c);
 }

@@ -409,6 +409,14 @@ bool probe_switch(std::string* key) {
     return true;
 }
 
+// kiln.map's map-layer draw-pass trace switch: KILN_MAP_LAYERS_TRACE (1 or true) or kiln.json "mapLayersTrace": true.
+bool map_trace_switch() {
+    wchar_t buf[8] = {};
+    const DWORD n = GetEnvironmentVariableW(L"KILN_MAP_LAYERS_TRACE", buf, 8);
+    if (n > 0 && n < 8) return !(buf[0] == L'0' || (buf[0] == L'f' || buf[0] == L'F'));
+    return config().map_layers_trace;
+}
+
 // kiln.ui's UI tick (after every game UI frame, on the UI thread) drives change publication.
 void (*g_frame_fn)(uint64_t, void*) = nullptr;
 void* g_frame_user = nullptr;
@@ -900,6 +908,7 @@ void wire() {
     e.call_map_layer = &call_map_layer;
     e.call_map_layer_release = &call_map_layer_release;
     e.native_image = &native_image;
+    e.map_trace = &map_trace_switch;
     e.features = [] { return sigdb::features(); };
     e.hook_mid_user = &hook_mid_user;
     e.draw_screen_value = &draw_screen_value;

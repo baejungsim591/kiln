@@ -427,6 +427,229 @@ void a_fault() {
     CHECK(map_table()->layer_destroy(h) == KILN_OK && s.released == 1, "off: a layer can still be ended, its release runs");
 }
 
+// ---- the draw-pass trace (kiln.map v4; docs/kiln/services/map.md "Diagnosing a layer that never draws") ----
+bool g_trace_switch = false;
+int count_logs(const char* needle) {
+    int n = 0;
+    for (const std::string& l : fake::logs)
+        if (l.find(needle) != std::string::npos) ++n;
+    return n;
+}
+std::string last_log(const char* needle) {
+    for (size_t i = fake::logs.size(); i-- > 0;)
+        if (fake::logs[i].find(needle) != std::string::npos) return fake::logs[i];
+    return {};
+}
+bool has(const std::string& line, const char* part) { return line.find(part) != std::string::npos; }
+
+void trace() {
+    env().map_trace = +[] { return g_trace_switch; };
+    // off by default: frames of a map that draws a layer write no trace line
+    reset();
+    g_trace_switch = false;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        fake::ticks = 100000;
+        for (int i = 0; i < 5; ++i) frame(g), fake::ticks += 1000;
+        g_map = false;
+        frame(g);
+        g_map = true;
+        CHECK(count_logs("kiln.map trace") == 0, "the trace is off by default: no trace line, whatever the map did");
+    }
+
+    // The shape the real game gave on 32.25 (kiln#184): MapCenteringFrame is a zero-size anchor, so its rectangle is no clip:
+    // the draw link runs, no layer callback ever does, and each stage's line says where it stopped.
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        const float anchor[4] = {960, 540, 0, 0};
+        std::memcpy(g.node_clip + 0x114, anchor, sizeof anchor);
+        const float parent[4] = {0, 0, 1920, 1080};
+        std::memcpy(g.node_parent + 0x114, parent, sizeof parent);  // the scope object's [0] is node_parent
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true, true};
+        fake::ticks = 200000;
+        frame(g);
+        CHECK(count_logs("kiln.map trace: on") == 1, "the first frame says the trace is on, once");
+        for (int i = 0; i < 9; ++i) fake::ticks += 150, frame(g);
+        CHECK(count_logs("kiln.map trace [") == 0, "inside the first window (2 s): no block yet");
+        fake::ticks = 202000;
+        frame(g);
+        CHECK(count_logs(" 1 link:") == 1 && count_logs(" 5 layers:") == 1, "after 2 s: one block of five stage lines");
+        const std::string link = last_log(" 1 link:"), clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:"),
+                          draw = last_log(" 4 draw:"), lay5 = last_log(" 5 layers:");
+        CHECK(has(link, "[M map #1,") && has(link, "frames=11 link_calls=22 first_calls=11 view_read_ok=11"),
+              "stage 1: the draw link ran in all 11 frames (two passes each) and read the view (%s)", link.c_str());
+        CHECK(has(clip, "centering_mid=11 rect_read=11 rect_valid=0 rect=(960.0,540.0,0.0,0.0) parent=(0.0,0.0,1920.0,1080.0)"),
+              "stage 2: the clip mid ran, read the zero-size rect, took no clip; the parent's rect is shown (%s)", clip.c_str());
+        CHECK(has(clip, "window=(0.0,0.0,1920.0,1080.0) canvas=1920x1080"),
+              "stage 2: the game window in UI units and the canvas are there for the next decision (%s)", clip.c_str());
+        CHECK(has(gate, "calls=22 stopped[view=0 no_clip=22 not_planned=0 state_not_on=0 no_visible_layer=0] reached=0 "
+                        "(planned=1 state=1 layers=1)"),
+              "stage 3: every call stopped at the missing clip (%s)", gate.c_str());
+        CHECK(has(draw, "calls=0") && has(lay5, "passes=0") && s.frames.empty(),
+              "stages 4 and 5 were never reached, and no callback ran (%s | %s)", draw.c_str(), lay5.c_str());
+    }
+
+    // The same map with a real clip: every stage reaches the callbacks, and the counts say so.
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        std::vector<uint8_t> px(4 * 4 * 4, 0xff);
+        uint32_t st = 0, why = 0;
+        map_table()->layer_supply(h, 1, 9, 4, 4, px.data(), px.size(), 0, &st, &why);
+        g_passes = {false, true};
+        fake::ticks = 300000;
+        frame(g);
+        fake::ticks = 302500;
+        frame(g);
+        CHECK(count_logs(" 1 link:") == 1, "a clip: one block after 2.5 s");
+        const std::string clip = last_log(" 2 clip:"), gate = last_log(" 3 gate:"), draw = last_log(" 4 draw:"),
+                          lay5 = last_log(" 5 layers:");
+        CHECK(has(clip, "rect_valid=2 rect=(100.0,60.0,1720.0,960.0)"), "stage 2: the clip rect was valid (%s)", clip.c_str());
+        CHECK(has(gate, "calls=4 stopped[view=0 no_clip=0 not_planned=0 state_not_on=0 no_visible_layer=0] reached=4"),
+              "stage 3: all four calls passed (%s)", gate.c_str());
+        CHECK(has(draw, "calls=4 view_open=4 view_clip=4 context_ok=2 stopped[node=0 owner=0 ctx=0 kind=2 list=0]") &&
+                  has(draw, "last_kind=2"),
+              "stage 4: the two layout passes stopped at the context's kind (2, not draw), the two drawing passes went on (%s)",
+              draw.c_str());
+        CHECK(has(lay5, "passes=2 stopped[state=0 bounds=0 no_layers=0] eligible=2 callbacks=2 faulted=0 tiles[drawn=2 pending=0 "
+                        "missing=0] visible=x"),
+              "stage 5: two passes, one layer each, two callbacks, two tiles drawn (%s)", lay5.c_str());
+        // a map whose own rectangle reads as nothing has no view at all: stage 1 sees it, stage 3 stops there
+        FakeGame bad;
+        const float none[4] = {0, 0, 0, 0};
+        std::memcpy(bad.node_scaled + 0x114, none, sizeof none);
+        fake::logs.clear();
+        fake::ticks = 310000;
+        frame(bad);
+        fake::ticks = 312600;  // 10 s after the last block: the second window's length
+        frame(bad);
+        const std::string l1 = last_log(" 1 link:"), g3 = last_log(" 3 gate:");
+        CHECK(has(l1, "first_calls=2 view_read_ok=0") && has(g3, "stopped[view=4"),
+              "a map whose rectangle reads as nothing: stage 1 reads no view, stage 3 stops at the view (%s)", g3.c_str());
+    }
+
+    // Rate limit: a block 2 s after the map opened, the next 10 s after that, then every 30 s; one when the map closes;
+    // the menu tab has its own window and name
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        uint64_t t = 400000;
+        auto run_to = [&](uint64_t until) {
+            while (t < until) fake::ticks = t, frame(g), t += 100;
+        };
+        run_to(401900);
+        CHECK(count_logs(" 1 link:") == 0, "1.9 s: nothing yet");
+        run_to(402100);
+        CHECK(count_logs(" 1 link:") == 1, "2 s: the first block");
+        run_to(411900);
+        CHECK(count_logs(" 1 link:") == 1, "9.8 s after it: still one block (hundreds of frames' worth of calls)");
+        run_to(412100);
+        CHECK(count_logs(" 1 link:") == 2, "10 s after the first: the second block");
+        run_to(441900);
+        CHECK(count_logs(" 1 link:") == 2, "29.8 s after the second: no third yet");
+        run_to(442100);
+        CHECK(count_logs(" 1 link:") == 3, "30 s after the second: the third block");
+        const std::string l1 = last_log(" 1 link:");
+        CHECK(has(l1, "[M map #3,") && has(l1, "frames=300"), "a block counts its own window only (%s)", l1.c_str());
+        run_to(442500);
+        // closing the map writes what the window saw
+        g_map = false;
+        fake::ticks = t;
+        frame(g);
+        g_map = true;
+        CHECK(count_logs(" 1 link:") == 4 && has(last_log(" 1 link:"), "closed]"), "the map closing writes a last block");
+        // the menu's map tab: its own window
+        ctl::g_ui.menu = true;
+        ctl::g_ui.tab = ctl::kTabMap;
+        for (auto& r : fake::raws)
+            if (r.target == 0x1000) *r.original = reinterpret_cast<void*>(&ctl::inner);
+        fake::ticks = t += 100;
+        ctl::frame(g);
+        fake::ticks = t += 2100;
+        ctl::frame(g);
+        CHECK(has(last_log(" 1 link:"), "[menu map tab #5,"), "the menu tab: its own window and name (%s)",
+              last_log(" 1 link:").c_str());
+        ctl::g_ui = ctl::Ui{};
+    }
+
+    // the HUD shows the M map and the draw link does not run: said, at most every 5 s
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_map = false;
+        fake::screen.hud_screen = ctl::kMap;
+        fake::ticks = 500000;
+        frame(g);
+        fake::ticks = 501000;
+        frame(g);
+        CHECK(count_logs("the HUD shows the map, but kiln.map's MapCanvasDraw link did not run") == 1,
+              "the HUD says map, the link did not run: one line, not one per frame");
+        fake::ticks = 505100;
+        frame(g);
+        CHECK(count_logs("the HUD shows the map, but kiln.map's MapCanvasDraw link did not run") == 2, "and again after 5 s");
+        g_map = true;
+        fake::screen.hud_screen = ctl::kInGame;
+    }
+
+    // a session writes at most 150 blocks, then says so once
+    reset();
+    g_trace_switch = true;
+    fake::logs.clear();
+    {
+        FakeGame g;
+        Seen s;
+        KilnHandle h = 0;
+        create(&s, &h);
+        fake::tick();
+        g_passes = {true};
+        uint64_t t = 600000;
+        for (int i = 0; i < 160; ++i) {  // each open and close writes one block
+            fake::ticks = t += 100;
+            frame(g);
+            g_map = false;
+            fake::ticks = t += 100;
+            frame(g);
+            g_map = true;
+        }
+        CHECK(count_logs(" 1 link:") == 150 && count_logs("150 blocks written; no more this session") == 1,
+              "the cap: 150 blocks (%d), one closing line", count_logs(" 1 link:"));
+    }
+    g_trace_switch = false;
+    env().map_trace = nullptr;
+}
+
 void run() {
     install();
     table();
@@ -434,6 +657,7 @@ void run() {
     draws();
     threads_sessions_owners();
     a_fault();
+    trace();
     g_passes = {true};
 }
 }  // namespace lay

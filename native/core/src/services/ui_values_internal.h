@@ -226,6 +226,8 @@ struct Env {
     bool (*call_map_layer_release)(KilnMapLayerReleaseFn fn, void* user) = nullptr;
     // kiln-ui's native images (kiln.ui.native_image v1, Kiln-internal): null until kiln-ui published its table.
     const KilnNativeImageApi* (*native_image)() = nullptr;
+    // kiln.map v4's draw-pass trace is switched on (KILN_MAP_LAYERS_TRACE or kiln.json "mapLayersTrace"); null: off.
+    bool (*map_trace)() = nullptr;
 };
 const KilnUiTintsApi* tints_table();
 const KilnUiChestApi* chest_table();
@@ -263,6 +265,25 @@ void map_layers_frame();           // GameUiFrame's link (the UI thread): the th
 bool map_layers_drawing();         // the service is on and a layer is visible (the draw link's early out)
 void map_layers_draw(const MapLayerDraw& d);
 void map_layers_owner_retired(KilnOwner owner);
+// kiln.map v4's draw-pass trace (ui_map_layers.cpp, kiln#184; docs/kiln/services/map.md "Diagnosing a layer that never
+// draws"): off unless Env::map_trace says so. ui_map.cpp's links report what each stage of a UI frame saw, all on the UI
+// thread; one block of kiln.log lines per map screen (M map, menu tab), rate-limited, comes out of map_trace_frame_end.
+// Nothing here touches the game, and a frame with the trace off costs one atomic load per call.
+bool map_trace_on();
+void map_trace_frame_begin();  // GameUiFrame's link, before the game's frame
+// MapCenteringOpen's mid: the node's rectangle (and its parent node's, when readable) as read, and whether it is a clip
+void map_trace_centering(bool read, const float rect[4], bool parent_read, const float parent[4], bool clip);
+void map_trace_link(bool first, bool view_ok);  // MapCanvasDraw's link: called; the first call's view read was valid
+void map_trace_gate(bool view_ok, bool clip);   // the link's gate before map_layers_draw: why it stops, or that it passes
+struct MapTraceEnd {
+    bool drawn = false;            // MapCanvasDraw's link ran in this frame (the map drew)
+    uint32_t screen = 0;           // KILN_MAP_SCREEN_*
+    bool hud_map_no_link = false;  // the HUD says the M map shows, the link did not run
+    bool window_ok = false;        // the UI system's mapping is known: window = the game window in UI units
+    float window[4] = {};
+    float canvas[2] = {};
+};
+void map_trace_frame_end(const MapTraceEnd& e);  // after the game's frame: merge, and write a block when it is time
 void map_layers_reset_for_tests();
 bool map_refused();                // kiln.map's hooks are off for the process (map_ensure refused them)
 KilnResult KILN_CALL map_layer_create(KilnOwner owner, const KilnMapLayerDesc* desc, KilnMapLayerDrawFn draw,

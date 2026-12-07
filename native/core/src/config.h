@@ -20,6 +20,9 @@
 // "tooltipProbe": true | "<key>": the tooltip probe of the guided client session (kiln.ui.values, a client test build's
 // switch; also in the "client" section; the environment variable KILN_TOOLTIP_PROBE does the same): a fixed test block
 // in the game's item detail view, stepped through with the key (default F3), and "tooltip-probe:" lines in kiln.log.
+// "mapLayersTrace": true (a side section replaces it; the environment variable KILN_MAP_LAYERS_TRACE=1 does the same): kiln.map
+// writes, per map screen and rate-limited, what each stage of its map-layer draw pass saw ("kiln.map trace:" lines in
+// kiln.log; docs/kiln/services/map.md "Diagnosing a layer that never draws"). Off by default.
 // "new_build_backup": { "enabled": true, "max_mib": 4096, "keep": 3 } (since 0.2.0-dev.32.14; save_backup.h): the copy of the
 // saves and Kiln's world records at the first start of a game build Kiln has no verified record of. enabled false: none;
 // max_mib 1..1048576: a bigger backup is not made (kiln.log says so); keep 1..50: the newest automatic backups kept in
@@ -75,6 +78,7 @@ struct Config {
     std::map<std::string, std::string> boot_test_fault;   // "boot": {"testFault": {mod: collector}} (labs, policy any)
     TasksConfig tasks;                                    // "tasks": {...} (a side section overrides key by key)
     std::string tooltip_probe;                            // "tooltipProbe": "" off, "default" (true) or a key name
+    bool map_layers_trace = false;                        // "mapLayersTrace": true (kiln.map's draw-pass trace)
     NewBuildBackupConfig new_build_backup;                // "new_build_backup": {...} (a side section overrides key by key)
 };
 

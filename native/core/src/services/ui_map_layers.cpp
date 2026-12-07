@@ -102,18 +102,202 @@ bool ensure() {
     return true;
 }
 
-// The UI context the scope draws into records draws now (the game's own gate: GetUiDrawList(uiCtx) non-null).
-bool drawing_context(uintptr_t scope) {
+// The UI context the scope draws into records draws now (the game's own gate: GetUiDrawList(uiCtx) non-null). `step` (the
+// trace's) says where it stopped: 0 passes, 1 the scope's node, 2 the node's owner, 3 the owner's context, 4 the context's
+// kind (`kind` is what it held), 5 the context's draw list.
+bool drawing_context(uintptr_t scope, int* step = nullptr, uint32_t* kind_seen = nullptr) {
     uintptr_t node = 0, owner = 0, ctx = 0, list = 0;
     uint32_t kind = 0;
-    return scope && game_read(scope + static_cast<uintptr_t>(g_ls.scope_node), &node) && node &&
-           game_read(node + static_cast<uintptr_t>(g_ls.node_owner), &owner) && owner &&
-           game_read(owner + static_cast<uintptr_t>(g_ls.owner_ctx), &ctx) && ctx &&
-           game_read(ctx + static_cast<uintptr_t>(g_ls.ctx_kind), &kind) && kind == static_cast<uint32_t>(g_ls.kind_draw) &&
-           game_read(ctx + static_cast<uintptr_t>(g_ls.draw_list), &list) && list;
+    int at = 0;
+    if (!scope || !game_read(scope + static_cast<uintptr_t>(g_ls.scope_node), &node) || !node) at = 1;
+    else if (!game_read(node + static_cast<uintptr_t>(g_ls.node_owner), &owner) || !owner) at = 2;
+    else if (!game_read(owner + static_cast<uintptr_t>(g_ls.owner_ctx), &ctx) || !ctx) at = 3;
+    else if (!game_read(ctx + static_cast<uintptr_t>(g_ls.ctx_kind), &kind) || kind != static_cast<uint32_t>(g_ls.kind_draw))
+        at = 4;
+    else if (!game_read(ctx + static_cast<uintptr_t>(g_ls.draw_list), &list) || !list) at = 5;
+    if (step) *step = at;
+    if (kind_seen) *kind_seen = kind;
+    return at == 0;
 }
 
 }  // namespace
+
+// ---- the draw-pass trace (see ui_values_internal.h; state is the UI thread's only) ----
+namespace {
+
+enum Counter : int {
+    kLink, kLinkFirst, kLinkViewOk,                                                          // 1 MapCanvasDraw's link
+    kCentering, kCenteringRead, kCenteringClip,                                              // 2 MapCenteringOpen's mid
+    kGate, kStopView, kStopClip, kStopPlan, kStopState, kStopLayers, kReached,               // 3 the link's gate
+    kDraw, kDrawOpen, kDrawClip, kCtxOk, kCtxNode, kCtxOwner, kCtxCtx, kCtxKind, kCtxList,   // 4 map_layers_draw
+    kPass, kPassState, kPassBounds, kPassEmpty, kEligible, kCalled, kFaulted, kDrawn, kPending, kMissing,  // 5 Layers::draw
+    kCounters
+};
+struct Trace {
+    uint32_t n[kCounters] = {};
+    uint32_t frames = 0;
+    float rect[4] = {}, parent[4] = {}, screen[4] = {}, canvas[2] = {};
+    bool have_rect = false, have_parent = false, have_screen = false;
+    uint32_t kind = 0;  // the context kind the last failed kind check read
+    KilnMapWorldBounds visible{};
+    double ppm = 0;
+    bool had_pass = false;
+};
+struct Window {
+    Trace t;
+    uint64_t start_ms = 0;
+    uint32_t emits = 0;
+    bool shown = false;
+};
+Trace g_tf;                     // this UI frame's
+Window g_win[2];                // 0 the M map, 1 the menu's map tab
+int g_shown = -1;               // the window the last frame with the map fed, -1 none
+uint32_t g_trace_blocks = 0;    // blocks written this session
+uint64_t g_nolink_ms = 0;       // the last "HUD shows the map, the link did not run" line
+std::atomic<int> g_trace_state{-1};  // -1 not asked yet, 0 off, 1 on
+
+// kiln-game-value: not a game value: Kiln's own trace pacing (milliseconds, blocks)
+constexpr uint64_t kTraceFirstMs = 2000, kTraceSecondMs = 10000, kTraceLaterMs = 30000, kTraceNoLinkMs = 5000;
+constexpr uint32_t kTraceMaxBlocks = 150;
+const char* const kScreenName[2] = {"M map", "menu map tab"};
+
+void trace_merge(Trace& to, const Trace& f) {
+    for (int i = 0; i < kCounters; ++i) to.n[i] += f.n[i];
+    to.frames += f.frames;
+    if (f.have_rect) std::memcpy(to.rect, f.rect, sizeof to.rect), to.have_rect = true;
+    if (f.have_parent) std::memcpy(to.parent, f.parent, sizeof to.parent), to.have_parent = true;
+    if (f.have_screen) {
+        std::memcpy(to.screen, f.screen, sizeof to.screen);
+        std::memcpy(to.canvas, f.canvas, sizeof to.canvas);
+        to.have_screen = true;
+    }
+    if (f.n[kCtxKind]) to.kind = f.kind;
+    if (f.had_pass) to.visible = f.visible, to.ppm = f.ppm, to.had_pass = true;
+}
+
+std::string rect_text(bool have, const float r[4]) {
+    if (!have) return "none";
+    char t[96];
+    std::snprintf(t, sizeof t, "(%.1f,%.1f,%.1f,%.1f)", static_cast<double>(r[0]), static_cast<double>(r[1]),
+                  static_cast<double>(r[2]), static_cast<double>(r[3]));
+    return t;
+}
+
+// One block: a line per stage, the counts of the window since the last block (UI frames in which the map drew).
+void trace_emit(int w, uint64_t now, const char* why) {
+    Window& win = g_win[w];
+    const Trace& t = win.t;
+    if (!t.frames) return;
+    const auto* n = t.n;
+    char head[96];
+    std::snprintf(head, sizeof head, "kiln.map trace [%s #%u, %.1f s, %s]", kScreenName[w], g_trace_blocks + 1,
+                  static_cast<double>(now - win.start_ms) / 1000.0, why);
+    logf(KILN_LOG_INFO, "%s 1 link: frames=%u link_calls=%u first_calls=%u view_read_ok=%u (the game's map draw reached Kiln's "
+                        "link; its numbers read)", head, t.frames, n[kLink], n[kLinkFirst], n[kLinkViewOk]);
+    logf(KILN_LOG_INFO, "%s 2 clip: centering_mid=%u rect_read=%u rect_valid=%u rect=%s parent=%s window=%s canvas=%.0fx%.0f",
+         head, n[kCentering], n[kCenteringRead], n[kCenteringClip], rect_text(t.have_rect, t.rect).c_str(),
+         rect_text(t.have_parent, t.parent).c_str(), rect_text(t.have_screen, t.screen).c_str(),
+         static_cast<double>(t.canvas[0]), static_cast<double>(t.canvas[1]));
+    logf(KILN_LOG_INFO, "%s 3 gate: calls=%u stopped[view=%u no_clip=%u not_planned=%u state_not_on=%u no_visible_layer=%u] "
+                        "reached=%u (planned=%d state=%d layers=%zu)", head, n[kGate], n[kStopView], n[kStopClip], n[kStopPlan],
+         n[kStopState], n[kStopLayers], n[kReached], g_planned.load() ? 1 : 0, static_cast<int>(layers().state()),
+         layers().count());
+    logf(KILN_LOG_INFO, "%s 4 draw: calls=%u view_open=%u view_clip=%u context_ok=%u stopped[node=%u owner=%u ctx=%u kind=%u "
+                        "list=%u] last_kind=%u", head, n[kDraw], n[kDrawOpen], n[kDrawClip], n[kCtxOk], n[kCtxNode],
+         n[kCtxOwner], n[kCtxCtx], n[kCtxKind], n[kCtxList], t.kind);
+    char vis[128];
+    std::snprintf(vis, sizeof vis, "x %.0f..%.0f z %.0f..%.0f m, %.4f px/m", t.visible.min_x, t.visible.max_x, t.visible.min_z,
+                  t.visible.max_z, t.ppm);
+    logf(KILN_LOG_INFO, "%s 5 layers: passes=%u stopped[state=%u bounds=%u no_layers=%u] eligible=%u callbacks=%u faulted=%u "
+                        "tiles[drawn=%u pending=%u missing=%u] visible=%s", head, n[kPass], n[kPassState], n[kPassBounds],
+         n[kPassEmpty], n[kEligible], n[kCalled], n[kFaulted], n[kDrawn], n[kPending], n[kMissing],
+         t.had_pass ? vis : "none");
+    ++g_trace_blocks;
+    if (g_trace_blocks == kTraceMaxBlocks)
+        logf(KILN_LOG_INFO, "kiln.map trace: %u blocks written; no more this session", kTraceMaxBlocks);
+    win.t = Trace{};
+    win.start_ms = now;
+    ++win.emits;
+}
+
+}  // namespace
+
+bool map_trace_on() {
+    int s = g_trace_state.load(std::memory_order_relaxed);
+    if (s < 0) {
+        s = env().map_trace && env().map_trace() ? 1 : 0;
+        g_trace_state.store(s, std::memory_order_relaxed);
+        if (s) logf(KILN_LOG_INFO, "kiln.map trace: on (KILN_MAP_LAYERS_TRACE / kiln.json \"mapLayersTrace\"): one block of "
+                                   "lines per map screen while the map shows, rate-limited");
+    }
+    return s == 1 && g_trace_blocks < kTraceMaxBlocks;
+}
+
+void map_trace_frame_begin() { g_tf = Trace{}; }
+
+void map_trace_centering(bool read, const float rect[4], bool parent_read, const float parent[4], bool clip) {
+    ++g_tf.n[kCentering];
+    if (read) {
+        ++g_tf.n[kCenteringRead];
+        std::memcpy(g_tf.rect, rect, sizeof g_tf.rect);
+        g_tf.have_rect = true;
+    }
+    if (parent_read) std::memcpy(g_tf.parent, parent, sizeof g_tf.parent), g_tf.have_parent = true;
+    if (clip) ++g_tf.n[kCenteringClip];
+}
+
+void map_trace_link(bool first, bool view_ok) {
+    ++g_tf.n[kLink];
+    if (first) ++g_tf.n[kLinkFirst], g_tf.n[kLinkViewOk] += view_ok ? 1 : 0;
+}
+
+void map_trace_gate(bool view_ok, bool clip) {
+    ++g_tf.n[kGate];
+    if (!view_ok) ++g_tf.n[kStopView];
+    else if (!clip) ++g_tf.n[kStopClip];
+    else if (!g_planned.load()) ++g_tf.n[kStopPlan];
+    else if (layers().state() != maplayers::State::on) ++g_tf.n[kStopState];
+    else if (!layers().any_visible()) ++g_tf.n[kStopLayers];
+    else ++g_tf.n[kReached];
+}
+
+void map_trace_frame_end(const MapTraceEnd& e) {
+    try {  // inside the game's UI frame: a trace that cannot be written (out of memory) is dropped, never thrown through it
+        const uint64_t now = env().tick_ms ? env().tick_ms() : 0;
+        const int w = e.screen == KILN_MAP_SCREEN_MENU_TAB ? 1 : 0;
+        if (g_shown >= 0 && (!e.drawn || g_shown != w)) {  // the map the last frame showed is gone: what it saw so far
+            trace_emit(g_shown, now, "closed");
+            g_win[g_shown].shown = false;
+            g_shown = -1;
+        }
+        if (!e.drawn) {
+            // the HUD says the M map shows and Kiln's link did not run: stage 1 failing, said at most every few seconds
+            if (e.hud_map_no_link && (!g_nolink_ms || now < g_nolink_ms || now - g_nolink_ms >= kTraceNoLinkMs)) {
+                g_nolink_ms = now ? now : 1;
+                logf(KILN_LOG_INFO, "kiln.map trace [M map]: the HUD shows the map, but kiln.map's MapCanvasDraw link did not "
+                                    "run in this UI frame (stage 1)");
+            }
+            return;
+        }
+        Window& win = g_win[w];
+        if (!win.shown) {  // opened: a fresh window
+            win = Window{};
+            win.shown = true;
+            win.start_ms = now;
+            g_shown = w;
+        }
+        g_tf.frames = 1;
+        if (e.window_ok) {
+            std::memcpy(g_tf.screen, e.window, sizeof g_tf.screen);
+            std::memcpy(g_tf.canvas, e.canvas, sizeof g_tf.canvas);
+            g_tf.have_screen = true;
+        }
+        trace_merge(win.t, g_tf);
+        const uint64_t every = win.emits == 0 ? kTraceFirstMs : win.emits == 1 ? kTraceSecondMs : kTraceLaterMs;
+        if (now >= win.start_ms && now - win.start_ms >= every) trace_emit(w, now, "open");
+    } catch (...) {
+    }
+}
 
 void map_layers_plan(bool clip) {
     LayerSites s;
@@ -180,8 +364,25 @@ void map_layers_frame() {
 bool map_layers_drawing() { return g_planned.load() && layers().state() == maplayers::State::on && layers().any_visible(); }
 
 void map_layers_draw(const MapLayerDraw& d) {
+    const bool trace = map_trace_on();
+    if (trace) {
+        ++g_tf.n[kDraw];
+        if (d.view && (d.view->flags & KILN_MAP_VIEW_OPEN)) ++g_tf.n[kDrawOpen];
+        if (d.view && (d.view->flags & KILN_MAP_VIEW_CLIP)) ++g_tf.n[kDrawClip];
+    }
     if (!d.view || !(d.view->flags & KILN_MAP_VIEW_OPEN) || !(d.view->flags & KILN_MAP_VIEW_CLIP)) return;
-    if (!drawing_context(d.scope)) return;  // a pass that does not record draws (layout): the game draws nothing either
+    int step = 0;
+    uint32_t kind = 0;
+    // a pass that does not record draws (layout): the game draws nothing either
+    if (!drawing_context(d.scope, trace ? &step : nullptr, trace ? &kind : nullptr)) {
+        if (trace) {
+            static constexpr Counter at[] = {kCtxNode, kCtxNode, kCtxOwner, kCtxCtx, kCtxKind, kCtxList};
+            ++g_tf.n[at[step]];
+            if (step == 4) g_tf.kind = kind;
+        }
+        return;
+    }
+    if (trace) ++g_tf.n[kCtxOk];
     const KilnMapView& v = *d.view;
     maplayers::DrawPass p;
     p.widget = reinterpret_cast<const void*>(d.scope);
@@ -195,7 +396,19 @@ void map_layers_draw(const MapLayerDraw& d) {
     p.frame = v.frame;
     p.below_fog = static_cast<uint8_t>(g_ls.below_fog);
     p.fog = static_cast<uint8_t>(g_ls.fog);
+    maplayers::DrawStats stats;
+    if (trace) p.stats = &stats;
     layers().draw(p);
+    if (!trace) return;
+    ++g_tf.n[kPass];
+    switch (stats.stop) {
+        case maplayers::DrawStats::state_not_on: ++g_tf.n[kPassState]; break;
+        case maplayers::DrawStats::bad_numbers: ++g_tf.n[kPassBounds]; break;
+        case maplayers::DrawStats::no_layers: ++g_tf.n[kPassEmpty]; break;
+        default: g_tf.had_pass = true, g_tf.visible = stats.visible, g_tf.ppm = stats.pixels_per_metre; break;
+    }
+    g_tf.n[kEligible] += stats.eligible, g_tf.n[kCalled] += stats.called, g_tf.n[kFaulted] += stats.faulted;
+    g_tf.n[kDrawn] += stats.drawn, g_tf.n[kPending] += stats.pending, g_tf.n[kMissing] += stats.missing;
 }
 
 void map_layers_owner_retired(KilnOwner owner) { layers().owner_retired(owner); }
@@ -209,6 +422,12 @@ void map_layers_reset_for_tests() {
     g_session_seen = false;
     g_seam = nullptr;
     g_seam_tried_ms = 0;
+    g_tf = Trace{};
+    g_win[0] = g_win[1] = Window{};
+    g_shown = -1;
+    g_trace_blocks = 0;
+    g_nolink_ms = 0;
+    g_trace_state = -1;
 }
 
 // ---- the v4 slots ----

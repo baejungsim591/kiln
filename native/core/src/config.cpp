@@ -97,6 +97,13 @@ void read_tooltip_probe(const nlohmann::json& sec, const char* where) {
     else if (p.is_string()) g_config.tooltip_probe = p.get<std::string>();
     else KLOG_W("config: %s \"tooltipProbe\" is not true, false or a key name; ignored", where);
 }
+// "mapLayersTrace": true | false (kiln.map's map-layer draw-pass trace; a side section replaces it).
+void read_map_layers_trace(const nlohmann::json& sec, const char* where) {
+    if (!sec.contains("mapLayersTrace")) return;
+    const auto& p = sec["mapLayersTrace"];
+    if (p.is_boolean()) g_config.map_layers_trace = p.get<bool>();
+    else KLOG_W("config: %s \"mapLayersTrace\" is not true or false; ignored", where);
+}
 // "tasks": {...}: the pool's global knobs (config.h TasksConfig). Present in a section, each valid key replaces the
 // value before it; a wrong type or a value out of its bound gives the default and one warning naming the key and bound.
 void read_tasks(const nlohmann::json& sec, const char* where) {
@@ -249,6 +256,7 @@ void load_config() {
         read_tasks(doc, "kiln.json");
         read_new_build_backup(doc, "kiln.json");
         read_tooltip_probe(doc, "kiln.json");
+        read_map_layers_trace(doc, "kiln.json");
         read_debugging(doc, "kiln.json");
         KLOG_I("config: policy=%s clr=%d plugins=%d native.policy=%s", build_policy_name(g_config.policy),
                g_config.clr, g_config.plugins, native_policy_name(g_config.native_policy));
@@ -267,6 +275,7 @@ void apply_side(uint32_t side) {
         read_preview(sec, name);
         read_debugging(sec, name);
         read_tooltip_probe(sec, name);
+        read_map_layers_trace(sec, name);
         read_policy(sec, name, true);
         g_config.clr = sec.value("clr", g_config.clr);
         g_config.plugins = sec.value("plugins", g_config.plugins);
