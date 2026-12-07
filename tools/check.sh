@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tools/check.sh: the check a worker runs before committing managed code. No labs, no native build, no Rust, no pack.
+# tools/check.sh: the check a worker runs before committing managed code. No labs, no native build, no pack, no Rust but the optional relay stage (KILNBOT_DIR).
 #   [KILN_OUT=<build dir>] [KILN_API_BASELINE=<last release Kiln.Api, folder or .nupkg>] [KILN_CHECK_JOBS=<n>] \
 #     tools/check.sh [--no-baseline] [--no-docfx] [-v]
 # Stages, each with one result line and its wall time:
@@ -76,6 +76,12 @@
 #           names nothing: a public type or member with no summary fails). About a minute; the docfx tool is installed into
 #           $KILN_OUT/tools on first use (NuGet), --no-docfx leaves that half out and says so on the last line
 #   compat  gate 2: tools/release/apicompat.sh against KILN_API_BASELINE (-v lists every addition)
+#   relay   OPTIONAL, only with KILNBOT_DIR set to the kilnbot checkout (the folder holding relay/zipcheck.mjs); without it the
+#           stage prints SKIPPED and never fails the check. The one Rust test of this script: `cargo test -p kiln-manage --features
+#           zip a_real_report_passes_the_relays_zip_check` builds a report from a fixture install holding every kind of file a
+#           report carries (the mods' own logs and their .log.old, the overlay start guard, the game's GPU lines, XHL-Core's host
+#           log, which compresses 100:1 and more) with the launcher's own builder, and runs the relay's zip check on its zip with
+#           node, so a file kind the relay would refuse fails here, not as "frostdev.io isn't answering" for players (12-06/12-07)
 # On a failure the stage prints the failing diagnostics (record lines, compiler errors, failed tests, BREAK lines), not
 # the whole log; the full logs are in $KILN_OUT/check/*.log. A failed record stage does not stop the build stages.
 # The last line is one of:
@@ -410,6 +416,21 @@ if ((built)) && [[ ! " ${failed[*]} " =~ " stage " ]]; then
     3) cat "$work/compat.log" >&2; result compat SKIPPED $((SECONDS - t)) "KILN_API_BASELINE is not set" ;;
     *) tail -20 "$work/compat.log"; result compat FAILED $((SECONDS - t)) "apicompat.sh could not run (exit $rc)"; failed+=(compat) compat=ran ;;
   esac
+fi
+
+# relay (optional: needs the kilnbot checkout, see the header)
+if [[ -z ${KILNBOT_DIR:-} ]]; then
+  result relay SKIPPED 0 "KILNBOT_DIR is not set (the kilnbot checkout): the relay's zip check was not run on a real report"
+else
+  t=$SECONDS
+  if (cd "$repo" && cargo test -p kiln-manage --features zip --lib a_real_report_passes_the_relays_zip_check -- --nocapture) >"$work/relay.log" 2>&1 \
+      && grep -q '^relay zipcheck: ok' "$work/relay.log"; then
+    result relay OK $((SECONDS - t)) "$(grep -m1 '^relay zipcheck: ok' "$work/relay.log")"
+  else
+    grep -E '^relay zipcheck|panicked|^error' "$work/relay.log" | head -10
+    result relay FAILED $((SECONDS - t)) "the relay's zip check refused a real report, or did not run (log: $work/relay.log)"
+    failed+=(relay)
+  fi
 fi
 
 el=$((SECONDS - t0))

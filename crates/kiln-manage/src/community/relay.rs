@@ -55,6 +55,9 @@ pub enum Kind {
     AnonOff,
     /// A web security layer refused the request before the relay (a non-JSON 403).
     Blocked,
+    /// The relay (or what is in front of it) answered with a refusal that has no words of its own (a 4xx such as 422
+    /// `bad-zip`, 409, 415): `detail.reason` is what it said. frostdev.io answered, so this is not an outage.
+    Rejected,
 }
 
 impl Kind {
@@ -73,6 +76,7 @@ impl Kind {
             Kind::Discord => "discord",
             Kind::AnonOff => "anon_off",
             Kind::Blocked => "blocked",
+            Kind::Rejected => "rejected",
         }
     }
 }
@@ -142,10 +146,65 @@ pub fn refusal(status: u16, body: &[u8]) -> Error {
             Error::new(ErrorCode::Busy, "Kiln support asks you to wait before sending again.")
                 .with_detail(json!({ "kind": Kind::RateLimited.as_str(), "limit": limit, "sent": sent, "waitMin": wait, "last": last }))
         }
-        (400, _) => err(ErrorCode::InvalidArgument, Kind::BadRequest, "Kiln support could not read the request."),
-        // a blocked account gets the same words as a relay that is down (PLAN 7.3)
+        (400, _) => rejection(status, ErrorCode::InvalidArgument, Kind::BadRequest, "Kiln support could not read the request.".into(), reason_of(&v, is_json, body)),
+        // Any other 4xx is an answer, not an outage: the relay's reason is kept for the UI (a 422 `bad-zip` read as
+        // "frostdev.io isn't answering" from 12-06 to 12-07). Not 408 (a timeout) or 407 (a proxy on the player's side, not
+        // the relay), and not a JSON 403 without a reason we know: a blocked account gets the same words as a relay that
+        // is down (PLAN 7.3).
+        (400..=499, _) if !matches!(status, 403 | 407 | 408) => {
+            let reason = reason_of(&v, is_json, body);
+            let message = reason.as_ref().map_or_else(|| format!("Kiln support answered with an error (code {status})."), |r| format!("Kiln support said: {r}"));
+            rejection(status, ErrorCode::Refused, Kind::Rejected, message, reason)
+        }
         _ => relay_down(),
     }
+}
+
+/// How long the reason of a [`Kind::Rejected`] answer may be (characters, then an ellipsis).
+const REASON_MAX: usize = 200;
+
+/// A refusal with its status and the relay's reason, for the UI's words.
+fn rejection(status: u16, code: ErrorCode, kind: Kind, message: String, reason: Option<String>) -> Error {
+    Error::new(code, message).with_detail(json!({ "kind": kind.as_str(), "status": status, "reason": reason }))
+}
+
+/// What a refusal says, as one printable line: a JSON body's `message` (the relay's sentence for players), else
+/// `reason`, else its `error` code as words ("bad zip"); a body that is not JSON: its first line, unless it is a web page
+/// (a security layer's HTML). Control characters and runs of spaces go, a long text is cut. `None` when there is nothing.
+fn reason_of(v: &Value, is_json: bool, body: &[u8]) -> Option<String> {
+    let text = if is_json {
+        let text = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_string);
+        text("message").or_else(|| text("reason")).or_else(|| {
+            let code = v.get("error").and_then(Value::as_str)?;
+            (!code.is_empty() && code.len() <= 40 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| code.replace(['-', '_'], " "))
+        })?
+    } else {
+        let head = &body[..body.len().min(2048)];
+        let text = match std::str::from_utf8(head) {
+            Ok(t) => t,
+            // a character cut at the end of the 2 KiB read is fine; bytes that are not text are not a reason
+            Err(e) if e.error_len().is_none() => std::str::from_utf8(&head[..e.valid_up_to()]).ok()?,
+            Err(_) => return None,
+        };
+        // a byte order mark before a page is still a page
+        let text = text.trim_start_matches('\u{feff}').trim();
+        if text.starts_with('<') {
+            return None;
+        }
+        text.lines().map(str::trim).find(|l| !l.is_empty())?.to_string()
+    };
+    // invisible format characters go too (direction overrides, zero-width ones), so the text reads as it is stored
+    let line = text.chars().filter(|c| !is_format_char(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    Some(if line.chars().count() > REASON_MAX { format!("{}\u{2026}", line.chars().take(REASON_MAX).collect::<String>()) } else { line })
+}
+
+/// Unicode format characters a shown text must not carry: soft hyphen, direction marks and overrides, zero-width
+/// characters, the byte order mark, interlinear annotation.
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
 }
 
 /// `[A-Za-z0-9_-]{1,64}`: what may go into a path.
@@ -736,6 +795,69 @@ mod tests {
             assert_eq!(kind_of(&refusal(403, json!({ "error": reason }).to_string().as_bytes())), Some(kind), "{reason}");
         }
         assert_eq!(refusal(403, br#"{"error":"refused"}"#).detail.unwrap()["refused"], true);
+    }
+
+    /// 12-06..12-07: the relay refused every report (422 `bad-zip`), and players read "frostdev.io isn't answering".
+    #[test]
+    fn a_refusal_the_launcher_has_no_words_for_carries_the_relays_reason_not_an_outage() {
+        let reason = |status: u16, body: &[u8]| {
+            let e = refusal(status, body);
+            assert_eq!(kind_of(&e), Some("rejected"), "{status} {}", String::from_utf8_lossy(body));
+            assert_eq!(e.code, ErrorCode::Refused);
+            let d = e.detail.unwrap();
+            assert_eq!(d["status"], status);
+            d["reason"].as_str().map(str::to_string)
+        };
+        // a JSON body: the relay's own sentence (`message`), else `reason`, else its error code as words
+        let zip = br#"{"error":"bad-zip","message":"This is not a Kiln support report: a file is not one of the text files a report holds.","problem":"a file is not one of the text files a report holds"}"#;
+        assert_eq!(reason(422, zip).as_deref(), Some("This is not a Kiln support report: a file is not one of the text files a report holds."));
+        assert_eq!(reason(409, br#"{"error":"no-test-post","message":"This test build has no post in #testing yet."}"#).as_deref(), Some("This test build has no post in #testing yet."));
+        assert_eq!(reason(415, br#"{"reason":"Send a multipart form."}"#).as_deref(), Some("Send a multipart form."));
+        assert_eq!(reason(422, br#"{"error":"bad-zip"}"#).as_deref(), Some("bad zip"));
+        // a plain-text body: its first line; a web page or nothing is no reason
+        assert_eq!(reason(422, b"\n  The report has a file the relay does not take.\nnginx\n").as_deref(), Some("The report has a file the relay does not take."));
+        assert_eq!(reason(405, b"<html><title>405 Not Allowed</title></html>"), None);
+        assert_eq!(reason(405, "\u{feff}\n<!DOCTYPE html><html><title>Sign in to the Wi-Fi</title></html>".as_bytes()), None);
+        assert_eq!(reason(422, b""), None);
+        assert_eq!(reason(422, br#"{"error":"Not a code!","other":1}"#), None);
+        // one printable line of bounded length: control characters go, a long text is cut
+        assert_eq!(reason(422, br#"{"message":"Too\u001b[31m many\n files"}"#).as_deref(), Some("Too [31m many files"));
+        // invisible format characters (a direction override that turns text around, zero-width ones) go
+        assert_eq!(reason(422, "{\"message\":\"Sign in at \u{202e}moc.live\u{202c} now\u{200b}.\"}".as_bytes()).as_deref(), Some("Sign in at moc.live now."));
+        assert_eq!(reason(409, "\u{feff}\u{2066}Plain\u{2069} words".as_bytes()).as_deref(), Some("Plain words"));
+        let long = reason(422, format!(r#"{{"message":"{}"}}"#, "x".repeat(500)).as_bytes()).unwrap();
+        assert_eq!(long.chars().count(), 201);
+        assert!(long.ends_with('\u{2026}'));
+        assert_eq!(reason(422, &[0xff, 0xfe, 0x00]), None, "bytes that are not text");
+        // a 400 keeps its kind and gains the reason; the other words stay the ones they were
+        let d = refusal(400, br#"{"error":"bad-request","message":"The draft is not JSON."}"#).detail.unwrap();
+        assert_eq!((d["kind"].as_str(), d["status"].as_u64(), d["reason"].as_str()), (Some("bad_request"), Some(400), Some("The draft is not JSON.")));
+        // an outage keeps its words: 5xx, a timeout (408), a JSON 403 without a reason we know
+        for (status, body) in [(500, b"{}".as_slice()), (502, b"<html>Bad Gateway</html>"), (503, br#"{"error":"unavailable"}"#), (504, b"timeout"), (408, b"Request Timeout"), (407, b"Proxy Authentication Required"), (403, br#"{"error":"new-reason"}"#)] {
+            assert_eq!(kind_of(&refusal(status, body)), Some("relay"), "{status}");
+        }
+        // the cases with words of their own are not touched
+        for (status, kind) in [(401, "signin"), (404, "not_found"), (410, "expired"), (413, "too_big"), (429, "rate_limited")] {
+            assert_eq!(kind_of(&refusal(status, br#"{"message":"Words."}"#)), Some(kind), "{status}");
+        }
+    }
+
+    /// The whole call: a report the relay refuses as not one of ours comes back as the relay's reason, one request, and
+    /// the page's "isn't answering" line (which follows the `relay` kind) is not set.
+    #[test]
+    fn a_report_the_relay_refuses_as_bad_zip_is_not_frostdev_io_not_answering() {
+        let body = r#"{"error":"bad-zip","message":"This is not a Kiln support report: an entry is compressed too far (a zip bomb?).","problem":"an entry is compressed too far (a zip bomb?)"}"#;
+        let fake = FakeRelay::start(move |_| super::super::testing::Answer { status: 422, body: body.into() });
+        let t = fake.transport();
+        for anon in [false, true] {
+            let r = Relay::new(base(), &t, "1").with_session(KEY);
+            let draft = json!({ "title": "Mods don't load" });
+            let e = if anon { r.report_anonymous(draft, Attachment::Zip("r.zip", b"PK")).map(drop) } else { r.report(draft, Attachment::Zip("r.zip", b"PK")).map(drop) }.unwrap_err();
+            assert_eq!(kind_of(&e), Some("rejected"), "anon {anon}");
+            let d = e.detail.unwrap();
+            assert_eq!((d["status"].as_u64(), d["reason"].as_str()), (Some(422), Some("This is not a Kiln support report: an entry is compressed too far (a zip bomb?).")));
+        }
+        assert_eq!(fake.seen().len(), 2, "no automatic retry");
     }
 
     #[test]

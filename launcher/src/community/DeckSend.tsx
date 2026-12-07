@@ -10,7 +10,7 @@ import { t as tt, useT } from "../i18n";
 import { fmtBytes } from "../ui";
 import { DeckButton, Dialog, Word } from "../deck/ui";
 import { INVITE, errKind, refreshCommunity, sendsAnonymously, showReport, useCommunity, useCommunityUi, useSendOpen } from "./state";
-import { KINDS, QrCode, QrDialog, discordWords, kindKey, rateText, versionsLine, whenKey } from "./parts";
+import { KINDS, QrCode, QrDialog, discordWords, kindKey, rateText, rejectedWords, versionsLine, whenKey } from "./parts";
 import { Pick } from "./DeckCommunity";
 import { DeckSignIn } from "./SignIn";
 import { GROUPS, aboutText, neverText, replacedInAll, replacedText, toggled, totalText } from "../components/ReportContents";
@@ -210,10 +210,10 @@ export function DeckSendError({ err, anon, size, canSignIn }: { err: { kind: str
   const t = useT();
   const errWord = (k: string) => k === "anon_off" ? t("community.send.err.anonOffTitle") : k === "offline" ? t("community.send.err.offlineTitle") : k === "not_member" ? t("community.send.err.notMemberTitle") : k === "rate_limited" ? t("community.send.err.rateTitle")
     : k === "too_big" ? t("community.send.err.bigTitle") : k === "signin" ? t("community.account.out") : k === "too_young" ? t("community.send.err.tooNewTitle")
-    : k === "not_found" ? t("community.send.err.staleTitle") : k === "blocked" ? t("community.send.err.blockedTitle") : k === "discord" ? discordWords(err.detail, "report").title : t("community.send.err.relayTitle");
+    : k === "not_found" ? t("community.send.err.staleTitle") : k === "blocked" ? t("community.send.err.blockedTitle") : k === "discord" ? discordWords(err.detail, "report").title : k === "rejected" || k === "bad_request" ? rejectedWords(err.detail).title : t("community.send.err.relayTitle");
   const errText = (k: string, x: Record<string, unknown>) => k === "anon_off" ? t("community.send.err.anonOff") : k === "offline" ? t("community.send.err.offline") : k === "not_member" ? t("community.send.err.notMember")
     : k === "rate_limited" ? rateText(x, anon) : k === "too_big" ? t("community.send.err.big", { size: fmtBytes(Number(x.size ?? size)), limit: fmtBytes(Number(x.limit ?? 8 * 1024 * 1024)) })
-    : k === "signin" ? t("community.send.check.signInHint") : k === "too_young" ? t("community.send.err.tooNew") : k === "not_found" ? t("community.send.err.stale") : k === "blocked" ? t(canSignIn ? "community.send.err.blocked" : "community.send.err.blockedSignedIn") : k === "discord" ? discordWords(x, "report").text : t("community.send.err.relay");
+    : k === "signin" ? t("community.send.check.signInHint") : k === "too_young" ? t("community.send.err.tooNew") : k === "not_found" ? t("community.send.err.stale") : k === "blocked" ? t(canSignIn ? "community.send.err.blocked" : "community.send.err.blockedSignedIn") : k === "discord" ? discordWords(x, "report").text : k === "rejected" || k === "bad_request" ? rejectedWords(x).text : t("community.send.err.relay");
   return <p className="deck-line" data-testid="deck-send-err"><Word tone={err.kind === "relay" ? "err" : "warn"}>{errWord(err.kind)}</Word> <span className="deck-dim">{errText(err.kind, err.detail)}</span></p>;
 }
 
