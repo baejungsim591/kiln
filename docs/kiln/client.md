@@ -202,6 +202,19 @@ https only); read by Kiln.Ui when kiln.json changes, shown in the launcher's Set
 `"ui": {"overlay": "off"}` (0.2.0-dev.29.18): Kiln's overlay drawing off, as `KILN_UI_OVERLAY=0` (which wins where it
 is set); `"auto"` by default; read by kiln.ui at start (top level only), shown in the launcher's Settings
 ([ui.md](ui.md#frame-generation-mods-and-drawing-off)).
+`"ui": {"overlayMemoryCheck": false}` (the hotfix after 0.2.0-dev.32.28): the overlay's graphics-memory check off, as
+`KILN_UI_MEMORY_CHECK=0` (which wins where it is set; `KILN_UI_MEMORY_CHECK=1` turns the check on over kiln.json). On by
+default, read by kiln.ui at start, not shown in the launcher's Settings; with it off kiln.log has one line saying so. The
+check, since 0.2.0-dev.32.21: before each large allocation of the overlay's (ImGui's textures and draw buffers) Kiln asks
+Vulkan (`VK_EXT_memory_budget`) how much of the heap that allocation would live in is left, and if it is not enough the
+overlay's drawing is off for the rest of the session (the Mods entry says "not enough graphics memory for the overlay",
+kiln.log has the numbers). A card with 4 GB (a GTX 1650) is already at its budget with the game alone, so nothing was left
+and every Kiln menu was gone. The rule now: the allocation goes ahead when it is at most `left + slack`, slack =
+`max(256 MiB, heap size / 8)` of that heap (`vkmem::allowed` in `vk_memory_budget.h`); Windows pages memory over the budget
+out to system memory instead of failing, so a little over is safe. Only an allocation beyond that is refused. With the
+check off the overlay never asks: a card that is truly out of memory can then stutter, or crash the game, where the check
+would have switched only the overlay off. Turn it off only if the looser check still switches the overlay off on a card
+that runs the game and the overlay fine without it.
 `"ui": {"fogPatch": false}` (kiln#203): Kiln's change to the game's fog shader off, as `KILN_FOG_PATCH=0` (which wins where it is
 set; `KILN_FOG_PATCH=1` turns it on over kiln.json). On by default, read by kiln.ui at start, not shown in the launcher's Settings.
 While the game loads, kiln.ui makes a copy of the one shader that adds the point lights up in the volumetric fog, so a mod's
