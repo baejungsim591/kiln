@@ -1,6 +1,106 @@
 {
   "released": [
     {
+      "version": "0.2.0-dev.32.25",
+      "date": "2026-12-06",
+      "title": "Follow-ups to 32.24",
+      "summary": "Kiln in full Italian and Polish, .kiln mods that read the game's data at startup work, and reloading a mod cleans up its creature changes, sounds and screen effects. Mods can add their own drop tables for custom crops and draw inside the game's world map. Mod API 0.2.49.",
+      "patch": true,
+      "features": [
+        {
+          "title": "Italian and Polish, complete",
+          "text": "The launcher and the in-game Kiln menu are fully translated into Italian and Polish, with the game's own words for its terms.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": ".kiln mods that read game data at startup",
+          "text": "Mods installed as a single .kiln file that read the game's data while it starts no longer find it unavailable.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Models and materials for .kiln mods",
+          "text": "Mods installed as a single .kiln file get their models and materials prepared before the game starts, like folder mods (fixes Flamebound Ledger 0.9.0 as a .kiln).",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Cleaner mod reloads",
+          "text": "Reloading or stopping a mod also removes its creature AI changes, death guards, sounds and screen effects, so the new copy can set them up again at once.",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": "No short freezes from the mod folder check",
+          "text": "Kiln checks mod folders for content changes away from the game's own thread, so a slow or busy drive no longer freezes the game for a moment (thanks HTR).",
+          "area": "core",
+          "kind": "fix"
+        },
+        {
+          "title": "No crash from modded hotbar items",
+          "text": "Selecting a modded item on your hotbar no longer crashes the game when a server's mod content didn't fully load on your game; the item shows as an empty slot until it does.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
+          "title": "\"Open saves folder\" button",
+          "text": "The Saves page's open-folder action is a labelled button in every language (thanks HTR).",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": "Kiln file icons in GNOME Files",
+          "text": ".kiln and .kilnpack files show Kiln's own icons in GNOME Files and other GTK file managers.",
+          "area": "launcher",
+          "kind": "fix"
+        },
+        {
+          "title": "Quicker modpack updates without the game",
+          "text": "A Crucible modpack update downloads only the mods that changed and gets your profile ready without starting the game; while the game runs, it finishes at the next Play. Server modpacks also install while the game runs.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": "Server Mods page with your Library beside it",
+          "text": "Drag mods between your Library and a server, right-click to switch, update or remove them (removals go to backups with Undo), match a profile, and get a warning before changes that reset players' talents.",
+          "area": "servers",
+          "kind": "improved"
+        },
+        {
+          "title": ".kiln mods in server admin tools",
+          "text": "Kilnwarden and other admin tools can stage, roll back and remove mods installed as .kiln packages on a server.",
+          "area": "servers"
+        },
+        {
+          "title": "Drop tables of a mod's own",
+          "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
+          "area": "api"
+        },
+        {
+          "title": "Map layers",
+          "text": "Mods draw their own tiles inside the game's world map, below or above the fog (kiln#184, thanks bisdat).",
+          "area": "api",
+          "gamePending": true
+        },
+        {
+          "title": "Spell combat preview",
+          "text": "Mods can preview a spell's hit and critical hit with your attributes and a staff swapped in, its hits per cast, charge and fire times and the effects it puts on (kiln#166, thanks Enhok).",
+          "area": "api"
+        },
+        {
+          "title": "Safer modpacks on servers",
+          "text": "Putting a modpack on a server backs up the mods it takes off, with Undo, and asks before removing a mod that changes skill costs, adding one that changes characters, or stopping a running server.",
+          "area": "servers"
+        },
+        {
+          "title": "No freeze from mods that change many items",
+          "text": "Mods built for Kiln 32.24 that change many items one at a time, such as stack sizes on every item, no longer freeze the game while loading: 3,000 changes now take under a tenth of a second instead of over a minute.",
+          "area": "content"
+        }
+      ]
+    },
+    {
       "version": "0.2.0-dev.32.24",
       "date": "2026-12-06",
       "title": "Fixes after 32.23",
@@ -5644,108 +5744,8 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.32.25",
-      "status": "next",
-      "title": "Follow-ups to 32.24",
-      "summary": "Kiln in full Italian and Polish, .kiln mods that read the game's data at startup work, and reloading a mod cleans up its creature changes, sounds and screen effects. Mods can add their own drop tables for custom crops and draw inside the game's world map. Mod API 0.2.49.",
-      "patch": true,
-      "features": [
-        {
-          "title": "Italian and Polish, complete",
-          "text": "The launcher and the in-game Kiln menu are fully translated into Italian and Polish, with the game's own words for its terms.",
-          "area": "launcher",
-          "kind": "improved"
-        },
-        {
-          "title": ".kiln mods that read game data at startup",
-          "text": "Mods installed as a single .kiln file that read the game's data while it starts no longer find it unavailable.",
-          "area": "launcher",
-          "kind": "fix"
-        },
-        {
-          "title": "Models and materials for .kiln mods",
-          "text": "Mods installed as a single .kiln file get their models and materials prepared before the game starts, like folder mods (fixes Flamebound Ledger 0.9.0 as a .kiln).",
-          "area": "launcher",
-          "kind": "fix"
-        },
-        {
-          "title": "Cleaner mod reloads",
-          "text": "Reloading or stopping a mod also removes its creature AI changes, death guards, sounds and screen effects, so the new copy can set them up again at once.",
-          "area": "core",
-          "kind": "fix"
-        },
-        {
-          "title": "No short freezes from the mod folder check",
-          "text": "Kiln checks mod folders for content changes away from the game's own thread, so a slow or busy drive no longer freezes the game for a moment (thanks HTR).",
-          "area": "core",
-          "kind": "fix"
-        },
-        {
-          "title": "No crash from modded hotbar items",
-          "text": "Selecting a modded item on your hotbar no longer crashes the game when a server's mod content didn't fully load on your game; the item shows as an empty slot until it does.",
-          "area": "servers",
-          "kind": "fix"
-        },
-        {
-          "title": "\"Open saves folder\" button",
-          "text": "The Saves page's open-folder action is a labelled button in every language (thanks HTR).",
-          "area": "launcher",
-          "kind": "improved"
-        },
-        {
-          "title": "Kiln file icons in GNOME Files",
-          "text": ".kiln and .kilnpack files show Kiln's own icons in GNOME Files and other GTK file managers.",
-          "area": "launcher",
-          "kind": "fix"
-        },
-        {
-          "title": "Quicker modpack updates without the game",
-          "text": "A Crucible modpack update downloads only the mods that changed and gets your profile ready without starting the game; while the game runs, it finishes at the next Play. Server modpacks also install while the game runs.",
-          "area": "launcher",
-          "kind": "improved"
-        },
-        {
-          "title": "Server Mods page with your Library beside it",
-          "text": "Drag mods between your Library and a server, right-click to switch, update or remove them (removals go to backups with Undo), match a profile, and get a warning before changes that reset players' talents.",
-          "area": "servers",
-          "kind": "improved"
-        },
-        {
-          "title": ".kiln mods in server admin tools",
-          "text": "Kilnwarden and other admin tools can stage, roll back and remove mods installed as .kiln packages on a server.",
-          "area": "servers"
-        },
-        {
-          "title": "Drop tables of a mod's own",
-          "text": "Mods add their own copy of a game drop table and point a cloned crop's growth stage at it, so custom crops harvest their own items (kiln#198).",
-          "area": "api"
-        },
-        {
-          "title": "Map layers",
-          "text": "Mods draw their own tiles inside the game's world map, below or above the fog (kiln#184, thanks bisdat).",
-          "area": "api",
-          "gamePending": true
-        },
-        {
-          "title": "Spell combat preview",
-          "text": "Mods can preview a spell's hit and critical hit with your attributes and a staff swapped in, its hits per cast, charge and fire times and the effects it puts on (kiln#166, thanks Enhok).",
-          "area": "api"
-        },
-        {
-          "title": "Safer modpacks on servers",
-          "text": "Putting a modpack on a server backs up the mods it takes off, with Undo, and asks before removing a mod that changes skill costs, adding one that changes characters, or stopping a running server.",
-          "area": "servers"
-        },
-        {
-          "title": "No freeze from mods that change many items",
-          "text": "Mods built for Kiln 32.24 that change many items one at a time, such as stack sizes on every item, no longer freeze the game while loading: 3,000 changes now take under a tenth of a second instead of over a minute.",
-          "area": "content"
-        }
-      ]
-    },
-    {
       "version": "0.2.0-dev.33",
-      "status": "planned",
+      "status": "next",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
