@@ -34,9 +34,12 @@ public sealed partial class KilnTextKeysTests
                         !f.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal);
 
+    // kiln-ui's own sources, and kiln-content's missing_item_texts.h: it reads the "content.missing_item" keys itself (an item's
+    // text follows the game's language, not Kiln UI's)
     private static IEnumerable<string> NativeSources() =>
         Directory.EnumerateFiles(Path.Combine(Root, "native", "services", "ui"))
             .Where(f => f.EndsWith(".cpp", StringComparison.Ordinal) || f.EndsWith(".h", StringComparison.Ordinal) || f.EndsWith(".inl", StringComparison.Ordinal))
+            .Append(Path.Combine(Root, "native", "services", "content", "missing_item_texts.h"))
             .Order(StringComparer.Ordinal);
 
     private static Dictionary<string, string> Table(string file)

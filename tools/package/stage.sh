@@ -274,6 +274,9 @@ install -m 644 "$repo/native/core/compat-rules.json" "$k/compat-rules.json"
 # Kiln's own in-game texts (runtime/locales/<language>.json, docs/kiln/translating-game.md): every update replaces them
 mkdir -p "$k/locales"
 install -m 644 "$repo"/runtime/locales/*.json "$k/locales/"
+# Kiln's own item icon (the null item "Missing mod item", kiln-content registers it as that item's icon on a client)
+mkdir -p "$k/assets"
+install -m 644 "$repo/runtime/assets/missing-mod-item.png" "$k/assets/"
 # Kiln's own plugins (native/plugins/*): kiln-emf is the emf component, any other plugin is core
 if [[ -d $bin/plugins ]]; then
   for f in "$bin"/plugins/*.dll "$bin"/plugins/*.pdb; do

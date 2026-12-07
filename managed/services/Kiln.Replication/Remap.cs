@@ -259,6 +259,12 @@ internal static unsafe class ItemRemap
         return _allow;
     }
 
+    /// <summary>The ids a client without Kiln has: every item of the list that is not a Kiln-only item and not Kiln's null item
+    /// (MissingItem.Id, in every registry and in no list: no game id, so a look-alike is never it and the remap's fail-closed
+    /// path empties its slot).</summary>
+    internal static uint[] GameIds(IEnumerable<ItemInfo> all, ISet<uint> kilnIds) =>
+        all.Select(i => i.Id.Value).Where(id => id != 0 && id != MissingItem.Id && !kilnIds.Contains(id)).Distinct().OrderBy(x => x).ToArray();
+
     private static void RefreshTable(ReplNetNative.Table* t)
     {
         IReadOnlyList<ContentDefinition> defs;
@@ -312,7 +318,7 @@ internal static unsafe class ItemRemap
             return;
         }
         _siteCache = sites;
-        var gameIds = all.Select(i => i.Id.Value).Where(id => id != 0 && !kilnIds.Contains(id)).Distinct().OrderBy(x => x).ToArray();
+        var gameIds = GameIds(all, kilnIds);
         var byId = all.ToDictionary(i => i.Id.Value, i => i);
         var gameSet = new HashSet<uint>(gameIds);
         var map = new List<ReplNetNative.ItemMap>();

@@ -2039,5 +2039,13 @@
       "upscale_why": "{upscaler} is not running: {why}",
       "upscale_restart": "Restart the game to use {upscaler}"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Missing mod item",
+      "description": "From a mod your game could not load. Nothing is lost: the server keeps the real item.",
+      "from": "{item} from the mod {mod} (id {id}). Your game could not load it, so it can't be used here. Nothing is lost: the server keeps the real item.",
+      "from_unknown": "From a mod your game does not have (id {id}). It can't be used here. Nothing is lost: the server keeps the real item."
+    }
   }
 }
