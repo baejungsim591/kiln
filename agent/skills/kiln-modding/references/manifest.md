@@ -33,6 +33,7 @@ the project folder is validated and copied. JSON with `//` comments and trailing
   "boot": false,             // dev.28+: true | "required": Mod.OnBoot runs before the game starts (boot.md)
   "updates": { "provider": "github", "repository": "me/my-mod" },   // dev.28+: where new versions are published
   "joinEffects": { "changes": ["characters", "world"], "description": { "en": "…", "de": "…" } },  // dev.32.27+: what it changes when players join
+  "changelog": [{ "version": "1.4.0", "date": "2026-12-07", "notes": ["Fixed the clock running fast."] }],  // dev.32.28+: notes per version, shown once after an update
   "kilnBuild": { "version": "0.2.0-dev.29.19+…", "created": "…" },  // written by the build: the Kiln.Api it compiled against
   "built": "2026-12-01T08:25:00Z"  // dev.32.17+, written by the build: when it built the mod (UTC)
 }
@@ -69,6 +70,15 @@ by hand (a different hand-written time is KILN003); invalid times are ignored wi
 English, or an object of language tag to text with an `en`; 1 to 1000 characters each, no control or text-direction characters). Read before the launcher's
 built-in list (Kindred Flame); never a reason to refuse a mod (an unreadable value is ignored with a warning, KL103).
 Kiln.Sdk has no property for it: keep your own `kiln.mod.json`.
+`changelog` (dev.32.28+): what changed in each version, as plain text. A list of `{ "version", "date"?, "notes" }`:
+`version` is a semantic version no newer than the mod's own, `date` is `yyyy-MM-dd`, `notes` is 1 to 30 texts of 1 to
+500 characters (at most 64 entries and 32,768 characters of notes in all). No markup is read; a leading `- `, `* ` or `• `
+is left off the bullet when drawn. After a player updates, the main menu shows the entries newer than the version they
+last saw, once, in one window for all mods that updated (a just-installed mod, a downgrade and the first start with this
+Kiln show nothing); every mod's notes also sit on its Mods page under WHAT'S NEW. Works from any source and offline: it
+ships inside the mod. An entry Kiln cannot read is left out with a warning (KL103) and never refuses the mod; KL214 (info)
+says the mod's own `version` has no entry. Older Kilns ignore the key (no `apiVersion` change). `ModInfo.Changelog` reads
+the notes in code. Kiln.Sdk has no property for it: write it in your own `kiln.mod.json`.
 `writes`: Kiln.Sdk adds the types your code passes to `World.Write` / `World.Update`; list by hand what `WriteField` and
 `WriteAt` name as a string. Read when the server starts (a hot-loaded change counts from the next start). A list Kiln
 cannot read loads the mod with a warning and refuses only its tracked writes.
