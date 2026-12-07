@@ -69,7 +69,12 @@ for f in ('map.close', 'map.tabs', 'map.open', 'map.center', 'map.zoom'):
 # the hover read (map-hover.json, ge-map-bits, 0.2.0-dev.32.12) reads the names map.hover gates
 hover = parts['map-hover.json']['features']['map.hover']
 ctl_gated |= set(hover['symbols']) | set(hover['constants'])
-check(used and used <= gated | clip_gated | ctl_gated, f'ui_map.cpp reads only gated names ({sorted(used)})')
+# the one name no feature gates: the node's parent pointer, read when sigdb has it (review-map-layers-draw; no build has it yet,
+# so the layers clip to the window), absent today
+optional = {'ui/node.parent'}
+check(used and used - optional <= gated | clip_gated | ctl_gated, f'ui_map.cpp reads only gated names ({sorted(used)})')
+check(optional <= used and not (optional & (gated | clip_gated | ctl_gated)),
+      'ui/node.parent is read as an optional constant, gated by no feature')
 check({'ui/MapCenteringOpen', 'map/centering.scope'} <= clip_gated and not ({'ui/MapCenteringOpen', 'map/centering.scope'} & gated),
       'the clip mid and its stack offset are gated by map.view.clip alone')
 check('map.view' in (root / 'native/core/src/services/ui_values.cpp').read_text(), 'map.view is the row of kListMap')
