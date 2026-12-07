@@ -908,6 +908,91 @@ fn every_rule_is_documented() {
     assert!(missing.is_empty(), "lint.md lacks: {missing:?}");
 }
 
+/// KL801 (kiln#205): a Kiln.Sdk project (a NuGet SDK, restored) whose nearest nuget.config could let Kiln's packages come from
+/// nuget.org is a warning on its project file; the config the templates write is fine; a nuget.config above the project counts.
+#[test]
+fn kl801_follows_the_nearest_nuget_config() {
+    let mapped = std::fs::read_to_string(repo().join("templates/kiln-mod/nuget.config")).unwrap();
+    let project = |name: &str| {
+        let root = tmp(name);
+        let dir = root.join("repo/MyMod");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MyMod.csproj"), r#"<Project Sdk="Kiln.Sdk/0.2.0-dev.32.28"><PropertyGroup><KilnModId>my-mod</KilnModId></PropertyGroup></Project>"#).unwrap();
+        (root, dir)
+    };
+    let kl801 = |dir: &Path, o: &LintOptions| -> Vec<(String, Severity, String)> {
+        run(&[dir.to_path_buf()], o).diagnostics.into_iter().filter(|d| d.code == "KL801").map(|d| (d.file, d.severity, d.message)).collect()
+    };
+    // no nuget.config in the project (and, where this run can tell, none above it)
+    let (root, dir) = project("kl801-missing");
+    if lint::nuget::nearest_config(&dir).is_none() {
+        let f = kl801(&dir, &opts());
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].1, Severity::Warning);
+        assert!(f[0].0.ends_with("MyMod.csproj") && f[0].2.contains("no nuget.config") && f[0].2.contains("mdk.html#package-sources"), "{f:?}");
+        let d = run(&[dir.clone()], &opts()).diagnostics.into_iter().find(|d| d.code == "KL801").unwrap();
+        assert_eq!(d.rule, "nuget-source-mapping");
+        assert_eq!(d.docs.as_deref(), Some("docs/kiln/modding/lint.md#kl801-nuget-source-mapping"));
+    }
+    // the config the templates write: nothing
+    std::fs::write(dir.join("nuget.config"), &mapped).unwrap();
+    assert!(kl801(&dir, &opts()).is_empty());
+    // without <clear />
+    std::fs::write(dir.join("nuget.config"), mapped.replace("    <clear />\n", "")).unwrap();
+    let f = kl801(&dir, &opts());
+    assert!(f.len() == 1 && f[0].2.contains("has no `<clear />`"), "{f:?}");
+    // without the mapping
+    std::fs::write(dir.join("nuget.config"), mapped.split("  <packageSourceMapping>").next().unwrap().to_string() + "</configuration>\n").unwrap();
+    let f = kl801(&dir, &opts());
+    assert!(f.len() == 1 && f[0].2.contains("no `<packageSourceMapping>`"), "{f:?}");
+    // turned off by code or by name
+    assert!(kl801(&dir, &LintOptions { rules_off: vec!["KL801".into()], ..opts() }).is_empty());
+    assert!(kl801(&dir, &LintOptions { rules_off: vec!["nuget-source-mapping".into()], ..opts() }).is_empty());
+    // a config in a folder above the project counts, until a nearer one says otherwise
+    std::fs::remove_file(dir.join("nuget.config")).unwrap();
+    std::fs::write(root.join("repo/nuget.config"), &mapped).unwrap();
+    assert!(kl801(&dir, &opts()).is_empty());
+    std::fs::write(dir.join("nuget.config"), mapped.replace("    <clear />\n", "")).unwrap();
+    assert_eq!(kl801(&dir, &opts()).len(), 1);
+    // a project that imports the SDK from a Kiln checkout restores nothing of Kiln's: not a Kiln.Sdk project here, no finding
+    let imported = root.join("repo/Sample");
+    std::fs::create_dir_all(&imported).unwrap();
+    std::fs::write(imported.join("Sample.csproj"), r#"<Project><Import Project="../../managed/Kiln.Sdk/Sdk/Sdk.props" /></Project>"#).unwrap();
+    std::fs::write(imported.join("kiln.mod.json"), r#"{"id":"sample","name":"Sample","version":"1.0.0","apiVersion":"0.2.0"}"#).unwrap();
+    assert!(kl801(&imported, &opts()).is_empty());
+}
+
+/// Every template that restores Kiln packages writes a nuget.config the linter accepts (KL801), and its template.json does not
+/// leave the file out when no feed is given: the placeholder feed is written instead, and a restore fails (kiln#205).
+#[test]
+fn every_template_writes_a_nuget_config_that_maps_kiln_to_a_folder() {
+    let mut seen = 0;
+    for e in std::fs::read_dir(repo().join("templates")).unwrap().flatten() {
+        let dir = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("kiln-") || !dir.join(".template.config/template.json").is_file() {
+            continue;
+        }
+        let uses_packages = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|f| f.path().extension().is_some_and(|x| x == "csproj"))
+            .any(|f| lint::nuget::references_kiln_packages(&std::fs::read_to_string(f.path()).unwrap()));
+        if !uses_packages {
+            continue;
+        }
+        seen += 1;
+        let cfg = dir.join("nuget.config");
+        assert!(cfg.is_file(), "templates/{name}: a template that restores Kiln packages has a nuget.config");
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert_eq!(lint::nuget::evaluate(&text), None, "templates/{name}/nuget.config: {:?}", lint::nuget::evaluate(&text));
+        assert!(text.contains("<!--#if (hasFeed)-->") && text.contains("PUT-THE-KILN-MDK-NUGET-FOLDER-HERE"), "templates/{name}: no placeholder for a missing feed");
+        let tj = std::fs::read_to_string(dir.join(".template.config/template.json")).unwrap();
+        assert!(!tj.contains("\"nuget.config\""), "templates/{name}: template.json leaves nuget.config out");
+    }
+    assert!(seen >= 30, "{seen} templates that restore Kiln packages");
+}
+
 /// A very long value is checked whole: the shipped kiln-publish tag pattern on 100,000 characters once aborted the
 /// process (a stack overflow). Such a tag cannot have the form (at most 137 characters), so it is KL106, said once.
 #[test]

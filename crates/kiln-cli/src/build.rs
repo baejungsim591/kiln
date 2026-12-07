@@ -76,8 +76,27 @@ fn config_args(c: &Option<String>) -> Vec<String> {
     c.iter().flat_map(|c| ["-c".to_string(), c.clone()]).collect()
 }
 
+/// KL801 (docs/kiln/modding/lint.md): the project restores Kiln packages (Kiln.Sdk, Kiln.Api, Kiln.TestKit), and its nearest
+/// nuget.config is missing, has no `<clear />`, or does not send `Kiln.*` to a local folder only. A warning, never a stop:
+/// the build runs as before. Printed to stderr, so `--json` keeps stdout as one document.
+fn nuget_warning(p: &Project) -> Option<String> {
+    nuget_warning_in(p, None)
+}
+
+/// [`nuget_warning`], looking for the nuget.config no higher than `stop` (tests).
+fn nuget_warning_in(p: &Project, stop: Option<&Path>) -> Option<String> {
+    if p.kind != Kind::Dotnet || !std::fs::read_to_string(&p.path).is_ok_and(|t| kiln_manage::lint::nuget::references_kiln_packages(&t)) {
+        return None;
+    }
+    Some(kiln_manage::lint::nuget::check_in(&p.dir, stop)?.message())
+}
+
 pub fn build(a: BuildArgs, json: bool) -> Result<i32> {
     let p = Project::find(a.project.as_deref())?;
+    let warning = nuget_warning(&p);
+    if let Some(w) = &warning {
+        eprintln!("kiln: warning KL801: {w}");
+    }
     if !a.no_cook {
         cook_project(&p, false, false, None, json, true)?;
     }
@@ -90,7 +109,11 @@ pub fn build(a: BuildArgs, json: bool) -> Result<i32> {
         Kind::Native => native_build(&p, a.config.as_deref(), None, &a.extra, json)?,
     };
     if json {
-        out::print_json(&json!({"ok": ok, "project": p.path, "kind": kind_name(p.kind)}));
+        let mut doc = json!({"ok": ok, "project": p.path, "kind": kind_name(p.kind)});
+        if let Some(w) = warning {
+            doc["warnings"] = json!([{"code": "KL801", "rule": "nuget-source-mapping", "message": w}]);
+        }
+        out::print_json(&doc);
     }
     Ok(if ok { 0 } else { 1 })
 }
@@ -382,6 +405,94 @@ fn write_sound_blocks(p: &Project, json: bool, check: bool, auto: bool) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MAPPED: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="kiln-local" value="/opt/kiln/mdk/nuget" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="kiln-local"><package pattern="Kiln.*" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+"#;
+
+    /// A scratch folder with `repo/mods/MyMod/MyMod.csproj` (Kiln.Sdk, or `csproj`), and the project made from it.
+    fn nuget_case(name: &str, csproj: &str) -> (PathBuf, Project) {
+        let root = std::env::temp_dir().join(format!("kiln-nuget-warning-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("repo/mods/MyMod");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("MyMod.csproj");
+        std::fs::write(&path, csproj).unwrap();
+        (root, Project { kind: Kind::Dotnet, path, dir })
+    }
+
+    const KILN_SDK_PROJECT: &str = r#"<Project Sdk="Kiln.Sdk/0.2.0-dev.32.28"><PropertyGroup><KilnModId>my-mod</KilnModId></PropertyGroup></Project>"#;
+
+    /// kiln#205: `kiln build` warns (never stops) when the project's nuget.config would let Kiln's packages come from nuget.org.
+    #[test]
+    fn build_warns_when_the_nuget_config_is_missing() {
+        let (root, p) = nuget_case("missing", KILN_SDK_PROJECT);
+        let w = nuget_warning_in(&p, Some(&root)).expect("a warning");
+        assert!(w.contains("no nuget.config") && w.contains("`<clear />`") && w.contains("`Kiln.*`") && w.contains("frostdev.io/kiln/api/modding/mdk.html#package-sources"), "{w}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_warns_when_the_nuget_config_has_no_clear() {
+        let (root, p) = nuget_case("noclear", KILN_SDK_PROJECT);
+        std::fs::write(p.dir.join("nuget.config"), MAPPED.replace("    <clear />\n", "")).unwrap();
+        let w = nuget_warning_in(&p, Some(&root)).expect("a warning");
+        assert!(w.contains("has no `<clear />`") && w.contains("MyMod/nuget.config"), "{w}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_warns_when_the_nuget_config_does_not_map_kiln_to_a_folder() {
+        let (root, p) = nuget_case("nomapping", KILN_SDK_PROJECT);
+        let no_mapping = MAPPED.split("  <packageSourceMapping>").next().unwrap().to_string() + "</configuration>\n";
+        std::fs::write(p.dir.join("nuget.config"), no_mapping).unwrap();
+        let w = nuget_warning_in(&p, Some(&root)).expect("a warning");
+        assert!(w.contains("no `<packageSourceMapping>`"), "{w}");
+        // Kiln.* to nuget.org as well: not a folder only
+        std::fs::write(p.dir.join("nuget.config"), MAPPED.replace(r#"<package pattern="*" />"#, r#"<package pattern="*" /><package pattern="Kiln.*" />"#)).unwrap();
+        let w = nuget_warning_in(&p, Some(&root)).expect("a warning");
+        assert!(w.contains("does not send Kiln.Sdk to a local folder only") && w.contains("it goes to nuget.org"), "{w}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_does_not_warn_when_kiln_is_mapped_to_a_folder() {
+        let (root, p) = nuget_case("mapped", KILN_SDK_PROJECT);
+        std::fs::write(p.dir.join("nuget.config"), MAPPED).unwrap();
+        assert_eq!(nuget_warning_in(&p, Some(&root)), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_finds_the_nuget_config_in_a_parent_folder() {
+        let (root, p) = nuget_case("parent", KILN_SDK_PROJECT);
+        std::fs::write(root.join("repo/nuget.config"), MAPPED).unwrap();
+        assert_eq!(nuget_warning_in(&p, Some(&root)), None);
+        // the nearest one is the one that counts
+        std::fs::write(p.dir.join("nuget.config"), MAPPED.replace("    <clear />\n", "")).unwrap();
+        assert!(nuget_warning_in(&p, Some(&root)).is_some_and(|w| w.contains("has no `<clear />`")));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_says_nothing_about_a_project_that_restores_no_kiln_package() {
+        let (root, mut p) = nuget_case("plain", r#"<Project><Import Project="../../../managed/Kiln.Sdk/Sdk/Sdk.props" /></Project>"#);
+        assert_eq!(nuget_warning_in(&p, Some(&root)), None, "a repository sample imports the SDK from the checkout");
+        std::fs::write(&p.path, KILN_SDK_PROJECT).unwrap();
+        p.kind = Kind::Native;
+        assert_eq!(nuget_warning_in(&p, Some(&root)), None, "a native mod restores nothing");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn deploy_accepts_package_opt_in() {

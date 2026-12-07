@@ -203,6 +203,16 @@ pub fn run(a: NewArgs, json: bool) -> Result<i32> {
         return Err(CliError::new("template_failed", format!("dotnet new {} failed", t.id)).into());
     }
     let dir = std::path::absolute(&dir).unwrap_or(dir);
+    if feed.is_none() && dir.join("nuget.config").is_file() {
+        out::say(
+            json,
+            format!(
+                "note: no MDK feed is known, so {} points `kiln-local` at a placeholder and a build cannot restore Kiln.Sdk yet: put the folder that holds \
+                 Kiln.Sdk.<version>.nupkg in that file (or make the project again with --feed <folder>). Kiln's packages are never taken from nuget.org.",
+                dir.join("nuget.config").display()
+            ),
+        );
+    }
     let project = std::fs::read_dir(&dir)
         .ok()
         .and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "csproj")));
@@ -222,20 +232,31 @@ fn missing_template(s: &str) -> bool {
         || s.contains("is not a valid template")
 }
 
+/// The Kiln.Templates package of the MDK feed, as the file `dotnet new install` is given: the feed's own `.nupkg`, never the
+/// package name. Installing by name (an id plus the feed as an extra source) also asks nuget.org and the user's other sources,
+/// and Kiln's packages are not published there: whoever published one under that name would get its templates installed
+/// (kiln#205). A feed without the file is an error that says so, not a fallback to the name.
+fn templates_package(feed: &Path) -> Result<(PathBuf, String), CliError> {
+    tools::feed_package(feed, "Kiln.Templates").ok_or_else(|| {
+        CliError::new(
+            "not_found",
+            format!(
+                "no Kiln.Templates package in the MDK feed {}: Kiln installs its templates from that file (Kiln.Templates.<version>.nupkg), \
+                 never by name from nuget.org, where Kiln's packages are not published. Point --feed (or KILN_FEED) at the folder that holds it",
+                feed.display()
+            ),
+        )
+    })
+}
+
 fn install_templates(feed: Option<&Path>, hive: &[String], json: bool) -> Result<()> {
     let Some(feed) = feed else {
         return Err(CliError::new("not_found", "Kiln.Templates is not installed and no MDK feed is known (--feed, KILN_FEED)").into());
     };
-    let found = tools::feed_package(feed, "Kiln.Templates");
-    let v = found.as_ref().map_or(tools::sdk_version(), |(_, v)| v.as_str());
-    out::say(json, format!("installing Kiln.Templates {v} from {}", feed.display()));
+    let (nupkg, v) = templates_package(feed)?;
+    out::say(json, format!("installing Kiln.Templates {v} from {}", nupkg.display()));
     let mut cmd = Command::new("dotnet");
-    cmd.arg("new").arg("install");
-    if let Some((nupkg, _)) = &found {
-        cmd.arg(nupkg);
-    } else {
-        cmd.arg(format!("Kiln.Templates::{v}")).arg("--add-source").arg(feed);
-    }
+    cmd.arg("new").arg("install").arg(&nupkg);
     cmd.args(hive);
     let s = tools::run_passthrough(&mut cmd, json)?;
     if !s.success() {
@@ -293,5 +314,32 @@ mod tests {
         uniq.sort();
         uniq.dedup();
         assert_eq!(uniq.len(), listed.len(), "two templates share a short name");
+    }
+
+    /// `dotnet new install` is given the feed's .nupkg file. A feed without it is an error: never the package name, which
+    /// would also be looked up on nuget.org (kiln#205).
+    #[test]
+    fn templates_install_from_the_feed_file_or_not_at_all() {
+        let dir = std::env::temp_dir().join(format!("kiln-new-feed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let e = templates_package(&dir).unwrap_err();
+        assert_eq!(e.code, "not_found");
+        assert!(e.message.contains("no Kiln.Templates package in the MDK feed") && e.message.contains("never by name from nuget.org"), "{}", e.message);
+        std::fs::write(dir.join(format!("Kiln.Templates.{}.nupkg", tools::sdk_version())), b"x").unwrap();
+        let (file, v) = templates_package(&dir).unwrap();
+        assert!(file.is_file() && file.starts_with(&dir) && file.extension().is_some_and(|x| x == "nupkg"), "{file:?}");
+        assert_eq!(v, tools::sdk_version());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The source of the install is the file: the code never builds a `Kiln.Templates::<version>` argument (a package id).
+    #[test]
+    fn templates_are_never_installed_by_package_id() {
+        let src = include_str!("new.rs");
+        let code = src.split("#[cfg(test)]").next().unwrap();
+        for bad in ["Kiln.Templates::", "--add-source"] {
+            assert!(!code.contains(bad), "new.rs installs the templates by name ({bad}): that also asks nuget.org");
+        }
     }
 }

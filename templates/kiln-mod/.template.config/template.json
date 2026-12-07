@@ -91,12 +91,6 @@
     {
       "modifiers": [
         {
-          "condition": "(!hasFeed)",
-          "exclude": [
-            "nuget.config"
-          ]
-        },
-        {
           "condition": "(!tests)",
           "exclude": [
             "KilnMod1Tests.cs"

@@ -159,6 +159,20 @@ function findFeeds(ctx: Ctx): string[] {
   return out;
 }
 
+/** The newest Kiln.Templates.<version>.nupkg of an MDK feed folder (what `dotnet new install` is given), or undefined. */
+export function templatesPackage(feed: string): string | undefined {
+  let files: string[];
+  try {
+    files = fs.readdirSync(feed).filter((f) => /^kiln\.templates\..*\.nupkg$/i.test(f));
+  } catch {
+    return undefined;
+  }
+  const newest = files
+    .map((f) => ({ f, t: fs.statSync(path.join(feed, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t)[0];
+  return newest ? path.join(feed, newest.f) : undefined;
+}
+
 async function newWithDotnet(ctx: Ctx, servers: Servers, parent: string) {
   const dotnet = ctx.dotnet();
   const listed = await ctx.exec(dotnet, ["new", "list", "kiln-mod"], { timeoutMs: 60_000 });
@@ -177,7 +191,14 @@ async function newWithDotnet(ctx: Ctx, servers: Servers, parent: string) {
     if (!pick) return;
     feed = pick.feed ?? (await vscode.window.showOpenDialog({ canSelectFolders: true, openLabel: "Use this feed" }))?.[0]?.fsPath;
     if (!feed) return;
-    const inst = await ctx.exec(dotnet, ["new", "install", "Kiln.Templates", "--add-source", feed], { timeoutMs: 180_000 });
+    // Install the feed's own .nupkg, never the name "Kiln.Templates": installing by name also asks nuget.org, where Kiln's
+    // packages are not published (kiln#205).
+    const nupkg = templatesPackage(feed);
+    if (!nupkg) {
+      vscode.window.showErrorMessage(`Kiln: no Kiln.Templates package (Kiln.Templates.<version>.nupkg) in ${feed}. Choose the folder that holds it.`);
+      return;
+    }
+    const inst = await ctx.exec(dotnet, ["new", "install", nupkg], { timeoutMs: 180_000 });
     if (inst.code !== 0) {
       vscode.window.showErrorMessage(`Kiln: dotnet new install Kiln.Templates failed: ${(inst.stderr || inst.stdout).trim().slice(-400)}`);
       return;
