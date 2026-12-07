@@ -895,8 +895,8 @@ public static unsafe class ContentSync
         json = WithoutMachineLocal(json, MachineLocal(), out _);
         var eligible = EligibleMods();
         json = WithDefinitions(json, eligible, out var defCount);
-        json = WithItemIndex(json);
         json = WithPrograms(json, out var programCount);
+        json = WithItemIndex(json);  // last: the one part a client can go without, left out when it alone passes maxContentKiB
         var filtered = WithoutBalance(json, out var balanceFields);
         _export = BuildExport(json, st, templates, _export, defCount, programCount, sw);
         _hasBalanceChanges = balanceFields != 0;
@@ -1106,7 +1106,7 @@ public static unsafe class ContentSync
         return doc.ToJsonString();
     }
 
-    private static bool _indexCapLogged;
+    private static bool _indexCapLogged, _indexRoomLogged;
 
     /// <summary>Server (null-item): adds <c>"@kilnItems"</c>, the index of the items this server defines, which a Kiln client lacking one
     /// answers with the null item on the real item's own base and names in its tooltip (<see cref="ItemIndex"/>).</summary>
@@ -1121,9 +1121,30 @@ public static unsafe class ContentSync
             _indexCapLogged = true;
             Log(LogLevel.Warn, $"content sync: the server defines {dropped + ItemIndex.MaxRows} items; the item index lists the first {ItemIndex.MaxRows} (clients show the rest without a name)");
         }
+        var max = (long)SyncSettings.Current.MaxContentKiB * 1024;
+        var result = WithIndexInRoom(json, index, max, out var left);
+        if (left && !_indexRoomLogged)
+        {
+            _indexRoomLogged = true;
+            Log(LogLevel.Warn, $"content sync: the item index would take the document over maxContentKiB ({max / 1024} KiB): it is left out, and clients " +
+                               "show the items they lack without their names (logged once)");
+        }
+        return result;
+    }
+
+    /// <summary>The document with <paramref name="index"/> as <c>"@kilnItems"</c>, unless that takes it over <paramref name="maxBytes"/>
+    /// (UTF-8, the content limit BuildExport checks). The index is the one part a client can go without (its missing items then show
+    /// without their names, on a sword), so it never makes a server's content too big to send where the document alone fits.
+    /// <paramref name="left"/>: the index was left out of a document that fits without it.</summary>
+    internal static string WithIndexInRoom(string json, JsonObject? index, long maxBytes, out bool left)
+    {
+        left = false;
         if (index is null || JsonNode.Parse(json) is not JsonObject doc) return json;
         doc[ItemIndex.Key] = index;
-        return doc.ToJsonString();
+        var with = doc.ToJsonString();
+        if (Encoding.UTF8.GetByteCount(with) <= maxBytes) return with;
+        left = Encoding.UTF8.GetByteCount(json) <= maxBytes;
+        return json;
     }
 
     /// <summary>Server: adds <c>"@programs"</c>, the new Impact programs the document's definitions name (SyncPrograms).</summary>

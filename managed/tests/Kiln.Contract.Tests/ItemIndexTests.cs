@@ -143,4 +143,23 @@ public sealed class ItemIndexTests
         var b = Def("B", "wands", "Chest_Box", id: 6);
         Assert.Equal(Index([a, b])!.ToJsonString(), Index([b, a])!.ToJsonString());  // the content state's hash does not follow the registration order
     }
+
+    [Fact]
+    public void The_index_is_left_out_when_it_alone_would_take_the_document_over_the_content_limit()
+    {
+        var doc = new JsonObject { ["format"] = 1, ["items"] = new JsonObject { ["0x1"] = new JsonObject { ["@name"] = new string('x', 900) } } }.ToJsonString();
+        var index = Index(Enumerable.Range(1, 40).Select(i => Def("Item_" + i, "shaper", "Weapon_Sword", id: (uint)i)))!;
+        var size = System.Text.Encoding.UTF8.GetByteCount(doc);
+        var with = ContentSync.WithIndexInRoom(doc, (JsonObject)index.DeepClone(), 1 << 20, out var left);
+        Assert.False(left);
+        Assert.NotNull(JsonNode.Parse(with)![ItemIndex.Key]);        // room: the index goes with the document
+        var tight = ContentSync.WithIndexInRoom(doc, (JsonObject)index.DeepClone(), size + 100, out left);
+        Assert.True(left);                                           // the document fits alone, so it goes alone (as before null-item)
+        Assert.Equal(doc, tight);
+        var over = ContentSync.WithIndexInRoom(doc, (JsonObject)index.DeepClone(), size - 1, out left);
+        Assert.False(left);                                          // over without the index too: BuildExport says so, as it did
+        Assert.Equal(doc, over);
+        Assert.Equal(doc, ContentSync.WithIndexInRoom(doc, null, 1 << 20, out left));  // no index: the document as it is
+        Assert.False(left);
+    }
 }

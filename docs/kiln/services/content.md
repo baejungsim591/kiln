@@ -925,7 +925,8 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
   The copy is never NULL for an id the hook takes: one that cannot be made (no memory near its source, 8192 copies already) answers the
   null item's own record (another id, but a complete, inert one; kiln.log says so once).
 - **Missing mod items: kinds, texts and the lacking set** (null-item): the server sends, with its definitions, an index of the items it
-  defines (`@kilnItems`: id, mod, display name and the root game item each is built on; at most 20,000 rows; the content sync removes it before
+  defines (`@kilnItems`: id, mod, display name and the root game item each is built on; at most 20,000 rows; left out when it alone would take the document over `maxContentKiB`,
+  so it never stops a server's content from going out; the content sync removes it before
   the document is applied, and a client of an earlier build ignores it). kiln-content builds a copy for such an id on that root game item's own
   record, so a chest piece the client lacks looks like a chest piece (a sword when the index has no row, the root is unknown, or the root is a
   blueprint, a building tool or an NPC: item flags 0x178). Its description names the item and its mod ("Frost Wand from the mod Kiln Shaper (id
