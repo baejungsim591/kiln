@@ -264,8 +264,7 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
 - **A new peer is remapped until it is classified:** a peer that just took a machine (a client that joined, a slot another
   peer took) is remapped from the first Pre that sees it, before Kiln has decided whether it has the Kiln-only items; Kiln
   decides every step. A Kiln client with the content then leaves the set and gets the real ids (the entities it holds are
-  sent again). Before this fix such a peer was sent the real ids until Kiln's next decision, and what was
-  sent then stayed as it was until the entity changed.
+  sent again). A hosted world's own client is never remapped for being new.
 - `Replication.RemapItems(PeerSelector)` hides Kiln-only items from more peers; `Replication.RemapStats()` and the
   sample `mods/samples/ItemFallback` (`/fallback`) show what it did.
 - **Not covered yet:** item ids in the game's other messages (a character's save slice, factories, traders, knowledge),
