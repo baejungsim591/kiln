@@ -722,7 +722,7 @@ entity), whose attributes Kiln has not decoded the source of.
 - a zone that can hit the same target again (its lifetime, re-hit timer and the most hits one target can take are in the
   reason), a spell with damage sites that hit differently, several spawns per cast (Meteor), a cast that also starts other
   entities or impacts, a channelled spell, and a summon, totem or companion: `HitsPerCast`, and with it `ExpectedDamagePerCycle`;
-- the average of a random factor: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range);
+- the average of a random factor with a real spread: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range; a factor whose two ends are equal, like the Fire and Ice Bolts' spread of 0, is no random factor and has a number);
 - a hit category with melee, ranged, tool or skill-shot steps, a computed hit input (a damage, attack modifier or other
   input the program writes as it runs), a visceral hit, a weapon category the game does not list, a damage config with
   healing (the game makes that a healing hit), or items with wood, stone, metal or explosion damage: the hit and the
