@@ -805,7 +805,7 @@ TEST_CASE("lua host: a mod.json saved with a mistake while the game runs pauses 
 }
 
 TEST_CASE("lua host: the settings example in lua.md runs as written") {
-    std::ifstream f(EMF_SOURCE_DIR "/docs/modding/lua.md", std::ios::binary);
+    std::ifstream f(EMF_LUA_GUIDE, std::ios::binary);  // docs/kiln/emf-lua-api.md (EMF's docs/modding/lua.md)
     const std::string doc((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     const size_t at = doc.find("```lua\n-- mod.json: {\"key\": \"toggle_key\"");
     const size_t at_crlf = doc.find("```lua\r\n-- mod.json: {\"key\": \"toggle_key\"");

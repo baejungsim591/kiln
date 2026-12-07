@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # kiln-emf.dll: loads unmodified EMF mods (EMF 0.3.3 to 0.6.22, EmfApi v49) on Kiln. Deployed to <game>/kiln/plugins/.
-# include/emf/emf_api.h is EMF's own header (MIT, EMF contributors; licenses/EMF-LICENSE.txt).
+# include/emf/emf_api.h is EMF's public header, the one copy (MIT, EMF contributors; licenses/EMF-LICENSE.txt).
 kiln_plugin(emf
     src/plugin.cpp
     src/mods.cpp
@@ -56,6 +56,9 @@ kiln_plugin(emf
     src/io.cpp)
 target_include_directories(kiln-emf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include"
                                             "${CMAKE_SOURCE_DIR}/services/players")  # kiln_progression.h
+
+# EMF's Lua host, built from source (lua/CMakeLists.txt): bin/emf-lua/lua.dll + mod.json, against include/emf.
+add_subdirectory(lua)
 
 # The conformance probe (an EMF mod, mods/tests/emf-test/probe): bin/emf-test/emf_probe.dll, for labs only
 # (tools/emf/lab-check.py installs it into <game>/emf/mods/emf_probe/). Built against EMF's header alone.
