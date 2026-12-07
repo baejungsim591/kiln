@@ -86,7 +86,7 @@ what it says.
   that folder's `assets/cooked` at the next start. A package that ships its own `assets/cooked` is not cooked. A
   package's cook must not change the package's files: ship `assets/assets.json`, `assets/cook.json` and
   `blocks/*.materials.json` as your own cook writes them, or that cook fails with a notice and the folder is unpacked
-  again.
+  again (so is a package's folder whose earlier cooked files could not be put back after a failed cook).
   "Cook again" in a mod's menu (the Deck: Y on its row) cooks one mod whenever you want. Details:
   [../launcher/app.md](../launcher/app.md), "Cooking mods".
 - **`kiln cook`**, for an author and a server operator: `kiln cook [mod folder] [--game DIR] [--check] [--force]`
