@@ -15,7 +15,7 @@ Unsubscribe before revoking the owner and unloading native code to drain in-flig
 | Layer | Where |
 |---|---|
 | C# | `managed/services/Kiln.Ui/Render.cs` (`RenderFrameEvent`, `RenderDraw`, `WorldDraw`, `RenderCamera`, `Render`), `RenderDispatch.cs`; outlines: `UiWorldOutline.cs` (`Ui.World`, `WorldOutline`, `OutlineOptions`) |
-| C table | `native/core/abi/services/kiln_render.h` (`kiln.render` v8: drawing and camera, outlines appended in 0.2.0-dev.30.3, game-style text in 0.2.0-dev.32.2, through-walls model shapes (v5) in 0.2.0-dev.32.14, `image_quad` and render textures (v6) in 0.2.0-dev.32.14, world faces (v7) in 0.2.0-dev.32.16, the GPU frame clock (v8) in 0.2.0-dev.32.17), registered by `kiln-ui.dll` |
+| C table | `native/core/abi/services/kiln_render.h` (`kiln.render` v9: drawing and camera, outlines appended in 0.2.0-dev.30.3, game-style text in 0.2.0-dev.32.2, through-walls model shapes (v5) in 0.2.0-dev.32.14, `image_quad` and render textures (v6) in 0.2.0-dev.32.14, world faces (v7) in 0.2.0-dev.32.16, the GPU frame clock (v8) in 0.2.0-dev.32.17, the outline flag `KILN_RENDER_OUTLINE_NO_SHAPES` (v9, no new member) in 0.2.0-dev.32.28), registered by `kiln-ui.dll` |
 | Native | `native/services/ui/render.cpp`, projection `render_math.h`; outlines `outline.cpp`, `outline_core.h` |
 | Camera hook | `sigdb/symbols/client.d/render.json` (feature `render.camera`); RE: [../re/client-render.md](../re/client-render.md#the-camera) |
 | Outline hooks | `sigdb/symbols/client.d/outline.json` (feature `ui.world_outline`); RE: [../re/client-render.md](../re/client-render.md#highlight-groups-outlines) |
@@ -292,7 +292,7 @@ if (_found is { State: OutlineState.Waiting, Reason: OutlineReason.NoModel }) Hu
 | `Priority` | among mods' outlines on the same entity: the highest wins; on a tie, the newest. When more than two colours are in use, the colours of the highest-priority outlines keep the two groups |
 | `Duration` | null (the default): until disposed. Otherwise above zero and at most `uint.MaxValue` ms (`ArgumentOutOfRangeException`) |
 | `ThroughWalls` | (0.2.0-dev.30.5, mod API 0.2.14) also seen through walls: Kiln draws its own screen-space silhouette on its UI layer every frame, projected with the camera world labels use, as a soft halo, a soft fill and an edge in `Color`, breathing with `Pulse`, ending with the outline. Its shape is `Silhouette`'s. Row `ui.world_outline.through_walls` (`Ui.World.ThroughWallsAvailable`); asking while it is off throws `KilnUnavailableException` with that row's reason. Only a `Shown` outline draws a silhouette; suppression and priority follow the normal outline |
-| `Silhouette` | (since 0.2.0-dev.32.13) the through-walls silhouette's shape; no effect without `ThroughWalls`. `SilhouetteShape.Auto` (the default): the hull of the entity's own model, placed, turned and scaled as the game draws it, and the box while that shape is not known (being read, a model Kiln cannot read, or the row `ui.world_outline.mesh` off). `Box`: always the box, about 1.2 m wide and high at the entity's position (the look before 0.2.0-dev.32.13). `Mesh`: only the model's shape, nothing while it is not known; asking for it while `Ui.World.MeshSilhouettesAvailable` is false throws `KilnUnavailableException` with the row's reason |
+| `Silhouette` | (since 0.2.0-dev.32.13) the through-walls silhouette's shape; no effect without `ThroughWalls`. `SilhouetteShape.Auto` (the default): the hull of the entity's own model, placed, turned and scaled as the game draws it, and the box while that shape is not known (being read, a model Kiln cannot read, or the row `ui.world_outline.mesh` off). `Box`: always the box, about 1.2 m wide and high at the entity's position (the look before 0.2.0-dev.32.13); since 0.2.0-dev.32.28 Kiln also tells kiln.render not to read the entity's model for the request (`KILN_RENDER_OUTLINE_NO_SHAPES`, on a kiln.render v9 or later), so a Box silhouette costs no model reads each client step. `Mesh`: only the model's shape, nothing while it is not known; asking for it while `Ui.World.MeshSilhouettesAvailable` is false throws `KilnUnavailableException` with the row's reason |
 | `GlowIntensity` | (since 0.2.0-dev.32.13) how strongly the silhouette glows: its halo, fill and edge at this share of `Color`'s alpha. Above 0 and at most 1 (`ArgumentOutOfRangeException`), default 1. The game's highlight on the model is not changed |
 
 ### States
@@ -357,6 +357,11 @@ var found = Ui.World.Outline(chest, new OutlineOptions
   game-memory read fault switches only mesh silhouettes off (`ui.world_outline.mesh`, reason `faulted`); regular
   outlines and their boxes keep working. The approach follows
   GreeneyeDS' Quick Deposit and Find (MIT), whose "smooth silhouettes" draw the same hull ([CREDITS.md](../../CREDITS.md)).
+  **A Box silhouette skips these reads (since 0.2.0-dev.32.28).** Kiln.Ui sends `KILN_RENDER_OUTLINE_NO_SHAPES` with a
+  through-walls request whose `Silhouette` is `Box` (on a kiln.render v9 or later; an older kiln-core refuses an unknown flag, so
+  it is not sent there, and the request is read as before): kiln.render reads no instance, resource, pose or model for it,
+  `outline_shape` answers `KILN_RENDER_SHAPE_NONE`, and the position for the box is read as for any through-walls request. An
+  entity another live request names with `Auto` or `Mesh` is still read, for that request.
   Not yet seen in a running game client. The silhouette follows the native outline's suppression and winner: only
   `Shown` draws, never `Waiting` or `GameHighlight`. Turning outlines off hides it too. New requests are refused with
   the `ui.world_outline.through_walls` capability's reason when that row is unavailable; existing requests draw no
@@ -378,7 +383,7 @@ Every function works on any thread.
 
 | Function | What |
 |---|---|
-| `outline(owner, entity, opts, out)` | a new request; `opts` is `KilnRenderOutline` (`size`, `rgba` 0xRRGGBBAA, `priority`, `flags` `KILN_RENDER_OUTLINE_PULSE`, `duration_ms` 0 = until removed, `reserved` 0). `KILN_ERR_UNAVAILABLE` (a server, the feature off, the mechanism failed), `KILN_ERR_INVALID_ARGUMENT`, `KILN_ERR_BUFFER_TOO_SMALL` (1024 live requests per owner) |
+| `outline(owner, entity, opts, out)` | a new request; `opts` is `KilnRenderOutline` (`size`, `rgba` 0xRRGGBBAA, `priority`, `flags` `KILN_RENDER_OUTLINE_PULSE`, `_THROUGH_WALLS` (v3 and later) and `_NO_SHAPES` (v9 and later, since 0.2.0-dev.32.28: with `THROUGH_WALLS`, no model shape is read for the request; check `header.version >= 9`, an older core refuses the flag), `duration_ms` 0 = until removed, `reserved` 0). `KILN_ERR_UNAVAILABLE` (a server, the feature off, the mechanism failed), `KILN_ERR_INVALID_ARGUMENT`, `KILN_ERR_BUFFER_TOO_SMALL` (1024 live requests per owner) |
 | `outline_info(handle, out)` | `KilnRenderOutlineInfo`: `state` (`KILN_RENDER_OUTLINE_WAITING`, `_SHOWN`, `_GAME`, `_ENDED`), `reason`, `entity`, `group` (4 or 5, 0 when none), `merged`. Also after the request ended, until the owner's next `outline_clear` |
 | `outline_remove(handle)` | ends one request |
 | `outline_clear(owner)` | ends every request of the owner; call it when your plugin unloads |
