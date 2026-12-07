@@ -754,8 +754,13 @@ fn discord_scheme_registered() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        kiln_manage::hostenv::command("xdg-mime").args(["query", "default", "x-scheme-handler/discord"])
-            .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()
+        // at most 3 seconds (a desktop's mime tools can stall; every Join waits on this): no answer by then is "no"
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(kiln_manage::hostenv::command("xdg-mime").args(["query", "default", "x-scheme-handler/discord"])
+                .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(3)).ok().and_then(Result::ok)
             .filter(|o| o.status.success())
             .is_some_and(|o| kiln_manage::community::open::xdg_handler(&String::from_utf8_lossy(&o.stdout)).is_some())
     }
