@@ -2087,5 +2087,13 @@
       "failed": "Mody z błędem"
     },
     "test_notice": "Wyślij testowe powiadomienie"
+  },
+  "content": {
+    "missing_item": {
+      "name": "Brakujący przedmiot z moda",
+      "description": "Z moda, którego twoja gra nie mogła wczytać. Nic nie przepada: serwer przechowuje prawdziwy przedmiot.",
+      "from": "{item} z moda {mod} (ID {id}). Twoja gra nie mogła go wczytać, więc nie można go tu użyć. Nic nie przepada: serwer przechowuje prawdziwy przedmiot.",
+      "from_unknown": "Z moda, którego twoja gra nie ma (ID {id}). Nie można go tu użyć. Nic nie przepada: serwer przechowuje prawdziwy przedmiot."
+    }
   }
 }

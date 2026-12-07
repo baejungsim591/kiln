@@ -68,6 +68,8 @@ bash "$here/itemtag_test.sh"
 bash "$here/pending_test.sh"
 bash "$here/apply_report_test.sh"
 bash "$here/itemfind_test.sh"
+bash "$here/missing_item_texts_test.sh"  # the "Missing mod item" texts: English against en.json, the 11 locale files, the reader (missing_item_texts.h)
+bash "$here/missing_input_test.sh"  # the attacks released while the held item is one this client lacks (missing_input.h)
 bash "$here/lateref_test.sh"
 bash "$here/shown_self_test.sh"  # the game's shown-item swap: a copy of a building tool shows as itself (shown_self.h)
 bash "$here/droptable_test.sh"

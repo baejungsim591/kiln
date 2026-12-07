@@ -1412,5 +1412,13 @@
       "eml": "Der Startdurchlauf einer EML-Mod (Kiln konnte nicht erkennen, welche)",
       "loader": "Der Startdurchlauf einer {loader}-Mod (Kiln konnte nicht erkennen, welche)"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Fehlender Mod-Gegenstand",
+      "description": "Aus einer Mod, die dein Spiel nicht laden konnte. Nichts geht verloren: Der Server behält den echten Gegenstand.",
+      "from": "{item} aus der Mod {mod} (ID {id}). Dein Spiel konnte ihn nicht laden, deshalb ist er hier nicht nutzbar. Nichts geht verloren: Der Server behält den echten Gegenstand.",
+      "from_unknown": "Aus einer Mod, die dein Spiel nicht hat (ID {id}). Hier nicht nutzbar. Nichts geht verloren: Der Server behält den echten Gegenstand."
+    }
   }
 }

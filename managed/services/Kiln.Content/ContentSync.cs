@@ -106,7 +106,7 @@ public static unsafe class ContentSync
     public const string ChannelVersion = "1";
     internal const ushort Format = 1;
     internal const byte CodecDeflate = 1;
-    private const ushort MsgPart = 0, MsgAck = 1, MsgResend = 2;
+    private const ushort MsgPart = 0, MsgAck = 1, MsgResend = 2, MsgMissing = 3;
     // Compressed bytes per message at most. The server cuts parts to fit one kiln.net frame (its max frame minus the
     // headers), so the state never depends on Kiln.Network's fragmentation; up to PartBytes a client accepts any size.
     internal const int PartBytes = 96 * 1024;
@@ -165,6 +165,44 @@ public static unsafe class ContentSync
             return new ResendMsg(id, parts, missing);
         }
     }
+
+    /// <summary>Client to server (null-item): the item ids this client's game lacks, which it shows as Kiln's "Missing mod item".
+    /// <c>Flags</c>: 1 = Answering (kiln-content answers an unknown id with the null item), 2 = Overflow (more than
+    /// <see cref="MaxMissing"/> ids lack: the list is cut and the server treats the client as one that shows none). <c>Ids</c> are
+    /// sorted and distinct. Only to a server whose WELCOME has <see cref="MissingItemsProperty"/>; an older server has no handler for
+    /// message 3 and ignores it.</summary>
+    internal sealed record MissingItemsMsg(byte Flags, uint StateId, IReadOnlyList<uint> Ids)
+    {
+        internal const int MaxMissing = 2048;
+        internal const byte FlagAnswering = 1, FlagOverflow = 2;
+
+        public void Encode(NetWriter w)
+        {
+            w.Byte(Flags).UInt32(StateId).VarUInt((ulong)Ids.Count);
+            foreach (var id in Ids) w.UInt32(id);
+        }
+
+        public static MissingItemsMsg Decode(ref NetReader r)
+        {
+            var flags = r.Byte();
+            var state = r.UInt32();
+            var n = r.VarUInt();
+            if (n > MaxMissing) throw new NetFormatException($"{n} missing items");
+            var ids = new List<uint>((int)n);
+            for (var i = 0UL; i < n; i++)
+            {
+                var id = r.UInt32();
+                if (ids.Count > 0 && id <= ids[^1]) throw new NetFormatException($"item {id:x8} after {ids[^1]:x8}: not sorted or repeated");
+                ids.Add(id);
+            }
+            return new MissingItemsMsg(flags, state, ids);
+        }
+    }
+
+    /// <summary>Handshake property, value "1" (null-item), on both sides. A server's WELCOME: it takes <see cref="MissingItemsMsg"/>,
+    /// so a client that shows the items it lacks tells it which, and the server stops hiding them from it. A client's HELLO carries it
+    /// too (Kiln's properties go both ways); the server does not read it.</summary>
+    internal const string MissingItemsProperty = "kiln.content.missing-items";
 
     /// <summary>Handshake property, value "1" (since 0.2.0-dev.32.1): a server's WELCOME says it takes <see cref="ResendMsg"/>, so a
     /// client asks it for the parts it lacks; a client's HELLO carries it too (Kiln's properties go both ways).</summary>
@@ -365,11 +403,13 @@ public static unsafe class ContentSync
                 _channel = Network.Channel(ChannelName, ChannelVersion, required: false, maxMessageBytes: PartBytes + 4096)
                     .Register<PartMsg>(MsgPart, static (m, w) => m.Encode(w), static (ref NetReader r) => PartMsg.Decode(ref r), OnPart, NetDirection.ToClient)
                     .Register<AckMsg>(MsgAck, static (m, w) => m.Encode(w), static (ref NetReader r) => AckMsg.Decode(ref r), OnAck, NetDirection.ToServer)
-                    .Register<ResendMsg>(MsgResend, static (m, w) => m.Encode(w), static (ref NetReader r) => ResendMsg.Decode(ref r), OnResend, NetDirection.ToServer);
+                    .Register<ResendMsg>(MsgResend, static (m, w) => m.Encode(w), static (ref NetReader r) => ResendMsg.Decode(ref r), OnResend, NetDirection.ToServer)
+                    .Register<MissingItemsMsg>(MsgMissing, static (m, w) => m.Encode(w), static (ref NetReader r) => MissingItemsMsg.Decode(ref r), MissingItems.OnMissing, NetDirection.ToServer);
                 Network.Disconnected += _ => OnLeave("left the server");
                 Network.ServerReady += _ => { OnLeave(null); EnsureContentAdmission(); };
                 Network.SetHandshakeProperty(HeldAnswerProperty, static () => "1");
                 Network.SetHandshakeProperty(ResendProperty, static () => "1");
+                Network.SetHandshakeProperty(MissingItemsProperty, static () => "1");
                 Network.SetHandshakeProperty(BalanceProperty, BalanceCapability);
                 EnsureContentAdmission();
             }
@@ -413,6 +453,7 @@ public static unsafe class ContentSync
     {
         if (_leavePending) Leave("left the server");
         if (_dirty || tick.Step % 25 == 0) ClientTick();
+        MissingTick();
         // live-balance 4d: a balance change goes out at the next step instead of the 10-second periodic export
         if (BalanceMoved() || tick.Step % 25 == 0) ServerTick(tick.Step);
     }
@@ -427,15 +468,16 @@ public static unsafe class ContentSync
         return _balanceSeen != _balanceExported && Clock() >= _balancePromptAt;
     }
 
-    /// <summary>kiln.internal.registry v5 or v6 when this build's kiln-content.dll publishes it (one of those versions, at least
-    /// its size), else null: without it balance changes keep the periodic export's timing. Looked up at server ticks only.</summary>
+    /// <summary>kiln.internal.registry v5 or later when this build's kiln-content.dll publishes it (v5 of 96 bytes or v6 and later of 104), else null: without it balance changes keep the periodic export's timing. Looked up at server ticks only.</summary>
     private static BalanceRevisionTable* BalanceTable()
     {
         if (_balanceTable != null) return _balanceTable;
         var t = (BalanceRevisionTable*)Backend.Current.Service(BalanceRevisionTable.Name, BalanceRevisionTable.Version5);
+        // v5 of its size, or v6 and later of v6's: the table only grows at its tail (v6 adds export_revision, v7 the missing_*
+        // members: MissingNative), and each later member is read only when its own version and size are there
         if (t != null && t->BalanceRevision != null &&
             ((t->Version == BalanceRevisionTable.Version5 && t->Size >= BalanceRevisionTable.SizeV5) ||
-             (t->Version == BalanceRevisionTable.Version6 && t->Size >= BalanceRevisionTable.SizeV6)))
+             (t->Version >= BalanceRevisionTable.Version6 && t->Size >= BalanceRevisionTable.SizeV6)))
             _balanceTable = t;
         return _balanceTable;
     }
@@ -604,6 +646,7 @@ public static unsafe class ContentSync
         if (balanceDue) _balancePromptAt = Clock().AddSeconds(1);
         EnsureContentAdmission();
         var peers = Network.Peers;
+        MissingItems.Prune(peers);  // what a connection said it lacks ends with the connection
         foreach (var entry in ContentHolds.ToArray())
             if (entry.Value.Ended || !peers.Any(p => p.Id == entry.Key))
             {
@@ -686,6 +729,7 @@ public static unsafe class ContentSync
         Deliveries.Clear();
         BalanceUnsynced.Clear();
         BalanceWarned.Clear();
+        MissingItems.Clear();
     }
 
     /// <summary>The delivery of export <paramref name="e"/> (its state) to this connection, made when there is none. A new
@@ -852,6 +896,7 @@ public static unsafe class ContentSync
         var eligible = EligibleMods();
         json = WithDefinitions(json, eligible, out var defCount);
         json = WithPrograms(json, out var programCount);
+        json = WithItemIndex(json);  // last: the one part a client can go without, left out when it alone passes maxContentKiB
         var filtered = WithoutBalance(json, out var balanceFields);
         _export = BuildExport(json, st, templates, _export, defCount, programCount, sw);
         _hasBalanceChanges = balanceFields != 0;
@@ -1059,6 +1104,47 @@ public static unsafe class ContentSync
         count = arr.Count;
         doc["@definitions"] = arr;
         return doc.ToJsonString();
+    }
+
+    private static bool _indexCapLogged, _indexRoomLogged;
+
+    /// <summary>Server (null-item): adds <c>"@kilnItems"</c>, the index of the items this server defines, which a Kiln client lacking one
+    /// answers with the null item on the real item's own base and names in its tooltip (<see cref="ItemIndex"/>).</summary>
+    private static string WithItemIndex(string json)
+    {
+        if (!NewContent.Available) return json;
+        var index = ItemIndex.Build(NewContent.Definitions(), ItemCatalog.Ships,
+            static name => Items.Lookup(name) is { } i && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase) ? i.Id.Value : null,
+            static id => Kiln.Mods.Get(id)?.Name, out var dropped);
+        if (dropped > 0 && !_indexCapLogged)
+        {
+            _indexCapLogged = true;
+            Log(LogLevel.Warn, $"content sync: the server defines {dropped + ItemIndex.MaxRows} items; the item index lists the first {ItemIndex.MaxRows} (clients show the rest without a name)");
+        }
+        var max = (long)SyncSettings.Current.MaxContentKiB * 1024;
+        var result = WithIndexInRoom(json, index, max, out var left);
+        if (left && !_indexRoomLogged)
+        {
+            _indexRoomLogged = true;
+            Log(LogLevel.Warn, $"content sync: the item index would take the document over maxContentKiB ({max / 1024} KiB): it is left out, and clients " +
+                               "show the items they lack without their names (logged once)");
+        }
+        return result;
+    }
+
+    /// <summary>The document with <paramref name="index"/> as <c>"@kilnItems"</c>, unless that takes it over <paramref name="maxBytes"/>
+    /// (UTF-8, the content limit BuildExport checks). The index is the one part a client can go without (its missing items then show
+    /// without their names, on a sword), so it never makes a server's content too big to send where the document alone fits.
+    /// <paramref name="left"/>: the index was left out of a document that fits without it.</summary>
+    internal static string WithIndexInRoom(string json, JsonObject? index, long maxBytes, out bool left)
+    {
+        left = false;
+        if (index is null || JsonNode.Parse(json) is not JsonObject doc) return json;
+        doc[ItemIndex.Key] = index;
+        var with = doc.ToJsonString();
+        if (Encoding.UTF8.GetByteCount(with) <= maxBytes) return with;
+        left = Encoding.UTF8.GetByteCount(json) <= maxBytes;
+        return json;
     }
 
     /// <summary>Server: adds <c>"@programs"</c>, the new Impact programs the document's definitions name (SyncPrograms).</summary>
@@ -1310,6 +1396,55 @@ public static unsafe class ContentSync
         AnswerWhileWaiting();
     }
 
+    // ---- null-item, client side: the server's item index in, the lacking set out ----
+
+    private static volatile bool _finalAnswerGiven;       // this connection answered a state as applied, failed or refused (not deferred)
+    private static DateTime _missingAt;                    // the next time MissingTick looks (once a second)
+    private static ulong _missingSent = ulong.MaxValue;    // the native state word the last report was made from
+
+    /// <summary>The server's WELCOME says it takes <see cref="MissingItemsMsg"/> (a build with the null item or later).</summary>
+    private static bool ServerTakesMissing => Network.Server is { } server && server.Properties.TryGetValue(MissingItemsProperty, out var v) && v == "1";
+
+    /// <summary>The server's item index (<c>@kilnItems</c>, built by the server's WithItemIndex) out of the document and into kiln-content, which
+    /// builds each missing item's answer on its real kind and names it and its mod in the tooltip. An older kiln-content.dll (no v7
+    /// table) has no use for it; the key is removed in every case, as the other <c>@</c> keys are.</summary>
+    private static void TakeItemIndex(JsonObject server)
+    {
+        if (!server.TryGetPropertyValue(ItemIndex.Key, out var index)) return;
+        server.Remove(ItemIndex.Key);
+        if (index is null || !MissingNative.Available) return;
+        if (!MissingNative.SetIndex(index.ToJsonString())) Log(LogLevel.Warn, "content sync: kiln-content did not take the server's item index; missing items show without their names");
+        MissingNative.Prepare();
+    }
+
+    /// <summary>Tells the server which items this game lacks and shows as "Missing mod item" (client, tick thread, at most once a
+    /// second). Only after this connection's first final content answer: before it, every item the server defines is missing and the
+    /// server would block them all; in that window the server remaps this client as it does a vanilla one. Only to a server that
+    /// takes it, from a kiln-content.dll that has the state (v7), and when the state changed since the last report (a client that does
+    /// not answer says so once). It waits for the native lacking set to be made once (generation above 0).</summary>
+    internal static void MissingTick()
+    {
+        if (!_finalAnswerGiven || (Kiln.Client.IsClient && Kiln.Client.IsHosting)) return;
+        if (Network.Server is not { State: NetPeerState.Ready } || !ServerTakesMissing) return;
+        var now = Clock();
+        if (now < _missingAt) return;
+        _missingAt = now.AddSeconds(1);
+        if (MissingNative.State() is not { } state) return;
+        var answering = (state & MissingNative.Answering) != 0;
+        if (answering) MissingNative.Prepare();  // the set follows the registry and the game's asks: made again each second
+        if (answering && state >> 32 == 0) return;  // not made yet: the next second
+        if (state == _missingSent) return;
+        var ids = answering ? MissingNative.List() : [];
+        uint stateId;
+        lock (Lock) stateId = _lastAnswer?.StateId ?? _appliedState;
+        var flags = (byte)((answering ? MissingItemsMsg.FlagAnswering : 0) | ((state & MissingNative.Overflow) != 0 ? MissingItemsMsg.FlagOverflow : 0));
+        _channel?.SendToServer(new MissingItemsMsg(flags, stateId, ids));
+        _missingSent = state;
+        Log(LogLevel.Info, answering
+            ? $"this game lacks {ids.Length}{((state & MissingNative.Overflow) != 0 ? "+" : "")} of the server's item(s) and shows them as Missing mod item: told the server"
+            : "this game does not answer items it lacks: told the server");
+    }
+
     /// <summary>The server's WELCOME says it takes <see cref="ResendMsg"/> (a 0.2.0-dev.32.1 server or later).</summary>
     private static bool ServerTakesResends => Network.Server is { } server && server.Properties.TryGetValue(ResendProperty, out var v) && v == "1";
 
@@ -1380,6 +1515,14 @@ public static unsafe class ContentSync
     private static void Answer(AckMsg a)
     {
         lock (Lock) _lastAnswer = a;
+        if (a.Result is not (AckDeferred or 2) && !_finalAnswerGiven)
+        {
+            // applied, failed or refused: MissingTick may report, a second from now. By then kiln-content's step (once a second, after
+            // the registry took this answer's definitions) has made the lacking set again: one made before would still count the ids
+            // the join asked for that this content then defined, and the server would refuse them for a moment.
+            _missingAt = Clock().AddSeconds(1);
+            _finalAnswerGiven = true;
+        }
         _channel?.SendToServer(a);
     }
 
@@ -1584,6 +1727,7 @@ public static unsafe class ContentSync
             _appliedGeneration = generation;
             return;
         }
+        TakeItemIndex(server);
         if (server["buffs"] is JsonObject buffs && buffs["add"] is JsonArray { Count: > 0 })
         {
             var reason = BuffRoomRefusal(server, Content.Buffs.GetBudget().Budget,
@@ -1825,6 +1969,9 @@ public static unsafe class ContentSync
             _refusedSizeState = null;
             _lastAnswer = null;
             _answeredAgainAt = DateTime.MinValue;
+            _finalAnswerGiven = false;  // the next connection reports after its own first final answer
+            _missingSent = ulong.MaxValue;
+            _missingAt = default;
         }
         if (Game.IsTickThread) Leave(why);
         else _leavePending = true;

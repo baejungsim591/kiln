@@ -2,8 +2,8 @@
 // Kiln.Replication's item remap (the dossier's chapter 15 §4 M3 "Item-id remap", "What a vanilla peer can safely be
 // sent"; DESIGN "Vanilla safety"; owner decision 2026-11-20: an item without a declared look-alike shows as an empty
 // slot). Kiln runs it by itself on every server and hosted world: while Kiln-only items exist, every peer that lacks them
-// (Peers.LackingContent: vanilla clients, Kiln clients without the server's content) is sent each Kiln-only item id as its
-// look-alike, or 0. The native step (remap.cpp) fails closed; this side builds its table: the item-id sites of every
+// (Peers.RemapByDefault: vanilla clients, and Kiln clients without the server's content that do not show what they lack as
+// "Missing mod item") is sent each Kiln-only item id as its look-alike, or 0. The native step (remap.cpp) fails closed; this side builds its table: the item-id sites of every
 // component that can travel (from the live registry and the game's reflected types), each with its slot's clear (an id
 // that becomes 0 empties its whole slot: the 12-06 client crash), the game's own item ids, and each Kiln-only item's
 // look-alike (its declared ItemDefinition.VanillaLook when that is a game item of the same kind, else none: the item it
@@ -194,7 +194,7 @@ internal static unsafe class ItemRemap
     private static uint[] SelectedPeers()
     {
         List<PeerSelector> selectors;
-        lock (Gate) selectors = [Peers.LackingContent, .. Selectors.Select(s => s.Peers)];
+        lock (Gate) selectors = [Peers.RemapByDefault, .. Selectors.Select(s => s.Peers)];
         var set = new SortedSet<uint>();
         var machines = MachinePeers();
         foreach (var sel in selectors)
@@ -258,6 +258,42 @@ internal static unsafe class ItemRemap
         return _allow;
     }
 
+    // kiln/config/replication.json {"kilnClientsMissingItems": "show" | "hide"} (null-item): "show" (the default) leaves a Kiln client that
+    // reports it shows what it lacks as "Missing mod item" out of the remap (it gets the real ids, and the null item stands for what it
+    // lacks); "hide" covers every Kiln client lacking the content as before, an empty slot for each Kiln item until its content is current.
+    // Read again when the file changes.
+    private static DateTime _showStamp;
+    private static bool _show = true;
+    internal static bool KilnClientsSeeMissingItems()
+    {
+        try
+        {
+            var file = Path.Combine(KilnPaths.Config, "replication.json");
+            var stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
+            if (stamp == _showStamp) return _show;
+            _showStamp = stamp;
+            var was = _show;
+            _show = stamp == DateTime.MinValue ||
+                    System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))?["kilnClientsMissingItems"]?.GetValue<string>() is not "hide";
+            if (_show != was)
+                ReplNetLog.Warn(_show
+                    ? "repl: replication.json kilnClientsMissingItems \"show\" (the default): a Kiln client that reports what it lacks shows it as \"Missing mod item\" and is not remapped"
+                    : "repl: replication.json kilnClientsMissingItems \"hide\": every Kiln client lacking the server's content is remapped, as clients without Kiln are");
+        }
+        catch (Exception e)
+        {
+            ReplNetLog.WarnOnce($"repl: replication.json could not be read ({e.Message}); kilnClientsMissingItems stays \"show\"");
+            _show = true;
+        }
+        return _show;
+    }
+
+    /// <summary>The ids a client without Kiln has: every item of the list that is not a Kiln-only item and not Kiln's null item
+    /// (MissingItem.Id, in every registry and in no list: no game id, so a look-alike is never it and the remap's fail-closed
+    /// path empties its slot).</summary>
+    internal static uint[] GameIds(IEnumerable<ItemInfo> all, ISet<uint> kilnIds) =>
+        all.Select(i => i.Id.Value).Where(id => id != 0 && id != MissingItem.Id && !kilnIds.Contains(id)).Distinct().OrderBy(x => x).ToArray();
+
     private static void RefreshTable(ReplNetNative.Table* t)
     {
         IReadOnlyList<ContentDefinition> defs;
@@ -311,7 +347,7 @@ internal static unsafe class ItemRemap
             return;
         }
         _siteCache = sites;
-        var gameIds = all.Select(i => i.Id.Value).Where(id => id != 0 && !kilnIds.Contains(id)).Distinct().OrderBy(x => x).ToArray();
+        var gameIds = GameIds(all, kilnIds);
         var byId = all.ToDictionary(i => i.Id.Value, i => i);
         var gameSet = new HashSet<uint>(gameIds);
         var map = new List<ReplNetNative.ItemMap>();

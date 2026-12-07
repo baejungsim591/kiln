@@ -166,7 +166,7 @@ constexpr const char* kPhaseNames[PH_COUNT] = {
     "build recipe", "workshop list", "crafted notes", "loot", "drop tables", "flush", "write batch", "near alloc", "apply json",
     "apply packs", "build registries", "drop table hook", "store scan", "is new", "own lists", "asset put", "game register",
     "build bytes", "status", "listing", "export", "texts", "sequence resource",
-    "conflicts", "pack file"};
+    "conflicts", "pack file", "missing items"};
 struct PhaseStat {
     std::atomic<int64_t> us{0}, max_us{0};
     std::atomic<uint64_t> n{0};

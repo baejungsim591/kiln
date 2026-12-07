@@ -182,6 +182,9 @@ struct DropLayout {
 extern DropLayout DL;
 extern std::unordered_map<uint32_t, std::vector<uint8_t>> g_category_guid;  // input category id -> GUID bytes
 
+// Kiln's null item ("Missing mod item", Kiln_Unknown_Item; newcontent.cpp define_null_item): in every world's item registry and in
+// no list, so the registries' snapshot leaves it out too (Content.Items, the game-data items, a pack's or a selector's lookup).
+constexpr uint32_t kNullItemId = 0x851DDCEB;
 // Snapshot of the four registries (tick thread). false + *why when nothing usable.
 bool build_registries(uintptr_t world, std::string* why);
 // The loot rules (one entry) and the random loot tables, from resident resources (kiln.assets) and, for the rules, the loot
@@ -291,7 +294,7 @@ enum Phase : uint8_t {
     PH_DEFINE, PH_DEFINE_LOCKED, PH_GD_DEFINE, PH_GD_REGISTER, PH_GD_FIELDS, PH_GD_AFTER, PH_GD_READY, PH_SYNC, PH_SYNC_ITEMS,
     PH_BUILD_CLONE, PH_KITBASH, PH_WORLD_ITEMS, PH_RESOLVE_ITEM, PH_MAP_PUT, PH_KC_ENTRY, PH_SYNC_RECIPES, PH_BUILD_RECIPE,
     PH_WS_ADD, PH_CRAFTED, PH_LOOT, PH_DROPS, PH_FLUSH, PH_WRITE_BATCH, PH_NEAR_ALLOC, PH_APPLY_JSON, PH_APPLY_PACKS,
-    PH_BUILD_REGISTRIES, PH_DROP_TABLE, PH_STORE_SCAN, PH_IS_NEW, PH_OWN_LISTS, PH_ASSET_PUT, PH_GAME_REGISTER, PH_BUILD_BYTES, PH_STATUS, PH_LISTING, PH_EXPORT, PH_TEXTS, PH_SEQ_RES, PH_CONFLICTS, PH_PACK_FILE, PH_COUNT
+    PH_BUILD_REGISTRIES, PH_DROP_TABLE, PH_STORE_SCAN, PH_IS_NEW, PH_OWN_LISTS, PH_ASSET_PUT, PH_GAME_REGISTER, PH_BUILD_BYTES, PH_STATUS, PH_LISTING, PH_EXPORT, PH_TEXTS, PH_SEQ_RES, PH_CONFLICTS, PH_PACK_FILE, PH_MISSING, PH_COUNT
 };
 class PhaseTimer {
 public:
@@ -681,6 +684,16 @@ uint64_t nc_export_changes();  // progress across real mutations, including chan
 // progress). Change-and-undo stays visible; identical redefinitions do not advance it. The same value while none changed. Content sync's server builds its document again only when it moved. Any
 // thread; takes store_mutex for a moment (O(definitions + clones), no game memory read).
 uint64_t content_export_revision();
+// null-item: kiln.internal.registry v7's four members (newcontent.cpp, "ids this game does not know"), any thread.
+// missing_state: bit 0 = this client answers an unknown item id with the null item, bit 1 = more ids lack than the report holds
+// (2048), bits 32-63 = the lacking set's generation (+1 per change). missing_index_set: the server's "@kilnItems" JSON text
+// (format 1); INVALID_ARGUMENT for text that is no such document. missing_prepare_ask: asks the client world's Pre to bring the
+// lacking set and the copies up to date (at most once a second). missing_list_ids: the lacking set, sorted; BUFFER_TOO_SMALL
+// when it holds more than cap ids (*count says how many).
+uint64_t missing_state();
+KilnResult missing_index_set(const char* json, size_t len);
+KilnResult missing_prepare_ask();
+KilnResult missing_list_ids(uint32_t* ids, uint32_t cap, uint32_t* count);
 bool nc_is_new(uint32_t kind, uint32_t id);
 void nc_drops_table(const Entry& table);           // a drop table seen for the first time (store_mutex held)        // a definition's entry (kitbash refs allowed without opt-in)
 bool nc_icon_alias(const uint8_t from[16], const uint8_t to[16]);  // false without the UI texture hook

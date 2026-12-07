@@ -14,6 +14,9 @@
     <InternalsVisibleTo Include="Kiln.Blocks" />
     <!-- the voxel material labels and game texts (ContentVoxelMaterials.cs) wait for the game's item list (GameItemTexts.Ready) -->
     <InternalsVisibleTo Include="Kiln.Content" />
+    <!-- the item remap does not count the null item (MissingItem.Id) a game item -->
+    <InternalsVisibleTo Include="Kiln.Replication" />
+    <InternalsVisibleTo Include="Kiln.Replication.Tests" />
     <InternalsVisibleTo Include="Kiln.Blocks.Tests" />
     <!-- Equip (EquipResult from a native result, the slot mapping, the capability verdict): pure parts tested offline. -->
     <InternalsVisibleTo Include="Kiln.Items.Tests" />

@@ -1410,5 +1410,13 @@
       "eml": "Le passage au démarrage d'un mod EML (Kiln n'a pas pu savoir lequel)",
       "loader": "Le passage au démarrage d'un mod {loader} (Kiln n'a pas pu savoir lequel)"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Objet de mod manquant",
+      "description": "Provient d'un mod que votre jeu n'a pas pu charger. Rien n'est perdu : le serveur conserve le véritable objet.",
+      "from": "{item} du mod {mod} (ID {id}). Votre jeu n'a pas pu le charger, il est donc inutilisable ici. Rien n'est perdu : le serveur conserve le véritable objet.",
+      "from_unknown": "Provient d'un mod que votre jeu n'a pas (ID {id}). Inutilisable ici. Rien n'est perdu : le serveur conserve le véritable objet."
+    }
   }
 }

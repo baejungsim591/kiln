@@ -502,6 +502,13 @@ Not every miss is a mod's item **[rt]**: the game's data has 4268 keen::ItemInfo
 `Armor_Tint_TEST` (`0db73baa-80e3-45a2-b8ce-36470aead35e`). Without Kiln that lookup gets NULL and the game goes on, so
 kiln.content answers only ids that are no ItemInfo of the game's data (`resource_list` of `keen::ItemInfo`, item id = FNV-1a of the GUID).
 
+Since null-item the answer is a copy of Kiln's null item on the real item's own base (docs/kiln/services/content.md, "Missing mod items:
+kinds, texts and the lacking set"), and the server no longer remaps a Kiln client that reports it shows what it lacks (no version number:
+the release stamp adds it). The unchecked read above needs a non-NULL record; the copy is a complete game record (the id, the null item's
+GUID, name tag and perks laid over a game record of the item's own kind), and a client that cannot make one gets the null item's own
+record, never NULL. What the armour step then does with an item entity that has a level and perks while the record has none is not
+known: **[rt]** only on the host test (`itemfind-test`); the 5:58 PM scenario (a hotbar item with a level and a perk) is a real-client check.
+
 ### A client without Kiln **[dump] [log]**
 Vanilla client (play-once), a character with the Epic Glacier equipped, a lab: `exe+3834a4` reading 0x658, `rdi` = 0x658, the stack through `0x387d42`, `0x9af2e3`, `0xa2c87f`, `0xa011be`,
 id 0x723a87fa in `xmm0`. No kiln.content there to answer the miss, so the "not run" row above is now run. Its neighbours in that session crashed earlier, on a template the client lacks

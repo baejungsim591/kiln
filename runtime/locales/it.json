@@ -2039,5 +2039,13 @@
       "upscale_why": "{upscaler} non è in funzione: {why}",
       "upscale_restart": "Riavvia il gioco per usare {upscaler}"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Oggetto mod mancante",
+      "description": "Da una mod che il tuo gioco non è riuscito a caricare. Non si perde nulla: il server conserva l'oggetto vero.",
+      "from": "{item} dalla mod {mod} (ID {id}). Il tuo gioco non è riuscito a caricarlo, quindi qui non si può usare. Non si perde nulla: il server conserva l'oggetto vero.",
+      "from_unknown": "Da una mod che il tuo gioco non ha (ID {id}). Qui non si può usare. Non si perde nulla: il server conserva l'oggetto vero."
+    }
   }
 }

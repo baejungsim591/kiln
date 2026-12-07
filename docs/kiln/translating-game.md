@@ -17,7 +17,12 @@ Everything Kiln itself shows a player in the game, since 0.2.0-dev.29.16:
 - Kiln's toasts and HUD lines (a server's refusal, a fault, an ability's cooldown, Gem Forge, creative mode), the entries Kiln
   adds to the game's pause menu (Creative, Item details) and the descriptions of Kiln's own keys on the Keys page;
 - what kiln-ui.dll draws itself: the **Mods** entry in the game's main and pause menus, Kiln's line in the main menu's footer
-  ("Kiln 0.2.0 - 12 Mods Loaded") and the window shown when the managed host is not running.
+  ("Kiln 0.2.0 - 12 Mods Loaded") and the window shown when the managed host is not running;
+- the item **Missing mod item** (the `content.missing_item` keys: `name`, `description`, `from`, `from_unknown`): what a slot shows
+  for an item whose mod your game does not have or could not load. It is an item text, so it follows the **game's** language
+  (not Kiln's setting), and kiln-content reads it from the same locale files. `from` has `{item}`, `{mod}` and `{id}` (the
+  item's name, its mod's name and its id as `0x…`), `from_unknown` has `{id}`; keep them as written. A text a file lacks is
+  English's, and a file for `zh-TW` or `pt-PT` alone serves its main language's other regions (`zh`, `pt`) when no file has that key.
 
 **Stays as it is**, on purpose:
 - **Mods' texts**: a mod's names, settings, windows, toasts, status lines and menu entries are its own (a mod translates
@@ -188,5 +193,6 @@ reads the game's UI font, and merges it into the overlay's fonts after their Lat
   A key built at run time starts with a literal prefix that ends in a dot (`KilnText.T("catalog.about." + kind)`).
 - **The check** (`managed/tests/Kiln.Ui.Tests/KilnTextKeysTests.cs`): every literal key of a `KilnText.T` / `KilnText.Plural`
   call in `managed/services`, `managed/Kiln.Testing` and `managed/Kiln.Api`, and every `"native.…"` key in
-  `native/services/ui`, is in en.json; a call fills exactly the placeholders its English text has; every en.json key is used;
+  `native/services/ui` and `native/services/content/missing_item_texts.h` (the `content.missing_item` keys), is in en.json; a call fills
+  exactly the placeholders its English text has; every en.json key is used;
   no key twice; the built-in English is the file; a translation's keys and placeholders are English's.

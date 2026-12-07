@@ -84,7 +84,7 @@ internal sealed unsafe class RegistryNative(IHostServices host)
             var t = (KilnRegistryHostApi*)(_internal != 0 ? _internal
                 : _internal = host.Service(KilnRegistryHostApi.Name, KilnRegistryHostApi.Version2));
             // Kiln-internal, not a public additive ABI: an unknown version cannot supply runtime pass callbacks either.
-            return t != null && t->Version >= KilnRegistryHostApi.Version2 && t->Version <= KilnRegistryHostApi.Version6 ? t : null;
+            return t != null && t->Version >= KilnRegistryHostApi.Version2 && t->Version <= KilnRegistryHostApi.Version7 ? t : null;
         }
     }
     internal bool Available => Stage != null && Stage->Size >= 88 && Stage->Version >= 1 && Stage->Status != null &&

@@ -84,6 +84,7 @@ internal static unsafe class ItemCatalog
                 ItemsNative.ItemInfo n = default;
                 n.Size = (uint)sizeof(ItemsNative.ItemInfo);
                 if (t->ItemAt(i, &n) != ItemsNative.Ok) continue;
+                if (n.Id == MissingItem.Id) continue;  // Kiln's null item is in every registry and in no list
                 list.Add(Convert(in n, shipped));
             }
             if (rows is not null && rows.Any("items")) list = WithRegistry(list, rows);

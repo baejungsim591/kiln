@@ -83,6 +83,34 @@ public static class Peers
     /// client shares the server's content and never lacks it.</summary>
     public static PeerSelector LackingContent { get; } = new("peers lacking the server's content", static p => !p.Local && !HasContent(p));
 
+    /// <summary>The peers the item remap covers when no mod's selector says otherwise (null-item): <see cref="LackingContent"/> except a Kiln
+    /// client that told the server it shows what it lacks as "Missing mod item" (kiln:content message 3). That client gets the real
+    /// ids; the item it lacks shows as the null item there, and the server blocks what it could do with one. A Kiln client that did not
+    /// report (an older build, a game that answers no unknown ids, one that lacks too many) is covered as <see cref="LackingContent"/>
+    /// covers it, and so is every Kiln client when replication.json says <c>"kilnClientsMissingItems": "hide"</c>.</summary>
+    internal static PeerSelector RemapByDefault { get; } = new("peers the item remap covers by default",
+        static p => !p.Local && !HasContent(p) && !(p.Kiln && RemapExempt(p.Peer!)));
+
+    // the report first: the valve reads replication.json's time stamp, which this selector (evaluated every step) only needs for a
+    // client that reported
+    private static bool RemapExempt(NetPeer p) => ShowsMissing(p) && ItemRemap.KilnClientsSeeMissingItems();
+
+    /// <summary>The client reported that it shows the items it lacks as the null item (Kiln.Content's report): replaced by tests.</summary>
+    internal static Func<NetPeer, bool> ShowsMissing = static p =>
+    {
+        try
+        {
+            return Shows(p);
+        }
+        catch (Exception e) when (e is TypeLoadException or FileNotFoundException or TypeInitializationException)
+        {
+            return false;  // no Kiln.Content: no report either
+        }
+    };
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool Shows(NetPeer p) => MissingItems.ShowsMissingItems(p);
+
     /// <summary>Peers that have <paramref name="extension"/>: Kiln clients whose handshake advertised the same name,
     /// version, size and layout (<see cref="ReplicatedExtension.IsAvailableFor"/>), and a hosted world's own client
     /// while the extension is registered.</summary>

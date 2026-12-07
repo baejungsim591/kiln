@@ -223,6 +223,7 @@ bool build_registries(uintptr_t world, std::string* why) {
     I.entries.clear(), I.by_id.clear(), I.by_name.clear(), I.by_lower.clear(), I.by_addr.clear();
     uint32_t bad = 0;
     for (size_t k = 0; k < keys.size(); ++k) {
+        if (keys[k] == kNullItemId) continue;  // Kiln's null item: in the world's registry (a server's too), in no list
         Entry e;
         e.id = keys[k];
         e.addr = static_cast<uintptr_t>(vals[k]);

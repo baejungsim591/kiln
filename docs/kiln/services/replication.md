@@ -248,7 +248,8 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
 - A vanilla client never gets a frame on Kiln's channel (kiln.net) and never an entity of a Kiln-only template (kiln.net's
   withholding).
 - **Kiln-only item ids:** Kiln runs the item remap by itself on every server and hosted world while Kiln-only items exist.
-  To every peer in `Peers.LackingContent` each Kiln-only item id in a component's item fields (inventories, item states,
+  To every peer the remap covers by default (`Peers.LackingContent`, except a Kiln client that reports it shows what it lacks as
+  "Missing mod item": below) each Kiln-only item id in a component's item fields (inventories, item states,
   equipment, pickups: every `keen::ItemId` field of a component that can travel, found from the game's reflected types)
   becomes the item's look-alike (`ItemDefinition.VanillaLook`, `ItemBlock.VanillaLook`, JSON `"vanillaLook"`: a game item
   of the same kind) or 0, an empty slot (owner decision 2026-11-20: no declared look-alike = an empty slot; the item it
@@ -257,6 +258,22 @@ Players without Kiln (and Kiln players without a mod's content) must never be se
   reads a really empty slot. Before, the slot kept its count and item entity, and a game client that selected such a
   slot could crash (a hotbar item with a level and a perk: the game's armour step read the perks of an item it could not
   find). A look-alike keeps the slot as it is.
+- **A Kiln client that shows what it lacks is not remapped** (null-item). Such a client answers an item id it lacks with Kiln's null
+  item, "Missing mod item": the real item's own kind (a chest piece is a chest piece, a bow a bow), no perks, a tooltip that names the
+  item and its mod. It tells the server which ids those are (`kiln:content` message 3, handshake property
+  `kiln.content.missing-items`), once its first content answer is in, and the server then sends it the real ids: one item that fails
+  on that client no longer empties every Kiln item there. The server blocks what such a client could do with one (use, attack, drop,
+  equip, craft, put it in a station: `MissingItemsGate`, [gameplay.md](gameplay.md)); moving it within the bag, to and from chests,
+  unequipping and holding it stay allowed, and the item is never lost. `Peers.RemapByDefault` is what the remap covers:
+  `LackingContent` minus those clients. **`Peers.LackingContent` itself is unchanged** ("lacks the server's content"): a mod's own
+  rules may still use it, and `RemapItems(Peers.LackingContent)` hides the items from a Kiln client that shows them too.
+  A Kiln client that did not report is covered as before: a vanilla client, a client of an earlier build, a game that answers no
+  unknown ids (`no-unknown-items`, no symbol, a failed self-check), and one that lacks more than 2048 of the server's items.
+  Before a client's first final content answer it is covered too (every item the server defines is missing there). The valve
+  `kiln/config/replication.json` `{"kilnClientsMissingItems": "show" | "hide"}` (default `"show"`): `"hide"` covers every Kiln
+  client lacking the content, as 0.2.0-dev.32.25 did, for a server owner who prefers empty slots. Read again when the file changes.
+  A client of an earlier build never reports; a server of an earlier build never asks (its WELCOME has no property): they behave
+  as before.
 - **Fails closed:** an id that is neither a game item nor a known Kiln-only item becomes 0 (with its slot); a fault in the
   remap empties every item slot of that component; while Kiln-only items exist and the remap is not working (an unsupported game
   build), clients without Kiln are refused at the door (NetAdmission requirement `repl.itemremap`). A server owner can let

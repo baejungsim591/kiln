@@ -12,7 +12,15 @@
 //               items' own entities (ItemState, UsedItem); a bound fake (Kiln, content acknowledged) decodes the real ids
 //   blank       the part sets kiln/config/repl-lab.json {"forceBlank": true} (kiln.repl's lab-only switch): a vanilla
 //               fake's state of the chest is blanked and still decodes with the game's decoder, all zero
-// The parts to run: kiln/config/repl-test.json {"parts": ["filter", "touch", "remap", "blank"]}; without the file, all.
+//   missing-items  (null-item) two Kiln peers that do not have the server's content (ContentCurrent false): A reported the
+//               item repl_test_nolook (0xb3dc2dc8) as one it lacks, B did not. Wherever the id travels (the chest's Inventory
+//               slots when the world's chest has them, the item's own ItemState and UsedItem) A decodes the real id (it shows
+//               the null item itself), B decodes 0 and an empty slot (the 32.25 remap); the server's MissingItems says A lacks
+//               it and B does not; an ItemTossEvent posted for A's pretend player is canceled by the gate and B's is not. Run a
+//               peer for A with `tools/nettest/nettest.py --missing 0xb3dc2dc8 --hold 60` and one for B with the same and
+//               --no-report (a Kiln build without the report); the part waits up to 30 s for both (skips when they do not
+//               come), binds them to two fresh fakes for its checks, and puts back as many fakes as it found.
+// The parts to run: kiln/config/repl-test.json {"parts": ["filter", "touch", "remap", "blank", "missing-items"]}; without the file, all.
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Kiln;
@@ -137,6 +145,7 @@ public sealed partial class ReplTestMod
         if (Part("touch")) await TouchPart(can, fakes, vanilla, max);
         if (Part("remap")) await RemapPart(chest, fakes, vanilla);
         if (Part("blank")) await BlankPart(chest, fakes, vanilla);
+        if (Part("missing-items")) fakes = await MissingItemsPart(chest, can, fakes);
         if (Part("messages")) await MessagesPart(fakes);
     }
 
@@ -380,6 +389,164 @@ public sealed partial class ReplTestMod
         {
             Peers.ContentCurrent = was;
         }
+    }
+
+    // null-item: a Kiln peer that reported an item it lacks is not remapped (it shows the null item), one that did not is (as in 32.25).
+    // A fake is vanilla until a kiln.net lab peer stands for it (BIND_MACHINE), and no part before this one leaves one bound. The part
+    // runs on two fresh fakes, the reporter bound to one and the other Kiln lab peer to the other: an unbound fake's peer id is
+    // KILN_REPL_FAKE_PEER | its machine, the same number as kiln.net's lab peer 0x80000000 | n for a fake on machine n (two lab-only
+    // id spaces), which would put the reporter's id in the remapped set by way of that fake. At its end the part unbinds them and
+    // puts back as many fakes as it found (returned, for the parts after it).
+    private async Task<IReadOnlyList<(int Machine, int Slot)>> MissingItemsPart(EntityId chest, EntityId can, IReadOnlyList<(int Machine, int Slot)> fakes)
+    {
+        var none = Items.Lookup("repl_test_nolook");
+        if (none is null) { Result(false, "missing-items setup", "repl_test_nolook is not registered"); return fakes; }
+        var id = none.Id.Value;
+        Info($"missing-items: waiting up to 30 s for a Kiln peer that reports 0x{id:x8} (tools/nettest/nettest.py --missing 0x{id:x8} --hold 60) and one that does not");
+        // B: a Kiln peer that answered the server's content (nettest's own probe connections never do) and made no report
+        var current = Peers.ContentCurrent;
+        NetPeer? peerA = null, peerB = null;
+        for (var i = 0; i < 1800 && (peerA is null || peerB is null); i++)
+        {
+            await Steps(1);
+            var labs = Network.Peers.Where(p => p.IsLab && p.State == NetPeerState.Ready).ToList();
+            peerA = labs.FirstOrDefault(p => MissingItems.Lacks(p, id));
+            peerB = labs.FirstOrDefault(p => current(p) && !MissingItems.ShowsMissingItems(p));
+        }
+        if (peerA is null || peerB is null)
+        {
+            Info($"missing-items: skipped: {(peerA is null ? "no Kiln peer reported the item" : "no Kiln peer without a report")} " +
+                 $"(lab peers: {string.Join(", ", Network.Peers.Where(p => p.IsLab).Select(p => $"0x{p.Id:x} {p.State}"))})");
+            return fakes;
+        }
+        var count = fakes.Count;
+        ReplicationLab.RemoveFakePeers();
+        await Steps(3);
+        var two = ReplicationLab.AddFakePeers(2);
+        List<(int Machine, int Slot)> a = [two[0]], b = [two[1]];
+        var was = Peers.ContentCurrent;
+        Peers.ContentCurrent = _ => false;  // neither has the server's content: the default remap covers both unless it reported
+        try
+        {
+            var boundA = ReplicationLabInternals.BindMachine(peerA.Id, a[0].Machine);
+            var boundB = ReplicationLabInternals.BindMachine(peerB.Id, b[0].Machine);
+            var bound = Result(boundA == peerA.Id && boundB == peerB.Id, "missing-items setup",
+                    $"lab peer 0x{peerA.Id:x} (reported) stands for fake {a[0].Machine} (0x{boundA:x}), 0x{peerB.Id:x} (no report) for fake {b[0].Machine} (0x{boundB:x})");
+            if (bound)
+            {
+                void Diag(string when)
+                {
+                    var mp = Machines();
+                    Info($"missing-items: {when}: machine {a[0].Machine} peer 0x{mp[a[0].Machine].Peer:x} flags {mp[a[0].Machine].Flags}, machine {b[0].Machine} " +
+                         $"peer 0x{mp[b[0].Machine].Peer:x} flags {mp[b[0].Machine].Flags}; remapped by default " +
+                         $"{string.Join(",", FilterHost.PeersOf(Peers.RemapByDefault).Select(x => $"0x{x:x}"))}; A shows missing items {Peers.ShowsMissing(peerA)}, " +
+                         $"valve {ItemRemap.KilnClientsSeeMissingItems()}; {Replication.RemapStats()}");
+                }
+                await Steps(3);
+                Diag("bound");
+                var give = await Items.Give(chest, none.Id, 1, options: GiveOptions.NoMerge);
+                await Steps(5);
+                var entity = Items.Read(chest)?.Slots.FirstOrDefault(s => s.Item == none.Id)?.ItemEntity ?? EntityId.None;
+                foreach (var f in new[] { a[0], b[0] })
+                {
+                    ReplicationLab.ForceRelevant(f.Machine, chest);
+                    if (!entity.IsNone) ReplicationLab.ForceRelevant(f.Machine, entity);
+                }
+                for (var i = 0; i < 300 && !Replication.RemapStats().Active; i++) await Steps(1);
+                await Steps(10);
+                // Where the id travels: the chest's Inventory slots (a lab world's chest may have none: lab-3225) and the item's own
+                // entity (ItemState, UsedItem: the id alone). A must decode the real id at every such site, B 0 (and an empty slot).
+                var sites = ItemRemap.BuildSites();
+                var targets = new List<(EntityId Holder, string Component)> { (chest, "Inventory") };
+                if (!entity.IsNone) targets.AddRange([(entity, "ItemState"), (entity, "UsedItem")]);
+                (int Sites, int Right, string Wrong) Check(int machine, bool real)
+                {
+                    int n = 0, right = 0;
+                    var wrong = "";
+                    foreach (var (holder, component) in targets)
+                    {
+                        var hash = Replication.Component(component)?.Hash ?? 0;
+                        var live = World.ReadBytes(holder, component);
+                        var d = ReplicationLab.Decoded(machine, holder, component);
+                        if (hash == 0 || live == null || d == null) continue;
+                        foreach (var site in sites.Where(x => x.ComponentHash == hash))
+                            for (var k = 0; k < Math.Max(1, (int)site.Count); k++)
+                            {
+                                var off = site.Offset + k * site.Stride;
+                                if (off + 4 > live.Length || off + 4 > d.Bytes.Length) break;
+                                if (BitConverter.ToUInt32(live, off) != id) continue;
+                                n++;
+                                var seen = BitConverter.ToUInt32(d.Bytes.Span[off..]);
+                                var end = Math.Min(off + Math.Max((int)site.Clear, 4), d.Bytes.Length);
+                                var ok = real ? seen == id : seen == 0 && d.Bytes.Span[off..end].IndexOfAnyExcept((byte)0) < 0;
+                                if (ok) right++;
+                                else if (wrong.Length == 0) wrong = $"{component} of {holder} +{off}: 0x{seen:x8} ({Convert.ToHexString(d.Bytes.Span[off..end])})";
+                            }
+                    }
+                    return (n, right, wrong);
+                }
+                // the fakes can take a while to settle on what they were sent (lab-3225: up to ~17 s); a touch re-sends the entities
+                (int Sites, int Right, string Wrong) ca = default, cb = default;
+                var touched = false;
+                var settled = 0;
+                for (; settled < 1500; settled++)
+                {
+                    ca = Check(a[0].Machine, true);
+                    cb = Check(b[0].Machine, false);
+                    if (ca.Sites > 0 && ca.Right == ca.Sites && cb.Sites > 0 && cb.Right == cb.Sites) break;
+                    if (settled == 300) touched = targets.Select(t => t.Holder).Distinct().Count(e => Replication.Touch(e).Ok) > 0;
+                    await Steps(1);
+                }
+                Diag("decoded");
+                Info($"missing-items: decoded after {settled} step(s){(touched ? " (touched at step 300)" : "")}; components " +
+                     string.Join(", ", targets.Select(t => $"{t.Component} of {t.Holder} {(World.Has(t.Holder, t.Component) ? "present" : "absent")}")));
+                Result(ca.Sites > 0 && ca.Right == ca.Sites, "missing-items reporter",
+                    $"fake {a[0].Machine} (reported 0x{id:x8}): the real id at {ca.Right} of {ca.Sites} site(s) {ca.Wrong} (it shows the null item itself)");
+                Result(cb.Sites > 0 && cb.Right == cb.Sites, "missing-items silent",
+                    $"fake {b[0].Machine} (did not report): 0 and an empty slot at {cb.Right} of {cb.Sites} site(s) {cb.Wrong} (as in 32.25)");
+                // the gate: an ItemTossEvent for each peer's pretend player
+                var playerA = new EntityId(0x7001);
+                var playerB = new EntityId(0x7002);
+                var peerOf = MissingItemsGate.PeerOf;
+                MissingItemsGate.PeerOf = p => p == playerA ? peerA : p == playerB ? peerB : null;
+                try
+                {
+                    for (var i = 0; i < 120 && !MissingItemsGate.Subscribed; i++) await Steps(1);
+                    var forA = Events.Post(new ItemTossEvent { Player = playerA, ItemId = id, Count = 1 });
+                    var forB = Events.Post(new ItemTossEvent { Player = playerB, ItemId = id, Count = 1 });
+                    Result(MissingItemsGate.Subscribed && forA.Canceled && !forB.Canceled, "missing-items gate",
+                        $"gate subscribed {MissingItemsGate.Subscribed}; a toss of 0x{id:x8} for the reporter's player canceled {forA.Canceled}, for the other's {forB.Canceled}");
+                }
+                finally
+                {
+                    MissingItemsGate.PeerOf = peerOf;
+                }
+                Info($"missing-items: given {give.Changes.Count} slot(s); MissingItems.Lacks(A) {MissingItems.Lacks(peerA, id)}, (B) {MissingItems.Lacks(peerB, id)}");
+            }
+        }
+        finally
+        {
+            Peers.ContentCurrent = was;
+            foreach (var p in new[] { peerA, peerB })
+                try
+                {
+                    ReplicationLabInternals.BindMachine(p.Id, -1);  // the lab peers stand for no fake again
+                }
+                catch (InvalidOperationException)
+                {
+                    // the peer left (kiln.net forgot it, and its binding with it)
+                }
+            ReplicationLab.RemoveFakePeers();
+        }
+        // the fakes as the parts after this one had them: as many, the chest and the can relevant to each
+        await Steps(3);
+        var again = ReplicationLab.AddFakePeers(count);
+        foreach (var f in again)
+        {
+            ReplicationLab.ForceRelevant(f.Machine, chest);
+            ReplicationLab.ForceRelevant(f.Machine, can);
+        }
+        return again;
     }
 
     // Recheck F: a blanked state (every data byte 0, the lists kept) on game data. kiln/config/repl-lab.json

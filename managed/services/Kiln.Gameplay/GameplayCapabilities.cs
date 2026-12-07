@@ -126,5 +126,6 @@ internal static class GameplayStartup
     {
         Gameplay.Rows.Ensure();
         ProtectHolds.Start();
+        MissingItemsGate.Start();  // null-item: what a client that shows an item it lacks may do with it
     }
 }

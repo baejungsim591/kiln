@@ -1410,5 +1410,13 @@
       "eml": "A passagem na inicialização de um mod do EML (o Kiln não conseguiu saber qual)",
       "loader": "A passagem na inicialização de um mod do {loader} (o Kiln não conseguiu saber qual)"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Item de mod ausente",
+      "description": "De um mod que seu jogo não conseguiu carregar. Nada se perde: o servidor guarda o item real.",
+      "from": "{item} do mod {mod} (ID {id}). Seu jogo não conseguiu carregá-lo, então ele não pode ser usado aqui. Nada se perde: o servidor guarda o item real.",
+      "from_unknown": "De um mod que seu jogo não tem (ID {id}). Não pode ser usado aqui. Nada se perde: o servidor guarda o item real."
+    }
   }
 }

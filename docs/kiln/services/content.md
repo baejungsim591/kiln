@@ -915,16 +915,46 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
   registry got the definitions N ms before it: ...` and the same for the client world. A server world logs `definitions registered N ms
   after its first step` (it loads its registries while it steps, ~11 s before the save). A `NOT in the client world's registry yet` or
   `AFTER its first step` line on a client means the early hook did not run.
+- **The null item** ("Missing mod item", `Kiln_Unknown_Item`, id `0x851ddceb`, GUID `c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8`): Kiln's own item, defined
+  by kiln-content at boot on every side, before any mod's content (a client, a dedicated server, a hosted game's both worlds), and put into
+  every world's item registry like any item, so nothing a mod loads or fails to load can affect it. A Bronze Sword's record without perks (inert),
+  no stack limit, Kiln's icon (`<game>/kiln/assets/missing-mod-item.png`, a client only, when the file is there), its name and description in
+  every language Kiln ships (the `content.missing_item` keys of `<game>/kiln/locales/<language>.json`, which kiln-content reads itself: item texts
+  follow the game's language, not Kiln UI's; English is compiled in). On a dedicated server it only reserves its id. It is in no list: no name,
+  GUID or `0x` id selector resolves to it (`resolve_item`), a definition cannot name it as `base` or in a recipe, loot or drop, and it is not in
+  `definitions()`, the content sync, `Items.All`, `Items.Get`, `Items.Lookup`, the creative menu, the item pickers or the item remap's list of game
+  ids. So neither the game nor Kiln ever creates one. A mod that gives the raw id (`Items.Give(0x851DDCEB)`) is not stopped (Kiln puts no limit on
+  mod code): such a stack is a normal item on the server, the null item on Kiln clients and an empty slot for vanilla clients.
 - **Unknown ids**: a miss in a client world's registry (a mod this game lacks, or a server's definitions that have not arrived) answers a
-  copy of the internal item `Kiln_Unknown_Item` carrying that id: "[Unknown item]", a Bronze Sword's record without perks, its icon, no stack
-  limit. The game cannot fault on it, the server still owns the stack, and a definition that arrives later wins because the registry is asked
+  copy of the null item carrying that id: "Missing mod item", Kiln's icon, no perks, no stack limit, no caption, lore or hints. The game
+  cannot fault on it, the server still owns the stack, and a definition that arrives later wins because the registry is asked
   first. kiln.log: `the game asked the client world's registry for item 0x...`, once per id. Server worlds keep the game's behaviour.
+  The copy is never NULL for an id the hook takes: one that cannot be made (no memory near its source, 8192 copies already) answers the
+  null item's own record (another id, but a complete, inert one; kiln.log says so once).
+- **Missing mod items: kinds, texts and the lacking set** (null-item): the server sends, with its definitions, an index of the items it
+  defines (`@kilnItems`: id, mod, display name and the root game item each is built on; at most 20,000 rows; left out when it alone would take the document over `maxContentKiB`,
+  so it never stops a server's content from going out; the content sync removes it before
+  the document is applied, and a client of an earlier build ignores it). kiln-content builds a copy for such an id on that root game item's own
+  record, so a chest piece the client lacks looks like a chest piece (a sword when the index has no row, the root is unknown, or the root is a
+  blueprint, a building tool or an NPC: item flags 0x178). Its description names the item and its mod ("Frost Wand from the mod Kiln Shaper (id
+  0xd115f667). ..."), in the game's language (`content.missing_item.from`; `from_unknown`, with only the id, for an id the index has no row for).
+  Once a second at most, in the client world's Pre, kiln-content makes the **lacking set**: the index's ids this registry lacks plus the ids the
+  game asked for that nothing here has (not the game's own items, at most 2048; beyond that the overflow bit is set). It is what the client
+  tells the server (`kiln:content` message 3, [replication.md](replication.md#vanilla-safety)), and `kiln.internal.registry` v7 gives it to
+  Kiln.Content (`missing_state`, `missing_index`, `missing_prepare`, `missing_list`).
+  **The input release** (client, null-item): while the lacking set is not empty, kiln-content subscribes to `kiln.client.game_input` v2
+  and, at each input sample of an open gate (in play, the HUD, Kiln's UI closed, the game focused), releases the primary and secondary
+  attack when the held item is one in the set. The server refuses those actions for such an item (`MissingItemsGate`,
+  [gameplay.md](gameplay.md)), so the client does not predict a swing, a draw or a shot to correct. Block, dodge, jump and interact are
+  untouched. It unsubscribes when the set is empty or the world stops. A game that hosts the world holds nothing back: its own server
+  refuses its own client nothing (only a client that reports is gated), so an item that failed in its client world alone stays usable
+  there. Without that service the server's refusal alone holds (kiln.log
+  says so once); the first subscription installs the input hooks, as any user of game input does.
   The game's own items outside its registry are not unknown ids: its data has keen::ItemInfo resources the registry doesn't list (55 on
   client 26430625, test and deprecated items; the catalog marks them `"registered": false`), and the game asks for some of them
   (`Armor_Tint_TEST`, 0x4ef84410). Those get NULL, as without Kiln. Kiln lists the game's ItemInfo resources once (kiln.assets, without
   the ones a mod serves) and checks it when it turns the answers on: `new content: 55 of the game's 4268 keen::ItemInfo resources are not
   in this registry; they stay NULL as in the game (self-check with 0x...: ok)`.
-  `Kiln_Unknown_Item` is in no definition list and not in the content sync; it does appear in `Content.Items` of a joined client.
 - **The lookup hook, on first need** (dev.29, GitHub issue 39): those answers need a hook on the game's ItemRegistryFind, one of its
   hottest functions (478 call sites, job threads) and one that other loaders' mods hook too (Quick Deposit). Kiln defines
   `Kiln_Unknown_Item` at boot but hooks the lookup only when a client world's item registry finishes loading (the loading screen, where the
@@ -940,22 +970,22 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
     `quests/roster.cpp`). Refused: no hook and no placeholder in this world, and the next world's registry load tries again.
 
   kiln.log, once per client world: `new content: client world: the game's item lookup is hooked now (this game joined a server, which may
-  send items of mods this game does not have: they show as [Unknown item]; no world runs yet)`, `... is hooked now (mods here define 3
-  item(s): one this world's registry does not have yet shows as [Unknown item]; checked install: a world runs)`, `... is not hooked (this
+  send items of mods this game does not have: they show as Missing mod item; no world runs yet)`, `... is hooked now (mods here define 3
+  item(s): one this world's registry does not have yet shows as Missing mod item; checked install: a world runs)`, `... is not hooked (this
   game hosts its world and no mod defines items, so no unknown item id can reach it)`, `... is hooked (since an earlier world of this
-  game)`, or (warning) `the [Unknown item] placeholder is off for this world: the game's item lookup could not be hooked because the
+  game)`, or (warning) `the Missing mod item placeholder is off for this world: the game's item lookup could not be hooked because the
   install could not be checked while a world runs (...); the next world's registry load tries again`. An item a mod defines while a
   client world without the hook runs: `new content: client world: an item was defined while this world runs and the game's item lookup
-  is not hooked: its [Unknown item] placeholder starts with the next world`. The boot line says `unknown item ids answered by a
+  is not hooked: its Missing mod item placeholder starts with the next world`. The boot line says `unknown item ids answered by a
   placeholder when needed`.
 - **Definitions made later** cannot be there earlier: data packs' `add` lists and `OnReady` handlers run when kiln.content's registries are ready
   (hosted: long before the client world; a first joined world: ~300 ms after its first step; later worlds keep them from the first). In that
-  window such an item answers "[Unknown item]", then its definition takes over.
+  window such an item answers "Missing mod item", then its definition takes over.
 - **Perks and buffs** keep their later registration (hosted: the client world's step 11 mod 25; joined: registries ready, ~300 ms after the first
   step). Every game lookup of both tests for a miss (docs/re/content.md section 9), so a Kiln perk on an item is skipped until then. Skill trees are
   served as the game's resource to each new world before it steps (`skills: the new world's skill tree loaded`).
-- Switches, in `<kiln>/data/content/`: `no-early-registration`, `no-unknown-items` turn the parts off (`no-unknown-items`: no placeholder
-  and never a hook on the lookup); `early-test` runs the same path on a server world, hooks the lookup at boot as before dev.29 and
+- Switches, in `<kiln>/data/content/`: `no-early-registration`, `no-unknown-items` turn the parts off (`no-unknown-items`: no answers and
+  never a hook on the lookup; the null item is still defined, it only reserves its id); `early-test` runs the same path on a server world, hooks the lookup at boot as before dev.29 and
   answers unknown ids there too (lab check only).
 
 ### Client side (the mod is `side: both`)

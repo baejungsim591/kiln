@@ -1412,5 +1412,13 @@
       "eml": "El paso de inicio de un mod de EML (Kiln no pudo saber cuál)",
       "loader": "El paso de inicio de un mod de {loader} (Kiln no pudo saber cuál)"
     }
+  },
+  "content": {
+    "missing_item": {
+      "name": "Objeto de mod ausente",
+      "description": "De un mod que tu juego no pudo cargar. No se pierde nada: el servidor conserva el objeto real.",
+      "from": "{item} del mod {mod} (ID {id}). Tu juego no pudo cargarlo, así que aquí no se puede usar. No se pierde nada: el servidor conserva el objeto real.",
+      "from_unknown": "De un mod que tu juego no tiene (ID {id}). Aquí no se puede usar. No se pierde nada: el servidor conserva el objeto real."
+    }
   }
 }

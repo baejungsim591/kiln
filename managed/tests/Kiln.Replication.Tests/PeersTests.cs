@@ -209,4 +209,115 @@ public sealed class PeersTests
         Assert.Equal(new uint[] { 0x20002 }, ItemRemap.Remappable([0x10000, 0, 0x20002], [ReplNative.PeerLocal, 0, 0]));
         Assert.Equal(new uint[] { 0x20002 }, ItemRemap.Remappable([0x10000, 0, 0x20002], [0, 0, 0]));
     }
+
+    // ---- null-item: the peers the item remap covers by default ----
+
+    private static void WithShows(Func<NetPeer, bool> shows, Action body)
+    {
+        var (served, acked, was) = (Peers.ServedState, Peers.AckedState, Peers.ShowsMissing);
+        try
+        {
+            Peers.ServedState = () => 5u;                // the server serves a content state; nobody acked it unless a test says so
+            Peers.AckedState = static _ => null;
+            Peers.ShowsMissing = shows;
+            body();
+        }
+        finally
+        {
+            (Peers.ServedState, Peers.AckedState, Peers.ShowsMissing) = (served, acked, was);
+        }
+    }
+
+    private static void WithValve(string? file, Action body)
+    {
+        var dir = Directory.CreateTempSubdirectory("kiln-valve").FullName;
+        var saved = KilnPaths.Config;
+        try
+        {
+            KilnPaths.Config = dir;
+            if (file is not null)
+            {
+                var path = Path.Combine(dir, "replication.json");
+                File.WriteAllText(path, file);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref _valveStamp)));  // a stamp the reader has not seen
+            }
+            body();
+        }
+        finally
+        {
+            KilnPaths.Config = saved;
+            Directory.Delete(dir, true);
+        }
+    }
+
+    private static int _valveStamp = 100;
+
+    [Fact]
+    public void RemapByDefault_holds_vanilla_and_leaves_out_a_kiln_client_that_shows_what_it_lacks_and_the_hosts_own()
+    {
+        var vanilla = Peer(1, NetPeerState.Vanilla);
+        var shows = Peer(2, NetPeerState.Ready);       // reported; has not acked the served state
+        var silent = Peer(3, NetPeerState.Ready);      // a Kiln client of an earlier build, or one that answers no unknown ids
+        var current = Peer(4, NetPeerState.Ready);
+        WithValve(null, () => WithShows(p => p.Id == 2, () =>
+        {
+            Peers.AckedState = p => p.Id == 4 ? 5u : null;
+            Assert.True(Peers.RemapByDefault.Matches(vanilla));
+            Assert.False(Peers.RemapByDefault.Matches(shows));    // not remapped even before its ack
+            Assert.True(Peers.RemapByDefault.Matches(silent));    // no report: covered until it acks, as in 32.25
+            Assert.False(Peers.RemapByDefault.Matches(current));
+            Assert.False(Peers.RemapByDefault.Matches(new PeerFacts(0x0001_0000, null, true, false)));  // the host's own client
+            Assert.True(Peers.RemapByDefault.Matches(new PeerFacts(0x8000_0010, null, false, true)));   // an unbound lab fake
+            // a vanilla peer never counts as one that shows what it lacks, whatever the report store says
+            Peers.ShowsMissing = _ => true;
+            Assert.True(Peers.RemapByDefault.Matches(vanilla));
+            Assert.Equal("peers the item remap covers by default", Peers.RemapByDefault.Description);
+        }));
+    }
+
+    [Fact]
+    public void LackingContent_is_unchanged_by_the_report()
+    {
+        var shows = Peer(2, NetPeerState.Ready);
+        var silent = Peer(3, NetPeerState.Ready);
+        WithValve(null, () => WithShows(p => p.Id == 2, () =>
+        {
+            Assert.True(Peers.LackingContent.Matches(shows));  // it still lacks the content: a mod's own rules may use that
+            Assert.True(Peers.LackingContent.Matches(silent));
+            Assert.False(Peers.RemapByDefault.Matches(shows));
+        }));
+    }
+
+    [Theory]
+    [InlineData("{\"kilnClientsMissingItems\": \"hide\"}", false)]
+    [InlineData("{\"kilnClientsMissingItems\": \"show\"}", true)]
+    [InlineData("{\"vanillaWithoutRemap\": \"allow\"}", true)]  // the other key says nothing about it
+    [InlineData("{\"kilnClientsMissingItems\": 3}", true)]         // a value that is not "hide" is the default
+    public void The_valve_hide_puts_the_kiln_client_that_shows_what_it_lacks_back_in_the_remap(string file, bool exempt)
+    {
+        var shows = Peer(2, NetPeerState.Ready);
+        WithValve(file, () => WithShows(_ => true, () =>
+        {
+            Assert.Equal(exempt, ItemRemap.KilnClientsSeeMissingItems());
+            Assert.Equal(!exempt, Peers.RemapByDefault.Matches(shows));
+            Assert.True(Peers.LackingContent.Matches(shows));
+        }));
+    }
+
+    [Fact]
+    public void The_valve_is_read_again_when_the_file_changes_and_an_unreadable_file_keeps_show()
+    {
+        WithValve("{\"kilnClientsMissingItems\": \"hide\"}", () =>
+        {
+            Assert.False(ItemRemap.KilnClientsSeeMissingItems());
+            var path = Path.Combine(KilnPaths.Config, "replication.json");
+            File.WriteAllText(path, "{\"kilnClientsMissingItems\": \"show\"}");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref _valveStamp)));
+            Assert.True(ItemRemap.KilnClientsSeeMissingItems());
+            File.WriteAllText(path, "{ not json");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref _valveStamp)));
+            Assert.True(ItemRemap.KilnClientsSeeMissingItems());
+        });
+        WithValve(null, () => Assert.True(ItemRemap.KilnClientsSeeMissingItems()));  // no file: the default
+    }
 }

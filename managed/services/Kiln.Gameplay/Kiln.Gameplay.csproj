@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Kiln.Api.Tests" />
+    <!-- the lab test's missing-items part (mods/tests/repl-test) posts a toss through the gate -->
+    <InternalsVisibleTo Include="ReplTest" />
     <InternalsVisibleTo Include="Kiln.Contract.Tests" />
     <!-- 0.2.0-dev.32.17: Kiln.Blocks refuses station buttons through kiln.gameplay.protect (HostDenied, ProtectionDenies) -->
     <InternalsVisibleTo Include="Kiln.Blocks" />

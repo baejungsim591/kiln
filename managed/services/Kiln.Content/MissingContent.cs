@@ -180,7 +180,7 @@ internal static unsafe class MissingContent
         if (added > 0) Log(LogLevel.Info, $"world {_world}: {added} new item(s) recorded ({rec.Items.Count} in all): kept as placeholders if their mod goes away");
     }
 
-    private static string? DisplayOf(string json)
+    internal static string? DisplayOf(string json)
     {
         try
         {

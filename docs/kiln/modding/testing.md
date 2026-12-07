@@ -268,6 +268,10 @@ have no `NetPeer`; to give a fake one, bind a kiln.net lab peer to its machine w
 it.
 
 `mods/tests/repl-test` is the harness's own lab test (`repl-test: loopback decode PASS`, `repl-test: release PASS`).
+Its part `missing-items` (null-item) needs two Kiln peers bound to fakes, one that reports an item it lacks (`tools/nettest/nettest.py
+--missing 0xb3dc2dc8 --hold 60`: kiln:content message 3 for `repl_test_nolook`) and one that does not: the first is sent the real id
+(it shows the null item), the second the 32.25 remap's empty slot, and the server's gate cancels a toss of the item for the first
+only. It skips with a line when no peer reports the item; it has not been run on a lab yet.
 
 ## Bot players for lab tests
 A test that needs a real player in the world (a pet's owner, a tamer, a rider) can have one on a lab server with no

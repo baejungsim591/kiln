@@ -12,6 +12,12 @@
     <InternalsVisibleTo Include="Kiln.Blocks" />
     <!-- the item remap reads the declared look-alikes (NewContent.VanillaLooks) -->
     <InternalsVisibleTo Include="Kiln.Replication" />
+    <!-- null-item: the server gate and the gem handler ask MissingItems which items a client lacks -->
+    <InternalsVisibleTo Include="Kiln.Gameplay" />
+    <InternalsVisibleTo Include="Kiln.Abilities" />
+    <InternalsVisibleTo Include="Kiln.Abilities.Tests" />
+    <!-- the lab test's missing-items part (mods/tests/repl-test) reads what a peer reported -->
+    <InternalsVisibleTo Include="ReplTest" />
     <InternalsVisibleTo Include="Kiln.Blocks.Tests" />
     <InternalsVisibleTo Include="Kiln.Contract.Tests" />
     <!-- the item icons' resolver (ItemIcons.cs): a new item's own GUID and the UI texture the game draws for it (ContentNames) -->
