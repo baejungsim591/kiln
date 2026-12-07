@@ -4,11 +4,11 @@ using Microsoft.Build.Framework;
 namespace Kiln.Sdk;
 
 /// <summary>
-/// Publishes <see cref="Source"/> as <see cref="Destination"/> in one step, over a file that is already there (KilnDeploy's
-/// package, copied beside its place first): a rename that replaces (rename(2) on Linux and macOS; MoveFileEx with
-/// MOVEFILE_REPLACE_EXISTING on Windows), so a reader of the old package keeps that generation and the next open sees the
-/// new one. MSBuild's own Move deletes the old file first; on Windows a reader that still has it open leaves the name taken
-/// (delete pending), and the move fails with MSB3677 "Cannot create a file when that file already exists".
+/// Publishes <see cref="Source"/> as <see cref="Destination"/> over a file that is already there (KilnDeploy's package, copied
+/// beside its place first), as one rename that replaces: rename(2) on Linux and macOS, MoveFileEx with MOVEFILE_REPLACE_EXISTING
+/// on Windows. A reader of the old package keeps that generation, and the next open sees the new one. MSBuild's own Move
+/// deletes the old file first, which on Windows leaves its name taken while a reader still has it open: MSB3677, "Cannot create a
+/// file when that file already exists".
 /// </summary>
 public sealed class KilnReplaceFile : Microsoft.Build.Utilities.Task
 {
@@ -17,24 +17,48 @@ public sealed class KilnReplaceFile : Microsoft.Build.Utilities.Task
 
     public override bool Execute()
     {
-        for (var attempt = 1; ; attempt++)
+        try
         {
             try
             {
                 File.Move(Source, Destination, overwrite: true);
-                return true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (OperatingSystem.IsWindows() && (e is IOException || e is UnauthorizedAccessException) && File.Exists(Source) && File.Exists(Destination))
             {
-                // Windows refuses a replace for a moment while a scan or a reader has the old file open: asked again
-                if (attempt < 5 && OperatingSystem.IsWindows())
-                {
-                    Thread.Sleep(100 * attempt);
-                    continue;
-                }
-                Log.LogError(null, "KILN013", null, Destination, 0, 0, 0, 0, $"cannot put {Source} in place as {Destination}: {e.Message}");
-                return false;
+                SwapAround();
             }
+            return true;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Log.LogError(null, "KILN013", null, Destination, 0, 0, 0, 0, $"cannot put {Source} in place as {Destination}: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Windows denies a replacing rename while a reader has the old file open, even one that allows deletion (the host
+    /// reads packages that way), but it lets such a file be renamed: the old package is renamed aside, the new one takes its
+    /// name, the old one is deleted (it goes when its last reader closes it). The old one is put back if the new one cannot move.</summary>
+    private void SwapAround()
+    {
+        var aside = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Destination))!, "." + Guid.NewGuid() + ".old");
+        File.Move(Destination, aside);
+        try
+        {
+            File.Move(Source, Destination);
+        }
+        catch
+        {
+            File.Move(aside, Destination);
+            throw;
+        }
+        try
+        {
+            File.Delete(aside);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Log.LogWarning(null, "KILN013", null, aside, 0, 0, 0, 0, $"the previous package of {Destination} is still at {aside}: delete it ({e.Message})");
         }
     }
 }
