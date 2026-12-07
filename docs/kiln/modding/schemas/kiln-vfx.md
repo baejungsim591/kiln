@@ -54,6 +54,7 @@ One point light for the life of the effect.
 | `fadeIn` | number |  | Seconds. min 0 |
 | `fadeOut` | number |  | Seconds, at the end of the lifetime or after the effect stops. min 0 |
 | `flicker` | number |  | min 0 max 1 |
+| `fog` | number |  | 0 to 1: how much the light lights the game's volumetric fog. Default 1 (as every game light); 0: no glow in fog or mist. Surfaces are lit the same. Needs Kiln's fog patch, which is on by default. min 0 max 1 |
 | `lifetime` | number |  | Seconds. Default 0: until the effect is stopped. min 0 |
 | `offset` | [vec3](#vec3) |  | Metres, in the effect's space. |
 | `radius` | number |  | Metres. Default 6. Above 64 is clamped. |

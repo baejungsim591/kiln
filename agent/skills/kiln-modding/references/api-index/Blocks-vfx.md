@@ -40,6 +40,7 @@ enum: Alpha, Additive
 - `FadeIn { get; init; } -> float?` — Seconds it takes to come up at the start.
 - `FadeOut { get; init; } -> float?` — Seconds, at the end of the lifetime or after the effect stops.
 - `Flicker { get; init; } -> float?` — 0 to 1.
+- `Fog { get; init; } -> float?` `upcoming` — 0 to 1: how much the light lights the game's volumetric fog.
 - `Lifetime { get; init; } -> float?` — Seconds.
 - `Offset { get; init; } -> Vector3?` — Metres, in the effect's space.
 - `Radius { get; init; } -> float?` — Metres.

@@ -162,6 +162,8 @@ Bytes light_block(const LightDef& l) {
     put_f(d, KL_BRIGHTNESS, l.brightness);
     for (int c = 0; c < 3; ++c) put_f(d, KL_COLOR + c * 4, l.color[c]);
     put_f(d, KL_FLICKER, l.flicker);
+    // bits 8-15 of PointLightData.flags: the fog cut, round((1 - fog) * 255). Fog 1 is 0, and the word stays 0 as it always was
+    put_u(d, KL_FLAGS, static_cast<uint32_t>(std::lround((1.0f - l.fog) * 255.0f)) << KL_FOG_SHIFT);
     for (int c = 0; c < 3; ++c) put_f(d, KL_OFFSET + c * 4, l.offset[c]);
     return d;
 }

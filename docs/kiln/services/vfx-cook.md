@@ -69,7 +69,11 @@ the build at start (`vfx: <mod>: blocks/<file>.json: vfx.<name>.gameSpriteModule
 
 A curve is a number, `{"linear": [start, end]}`, a list of evenly spaced values, or `{"keys": [[t, value], ...]}`. Curves are sampled to 8 values.
 
-Light: `color`, `radius` (default 6, clamped at 64), `brightness`, `lifetime` (0: until stopped), `fadeIn`, `fadeOut`, `flicker` (0 to 1), `offset`.
+Light: `color`, `radius` (default 6, clamped at 64), `brightness`, `lifetime` (0: until stopped), `fadeIn`, `fadeOut`, `flicker` (0 to 1), `fog` (0 to 1, default 1: how much
+the light lights the game's volumetric fog), `offset`. `fog` is stored in the light's flags (`KL_FLAGS`, the game's `PointLightData.flags`) as bits 8-15 =
+`round((1 - fog) * 255)`: 1 stores 0, so a light with no field or `fog` 1 is cooked byte for byte as before, and the game's own bits 0 (shadowed) and 1 (spot) stay 0. The game's
+shaders mask bits 8-15 out; only kiln.ui's fog patch reads them ([modding/vfx.md](../modding/vfx.md#lights-and-fog)). The ABI (`KILN_VFX_ABI`) is unchanged: `kiln_light.hlsl` already
+copies the whole word into the game's light list, so the module needs no change.
 
 `sound` is accepted and counted in the budget, but not played yet: a VFX needs a sound module first, and the log says so.
 
