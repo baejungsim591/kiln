@@ -43,6 +43,22 @@ public sealed class VfxAbi2Tests
     }
 
     [Fact]
+    public void Light_fog_reaches_the_builder_and_is_checked()
+    {
+        // kiln#203: how much the light lights the game's volumetric fog, 0 to 1. The builder stores it in the light's flags (tools/vfxcook/tests: test_light_fog).
+        var d = Compiler.VfxDefinition(new VfxBlock { Light = new LightBlock { Radius = 6f, Fog = 0.25f } });
+        Assert.Equal(0.25f, (float)d["light"]!["fog"]!);
+        Assert.False(Compiler.VfxDefinition(new VfxBlock { Light = new LightBlock { Radius = 6f } })["light"]!.AsObject().ContainsKey("fog"), "no Fog: the field is left out, and the builder's default of 1 stands");
+        foreach (var ok in new[] { 0f, 0.5f, 1f })
+            Compiler.Lower(new ModBlocks("vfx-abi2", 1), "fine", new VfxBlock { Light = new LightBlock { Fog = ok } });
+        foreach (var bad in new[] { 2f, -0.5f, float.NaN, float.PositiveInfinity })
+        {
+            var e = Assert.Throws<BlockError>(() => Compiler.Lower(new ModBlocks("vfx-abi2", 1), "bad", new VfxBlock { Light = new LightBlock { Fog = bad } }));
+            Assert.Contains("light.fog", e.Message);
+        }
+    }
+
+    [Fact]
     public void The_json_shape_reads_back()
     {
         var v = System.Text.Json.JsonSerializer.Deserialize<ParticleBlock>("""{"burst":1,"shape":{"disc":1.5,"inner":0.5},"align":"velocity","stretch":0.2,"shader":"shaders/build/a.spv"}""",

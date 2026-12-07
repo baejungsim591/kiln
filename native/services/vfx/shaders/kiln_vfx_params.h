@@ -112,7 +112,11 @@
 
 // ---- kiln_light: a root entry with no child. One point light. ---------------------------------------------------------
 #define KL_VERSION          0   // u32 KILN_VFX_ABI
-#define KL_FLAGS            4   // u32 written to PointLightData.flags. 0 today (bit 0 = shadowed, bit 1 = spot)
+#define KL_FLAGS            4   // u32 written to PointLightData.flags. Bit 0 = shadowed, bit 1 = spot (the game's; Kiln writes both 0). Bits 8-15 = Kiln's fog
+                                //     cut, round((1 - fog) * 255): 0 (fog 1) lights the game's volumetric fog like any light. The game's shaders mask these bits
+                                //     out; only kiln.ui's fog patch reads them (kiln#203). Bits 2-7 and 16-31 stay 0
+#define KL_FOG_SHIFT        8   // first bit of the fog cut in KL_FLAGS
+#define KL_FOG_MASK    0xff00   // the fog cut's bits in KL_FLAGS
 #define KL_LIFETIME         8   // f32 seconds. 0 = until the instance stops
 #define KL_FADE_IN         12   // f32 seconds
 #define KL_FADE_OUT        16   // f32 seconds, at the end of the lifetime or after the instance stops
