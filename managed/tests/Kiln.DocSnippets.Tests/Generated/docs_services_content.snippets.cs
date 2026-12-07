@@ -4,7 +4,31 @@
 
 namespace DocSnippets.docs_services_content_1
 {
-#line 193 "docs/kiln/services/content.md"
+#line 221 "docs/kiln/services/content.md"
+public sealed class AtLeastTwoItems : Mod
+{
+    private IDisposable? _roll;
+
+    public override void OnLoad()
+    {
+        if (!Capabilities.Is("content.loot_roll")) return;
+        _roll = Content.OnRoll((ref LootRoll roll) =>
+        {
+            // Never ask for more than the container holds: a min above SlotsCap gives it no random items.
+            if (!roll.HasSlots || roll.SlotsCap < 2) return;
+            roll.SlotsMin = Math.Max(roll.SlotsMin, (byte)2);
+            roll.SlotsMax = Math.Max(roll.SlotsMax, roll.SlotsMin);
+        });
+    }
+
+    public override void OnUnload() => _roll?.Dispose();
+}
+#line default
+}
+
+namespace DocSnippets.docs_services_content_2
+{
+#line 247 "docs/kiln/services/content.md"
 public sealed class FixedLootLevel : Mod
 {
     private IDisposable? _roll;
@@ -20,10 +44,10 @@ public sealed class FixedLootLevel : Mod
 #line default
 }
 
-namespace DocSnippets.docs_services_content_2
+namespace DocSnippets.docs_services_content_3
 {
     using System.Threading;
-#line 220 "docs/kiln/services/content.md"
+#line 274 "docs/kiln/services/content.md"
 
 
 public sealed class OpenerLevelLootFloor : Mod
@@ -60,13 +84,13 @@ public sealed class OpenerLevelLootFloor : Mod
 #line default
 }
 
-namespace DocSnippets.docs_services_content_10
+namespace DocSnippets.docs_services_content_11
 {
     public sealed partial class Snippet : Mod
     {
         public async Task Run()
         {
-#line 1389 "docs/kiln/services/content.md"
+#line 1445 "docs/kiln/services/content.md"
 // Find-style chest filter: the group heading in the player's language, refreshed until the game's words are there.
 string Heading(ItemInfo item) => $"{Content.CategoryLabel(item.Category)} · {Content.RarityLabel(item.Rarity)}";
 var label = Content.RarityLabel(ItemRarity.Legendary, "fr-fr");
@@ -76,9 +100,9 @@ if (label.DisplayNameSource != DisplayNameSource.Game) Log.Info($"{label.Display
     }
 }
 
-namespace DocSnippets.docs_services_content_11
+namespace DocSnippets.docs_services_content_12
 {
-    using static DocSnippets.docs_services_content_11.Stubs;
+    using static DocSnippets.docs_services_content_12.Stubs;
     internal static class Stubs
     {
         public static Dictionary<RegistryId, RegistryId> spells => default!;
@@ -90,7 +114,7 @@ namespace DocSnippets.docs_services_content_11
         {
             if (!Kiln.Registry.Registries.Available) return;
             var registry = Kiln.Registry.Registries.For(context);
-#line 1413 "docs/kiln/services/content.md"
+#line 1469 "docs/kiln/services/content.md"
 registry.Alter(stage =>
 {
     foreach (var item in stage.Items.Select("game:ammo_*"))

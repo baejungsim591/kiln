@@ -897,3 +897,39 @@ before unlisten/unload. The host's existing unload steps defer OnUnload while a 
 real chest/body level changes, replication/UI, multiplayer contention, or compatibility with other native hooks.
 Native host tests simulate listener faults; the Windows SEH boundary is cross-built, not exercised under Wine.
 Managed fake-table tests verify callback values, exceptions, capability reporting and unload races, not live play.
+
+### Item count inputs (kiln.loot v2, dev.32.28)
+
+The count of random items a container gets is decided by four bytes of the same generation-input record that R13 points
+at in the seam above (R13 + 8 min, +9 max, +0xa cap, +0xb players). Static evidence, checked on every recorded build by
+`loot_sigdb_test.py` (servers f0d824be, d6037fd6, 3eda8e4e; clients 5d9ef2f1, 9dc2f50d, 20f1d447, 12360f80); the code is
+the same at the same relative offsets on all of them. Offsets below are on server f0d824be (client 5d9ef2f1 in brackets).
+
+- **The record is the producer's stack local.** The producer (`0x1ab520`, [`0x40a220`]) builds it at RSP+0x38 and passes
+  it as the container call's fifth argument (`lea rax,[rsp+0x38]` at +0x718, `mov [rsp+0x20],rax` at +0x72c, the call
+  at +0x731). Defaults `1,1,1,1` (`mov dword [rsp+0x40], 0x1010101`, +0x305); with a `RandomLootSlotCount` on the opened
+  entity: min = its byte 0, max = byte 1, then cap = that entity's `InventorySetup.availableSlotCount` (`[rbx+0x52]`,
+  +0x3d0..0x3d4) and players = max(1, `RandomLootPlayerScale.playerCount`) (+0x400). A write to it changes this opening
+  only; nothing of the game's saved or template data.
+- **The seam's R13 is that pointer all the way to the fill.** Container generation loads it at +0x6a, hands it to the
+  context builder (before the seam; it reads the record's +0, +4, +0x10, +0x14, +0x18, +0x20 and +0x30, never +8..+0xb)
+  and, after the seam, to the **fill** `0x16ae30`
+  [`0x3c72f0`] as its fifth argument (`mov [rsp+0x20], r13` at +0x266, the call at +0x26b). No other instruction after
+  the seam reads R13, and none writes it.
+- **The fill reads the four bytes once after the seam** (`mov rsi,[rbp+0xd0]` at fill +0x1ae, then +0x1c7..+0x1d3), and
+  players once more in its roll loop. It computes `upper = min(cap, max + players - 1)`; when `upper <= 0` or
+  `upper < min` the container gets **no random items** (the same exit as the empty candidate list). Otherwise the count
+  is `min + i`, with `i` weighted by `0.6^|i - (players - 1)|`. With one player the minimum is the likeliest count.
+- sigdb: `@content/LootContextBuilt.fill` captures the call and `content/LootFill`; `@content/LootContextBuilt.inputs`
+  captures the four displacements as `content/loot.inputs.{players,cap,max,min}`; the feature `content.loot_slots` holds
+  them. It is separate from `content.loot_roll`: a build where it does not resolve still serves kiln.loot v1, and the
+  records are then size-36.
+- Lab evidence (research-loot-rolls, 12-07): placed silver chests with min/max doubled by data pack gave 3, 2, 2, 4 gear
+  instead of 1, 1, 1, 1 on a fresh world: the fill does use these bytes.
+- Lab evidence (loot-onroll-v2, one bot, lab server on the dev.32.28 build): a `Content.OnRoll` handler read `min=1 max=2
+  cap=8 players=1` (silver, silver_fog) and `min=1 max=1 cap=8 players=1` (silver_noMultiplayerScaling) and set
+  `SlotsMin = SlotsMax = 2`; each of four placed silver chests then added exactly 2 items, both gear (vanilla on a fresh
+  world: 1 item each, silver_fog 1 to 3). A wood chest the handler left alone read `min=2 max=3` and gave 3. After the
+  opening the entity's own `RandomLootSlotCount` was unchanged (01 02 / 01 01): the record is the producer's stack
+  local, so the write affects that one opening only. Not exercised: a minimum above the cap (the chest the probe picked
+  for it had already unloaded when the bot got there); that result is from the fill code above.
