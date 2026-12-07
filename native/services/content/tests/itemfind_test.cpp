@@ -828,6 +828,23 @@ void case_input_release_unavailable() {
     check(fake::logged("input service is not available here"), "(P6) a line says the server's refusal alone holds");
 }
 
+// A game that hosts the world (a server world in this process) is its own server: MissingItemsGate gates only clients that report,
+// and a host never reports, so its server allows what its client world lacks; holding the attack back there would refuse a real item.
+void case_input_release_hosted() {
+    answering_client();
+    kc::g_game_items.store(new kc::IdSet{kGameOnly});
+    fake::server_world = 0x7000;  // this game hosts: a definition failed in its client world alone
+    fake::entry(0x0BADF00D, fake::kReg);
+    step();
+    check(kc::g_lacking.load() && !kc::g_lacking.load()->empty(), "(P6) a host makes the lacking set all the same (its copies and texts)");
+    check(fake::input_subs == 0 && !fake::input_fn, "(P6) a host holds no input back: its own server allows what its client world lacks");
+    fake::server_world = 0;  // no server world here: the set's next look holds the attack back again
+    kc::missing_prepare_ask();
+    step();
+    check(fake::input_subs == 1 && fake::input_fn && sample_release(0x0BADF00D) == kc::missing::kAttackActions,
+          "(P6) without a server world here the handler is subscribed");
+}
+
 void case_lacking_cap() {
     answering_client();
     std::string many = R"({"format":1,"mods":[],"items":[)";
@@ -955,6 +972,7 @@ int main(int argc, char** argv) {
         {"the lacking set's cap", &case_lacking_cap},
         {"the input release", &case_input_release},
         {"the input release without the input service", &case_input_release_unavailable},
+        {"no input release on a host", &case_input_release_hosted},
         {"per-id texts", &case_texts},
         {"answering", &case_answering},
         {"answering off (no-unknown-items)", &case_answering_off},

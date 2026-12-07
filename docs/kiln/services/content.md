@@ -938,7 +938,9 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
   and, at each input sample of an open gate (in play, the HUD, Kiln's UI closed, the game focused), releases the primary and secondary
   attack when the held item is one in the set. The server refuses those actions for such an item (`MissingItemsGate`,
   [gameplay.md](gameplay.md)), so the client does not predict a swing, a draw or a shot to correct. Block, dodge, jump and interact are
-  untouched. It unsubscribes when the set is empty or the world stops. Without that service the server's refusal alone holds (kiln.log
+  untouched. It unsubscribes when the set is empty or the world stops. A game that hosts the world holds nothing back: its own server
+  refuses its own client nothing (only a client that reports is gated), so an item that failed in its client world alone stays usable
+  there. Without that service the server's refusal alone holds (kiln.log
   says so once); the first subscription installs the input hooks, as any user of game input does.
   The game's own items outside its registry are not unknown ids: its data has keen::ItemInfo resources the registry doesn't list (55 on
   client 26430625, test and deprecated items; the catalog marks them `"registered": false`), and the game asks for some of them

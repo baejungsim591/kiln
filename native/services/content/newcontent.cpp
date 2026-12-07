@@ -4029,6 +4029,9 @@ std::atomic<bool> g_lacking_overflow{false};
 std::atomic<const std::vector<uint32_t>*> g_lacking{nullptr};  // immutable, sorted, never freed: the ids this client lacks (<= kMaxLacking)
 std::atomic<uint32_t> g_lacking_gen{0};  // +1 per change of the set or the overflow bit, and at the first set made since answering began (so 0: not made yet)
 std::atomic<bool> g_lacking_made{false};
+// The set was made in a game that hosts the world (a server world in this process): its own server allows what its client world
+// lacks (MissingItemsGate gates only clients that report, and a host never reports), so no input is held back there.
+std::atomic<bool> g_lacking_hosted{false};
 std::mutex g_prep_mu;                                // the step's own state (below) and the publishing of the set
 std::unordered_map<uint32_t, std::string> g_prep_key;  // per id: what its published copy was built from (item, mod, root)
 uint64_t g_prep_last = 0;
@@ -4137,6 +4140,7 @@ void missing_reset(bool world_gone) {
     g_answering.store(false, std::memory_order_release);
     lacking_publish({}, false, false);
     g_lacking_made.store(false, std::memory_order_release);
+    g_lacking_hosted.store(false, std::memory_order_release);
     g_prep_key.clear();
     g_prepare_wanted.store(false, std::memory_order_relaxed);
     if (world_gone) g_missing_index.store(&none, std::memory_order_release);
@@ -4146,8 +4150,9 @@ void missing_reset(bool world_gone) {
 // While the lacking set is not empty this client holds the game's input at the sample for the attack actions of an item it lacks: the
 // server refuses them (Kiln.Gameplay's MissingItemsGate), so there is no swing, draw or shot to correct. kiln.client.game_input asks the
 // handler at each sample of an open gate (the HUD, in play, Kiln's UI closed); without that service, or when its hooks cannot go in,
-// nothing is subscribed and the server's refusal alone holds. Subscribed and unsubscribed on the main thread (the client world's Pre, the
-// world's stop), which is also the handler's thread; the handler reads the immutable set and calls nothing.
+// nothing is subscribed and the server's refusal alone holds. A game that hosts the world holds nothing back: its own server refuses
+// its own client nothing (g_lacking_hosted). Subscribed and unsubscribed on the main thread (the client world's Pre, the world's stop),
+// which is also the handler's thread; the handler reads the immutable set and calls nothing.
 std::mutex g_input_mu;
 std::atomic<KilnHandle> g_input_sub{0};
 
@@ -4173,7 +4178,7 @@ void KILN_CALL input_release(KilnGameInputSample* s, void*) {
 
 void input_sync() {
     const std::vector<uint32_t>* set = g_lacking.load(std::memory_order_acquire);
-    const bool want = set && !set->empty();
+    const bool want = set && !set->empty() && !g_lacking_hosted.load(std::memory_order_acquire);
     if (want == (g_input_sub.load(std::memory_order_acquire) != 0)) return;
     std::lock_guard lock(g_input_mu);
     const KilnClientGameInputApi* api = input_api();
@@ -4265,7 +4270,10 @@ void missing_prepare_body() {
         for (const auto& [id, p] : made) (*next)[id] = p;
         g_unknown.store(next, std::memory_order_release);
     }
-    // 3. the set
+    // 3. the set (and whether this game hosts the world: then no input is held back, input_sync)
+    KilnSessionInfo si{};
+    si.size = sizeof si;
+    g_lacking_hosted.store(g_api->session(&si) == KILN_OK && si.worlds[KILN_WORLD_SERVER] != 0, std::memory_order_release);
     const size_t n = ids.size();
     if (lacking_publish(std::move(ids), overflow, true) || !made.empty())
         LOGI("new content: this game lacks %zu item id(s) of the server's (server index %s): %zu answer(s) built or refreshed", n,
