@@ -31,6 +31,9 @@
     <!-- since 0.2.0-dev.32.17: Build.PlaceProp keeps a prop's placement scale beside the save (TransformScaleKeeper.Record) -->
     <InternalsVisibleTo Include="Kiln.Build" />
     <InternalsVisibleTo Include="Kiln.Systems.Tests" />
+    <!-- Crops (Kiln.Queries) asks whether a template has Growth, through the template reads (World.TryReadTemplate, HasTemplateReads) -->
+    <InternalsVisibleTo Include="Kiln.Queries" />
+    <InternalsVisibleTo Include="Kiln.Queries.Tests" />
     <!-- dev.29 07 S7: the component watches' native mirrors and consumer, tested with the decisions -->
     <InternalsVisibleTo Include="Kiln.Decisions.Tests" />
   </ItemGroup>

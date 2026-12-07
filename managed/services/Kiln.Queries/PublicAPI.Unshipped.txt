@@ -1,1 +1,52 @@
 #nullable enable
+Kiln.CropPart
+Kiln.CropPart.Crop = 3 -> Kiln.CropPart
+Kiln.CropPart.None = 1 -> Kiln.CropPart
+Kiln.CropPart.Stage = 2 -> Kiln.CropPart
+Kiln.CropPart.Unknown = 0 -> Kiln.CropPart
+Kiln.CropResult
+Kiln.CropResult.<Clone>$() -> Kiln.CropResult!
+Kiln.CropResult.Crop.get -> Kiln.EntityId
+Kiln.CropResult.Crop.init -> void
+Kiln.CropResult.CropResult(Kiln.EntityId Entity, Kiln.CropPart Part, string? Reason) -> void
+Kiln.CropResult.CropTemplate.get -> System.Guid?
+Kiln.CropResult.CropTemplate.init -> void
+Kiln.CropResult.CropTemplateName.get -> string?
+Kiln.CropResult.CropTemplateName.init -> void
+Kiln.CropResult.Deconstruct(out Kiln.EntityId Entity, out Kiln.CropPart Part, out string? Reason) -> void
+Kiln.CropResult.DisplayName.get -> string!
+Kiln.CropResult.DisplayName.init -> void
+Kiln.CropResult.DisplayNameSource.get -> Kiln.DisplayNameSource
+Kiln.CropResult.DisplayNameSource.init -> void
+Kiln.CropResult.Entity.get -> Kiln.EntityId
+Kiln.CropResult.Entity.init -> void
+Kiln.CropResult.Equals(Kiln.CropResult? other) -> bool
+Kiln.CropResult.IsLastStage.get -> bool
+Kiln.CropResult.IsPlanted.get -> bool
+Kiln.CropResult.Ok.get -> bool
+Kiln.CropResult.Part.get -> Kiln.CropPart
+Kiln.CropResult.Part.init -> void
+Kiln.CropResult.Reason.get -> string?
+Kiln.CropResult.Reason.init -> void
+Kiln.CropResult.Stage.get -> Kiln.EntityId
+Kiln.CropResult.Stage.init -> void
+Kiln.CropResult.StageCount.get -> int
+Kiln.CropResult.StageCount.init -> void
+Kiln.CropResult.StageIndex.get -> int
+Kiln.CropResult.StageIndex.init -> void
+Kiln.CropResult.StageLevel.get -> int
+Kiln.CropResult.StageLevel.init -> void
+Kiln.CropResult.StageTemplate.get -> System.Guid?
+Kiln.CropResult.StageTemplate.init -> void
+Kiln.CropResult.StageTemplateName.get -> string?
+Kiln.CropResult.StageTemplateName.init -> void
+Kiln.Crops
+const Kiln.Crops.Capability = "queries.crops" -> string!
+override Kiln.CropResult.Equals(object? obj) -> bool
+override Kiln.CropResult.GetHashCode() -> int
+override Kiln.CropResult.ToString() -> string!
+static Kiln.CropResult.operator !=(Kiln.CropResult? left, Kiln.CropResult? right) -> bool
+static Kiln.CropResult.operator ==(Kiln.CropResult? left, Kiln.CropResult? right) -> bool
+static Kiln.Crops.All(Kiln.WorldPosition? near = null, double radius = 0) -> System.Collections.Generic.IReadOnlyList<Kiln.CropResult!>!
+static Kiln.Crops.IsPlanted(Kiln.EntityId entity) -> bool?
+static Kiln.Crops.Of(Kiln.EntityId entity) -> Kiln.CropResult!
