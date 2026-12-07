@@ -517,9 +517,9 @@ entries and their places. The mapping proof checks both resources and their refl
 (`InventorySetup.availableSlotCount`) are read by the fill that runs when a container is opened (`docs/re/content.md` 8.4a); a
 lab on server f0d824be proved them (a data pack's edit from the start gave the silver chest exactly the 2 items it set). A
 creature's template holds an `InventorySetup` almost never, so `creatures.loot.slotsCap` reads null on nearly every creature.
-`storage.loot.disabled` (`RandomLoot.disableRandomLoot`) is `unproven` on every build: the same lab set it on a chest and six
-openings still gave their items (the game reads it when a creature is killed, `creatures.loot.disabled`). The records of
-all three server builds and four client builds were bound to this `regmap/common` by hand with these rows added, as for the
-balance rows: f0d824be's from that lab (its `kilnctl regproof` ran on the mapping before `loot.disabled` was held, 466 rows ok
+Storage has no `loot.disabled` row: the same lab set `RandomLoot.disableRandomLoot` on a chest and six openings still gave
+their items (the game reads it when a creature is killed, `creatures.loot.disabled`), so the row was dropped before release.
+The records of all three server builds and four client builds were bound to this `regmap/common` by hand with these rows
+added, as for the balance rows: f0d824be's from that lab (its `kilnctl regproof` ran on the mapping with that row still in, 466 rows ok
 of 482 and not marked verified: `--first-build` refuses a side that already has proven builds), the others by the byte-identical
 layout of the three components (`kfc types --show`). The next `kilnctl regproof` of a build replaces them.

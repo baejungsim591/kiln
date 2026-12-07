@@ -797,7 +797,6 @@ internal static class RegistryHints
         ("keen::ecs::TemplateResource", "movementcolliderconfig.maxstepheightvoxels", "movement.stepHeight.voxels", true),
         ("keen::ecs::TemplateResource", "projectile", "impacts.kind", false),
         ("keen::ecs::TemplateResource", "randomloot.disablerandomloot", "creatures.loot.disabled", true),
-        ("keen::ecs::TemplateResource", "randomloot.disablerandomloot", "storage.loot.disabled", true),
         ("keen::ecs::TemplateResource", "randomlootslotcount.slotsmax", "creatures.loot.slots.max", true),
         ("keen::ecs::TemplateResource", "randomlootslotcount.slotsmax", "storage.loot.slots.max", true),
         ("keen::ecs::TemplateResource", "randomlootslotcount.slotsmin", "creatures.loot.slots.min", true),

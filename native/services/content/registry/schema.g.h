@@ -75,18 +75,18 @@ inline constexpr Registry kRegistries[] = {
     {16, "lootRules", "0.1.0", true, false, "", true, 375, 5, 4096u, "", ""},
     {17, "randomLoot", "0.1.0", true, false, "", true, 380, 16, 16384u, "", ""},
     {18, "impacts", "0.1.1", true, true, "", true, 396, 5, 4096u, "GameStart only. A copy of a game impact's template under the mod's id (kiln.gamedata's template clones); the fields given are the entry's own. The impact runs its like's program: what it does stays its like's. Template clones a mod makes through kiln.gamedata or Kiln.Blocks (projectiles, areas) are entries of their mod too.", "Impacts are never removed: an ability or item that spawns one names it."},
-    {19, "storage", "0.1.2", true, false, "", false, 401, 7, 4096u, "Containers are the game's templates: a mod adds a new container as a template of its own (a kiln.gamedata template clone or a placeable block), and gives it crafting stock here by its id.", "A template is never removed: every container of it placed in a saved world needs it. Set craftingStock to false to take a container out of the base's crafting stock."},
-    {20, "materials", "0.1.0", true, false, "", false, 408, 5, 4096u, "A mod adds a building material with a buildingMaterials block (BuildingMaterialBlock): kiln.worldtables gives it one of the 49 free ids and keeps worlds' cells of it while its mod is away.", "A game material is never removed: every saved world's cells name it."},
-    {21, "terrainMaterials", "0.1.0", true, false, "", false, 413, 5, 4096u, "A mod adds a terrain material with a terrainMaterials block (TerrainMaterialBlock): kiln.worldtables gives it one of the 11 free terrain ids and keeps worlds' cells of it while its mod is away.", "A game material is never removed: every saved world's cells name it."},
-    {22, "spawns", "0.1.0", true, false, "", true, 418, 10, 4096u, "A spawner is a template placed in the world's scene: a mod adds one as a template of its own (a kiln.gamedata clone) placed by its own code.", "A spawner is never removed: the world's scene places it."},
-    {45, "movement", "0.1.0", true, false, "", true, 428, 14, 4096u, "A player template is the game's: the game makes every player's character from game:1_player, so a template a mod adds would make no character.", "A player template is never removed: every player's character is made from it."},
-    {46, "difficultyPresets", "0.1.0", true, false, "", true, 442, 39, 4096u, "Only the four named preset identities are supported by the game; Custom is a separate settings mode, not an added preset.", "The game must be able to find each named preset when a server starts or a world session is established."},
-    {47, "difficultyUi", "0.1.0", true, false, "", true, 481, 29, 4096u, "The menu's sliders are the game's: a mod changes their steps, it cannot add a slider.", "The menu reads every slider's steps: one cannot be removed (an empty list is an edit of its steps)."},
-    {48, "fog", "0.1.0", true, false, "", true, 510, 17, 4096u, "The game has one fog setting: a mod changes its values, it cannot add another.", "The game's renderer needs its fog setting: it cannot be removed."},
-    {49, "mapZoom", "0.1.0", true, false, "", true, 527, 2, 4096u, "The map has one set of zoom levels: a mod changes their scales, it cannot add another set.", "The map needs its zoom levels: they cannot be removed."},
-    {50, "intro", "0.1.0", true, false, "", true, 529, 4, 4096u, "The game has one start-up sequence: a mod changes its timing, it cannot add another.", "The game plays its start-up sequence at every start: it cannot be removed."},
-    {51, "mapMarkerLooks", "0.1.0", true, false, "", true, 533, 1, 4096u, "The kinds of map markers are the game's: a mod changes how the map treats one, it cannot add a kind here.", "Every kind of marker stays the game's: one cannot be removed."},
-    {53, "knowledge", "0.1.1", true, false, "", false, 534, 2, 4096u, "", ""},
+    {19, "storage", "0.1.2", true, false, "", false, 401, 6, 4096u, "Containers are the game's templates: a mod adds a new container as a template of its own (a kiln.gamedata template clone or a placeable block), and gives it crafting stock here by its id.", "A template is never removed: every container of it placed in a saved world needs it. Set craftingStock to false to take a container out of the base's crafting stock."},
+    {20, "materials", "0.1.0", true, false, "", false, 407, 5, 4096u, "A mod adds a building material with a buildingMaterials block (BuildingMaterialBlock): kiln.worldtables gives it one of the 49 free ids and keeps worlds' cells of it while its mod is away.", "A game material is never removed: every saved world's cells name it."},
+    {21, "terrainMaterials", "0.1.0", true, false, "", false, 412, 5, 4096u, "A mod adds a terrain material with a terrainMaterials block (TerrainMaterialBlock): kiln.worldtables gives it one of the 11 free terrain ids and keeps worlds' cells of it while its mod is away.", "A game material is never removed: every saved world's cells name it."},
+    {22, "spawns", "0.1.0", true, false, "", true, 417, 10, 4096u, "A spawner is a template placed in the world's scene: a mod adds one as a template of its own (a kiln.gamedata clone) placed by its own code.", "A spawner is never removed: the world's scene places it."},
+    {45, "movement", "0.1.0", true, false, "", true, 427, 14, 4096u, "A player template is the game's: the game makes every player's character from game:1_player, so a template a mod adds would make no character.", "A player template is never removed: every player's character is made from it."},
+    {46, "difficultyPresets", "0.1.0", true, false, "", true, 441, 39, 4096u, "Only the four named preset identities are supported by the game; Custom is a separate settings mode, not an added preset.", "The game must be able to find each named preset when a server starts or a world session is established."},
+    {47, "difficultyUi", "0.1.0", true, false, "", true, 480, 29, 4096u, "The menu's sliders are the game's: a mod changes their steps, it cannot add a slider.", "The menu reads every slider's steps: one cannot be removed (an empty list is an edit of its steps)."},
+    {48, "fog", "0.1.0", true, false, "", true, 509, 17, 4096u, "The game has one fog setting: a mod changes its values, it cannot add another.", "The game's renderer needs its fog setting: it cannot be removed."},
+    {49, "mapZoom", "0.1.0", true, false, "", true, 526, 2, 4096u, "The map has one set of zoom levels: a mod changes their scales, it cannot add another set.", "The map needs its zoom levels: they cannot be removed."},
+    {50, "intro", "0.1.0", true, false, "", true, 528, 4, 4096u, "The game has one start-up sequence: a mod changes its timing, it cannot add another.", "The game plays its start-up sequence at every start: it cannot be removed."},
+    {51, "mapMarkerLooks", "0.1.0", true, false, "", true, 532, 1, 4096u, "The kinds of map markers are the game's: a mod changes how the map treats one, it cannot add a kind here.", "Every kind of marker stays the game's: one cannot be removed."},
+    {53, "knowledge", "0.1.1", true, false, "", false, 533, 2, 4096u, "", ""},
 };
 
 inline constexpr Field kFields[] = {
@@ -494,10 +494,9 @@ inline constexpr Field kFields[] = {
     {0x00130001u, "storage", "craftingStock", Kind::Bool, Kind::Bool, false, false, 0.0, 0.0, 0u, "", "", "", false, Applies::Now, Ops::Set, "", "", false, 0u, "", 0, Side::Both, "now"},
     {0x00130002u, "storage", "areaDeposit", Kind::Bool, Kind::Bool, false, false, 0.0, 0.0, 0u, "", "", "", false, Applies::Now, Ops::Set, "", "", false, 0u, "", 0, Side::Both, "now"},
     {0x00130003u, "storage", "water", Kind::Bool, Kind::Bool, false, false, 0.0, 0.0, 0u, "", "", "", true, Applies::Restart, Ops::None, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
-    {0x00130004u, "storage", "loot.disabled", Kind::Bool, Kind::Bool, false, false, 0.0, 0.0, 0u, "", "", "", false, Applies::WorldLoad, Ops::Set, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
-    {0x00130005u, "storage", "loot.slots.min", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", false, Applies::Now, Ops::Number, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
-    {0x00130006u, "storage", "loot.slots.max", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", false, Applies::Now, Ops::Number, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
-    {0x00130007u, "storage", "loot.slotsCap", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", true, Applies::Now, Ops::None, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
+    {0x00130004u, "storage", "loot.slots.min", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", false, Applies::Now, Ops::Number, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
+    {0x00130005u, "storage", "loot.slots.max", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", false, Applies::Now, Ops::Number, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
+    {0x00130006u, "storage", "loot.slotsCap", Kind::Int, Kind::Int, true, true, 0.0, 255.0, 0u, "", "", "", true, Applies::Now, Ops::None, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
     {0x00140001u, "materials", "hardness", Kind::Enum, Kind::Enum, false, false, 0.0, 0.0, 0u, "soft|slightlyHard|moderatelyHard|hard|veryHard|unbreakable", "", "", false, Applies::Restart, Ops::Set, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
     {0x00140002u, "materials", "health", Kind::Int, Kind::Int, true, true, 1.0, 1000000.0, 0u, "", "", "", false, Applies::Restart, Ops::Number, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
     {0x00140003u, "materials", "breaks", Kind::Enum, Kind::Enum, false, false, 0.0, 0.0, 0u, "none|wood|stone|metal", "", "", false, Applies::Restart, Ops::Set, "", "", false, 0u, "", 0, Side::Both, "serverOnly"},
@@ -1066,10 +1065,9 @@ inline constexpr uint32_t impacts_gravity = 0x00120005u;
 inline constexpr uint32_t storage_craftingStock = 0x00130001u;
 inline constexpr uint32_t storage_areaDeposit = 0x00130002u;
 inline constexpr uint32_t storage_water = 0x00130003u;
-inline constexpr uint32_t storage_loot_disabled = 0x00130004u;
-inline constexpr uint32_t storage_loot_slots_min = 0x00130005u;
-inline constexpr uint32_t storage_loot_slots_max = 0x00130006u;
-inline constexpr uint32_t storage_loot_slotsCap = 0x00130007u;
+inline constexpr uint32_t storage_loot_slots_min = 0x00130004u;
+inline constexpr uint32_t storage_loot_slots_max = 0x00130005u;
+inline constexpr uint32_t storage_loot_slotsCap = 0x00130006u;
 inline constexpr uint32_t materials_hardness = 0x00140001u;
 inline constexpr uint32_t materials_health = 0x00140002u;
 inline constexpr uint32_t materials_breaks = 0x00140003u;

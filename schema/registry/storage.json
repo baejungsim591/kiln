@@ -45,13 +45,6 @@
       "typeName": "StorageLoot",
       "doc": "The random loot a container gives when a player opens it: the game's loot chests (game:lootchest_*) and loot containers (game:lootcontainer_*, such as the bodies and searchable objects placed in the world). A container rolls its random items once, the first time it is opened: one that was opened keeps what it held, and an edit reaches the containers that load after it (a start's edit, a data pack, reaches every container of the world). Every loot chest and loot container has a slots count, and so have the players' own chests (nothing rolls theirs: a placed chest of a player never gives random items); a container without one (a production station, a villager, an animal's feeder) has no value of these fields: it reads null and an edit of it is refused for that entry; select the ones that have it with \"has\": [\"component:randomLootSlotCount\"]. A container holds a fixed number of slots (8 on nearly all loot containers) and rolls no random items at all when slots.min is above that.",
       "fields": {
-        "disabled": {
-          "type": "bool",
-          "applies": "worldLoad",
-          "ops": "set",
-          "doc": "Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots.",
-          "joinedClient": "serverOnly"
-        },
         "slots": {
           "type": "struct",
           "typeName": "StorageLootSlots",

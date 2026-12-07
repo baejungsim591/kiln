@@ -8,7 +8,7 @@ namespace TestMods;
 
 // dev.32 R3c: the storage registry's two writable fields and a skill node's amount, authored offline: an ordinary chest made
 // crafting stock with area deposits, an attribute node's amount doubled (read from its seed); loot-registry: a loot chest that gives
-// exactly two random items and a loot container that gives none
+// exactly two random items
 public sealed class TkStorageMod : Mod
 {
     public override void OnRegistry(RegistryContext context)
@@ -24,7 +24,6 @@ public sealed class TkStorageMod : Mod
             var silver = stage.Storage["game:lootchest_random_silver_nomultiplayerscaling"].Loot;
             silver.Slots.Min = 2;
             silver.Slots.Max = 2;
-            stage.Storage["game:lootcontainer_corpse"].Loot.Disabled = true;
         });
     }
 }

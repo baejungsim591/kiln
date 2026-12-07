@@ -120,7 +120,7 @@ int main() {
         // nodes writable); EMBER Q2: balance 0.1.3 (its aliases); EMBER Q1a: items 0.1.8, balance 0.1.4 (added fields);
         // reg-abilities: abilities 0.1.2 (event lists); abil-range: abilities 0.1.3 (timing.* and length up to the keen::Time range);
         // cstock-live step 2: storage 0.1.1 (craftingStock applies now through the crafting stock overlay); loot-registry:
-        // storage 0.1.2 (loot.disabled, loot.slots.min and .max: the random loot a chest or loot container gives, and the read-only
+        // storage 0.1.2 (loot.slots.min and .max: the random loot a chest or loot container gives, and the read-only
         // loot.slotsCap: the container's slot count); creatures 0.1.3 (the same read-only loot.slotsCap)
         CHECK(r.version == (n == "items" ? "0.1.9" : n == "balance" ? "0.1.5" : n == "creatures" ? "0.1.3" : n == "buffs" || n == "skills" || n == "storage" ? "0.1.2"
                             : n == "knowledge" ? "0.1.1" : n == "abilities" ? "0.1.3" : n == "impacts" || n == "difficulty" || n == "perks" ? "0.1.1" : "0.1.0") &&
@@ -167,13 +167,12 @@ int main() {
     }
 
     // ---- loot-registry (storage 0.1.2): a loot chest's or loot container's random loot, the creatures' loot group on the
-    // containers' registry: a bool (held: the open fill never reads it, so worldLoad, the cautious applies) and two whole numbers 0..255 (a u8 each in the game), applied now, serverOnly, no limit of Kiln's
+    // containers' registry: two whole numbers (no loot.disabled: the open fill never reads the game's flag) 0..255 (a u8 each in the game), applied now, serverOnly, no limit of Kiln's
     {
         const RegistrySpec* st = s.registry("storage");
-        const FieldSpec* off = st ? st->field("loot.disabled") : nullptr;
         const FieldSpec* mn = st ? st->field("loot.slots.min") : nullptr;
         const FieldSpec* mx = st ? st->field("loot.slots.max") : nullptr;
-        CHECK(off && off->type == FieldType::Bool && off->ops == FieldOps::Set && off->applies == Applies::WorldLoad && !off->read_only && off->joined_client == "serverOnly");  // held: the game's read time is not traced
+        CHECK(st && !st->field("loot.disabled"));  // review-loot: dropped before release
         for (const FieldSpec* f : {mn, mx})
             CHECK(f && f->type == FieldType::Int && f->min == 0 && f->max == 255 && f->ops == FieldOps::Number && f->applies == Applies::Now && !f->read_only &&
                   f->joined_client == "serverOnly");
@@ -193,9 +192,8 @@ int main() {
         rf.clear();
         const Batch pack = batch(s, "pack", "alter", R"([
             {"registry": "storage", "select": {"id": "game:lootchest_*", "has": ["component:randomLootSlotCount"]}, "field": "loot.slots.min", "op": {"mul": 2, "max": 8}},
-            {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.max", "op": 2},
-            {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.disabled", "op": false}])", &rf);
-        CHECK(rf.empty() && pack.edits.size() == 3 && pack.edits[0].field == "loot.slots.min" && pack.edits[2].field == "loot.disabled");
+            {"registry": "storage", "select": "game:lootchest_random_silver_nomultiplayerscaling", "field": "loot.slots.max", "op": 2}])", &rf);
+        CHECK(rf.empty() && pack.edits.size() == 2 && pack.edits[0].field == "loot.slots.min" && pack.edits[1].field == "loot.slots.max");
         const Batch over = batch(s, "pack", "alter", R"([
             {"registry": "storage", "select": "game:lootchest_random_silver", "field": "loot.slots.min", "op": 256}])", &rf);
         CHECK(over.edits.empty() && refused_with(rf, 0, "256"));

@@ -94,7 +94,6 @@ void gd_world() {
     for (const auto& [id, at] : {std::pair{SILVER, SILVER_AT}, {CORPSE, CORPSE_AT}}) {
         gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLootSlotCount.slotsMin", at, 1, KILN_CV_INT);
         gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLootSlotCount.slotsMax", at + 1, 1, KILN_CV_INT);
-        gd_slot_at(KILN_GD_TEMPLATES, id, "RandomLoot.disableRandomLoot", at + 4, 1, KILN_CV_BOOL);
         gd_slot_at(KILN_GD_TEMPLATES, id, "InventorySetup.availableSlotCount", at + 8, 1, KILN_CV_INT);  // lane B: the container's slot count
         mem<uint8_t>(at + 8, 8);
     }
@@ -102,7 +101,7 @@ void gd_world() {
     gd_slot_at(KILN_GD_TEMPLATES, CHEST, "InventorySetup.availableSlotCount", CHEST_AT + 0x20, 1, KILN_CV_INT);  // an ordinary chest: 24 slots
     mem<uint8_t>(CHEST_AT + 0x20, 24);
     mem<uint8_t>(SILVER_AT, 1), mem<uint8_t>(SILVER_AT + 1, 1), mem<uint8_t>(CORPSE_AT, 1), mem<uint8_t>(CORPSE_AT + 1, 4);
-    for (const char* f : {"RandomLootSlotCount.slotsMin", "RandomLootSlotCount.slotsMax", "RandomLoot.disableRandomLoot"})
+    for (const char* f : {"RandomLootSlotCount.slotsMin", "RandomLootSlotCount.slotsMax"})
         T.absent.insert({CHEST, f});  // the chest fixture rolls no random loot
     GdSectionFake& K = g_gd_sections[KILN_GD_SKILLS];
     K.entries["skill-attr"] = gd_entry(SK_ATTR, "skill_81d8b64f", SK_ATTR_AT, E1);
@@ -206,9 +205,9 @@ registry::BaseModel gd_base() {
     if (!g_chest_no_inventory) c.traits.insert("container");
     registry::BaseModel::Entry silver, corpse;
     silver.id = "game:lootchest_random_silver_nomultiplayerscaling", corpse.id = "game:lootcontainer_enemy_corpse_goat";
-    silver.fields["loot.disabled"] = Value::boolean(false), silver.fields["loot.slots.min"] = Value::integer(1), silver.fields["loot.slots.max"] = Value::integer(1);
-    corpse.fields["loot.disabled"] = Value::boolean(false), corpse.fields["loot.slots.min"] = Value::integer(1), corpse.fields["loot.slots.max"] = Value::integer(4);
-    for (const char* f : {"loot.disabled", "loot.slots.min", "loot.slots.max"}) c.fields[f] = Value{};  // no random loot here
+    silver.fields["loot.slots.min"] = Value::integer(1), silver.fields["loot.slots.max"] = Value::integer(1);
+    corpse.fields["loot.slots.min"] = Value::integer(1), corpse.fields["loot.slots.max"] = Value::integer(4);
+    for (const char* f : {"loot.slots.min", "loot.slots.max"}) c.fields[f] = Value{};  // no random loot here
     // lane B: the container's slot count (read-only, no back-end: the base's own read): 8 on the loot containers, the chest fixture's own
     silver.fields["loot.slotsCap"] = Value::integer(8), corpse.fields["loot.slotsCap"] = Value::integer(8), c.fields["loot.slotsCap"] = Value::integer(24);
     m.fields["loot.slotsCap"] = Value::integer(24);
@@ -264,7 +263,7 @@ void stage_gd(const std::vector<PackFile>& files) {
     if (g_vukah_by_num) in.ids["creatures|game:enemy_vukah_melee"] = "", in.nums["creatures|game:enemy_vukah_melee"] = VUKAH;
     for (const char* f : {"creatures.level", "creatures.faction", "creatures.scale", "creatures.sight.range", "creatures.resist.cut", "arsenals.attacks",
                           "perks.value", "perks.armor.enabled", "perks.armor.shroud", "impacts.lifetime", "impacts.pushBack",
-                          "storage.areaDeposit", "storage.craftingStock", "storage.loot.disabled", "storage.loot.slots.min", "storage.loot.slots.max", "storage.loot.slotsCap", "creatures.loot.slotsCap", "skills.amount", "skills.amountPerLevel", "spawns.maxAlive", "spawns.timeout.min",
+                          "storage.areaDeposit", "storage.craftingStock", "storage.loot.slots.min", "storage.loot.slots.max", "storage.loot.slotsCap", "creatures.loot.slotsCap", "skills.amount", "skills.amountPerLevel", "spawns.maxAlive", "spawns.timeout.min",
                           "spawns.respawn", "movement.stepHeight.voxels", "movement.stepHeight.props", "movement.fallDamage.start",
                           "movement.fallDamage.lethal", "movement.discoveryRange"})
         in.decoded.insert(f);
@@ -543,12 +542,11 @@ void storage_loot() {
     check(at<uint8_t>(SILVER_AT) == 1 && at<uint8_t>(SILVER_AT + 1) == 1, "every loot field back to the game's value");
     check(read("storage", silver, "loot.slots.min") == "1", "and read back as such");
 
-    // loot.disabled is held (docs/re/content.md 8.4a: the fill never reads the flag; lab 12-07 on 6 openings): refused with the reason
-    // in Kiln words, nothing written
+    // review-loot: storage has no loot.disabled (the fill never reads the game's flag, docs/re/content.md 8.4a): an edit of it is an
+    // unknown field, refused, nothing written
     apply_gd(R"([{"registry": "storage", "select": "game:lootcontainer_enemy_corpse_goat", "field": "loot.disabled", "op": true}])");
-    check(at<uint8_t>(CORPSE_AT + 4) == 0 && reported("storage[game:lootcontainer_enemy_corpse_goat].loot.disabled: Unproven") && reported("does not read this flag") &&
-              reported("this edit was not applied"),
-          "loot.disabled is refused as unproven with the reason, nothing written" + refusals());
+    check(at<uint8_t>(CORPSE_AT + 4) == 0 && reported("loot.disabled") && reported("this edit was not applied"),
+          "storage loot.disabled is refused, nothing written" + refusals());
 
     // doubling with a ceiling, over every loot container that rolls (the selector keeps the chest fixture out)
     apply_gd(R"([{"registry": "storage", "select": {"id": "game:loot*", "has": ["container"]}, "field": "loot.slots.min", "op": {"mul": 2, "max": 8}},
@@ -562,7 +560,7 @@ void storage_loot() {
               reported("storage[game:prop_decoration_t1_storage_24].loot.slots.min: this container has no value of this field (only some containers have one)"),
           "the loot containers take the value, the chest fixture is refused alone, in Kiln words" + refusals());
     check(no_game_names() && !reported("RandomLootSlotCount") && !reported("slotsMin") && !reported("disableRandomLoot"), "no game member in a refusal" + refusals());
-    check(read("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min") == "null" && read("storage", "game:prop_decoration_t1_storage_24", "loot.disabled") == "ERR",  // a held row is not read
+    check(read("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min") == "null" && read("storage", "game:prop_decoration_t1_storage_24", "loot.disabled") == "ERR",  // no such field
           "the chest fixture reads null: " + read("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min"));
     apply_gd(R"([{"registry": "storage", "select": {"id": "game:*", "has": ["container"]}, "field": "loot.slots.max", "op": {"mul": 2}}])");
     check(at<uint8_t>(SILVER_AT + 1) == 1 && at<uint8_t>(CORPSE_AT + 1) == 4 && reported("loot.slots.max has no number to change here"),

@@ -135,7 +135,6 @@ public sealed class RegistryAuthoringTests
         kiln.Registry.Seed("skills", "game:skill_81d8b64f", "amount", "1");
         kiln.Registry.Seed("storage", "game:lootchest_random_silver_nomultiplayerscaling", "loot.slots.min", "1");
         kiln.Registry.Seed("storage", "game:lootchest_random_silver_nomultiplayerscaling", "loot.slots.max", "4");
-        kiln.Registry.Seed("storage", "game:lootcontainer_corpse", "loot.disabled", "false");
         var ir = JsonNode.Parse(kiln.Registry.Author(mod)!)!;
         var edits = ir["edits"]!.AsArray();
         JsonNode? Edit(string registry, string field) =>
@@ -147,7 +146,6 @@ public sealed class RegistryAuthoringTests
         // loot-registry: the loot chests' and loot containers' random loot, nested fields of the storage registry
         Assert.Equal(2.0, Edit("storage", "loot.slots.min")!["op"]!.GetValue<double>());
         Assert.Equal(2.0, Edit("storage", "loot.slots.max")!["op"]!.GetValue<double>());
-        Assert.True(Edit("storage", "loot.disabled")!["op"]!.GetValue<bool>());
         Assert.Equal("game:lootchest_random_silver_nomultiplayerscaling", Edit("storage", "loot.slots.min")!["select"]!.GetValue<string>());
         kiln.Unload(mod);
     }

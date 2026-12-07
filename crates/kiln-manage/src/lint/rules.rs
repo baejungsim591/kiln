@@ -516,13 +516,13 @@ fn loot_slots_cap(out: &mut Out, m: &LMod) {
                     continue;
                 }
                 let what = if registry == Some("creatures") {
-                    "the container a creature's death leaves holds 8 slots"
+                    "the container a creature leaves when it dies holds"
                 } else {
-                    "a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do)"
+                    "nearly every loot chest and loot container holds"
                 };
                 out.push(
                     Diagnostic::new(&f.display, codes::LOOT_SLOTS_CAP, at.span, &format!(
-                        "{}.loot.slots.min leaves at least {floor}: {what}, and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8); kiln lint cannot see a container that holds more",
+                        "{}.loot.slots.min can be {floor}, more than the 8 slots {what}. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
                         registry.unwrap_or_default()
                     ))
                     .pointer(&format!("/registry/{phase}/{i}/op")),

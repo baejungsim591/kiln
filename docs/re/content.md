@@ -479,8 +479,8 @@ Lane research-loot-rolls (12-07), the disassembly of `0x1ab520`, `0x16ccb0`, `0x
   test chest and a Vukah player template. 80 of the 312 hold no `RandomLoot`, 283 inventory templates (stations, villagers, feeders) hold no count.
 - **Kiln's side** (0.2.0-dev.32.28): `storage.loot.slots.min` and `.max` write the chest or container
   template's `RandomLootSlotCount` (regmap/common/storage.json, the live back-end: the fill reads the entity's
-  component, taken from the template whenever it loads); `storage.loot.disabled` (`RandomLoot.disableRandomLoot`) is held as
-  unproven: the fill never reads it (the kill does, docs/re/creatures.md 6), and the lab confirmed it (Lab 2 above); `loot.slotsCap` on storage and creatures reads
+  component, taken from the template whenever it loads); storage has no field for `RandomLoot.disableRandomLoot`: the fill
+  never reads it (the kill does, docs/re/creatures.md 6), and the lab confirmed it (Lab 2 above); `loot.slotsCap` on storage and creatures reads
   `InventorySetup.availableSlotCount` (read-only; a creature template has none, so it reads null there). Kiln refuses nothing about a
   minimum above the cap (mechanism, not policy); `kiln lint` KL409 points at an absolute minimum or floor above 8.
 

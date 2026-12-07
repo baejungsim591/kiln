@@ -6,7 +6,7 @@
       "col": 138,
       "file": "content/loot.json",
       "line": 5,
-      "message": "storage.loot.slots.min leaves at least 12: a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do), and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8); kiln lint cannot see a container that holds more",
+      "message": "storage.loot.slots.min can be 12, more than the 8 slots nearly every loot chest and loot container holds. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
       "severity": "info"
     },
     {
@@ -14,7 +14,7 @@
       "col": 166,
       "file": "content/loot.json",
       "line": 6,
-      "message": "storage.loot.slots.min leaves at least 10: a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do), and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8); kiln lint cannot see a container that holds more",
+      "message": "storage.loot.slots.min can be 10, more than the 8 slots nearly every loot chest and loot container holds. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
       "severity": "info"
     },
     {
@@ -22,7 +22,7 @@
       "col": 156,
       "file": "content/loot.json",
       "line": 7,
-      "message": "storage.loot.slots.min leaves at least 9: a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do), and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8); kiln lint cannot see a container that holds more",
+      "message": "storage.loot.slots.min can be 9, more than the 8 slots nearly every loot chest and loot container holds. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
       "severity": "info"
     },
     {
@@ -30,7 +30,7 @@
       "col": 145,
       "file": "content/loot.json",
       "line": 8,
-      "message": "creatures.loot.slots.min leaves at least 9: the container a creature's death leaves holds 8 slots, and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8); kiln lint cannot see a container that holds more",
+      "message": "creatures.loot.slots.min can be 9, more than the 8 slots the container a creature leaves when it dies holds. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling (\"max\": 8). kiln lint cannot tell which containers hold more than 8",
       "severity": "info"
     }
   ]

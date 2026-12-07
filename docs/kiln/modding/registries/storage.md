@@ -28,7 +28,6 @@ Groups of fields:
 | `craftingStock` | bool | now | set | 0.1.0 | mapped | now | The container counts as its base's crafting stock (its linked storage): a station's fill and crafting from base storage take from it. The game's Magic chests and the refilling fruit plants a player plants are; ordinary chests are not. Only a container can be made crafting stock (an entry without an inventory is refused). A change in the start's edits (a data pack) is made in the templates: every placed container of the entry follows from that start, also those in a saved world; one made crafting stock starts with area deposits off and areaDeposit turns them on; false takes any container out, the game's own Magic chests too: what it holds stays in it and a saved world loads as before, but a player's own deposit switch on such a container goes with it (once it is crafting stock again, it follows areaDeposit). A change after the start (a live change, a reloaded pack) applies at once to every placed container of the entry, through Kiln's own list of each base's crafting stock: one made crafting stock that way takes no area deposits and has no deposit switch until a start makes it crafting stock (its areaDeposit reads false and an edit of it is refused); where Kiln cannot do that on this game build, or another mod changed the same game code, such an edit is refused for that entry. A Kiln client follows a change after the start too (its crafting menu and fill buttons count it); a vanilla client counts the game's own stock, while the server decides every payment. |
 | `areaDeposit` | bool | now | set | 0.1.0 | mapped | now | A crafting stock container takes area deposits (the quick stack station's deposit into the base's storage) unless a player switched them off on that container: a player's own switch on one container can only turn them off, never on (with this false the container takes none, whatever its switch says). Read at every deposit. Only crafting stock has the value: an entry that is not reads null and an edit of it is refused for that entry (make it crafting stock first). |
 | `water` | bool | restart | read-only | 0.1.0 | mapped | serverOnly | The entry is one of its base's water sources while it holds water (the game's wells and water barrels): a seedling bed's or a recipe's water comes from it. |
-| `loot.disabled` | bool | worldLoad | set | 0.1.2 | unproven: opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed | serverOnly | Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots. |
 | `loot.slots.min` | int 0..255 | now | number | 0.1.2 | mapped | serverOnly | The fewest random loot rolls. Above the container's slot count the container gives no random items at all, so a change that can pass it needs a ceiling ("op": {"mul": 2, "max": 8}). |
 | `loot.slots.max` | int 0..255 | now | number | 0.1.2 | mapped | serverOnly | The most random loot rolls. In multiplayer the game may add rolls on top of it, never past the container's slot count. |
 | `loot.slotsCap` | int 0..255 | now | read-only | 0.1.2 | mapped | serverOnly | The container's slot count (the inventory slots its template gives it): the most random items the game puts in it, and the number slots.min must not pass, or it rolls no random items at all (never a clamped few). 8 on 275 of the 312 templates that have a slots count, 4 on 13 quest lore objects, and 10 to 104 on the other 24 (the players' own chests and a few cheat and test chests); read-only, null for an entry without an inventory. kiln lint (KL409) can only judge a minimum against 8. |
@@ -84,11 +83,9 @@ A container's id is its template's: `game:prop_decoration_t1_storage_24` (an ord
   opens it: one that was opened keeps its items. A change in the start's edits (a data pack, `GameStart`) is made in the
   templates before the world loads and reaches every container of it that has not rolled, also in a saved world; a change
   after the start (a live change, a reloaded pack) reaches the containers that load after it.
-- `loot.disabled` is held: the game does not read that flag when a container is opened (it reads it when a creature is killed,
-  [creatures](creatures.md) `loot.disabled`), so an edit of it is refused with the reason (unproven) and would change nothing: a
-  lab on 12-07 set it on the wood chests from the start and all six that were opened still gave their 2 or 3 random items. A
-  container that should give none is the count's: a `loot.slots.min` above the container's slot count gives no random items (the
-  game's rule; not tried in a lab).
+- There is no switch that turns a container's random loot off: the game's own flag for it is read only when a creature dies
+  ([creatures](creatures.md) `loot.disabled`), never when a container is opened, so storage has no such field. A container
+  gives no random items when its `loot.slots.min` is above its slot count (the game's rule; not tried in a lab).
 - **Keep the minimum at or under the container's slot count.** A container holds 8 slots (nearly all of them: 275 of the 312
   templates that have a count) and rolls **no random items at all** when `loot.slots.min` is above that count, never a
   clamped few. A change that can pass 8 needs a ceiling: `"op": {"mul": 2, "max": 8}` doubles and stops at 8. Kiln sets
@@ -127,7 +124,7 @@ public sealed class ChestStock : Mod
 ```
 
 `stage.Storage` is a `RegistryEntries<StorageEntry>` (`CraftingStock` and `AreaDeposit` bools, `Water` read-only, `Loot` for a
-loot chest or loot container: `Loot.Slots.Min`, `Loot.Slots.Max`, the read-only `Loot.SlotsCap` and the held `Loot.Disabled`). A chest that gives exactly two random items:
+loot chest or loot container: `Loot.Slots.Min`, `Loot.Slots.Max`, and the read-only `Loot.SlotsCap`). A chest that gives exactly two random items:
 
 ```csharp
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]

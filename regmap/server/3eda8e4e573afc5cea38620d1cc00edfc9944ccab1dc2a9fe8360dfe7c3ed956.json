@@ -1687,7 +1687,7 @@
   "meaning": {
     "buffs.configs": "unproven: what a config does is the buff's program's, and one config id means different things in different programs; Kiln proves an edit's read, write and revert on this game build, never what a key means"
   },
-  "proof": "kilnctl regproof (2026-12-03 12:34:11Z): reflection 473 same, 0 carried, 0 new, 4 changed; formulas 10/10; round trip 461/477 fields; values 2 changed, 78 added, 0 removed (base live/none -> live/none); ids 31354 kept, 78 added, 0 removed, 0 GUID changes; rows ok 460/477 (16 unproven); reviewed: balance.skillPoints.elixirWell, balance.skillPoints.shroudRoot, knowledge.kind; loot-registry (hand-stamped 2026-12-07, as 81d02c30 did for the balance rows): storage.loot.slots.min, storage.loot.slots.max, storage.loot.slotsCap and creatures.loot.slotsCap added ok (the rows read keen::ecs::RandomLootSlotCount, RandomLoot and InventorySetup, whose layouts (kfc types --show) are byte-identical on this build to f0d824be's, where the rows were lab-proven); storage.loot.disabled added unproven (the game's open fill never reads the flag: the lab's six openings with it set changed nothing)",
+  "proof": "kilnctl regproof (2026-12-03 12:34:11Z): reflection 473 same, 0 carried, 0 new, 4 changed; formulas 10/10; round trip 461/477 fields; values 2 changed, 78 added, 0 removed (base live/none -> live/none); ids 31354 kept, 78 added, 0 removed, 0 GUID changes; rows ok 460/477 (16 unproven); reviewed: balance.skillPoints.elixirWell, balance.skillPoints.shroudRoot, knowledge.kind; loot-registry (hand-stamped 2026-12-07, as 81d02c30 did for the balance rows): storage.loot.slots.min, storage.loot.slots.max, storage.loot.slotsCap and creatures.loot.slotsCap added ok (the rows read keen::ecs::RandomLootSlotCount, RandomLoot and InventorySetup, whose layouts (kfc types --show) are byte-identical on this build to f0d824be's, where the rows were lab-proven); review-loot (2026-12-07): storage.loot.disabled dropped from the schema before release (the game's open fill never reads the flag: the lab's six openings with it set changed nothing), digest rebound",
   "provenBy": "lab",
   "reasons": {
     "abilities.costs[].fuel": "no lab round trip of it on this build yet",
@@ -1705,11 +1705,10 @@
     "perks.damage.healing": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
     "perks.damage.metal": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
     "perks.damage.stone": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
-    "perks.damage.wood": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
-    "storage.loot.disabled": "opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed"
+    "perks.damage.wood": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing"
   },
   "regmap": 1,
-  "regmapDigest": "16c8906f5703e729a530a59d02d031f8a78b130035c027958a256f5ffae0de78",
+  "regmapDigest": "d4f1fb5aa7757331f43336a0b45a15103d86e70b395d037e7c1247eb1aca3b52",
   "rows": {
     "abilities.buffs": "ok",
     "abilities.buffs[].duration": "ok",
@@ -2169,7 +2168,6 @@
     "stations.npc": "ok",
     "storage.areaDeposit": "ok",
     "storage.craftingStock": "ok",
-    "storage.loot.disabled": "unproven",
     "storage.loot.slots.max": "ok",
     "storage.loot.slots.min": "ok",
     "storage.loot.slotsCap": "ok",

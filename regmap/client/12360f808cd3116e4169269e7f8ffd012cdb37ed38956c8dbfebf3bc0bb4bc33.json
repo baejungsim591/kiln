@@ -47,7 +47,7 @@
   "meaning": {
     "buffs.configs": "unproven: what a config does is the buff's program's, and one config id means different things in different programs; Kiln proves an edit's read, write and revert on this game build, never what a key means"
   },
-  "proof": "kilnctl regproof --mirror (2026-12-03 14:29:46Z): mirrors the server proof of 3eda8e4e573a (owner ruling: no client is run for a proof); layout 473 rows the same as the server build's, 4 differ; rows ok 507/531 (24 unproven); client offline 50/54 client-local rows (provenance client-offline); knowledge.kind and balance.skillPoints.{shroudRoot,elixirWell}: carried after review (coordinator, 2026-12-03), as on 20f1d447 and as server 27094742's proof accepted them (--accept): the mirror's reflection closure does not reach GameKnowledgeQueryResourceDb; its layout 0xb2fce251 (GameKnowledgeResource 0x736b333d) and the named-query member paths reflected on this exe, the same on 20f1d447 and servers 3eda8e4e and d6037fd6; this client's GameKnowledgeQueryResourceDb and GameKnowledgeResource byte-identical to server 27094742's and 27054986's (values unchanged); balance-only 2/4/3 served-copy rewards and actual LoginCheck lab on server 27054986 with a recipe record; loot-registry (hand-stamped 2026-12-07, as 81d02c30 did for the balance rows): storage.loot.slots.min, storage.loot.slots.max, storage.loot.slotsCap and creatures.loot.slotsCap added ok (the rows read keen::ecs::RandomLootSlotCount, RandomLoot and InventorySetup, whose layouts (kfc types --show) are byte-identical on this build to f0d824be's, where the rows were lab-proven); storage.loot.disabled added unproven (the game's open fill never reads the flag: the lab's six openings with it set changed nothing)",
+  "proof": "kilnctl regproof --mirror (2026-12-03 14:29:46Z): mirrors the server proof of 3eda8e4e573a (owner ruling: no client is run for a proof); layout 473 rows the same as the server build's, 4 differ; rows ok 507/531 (24 unproven); client offline 50/54 client-local rows (provenance client-offline); knowledge.kind and balance.skillPoints.{shroudRoot,elixirWell}: carried after review (coordinator, 2026-12-03), as on 20f1d447 and as server 27094742's proof accepted them (--accept): the mirror's reflection closure does not reach GameKnowledgeQueryResourceDb; its layout 0xb2fce251 (GameKnowledgeResource 0x736b333d) and the named-query member paths reflected on this exe, the same on 20f1d447 and servers 3eda8e4e and d6037fd6; this client's GameKnowledgeQueryResourceDb and GameKnowledgeResource byte-identical to server 27094742's and 27054986's (values unchanged); balance-only 2/4/3 served-copy rewards and actual LoginCheck lab on server 27054986 with a recipe record; loot-registry (hand-stamped 2026-12-07, as 81d02c30 did for the balance rows): storage.loot.slots.min, storage.loot.slots.max, storage.loot.slotsCap and creatures.loot.slotsCap added ok (the rows read keen::ecs::RandomLootSlotCount, RandomLoot and InventorySetup, whose layouts (kfc types --show) are byte-identical on this build to f0d824be's, where the rows were lab-proven); review-loot (2026-12-07): storage.loot.disabled dropped from the schema before release (the game's open fill never reads the flag: the lab's six openings with it set changed nothing), digest rebound",
   "provenBy": "mirror",
   "provenance": {
     "difficultyUi.bodyHeat": "client-offline",
@@ -122,11 +122,10 @@
     "perks.damage.healing": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
     "perks.damage.metal": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
     "perks.damage.stone": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
-    "perks.damage.wood": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing",
-    "storage.loot.disabled": "opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed"
+    "perks.damage.wood": "the game adds only eight kinds of a perk's damage to a hit and never reads this one from a perk, so an edit of it would change nothing"
   },
   "regmap": 1,
-  "regmapDigest": "16c8906f5703e729a530a59d02d031f8a78b130035c027958a256f5ffae0de78",
+  "regmapDigest": "d4f1fb5aa7757331f43336a0b45a15103d86e70b395d037e7c1247eb1aca3b52",
   "rows": {
     "abilities.buffs": "ok",
     "abilities.buffs[].duration": "ok",
@@ -640,7 +639,6 @@
     "stations.npc": "ok",
     "storage.areaDeposit": "ok",
     "storage.craftingStock": "ok",
-    "storage.loot.disabled": "unproven",
     "storage.loot.slots.max": "ok",
     "storage.loot.slots.min": "ok",
     "storage.loot.slotsCap": "ok",

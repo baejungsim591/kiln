@@ -920,7 +920,7 @@ its own, and a few large containers hold more (the game's biggest holds 104), wh
 without a floor (`{"mul": 2}`, `{"add": 3}`) cannot be judged without the game's values: give it a ceiling,
 `{"mul": 2, "max": 8}` doubles and stops at 8.
 ```text
-content/loot.json:5:138: info KL409: storage.loot.slots.min leaves at least 12: a loot chest or loot container holds 8 slots (275 of the game's 312 with a slots count do), and a container whose minimum is above its slot count gets no random items at all (never a clamped few). Keep the minimum at 8 or under, or give a relative change a ceiling ("max": 8); kiln lint cannot see a container that holds more
+content/loot.json:5:138: info KL409: storage.loot.slots.min can be 12, more than the 8 slots nearly every loot chest and loot container holds. A container whose minimum is above its slot count gives no random items at all. Keep the minimum at 8 or under, or give a relative change a ceiling ("max": 8). kiln lint cannot tell which containers hold more than 8
 ```
 Fix: keep the minimum at 8 or under, or add `"max": 8` to the change; ignore it for a container you know holds more.
 

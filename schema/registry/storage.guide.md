@@ -30,11 +30,9 @@ A container's id is its template's: `game:prop_decoration_t1_storage_24` (an ord
   opens it: one that was opened keeps its items. A change in the start's edits (a data pack, `GameStart`) is made in the
   templates before the world loads and reaches every container of it that has not rolled, also in a saved world; a change
   after the start (a live change, a reloaded pack) reaches the containers that load after it.
-- `loot.disabled` is held: the game does not read that flag when a container is opened (it reads it when a creature is killed,
-  [creatures](creatures.md) `loot.disabled`), so an edit of it is refused with the reason (unproven) and would change nothing: a
-  lab on 12-07 set it on the wood chests from the start and all six that were opened still gave their 2 or 3 random items. A
-  container that should give none is the count's: a `loot.slots.min` above the container's slot count gives no random items (the
-  game's rule; not tried in a lab).
+- There is no switch that turns a container's random loot off: the game's own flag for it is read only when a creature dies
+  ([creatures](creatures.md) `loot.disabled`), never when a container is opened, so storage has no such field. A container
+  gives no random items when its `loot.slots.min` is above its slot count (the game's rule; not tried in a lab).
 - **Keep the minimum at or under the container's slot count.** A container holds 8 slots (nearly all of them: 275 of the 312
   templates that have a count) and rolls **no random items at all** when `loot.slots.min` is above that count, never a
   clamped few. A change that can pass 8 needs a ceiling: `"op": {"mul": 2, "max": 8}` doubles and stops at 8. Kiln sets
@@ -73,7 +71,7 @@ public sealed class ChestStock : Mod
 ```
 
 `stage.Storage` is a `RegistryEntries<StorageEntry>` (`CraftingStock` and `AreaDeposit` bools, `Water` read-only, `Loot` for a
-loot chest or loot container: `Loot.Slots.Min`, `Loot.Slots.Max`, the read-only `Loot.SlotsCap` and the held `Loot.Disabled`). A chest that gives exactly two random items:
+loot chest or loot container: `Loot.Slots.Min`, `Loot.Slots.Max`, and the read-only `Loot.SlotsCap`). A chest that gives exactly two random items:
 
 ```csharp
 [RegistryEntryPoints(RegistryEntryPoint.GameStart)]

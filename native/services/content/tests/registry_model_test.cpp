@@ -1208,15 +1208,12 @@ void storage_loot_registry(const std::string& dir) {
     tmpl(442, "Prop_Decoration_T1_Storage_24", json::array({{{"$type", "InventorySetup"}, {"genericSlotCount", 24}, {"availableSlotCount", 24}}}));
     tmpl(443, "Prop_NPC_Water_Well_a", json::array({{{"$type", "Fuel"}}, {{"$type", "FuelCraftingStock"}}}));  // a water source: no inventory
     const std::string silver = "game:lootchest_random_silver_nomultiplayerscaling", corpse = "game:lootcontainer_enemy_corpse_goat";
-    check(f.val("storage", silver, "loot.slots.min") == Value::integer(1) && f.val("storage", silver, "loot.slots.max") == Value::integer(4) &&
-              f.val("storage", silver, "loot.disabled") == Value::boolean(false),
-          "a loot chest: its template's two numbers and its switch");
-    check(f.val("storage", corpse, "loot.slots.min") == Value::integer(2) && f.val("storage", corpse, "loot.slots.max") == Value::integer(6) &&
-              f.val("storage", corpse, "loot.disabled") == Value::boolean(true),
+    check(f.val("storage", silver, "loot.slots.min") == Value::integer(1) && f.val("storage", silver, "loot.slots.max") == Value::integer(4),
+          "a loot chest: its template's two numbers");
+    check(f.val("storage", corpse, "loot.slots.min") == Value::integer(2) && f.val("storage", corpse, "loot.slots.max") == Value::integer(6),
           "a loot container: its own values");
     check(f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slots.min").kind == Value::None &&
-              f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slots.max").kind == Value::None &&
-              f.val("storage", "game:prop_decoration_t1_storage_24", "loot.disabled").kind == Value::None,
+              f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slots.max").kind == Value::None,
           "the chest fixture rolls no random loot: null, never zero");
     check(f.val("storage", silver, "loot.slotsCap") == Value::integer(8) && f.val("storage", corpse, "loot.slotsCap") == Value::integer(8) &&
               f.val("storage", "game:prop_decoration_t1_storage_24", "loot.slotsCap") == Value::integer(24),

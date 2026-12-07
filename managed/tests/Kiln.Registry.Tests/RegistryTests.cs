@@ -566,8 +566,9 @@ public class RegistryTests
             Assert.Equal(0.0, spec.Min);
             Assert.Equal(255.0, spec.Max);
         }
-        var held = RegistrySchema.Find("storage.loot.disabled")!;  // held: the open fill never reads the flag, so the cautious applies
-        Assert.Equal((RegistryFieldType.Bool, RegistryApplies.WorldLoad), (held.Type, held.Applies));
+        // review-loot: no storage.loot.disabled (the open fill never reads the flag; dropped before release)
+        Assert.Null(RegistrySchema.Find("storage.loot.disabled"));
+        Assert.Null(typeof(StorageLoot).GetProperty("Disabled"));
         foreach (var field in new[] { "storage.loot.slotsCap", "creatures.loot.slotsCap" })
         {
             var spec = RegistrySchema.Find(field)!;
@@ -577,7 +578,6 @@ public class RegistryTests
         Assert.Null(typeof(StorageLoot).GetProperty(nameof(StorageLoot.SlotsCap))!.SetMethod);  // read-only: no setter
         Assert.Null(typeof(CreatureLoot).GetProperty(nameof(CreatureLoot.SlotsCap))!.SetMethod);
         Assert.NotNull(typeof(StorageLootSlots).GetProperty(nameof(StorageLootSlots.Min))!.SetMethod);
-        Assert.NotNull(typeof(StorageLoot).GetProperty(nameof(StorageLoot.Disabled))!.SetMethod);
     }
 
     [Fact]

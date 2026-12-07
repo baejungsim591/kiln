@@ -53,17 +53,6 @@
       "backend": "none",
       "evidence": "docs/re/stations.md 1.2 and 16: RebuildBaseStock's second list, every entity holding the component whose fuel (its water) is not zero"
     },
-    "loot.disabled": {
-      "paths": [
-        "RandomLoot.disableRandomLoot"
-      ],
-      "conv": "bool",
-      "read": "unknown",
-      "backend": "live",
-      "state": "unproven",
-      "reason": "opening a loot chest or loot container does not read this flag, so an edit of it would change nothing: the game reads it when a creature is killed",
-      "evidence": "docs/re/content.md 8.4a: random_loot_on_interaction (the program that fills an opened container) does not read it; lab 12-07 (loot-registry): the flag set from the start on LootChest_Random_wood changed none of 6 openings (2 or 3 random items each, as vanilla); docs/re/creatures.md 6: read at a creature's kill"
-    },
     "loot.slots.max": {
       "paths": [
         "RandomLootSlotCount.slotsMax"

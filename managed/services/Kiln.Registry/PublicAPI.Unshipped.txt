@@ -2,8 +2,6 @@
 [KILNX031]Kiln.Registry.CreatureLoot.SlotsCap.get -> int
 [KILNX031]Kiln.Registry.StorageEntry.Loot.get -> Kiln.Registry.StorageLoot!
 [KILNX031]Kiln.Registry.StorageLoot
-[KILNX031]Kiln.Registry.StorageLoot.Disabled.get -> bool
-[KILNX031]Kiln.Registry.StorageLoot.Disabled.set -> void
 [KILNX031]Kiln.Registry.StorageLoot.Slots.get -> Kiln.Registry.StorageLootSlots!
 [KILNX031]Kiln.Registry.StorageLoot.SlotsCap.get -> int
 [KILNX031]Kiln.Registry.StorageLootSlots

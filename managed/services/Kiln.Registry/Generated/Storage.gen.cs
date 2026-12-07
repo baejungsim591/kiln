@@ -70,10 +70,6 @@ public sealed partial class StorageLoot
     private readonly int _i;
     internal StorageLoot(IRegistryCells cells, int index) { _c = cells; _i = index; }
 
-    /// <summary>Held on the current game builds: opening a container does not read this flag (the game reads it only when a creature is killed, creatures.loot.disabled), so an edit of it is refused as unproven and would change nothing. A container that gives no random items is the slot count's: see slots.</summary>
-    [RegistryField("storage.loot.disabled", RegistryApplies.WorldLoad, JoinedClient = "serverOnly")]
-    public bool Disabled { get => RegistryCells.Bool(_c, StorageFields.LootDisabled, _i); set => RegistryCells.Set(_c, StorageFields.LootDisabled, _i, value); }
-
     /// <summary>How many random loot rolls opening the container gives: a number from min to max.</summary>
     public StorageLootSlots Slots => new(_c, _i);
 
@@ -87,8 +83,7 @@ internal static class StorageFields
     internal const int CraftingStock = 0x00130001;
     internal const int AreaDeposit = 0x00130002;
     internal const int Water = 0x00130003;
-    internal const int LootDisabled = 0x00130004;
-    internal const int LootSlotsMin = 0x00130005;
-    internal const int LootSlotsMax = 0x00130006;
-    internal const int LootSlotsCap = 0x00130007;
+    internal const int LootSlotsMin = 0x00130004;
+    internal const int LootSlotsMax = 0x00130005;
+    internal const int LootSlotsCap = 0x00130006;
 }

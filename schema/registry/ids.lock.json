@@ -4486,17 +4486,8 @@
           "ops": "none",
           "readOnly": true
         },
-        "loot.disabled": {
-          "id": 4,
-          "since": "0.1.2",
-          "kind": "bool",
-          "applies": "worldLoad",
-          "ops": "set",
-          "readOnly": false,
-          "joinedClient": "serverOnly"
-        },
         "loot.slots.min": {
-          "id": 5,
+          "id": 4,
           "since": "0.1.2",
           "kind": "int",
           "applies": "now",
@@ -4507,7 +4498,7 @@
           "max": 255
         },
         "loot.slots.max": {
-          "id": 6,
+          "id": 5,
           "since": "0.1.2",
           "kind": "int",
           "applies": "now",
@@ -4518,7 +4509,7 @@
           "max": 255
         },
         "loot.slotsCap": {
-          "id": 7,
+          "id": 6,
           "since": "0.1.2",
           "kind": "int",
           "applies": "now",
