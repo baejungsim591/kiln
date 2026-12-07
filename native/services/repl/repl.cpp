@@ -122,6 +122,7 @@ MachinePeer g_peers[KILN_REPL_MACHINES];  // tick thread
 void snapshot_peers() {
     const uintptr_t gs = g_gs.load(std::memory_order_relaxed);
     const uint32_t fakes = lab_fake_mask();
+    bool any_changed = false;
     for (uint32_t m = 0; m < KILN_REPL_MACHINES; ++m) {
         MachinePeer p{};
         if ((fakes >> m) & 1)
@@ -133,11 +134,14 @@ void snapshot_peers() {
         const bool changed = p.peer != old;
         g_peers[m] = p;
         if (changed) {
+            any_changed = true;
             stats_peer_changed(m);
             watch_peer_changed(m, old);
             net_peer_changed(m, old);
         }
     }
+    // a peer that just took a machine: the remap has it before the next send step, not a Pre later (fail closed)
+    if (any_changed) net_peers_settled();
 }
 
 namespace {

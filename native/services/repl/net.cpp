@@ -73,6 +73,8 @@ void net_peer_changed(uint32_t machine, uint32_t old_peer) {
     filter_peer_changed(machine, old_peer);
 }
 
+void net_peers_settled() { filter_peers_settled(); }
+
 void net_world_stopping() {
     track_world_stopping();
     filter_world_stopping();

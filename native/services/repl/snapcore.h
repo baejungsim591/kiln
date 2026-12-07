@@ -167,4 +167,48 @@ inline FaultOutcome after_fault(bool any_remapped, bool machine_known, bool mach
 inline bool lab_blanks(bool remap_here, bool forced, uint8_t peer_flags) {
     return remap_here && forced && (peer_flags & KILN_REPL_PEER_FAKE) != 0;
 }
+// The machines the item remap applies to (remap.cpp keeps one; plain code here for the host test). Kiln.Replication
+// publishes the peers to remap (publish), once per step; now[m] is the peer behind machine m as the last Pre saw it (0 =
+// none). A machine is remapped when its peer is listed, and also while its peer is NOT CLASSIFIED: it was not behind that
+// machine at the last publication (a client that just joined, a slot another peer took), so nobody has said yet whether it
+// has the Kiln-only items. Fail closed: such a peer gets every Kiln-only id as its look-alike or empty until the next
+// publication; a Kiln client that turns out to have them then leaves the set and is sent the real ids (a touch).
+// Nothing is remapped before the first publication (the remap was not started).
+struct RemapSet {
+    static constexpr uint32_t kMachines = KILN_REPL_MACHINES;
+    uint32_t listed[kMachines] = {};
+    uint32_t listed_count = 0;
+    uint32_t classified[kMachines] = {};  // the peer behind each machine at the last publication
+    bool published = false;
+    uint32_t machines = 0;                // as of the last resolve
+
+    void publish(const uint32_t* peers, uint32_t n, const uint32_t* now) {
+        listed_count = n < kMachines ? n : kMachines;
+        for (uint32_t i = 0; i < listed_count; ++i) listed[i] = peers[i];
+        for (uint32_t m = 0; m < kMachines; ++m) classified[m] = now[m];
+        published = true;
+    }
+    // The machines with a peer behind them now.
+    static uint32_t present(const uint32_t* now) {
+        uint32_t m = 0;
+        for (uint32_t k = 0; k < kMachines; ++k)
+            if (now[k]) m |= 1u << k;
+        return m;
+    }
+    // Recomputes `machines` for the peers behind the machines now. local: the machines that are a hosted world's own client
+    // (it has every item; never remapped for being new). Returns the machines that entered or left (0: none).
+    uint32_t resolve(const uint32_t* now, uint32_t local = 0) {
+        uint32_t m = 0;
+        if (published)
+            for (uint32_t k = 0; k < kMachines; ++k) {
+                if (!now[k]) continue;
+                bool in_list = false;
+                for (uint32_t i = 0; i < listed_count && !in_list; ++i) in_list = listed[i] == now[k];
+                if (in_list || (classified[k] != now[k] && !((local >> k) & 1))) m |= 1u << k;
+            }
+        const uint32_t changed = m ^ machines;
+        machines = m;
+        return changed;
+    }
+};
 }  // namespace repl

@@ -194,6 +194,7 @@ void net_start();                                  // kiln_plugin_main, after ob
 void net_ready();                                  // on_ready
 void net_pre(uintptr_t world);                     // tick thread, every Pre with a server world, after watch_deliver
 void net_peer_changed(uint32_t machine, uint32_t old_peer);  // tick thread (snapshot_peers)
+void net_peers_settled();                          // tick thread (snapshot_peers, after its changes): the filters and the remap follow the peers now
 void net_world_stopping();                         // the server world goes
 void net_owner_retiring(KilnOwner owner);          // any thread
 uint32_t net_capabilities();                       // KILN_REPL_NET_CAP_*
@@ -227,6 +228,8 @@ void filter_ready();
 uint32_t filter_caps();
 void filter_pre(uintptr_t world);
 void filter_peer_changed(uint32_t machine, uint32_t old_peer);
+void filter_peers_settled();                   // tick thread: the filters' and the remap's machines follow the peers now
+void filter_apply_now();                       // tick thread: the hot set follows what changed (the remap's peers), before the next send step
 void filter_world_stopping();
 void filter_owner_retiring(KilnOwner owner);
 KilnResult filter_remove(KilnHandle h);

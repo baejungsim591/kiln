@@ -22,7 +22,6 @@ internal static unsafe class ItemRemap
     private static ulong _tableKey;          // what the installed table was built from
     private static bool _active;
     private static int _sites, _kilnOnly, _withoutLook;
-    private static uint[] _lastPeers = [uint.MaxValue];
     private static ReplNetNative.ItemSite[]? _siteCache;
 
     /// <summary>A selector's peers as ids (review should 8): [] (every peer) becomes every machine's peer; [0] (none) becomes none.</summary>
@@ -170,7 +169,8 @@ internal static unsafe class ItemRemap
         }
     }
 
-    /// <summary>Every step (tick thread): the table every 2 s (content can grow at any time), the peers every step.</summary>
+    /// <summary>Every step (tick thread): the table every 2 s (content can grow at any time), the peers every step (each
+    /// publication classifies the peers that are behind a machine now: until it, kiln.repl.net remaps a new peer).</summary>
     internal static void Tick()
     {
         var t = ReplNetNative.T;
@@ -186,10 +186,9 @@ internal static unsafe class ItemRemap
         if (t != null && _active) Watch(t);
         KickVanilla();
         if (!_active || t == null) return;
-        var now = SelectedPeers();
-        if (now.AsSpan().SequenceEqual(_lastPeers)) return;
-        _lastPeers = now;
-        PublishPeers(t, now);
+        // Every step, changed or not: kiln.repl.net remaps a peer that is new behind a machine (a vanilla client that just
+        // joined, a slot another peer took) until a publication has seen it, so this call is what classifies it.
+        PublishPeers(t, SelectedPeers());
     }
 
     private static uint[] SelectedPeers()
@@ -339,7 +338,6 @@ internal static unsafe class ItemRemap
         if (!_active && rc == ReplNative.Unavailable) return;  // no server world here (a game client that does not host)
         _sites = sites.Length;
         _withoutLook = without;
-        _lastPeers = [uint.MaxValue];  // the peers go again with the new table
         if (_active)
             ReplNetLog.Info($"repl: item remap on: {kilnOnly.Count} Kiln-only item(s), {without} without a look-alike, {sites.Length} sites, {gameIds.Length} game items");
         else

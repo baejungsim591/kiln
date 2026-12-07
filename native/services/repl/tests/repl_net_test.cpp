@@ -179,6 +179,65 @@ void remap_slots() {
     CHECK(repl::site_fits(0, 3, 0, 0, 96) == false);
 }
 
+// A peer that joined and is not classified yet (Kiln.Replication publishes the peers to remap once per step, a step or two
+// after the peer shows up behind a machine) is remapped all the same: a vanilla client never gets a Kiln-only id raw
+// (lab-3225: a vanilla fake that joined decoded the raw id for 8+ s, as the touch of its new set came before its first
+// snapshot and its hot set only a step later).
+void remap_join() {
+    using repl::RemapSet;
+    const uint32_t P = 0x10005, Q = 0x10006, R = 0x10007;
+    uint32_t now[KILN_REPL_MACHINES] = {};
+    const auto bit = [](uint32_t m) { return 1u << m; };
+    RemapSet s;
+    // before the first publication nobody is remapped (nothing started the remap)
+    now[5] = P;
+    CHECK(s.resolve(now) == 0 && s.machines == 0);
+    // a step with nobody connected
+    now[5] = 0;
+    s.publish(nullptr, 0, now);
+    CHECK(s.resolve(now) == 0 && s.machines == 0);
+    // a vanilla peer takes machine 5: remapped at once, before any publication names it
+    now[5] = P;
+    CHECK(s.resolve(now) == bit(5) && s.machines == bit(5));
+    // the publication that lists it: still remapped, nothing changes (no touch)
+    s.publish(&P, 1, now);
+    CHECK(s.resolve(now) == 0 && s.machines == bit(5));
+    // a Kiln peer with the content takes machine 6: remapped until a publication that does not list it, then it leaves
+    now[6] = Q;
+    CHECK(s.resolve(now) == bit(6) && s.machines == (bit(5) | bit(6)));
+    s.publish(&P, 1, now);
+    CHECK(s.resolve(now) == bit(6) && s.machines == bit(5));
+    // a slot taken by another peer within a step (5: P left, R came): R is not classified, so it is remapped
+    now[5] = R;
+    CHECK(s.resolve(now) == 0 && s.machines == bit(5));  // still in the set: R takes the place of P
+    s.publish(nullptr, 0, now);                           // the next publication: R is a Kiln peer with the content
+    CHECK(s.resolve(now) == bit(5) && s.machines == 0);
+    // a peer that left: out of the set (and nothing to touch on a machine without a peer)
+    now[6] = 0;
+    now[5] = P;
+    s.publish(&P, 1, now);
+    s.resolve(now);
+    CHECK(s.machines == bit(5));
+    now[5] = 0;
+    CHECK(s.resolve(now) == bit(5) && s.machines == 0);
+    CHECK(RemapSet::present(now) == 0);
+    now[5] = P;
+    now[9] = Q;
+    CHECK(RemapSet::present(now) == (bit(5) | bit(9)));
+    // a hosted world's own client (machine 0, local) is never remapped for being new: it has every item
+    RemapSet host;
+    uint32_t hn[KILN_REPL_MACHINES] = {};
+    host.publish(nullptr, 0, hn);
+    hn[0] = 0x10000;
+    CHECK(host.resolve(hn, bit(0)) == 0 && host.machines == 0);
+    CHECK(host.resolve(hn) == bit(0) && host.machines == bit(0));  // the same peer on a dedicated server's machine 0 would be new
+    // more peers than machines: the list is cut, never overrun
+    uint32_t many[40];
+    for (uint32_t i = 0; i < 40; ++i) many[i] = 0x20000 + i;
+    s.publish(many, 40, now);
+    CHECK(s.listed_count == KILN_REPL_MACHINES);
+}
+
 // a state blob {u16 size, u16 count, u32 tick, list 1 (u16 index [+ u8 version])...}
 std::vector<uint8_t> state(const std::vector<uint16_t>& idx, const std::vector<bool>& versioned) {
     std::vector<uint8_t> s(8, 0);
@@ -304,6 +363,7 @@ int main() {
     abi();
     remap();
     remap_slots();
+    remap_join();
     mask_test();
     filter_calls();
     std::printf("repl.net host tests: %d checks, %d failed\n", g_checks, g_failed);

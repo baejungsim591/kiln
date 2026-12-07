@@ -605,6 +605,23 @@ void lab_report() {
 }
 }  // namespace
 
+namespace {
+// peers -> machines (a peer that left, a fake added or bound, a peer that just joined: the remap has it at once, fail
+// closed): what changes is touched, and the hot set follows now, so the next send step already knows the machines.
+void follow_peers() {
+    for (Filter& f : g_f) {
+        if (!f.handle.load(std::memory_order_relaxed) || !f.active) continue;
+        const uint32_t m = machines_of(f);
+        if (m != f.machines) {
+            if (f.channels & KILN_REPL_CLIENT_CHANNEL) invalidate(m ^ f.machines, f.hash);  // peers in and out of it: re-send
+            g_dirty.store(true, std::memory_order_relaxed);
+        }
+    }
+    if (remap_resolve_peers()) g_dirty.store(true, std::memory_order_relaxed);
+    if (g_dirty.load(std::memory_order_relaxed)) rebuild();
+}
+}  // namespace
+
 void filter_pre(uintptr_t) {
     if (!g_resolved) return;
     lab_report();
@@ -631,19 +648,19 @@ void filter_pre(uintptr_t) {
             free_filter(f);
         }
     }
-    // peers -> machines (a peer that left, a fake added or bound)
-    for (Filter& f : g_f) {
-        if (!f.handle.load(std::memory_order_relaxed) || !f.active) continue;
-        const uint32_t m = machines_of(f);
-        if (m != f.machines) {
-            if (f.channels & KILN_REPL_CLIENT_CHANNEL) invalidate(m ^ f.machines, f.hash);  // peers in and out of it: re-send
-            g_dirty.store(true, std::memory_order_relaxed);
-        }
-    }
-    if (remap_resolve_peers()) g_dirty.store(true, std::memory_order_relaxed);
-    if (g_dirty.load(std::memory_order_relaxed)) rebuild();
+    follow_peers();
     sources_pre();
     touch_pre();
+}
+
+void filter_peers_settled() {
+    if (!g_resolved) return;
+    follow_peers();
+    touch_pre();  // what a changed set touched goes to the program now, not a Pre later
+}
+
+void filter_apply_now() {
+    if (g_resolved && g_dirty.load(std::memory_order_relaxed)) rebuild();
 }
 
 void filter_peer_changed(uint32_t, uint32_t) { g_dirty.store(true, std::memory_order_relaxed); }
