@@ -232,13 +232,13 @@
         {
           "symbol": "chat/ChatLogAdd",
           "mode": "observe",
-          "at": "native/services/ui/chat_log.cpp:127"
+          "at": "native/services/ui/chat_log.cpp:160"
         }
       ],
       "evidence": [
-        "native/services/ui/chat_log.cpp:127",
-        "native/services/ui/chat_log.cpp:85",
-        "native/services/ui/chat_log.cpp:78"
+        "native/services/ui/chat_log.cpp:160",
+        "native/services/ui/chat_log.cpp:117",
+        "native/services/ui/chat_log.cpp:81"
       ],
       "confidence": "guess",
       "note": "the chat log's store (GitHub #44 phase 4): a raw link on ChatLogAdd, after every other link, that calls the original first and keeps a copy of a line the client's server-line handler (chatui/ClientReceiveAddLine) added; memory only. Open: that hosted and offline worlds' lines come through that handler (CLIENT-TEST)"
