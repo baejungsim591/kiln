@@ -4,8 +4,11 @@
 use crate::*;
 pub type KilnLootFn = Option<unsafe extern "C" fn(*mut KilnLootRoll, *mut core::ffi::c_void)>;
 pub const KILN_LOOT_CONTAINER: i32 = 1;
+pub const KILN_LOOT_ROLL_V1_SIZE: u32 = 36;
+pub const KILN_LOOT_ROLL_V2_SIZE: u32 = 40;
 pub const KILN_LOOT_SERVICE: &[u8] = b"kiln.loot\0";
-pub const KILN_LOOT_VERSION: u32 = 1;
+pub const KILN_LOOT_STATUS_SLOTS: i32 = 1;
+pub const KILN_LOOT_VERSION: u32 = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -19,6 +22,10 @@ pub struct KilnLootRoll {
     pub level_offset: f32,
     pub range_min: f32,
     pub range_max: f32,
+    pub slots_min: u8,
+    pub slots_max: u8,
+    pub slots_cap: u8,
+    pub players: u8,
 }
 
 #[repr(C)]

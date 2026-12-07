@@ -4219,7 +4219,7 @@ const _: () = {
     assert!(core::mem::align_of::<crate::services::kiln_log::KilnLogApi>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_log::KilnLogApi, header) == 0);
     assert!(core::mem::offset_of!(crate::services::kiln_log::KilnLogApi, line_time) == 8);
-    assert!(core::mem::size_of::<crate::services::kiln_loot::KilnLootRoll>() == 36);
+    assert!(core::mem::size_of::<crate::services::kiln_loot::KilnLootRoll>() == 40);
     assert!(core::mem::align_of::<crate::services::kiln_loot::KilnLootRoll>() == 4);
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, size) == 0);
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, source) == 4);
@@ -4230,6 +4230,10 @@ const _: () = {
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, level_offset) == 24);
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, range_min) == 28);
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, range_max) == 32);
+    assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, slots_min) == 36);
+    assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, slots_max) == 37);
+    assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, slots_cap) == 38);
+    assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootRoll, players) == 39);
     assert!(core::mem::size_of::<crate::services::kiln_loot::KilnLootStatus>() == 176);
     assert!(core::mem::align_of::<crate::services::kiln_loot::KilnLootStatus>() == 8);
     assert!(core::mem::offset_of!(crate::services::kiln_loot::KilnLootStatus, size) == 0);

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The loot listener loop and copy-on-write registry on the Linux host: no game, Windows or Wine.
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <thread>
 
@@ -10,10 +12,14 @@
 
 using namespace kiln::loot;
 
-static_assert(sizeof(KilnLootRoll) == 36 && alignof(KilnLootRoll) == 4);
+static_assert(sizeof(KilnLootRoll) == 40 && alignof(KilnLootRoll) == 4);
 static_assert(offsetof(KilnLootRoll, source) == 4 && offsetof(KilnLootRoll, opener) == 8 &&
               offsetof(KilnLootRoll, scene_node) == 12 && offsetof(KilnLootRoll, kind) == 16 &&
               offsetof(KilnLootRoll, base_level) == 20 && offsetof(KilnLootRoll, range_max) == 32);
+// v2 only appended: the v1 record is the prefix, the four slot bytes follow it (frozen offsets, managed mirror in Kiln.Content).
+static_assert(KILN_LOOT_ROLL_V1_SIZE == 36 && KILN_LOOT_ROLL_V2_SIZE == 40 && KILN_LOOT_VERSION == 2);
+static_assert(offsetof(KilnLootRoll, slots_min) == 36 && offsetof(KilnLootRoll, slots_max) == 37 &&
+              offsetof(KilnLootRoll, slots_cap) == 38 && offsetof(KilnLootRoll, players) == 39);
 static_assert(sizeof(KilnLootStatus) == 176 && offsetof(KilnLootStatus, listeners) == 8 &&
               offsetof(KilnLootStatus, calls) == 16 && offsetof(KilnLootStatus, reason) == 48);
 static_assert(sizeof(KilnLootApi) == 32 && offsetof(KilnLootApi, listen) == 8 &&
@@ -75,7 +81,7 @@ void basic() {
     CHECK(!listeners.empty() && listeners.count() == 1);
     run(listeners, context.levels, counters);
     CHECK(same(context.levels, h.target) && h.calls == 1);
-    CHECK(h.seen.size == sizeof(KilnLootRoll) && h.seen.source == 42 && h.seen.opener == 7);
+    CHECK(h.seen.size == KILN_LOOT_ROLL_V1_SIZE && h.seen.source == 42 && h.seen.opener == 7);  // no slots offered: a v1 record
     CHECK(h.seen.scene_node == 123 && h.seen.kind == KILN_LOOT_CONTAINER);
     CHECK(h.seen.base_level == 12 && h.seen.level_offset == -3 && h.seen.range_min == -2 && h.seen.range_max == 4);
     CHECK(context.before == 0xABCD && context.after == 0xDCBA);
@@ -141,7 +147,7 @@ void order_faults_and_readonly_fields() {
     run(listeners, levels, counters);
     CHECK(same(levels, second.target) && second.seen.base_level == 10 && second.seen.level_offset == 2);
     CHECK(second.seen.range_min == -1 && second.seen.range_max == 3);
-    CHECK(second.seen.size == sizeof(KilnLootRoll) && second.seen.source == 42 && second.seen.opener == 7);
+    CHECK(second.seen.size == KILN_LOOT_ROLL_V1_SIZE && second.seen.source == 42 && second.seen.opener == 7);
     CHECK(second.seen.scene_node == 123 && second.seen.kind == KILN_LOOT_CONTAINER);
     CHECK(counters.calls == 1 && counters.changed == 1);
     levels = original;
@@ -209,6 +215,179 @@ void removal_and_snapshots() {
     CHECK(listeners.listen(0, choose, &first, &a) == KILN_OK);
 }
 
+// ---- v2: the container's random-item count (slots_min/slots_max writable, slots_cap/players read-only) ----
+
+// What a mod built against the frozen v1 header sees: 36 bytes, no slot fields. Its callback is the same pointer type.
+struct V1Roll {
+    uint32_t size;
+    KilnEntity source, opener;
+    uint32_t scene_node, kind;
+    float base_level, level_offset, range_min, range_max;
+};
+static_assert(sizeof(V1Roll) == KILN_LOOT_ROLL_V1_SIZE && sizeof(V1Roll) == offsetof(KilnLootRoll, slots_min));
+
+struct CountHandler {
+    uint8_t want_min = 2, want_max = 2;
+    bool fault = false, clobber = false, bad_float = false, offered = false, write = true;
+    unsigned calls = 0;
+    KilnLootRoll seen{};
+};
+
+// A v2 consumer: gates on size before it touches the slot bytes, exactly as the header says.
+void KILN_CALL count_listener(KilnLootRoll* roll, void* user) {
+    auto& h = *static_cast<CountHandler*>(user);
+    ++h.calls;
+    h.seen = KilnLootRoll{};
+    std::memcpy(&h.seen, roll, std::min<size_t>(roll->size, sizeof h.seen));  // copy only what the record says it has
+    h.offered = KILN_LOOT_ROLL_HAS_SLOTS(roll);
+    if (!h.offered || !h.write) return;
+    roll->slots_min = h.want_min;
+    roll->slots_max = h.want_max;
+    if (h.clobber) roll->slots_cap = 99, roll->players = 99;
+    if (h.bad_float) roll->base_level = std::numeric_limits<float>::quiet_NaN();
+}
+
+bool count_invoke(const Listener& l, KilnLootRoll& roll) {
+    l.fn(&roll, l.user);
+    return !static_cast<CountHandler*>(l.user)->fault;
+}
+
+void slots_are_writable_and_gated() {
+    Listeners listeners;
+    Counters counters;
+    CountHandler h;
+    KilnHandle handle = 0;
+    CHECK(listeners.listen(10, count_listener, &h, &handle) == KILN_OK);
+    auto read = listeners.read();
+    Levels levels{12, 0, 0, 0};
+    Slots slots{1, 2, 8, 1};  // a silver chest for one player: 1..2 item slots, 8 in the box
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(h.offered && h.seen.size == KILN_LOOT_ROLL_V2_SIZE);
+    CHECK(h.seen.slots_min == 1 && h.seen.slots_max == 2 && h.seen.slots_cap == 8 && h.seen.players == 1);
+    CHECK(slots.slots_min == 2 && slots.slots_max == 2 && slots.slots_cap == 8 && slots.players == 1);
+    CHECK(levels.base_level == 12 && counters.changed == 1 && counters.calls == 1);
+    // The same answer again changes nothing and is not counted.
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 2 && slots.slots_max == 2 && counters.changed == 1 && counters.calls == 2);
+    // cap and players are read-only: a listener that overwrites them changes nothing the game reads.
+    h.clobber = true;
+    h.want_min = 1;
+    h.want_max = 4;
+    slots = {1, 2, 8, 3};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 1 && slots.slots_max == 4 && slots.slots_cap == 8 && slots.players == 3);
+    CHECK(counters.changed == 2);
+    // Kiln clamps nothing (mechanism, not policy): a min above the cap, a max below the min and zeros go through as given.
+    h.clobber = false;
+    h.want_min = 9;
+    h.want_max = 3;
+    slots = {1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 9 && slots.slots_max == 3 && slots.slots_cap == 8);
+    h.want_min = h.want_max = 0;
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 0 && slots.slots_max == 0 && slots.slots_cap == 8);
+    h.want_min = h.want_max = 255;
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 255 && slots.slots_max == 255 && slots.slots_cap == 8);
+    CHECK(counters.refused == 0 && counters.faults == 0);
+}
+
+void slots_follow_the_listener_rules() {
+    Listeners listeners;
+    Counters counters;
+    CountHandler first, second;
+    first.want_min = first.want_max = 3;
+    second.write = false;  // a reader only: it must see what the one before it chose
+    KilnHandle a = 0, b = 0;
+    CHECK(listeners.listen(10, count_listener, &first, &a) == KILN_OK);
+    CHECK(listeners.listen(20, count_listener, &second, &b) == KILN_OK);
+    auto read = listeners.read();
+    Levels levels{12, 0, 0, 0};
+    Slots slots{1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(second.seen.slots_min == 3 && second.seen.slots_max == 3 && slots.slots_min == 3 && slots.slots_max == 3);
+    // A fault keeps the values from before that listener (here the first listener's answer fails: the game's stay).
+    first.fault = true;
+    slots = {1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 1 && slots.slots_max == 2 && second.seen.slots_min == 1 && counters.faults == 1);
+    // A non-finite float refuses the whole answer, its slot bytes too.
+    first.fault = false;
+    first.bad_float = true;
+    slots = {1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 1 && slots.slots_max == 2 && counters.refused == 1);
+    CHECK(levels.base_level == 12);
+    // Slot bytes alone count as a change (the floats are equal), and an answer equal to what the game built does not.
+    first.bad_float = false;
+    const auto changed_before = counters.changed.load();
+    slots = {1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(slots.slots_min == 3 && slots.slots_max == 3 && counters.changed == changed_before + 1);
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke, &slots);
+    CHECK(counters.changed == changed_before + 1);
+}
+
+// An old mod (v1 header) on a v2 core: called as before, edits the floats, cannot change the count, never sees the tail.
+void KILN_CALL v1_mod(KilnLootRoll* raw, void* user) {
+    auto* roll = reinterpret_cast<V1Roll*>(raw);  // the v1 mod's own view of the same pointer
+    *static_cast<uint32_t*>(user) = roll->size;
+    roll->base_level = 25;
+}
+
+void old_mod_still_works() {
+    Listeners listeners;
+    Counters counters;
+    uint32_t size_seen = 0;
+    KilnHandle handle = 0;
+    CHECK(listeners.listen(10, v1_mod, &size_seen, &handle) == KILN_OK);
+    auto read = listeners.read();
+    Levels levels{12, 0, 0, 0};
+    Slots slots{1, 2, 8, 1};
+    apply(levels, 42, 7, 123, *read.get(), counters,
+          [](const Listener& l, KilnLootRoll& roll) { l.fn(&roll, l.user); return true; }, &slots);
+    CHECK(levels.base_level == 25 && size_seen >= KILN_LOOT_ROLL_V1_SIZE);
+    CHECK(slots.slots_min == 1 && slots.slots_max == 2 && slots.slots_cap == 8 && slots.players == 1);
+    CHECK(counters.changed == 1 && counters.faults == 0 && counters.refused == 0);
+    // And a core whose inputs are not verified (no slots) hands the same mod the 36-byte record it was built for.
+    levels = {12, 0, 0, 0};
+    apply(levels, 42, 7, 123, *read.get(), counters,
+          [](const Listener& l, KilnLootRoll& roll) { l.fn(&roll, l.user); return true; });
+    CHECK(levels.base_level == 25 && size_seen == KILN_LOOT_ROLL_V1_SIZE);
+}
+
+// A v2 mod on a core without slots (an older core, or a build Kiln could not verify): size says 36, so it refuses
+// without reading or writing a byte past the record. The record here is exactly 36 bytes, so ASan sees any overrun.
+bool v2_consumer_refuses(const void* record) {
+    const auto* roll = static_cast<const KilnLootRoll*>(record);
+    if (roll->size < KILN_LOOT_ROLL_V1_SIZE) return true;
+    return !KILN_LOOT_ROLL_HAS_SLOTS(roll);
+}
+
+void v2_mod_on_old_core_is_refused() {
+    auto* old_core_record = new unsigned char[KILN_LOOT_ROLL_V1_SIZE]();  // exactly what a v1 core allocates and passes
+    reinterpret_cast<uint32_t*>(old_core_record)[0] = KILN_LOOT_ROLL_V1_SIZE;
+    CHECK(v2_consumer_refuses(old_core_record));
+    delete[] old_core_record;
+    KilnLootRoll v2{};
+    v2.size = KILN_LOOT_ROLL_V2_SIZE;
+    CHECK(!v2_consumer_refuses(&v2) && KILN_LOOT_ROLL_HAS_SLOTS(&v2));
+    v2.size = KILN_LOOT_ROLL_V1_SIZE + 3;  // a record that stops short of the four bytes has none of them
+    CHECK(v2_consumer_refuses(&v2));
+    // The core's own gate: no Slots pointer means every listener gets size 36 and a write to the tail is dropped.
+    Listeners listeners;
+    Counters counters;
+    CountHandler h;
+    KilnHandle handle = 0;
+    CHECK(listeners.listen(10, count_listener, &h, &handle) == KILN_OK);
+    auto read = listeners.read();
+    Levels levels{12, 0, 0, 0};
+    apply(levels, 42, 7, 123, *read.get(), counters, count_invoke);
+    CHECK(!h.offered && h.seen.size == KILN_LOOT_ROLL_V1_SIZE && h.calls == 1);
+    CHECK(counters.changed == 0 && same(levels, Levels{12, 0, 0, 0}));
+}
+
 struct RemoveNext { Listeners* listeners; KilnHandle handle; };
 void KILN_CALL remove_next(KilnLootRoll*, void* user) {
     auto& r = *static_cast<RemoveNext*>(user);
@@ -262,6 +441,10 @@ int main() {
     order_faults_and_readonly_fields();
     removal_and_snapshots();
     removal_during_dispatch();
+    slots_are_writable_and_gated();
+    slots_follow_the_listener_rules();
+    old_mod_still_works();
+    v2_mod_on_old_core_is_refused();
     concurrent_publication();
     std::printf("loot_test: %d PASS, %d FAIL\n", pass, fail);
     return fail ? 1 : 0;

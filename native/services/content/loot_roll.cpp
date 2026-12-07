@@ -8,6 +8,10 @@
 // is ProgramContext, whose first pointer is the job. items/JobStorage (S 0x65ba10 / C 0x9bfb80) returns job+0x30's
 // storage; storage.kind is resolved from sigdb, as in kiln.jump. Only kind 0 (server) is admitted, even in a host.
 // No world/session snapshot, process-side guess, tick-thread API, or global 'last interaction' is used.
+// v2 (the container's random-item count): R13 at this seam is the producer's generation-input record (it is the fifth
+// argument of both the container call and, after this seam, the fill that reads min/max/cap/players from it; the
+// builder before the seam does not). The four bytes are located by sigdb captures (content.loot_slots, loot_sigdb_test.py)
+// and only min and max are written back. A build where that feature does not resolve still serves v1: size-36 records.
 #include <windows.h>
 
 #include <cstddef>
@@ -22,7 +26,8 @@
 namespace kiln::loot {
 namespace {
 
-static_assert(sizeof(KilnLootRoll) == 36 && offsetof(KilnLootRoll, base_level) == 20);
+static_assert(sizeof(KilnLootRoll) == KILN_LOOT_ROLL_V2_SIZE && offsetof(KilnLootRoll, base_level) == 20 &&
+              offsetof(KilnLootRoll, slots_min) == KILN_LOOT_ROLL_V1_SIZE);
 static_assert(sizeof(KilnLootStatus) == 176 && offsetof(KilnLootStatus, calls) == 16 &&
               offsetof(KilnLootStatus, reason) == 48);
 static_assert(sizeof(KilnLootApi) == 32 && offsetof(KilnLootApi, status) == 24);
@@ -39,6 +44,9 @@ const char* g_reason = "not initialized";  // set once before publication; only 
 using JobStorageFn = void* (*)(void* job);
 JobStorageFn g_job_storage = nullptr;
 int64_t g_storage_kind = -1, g_context_disp = 0, g_saved_host = 0, g_level_base = 0;
+int64_t g_slots_base = 0;       // offset of slots_min in the generation-input record; valid only when g_slots
+bool g_slots = false;           // set once, before the hook is published
+const char* g_slots_note = "";  // why v2 is off (static strings only), for the log line
 
 KilnStr kstr(const char* text) { return {text, std::strlen(text)}; }
 
@@ -67,7 +75,9 @@ bool body(const KilnRegisters& regs, const ListenerList& listeners) {
     const KilnEntity opener = *reinterpret_cast<const KilnEntity*>(saved - sizeof(KilnEntity));
     const uint32_t scene_node = *reinterpret_cast<const uint32_t*>(regs.r13);
     auto& levels = *reinterpret_cast<Levels*>(context + g_level_base);
-    apply(levels, source, opener, scene_node, listeners, g_counters, guarded_listener);
+    // v2: R13 + the captured offset is the game's min/max/cap/players; none when this build's inputs are not verified.
+    auto* slots = g_slots ? reinterpret_cast<Slots*>(static_cast<uintptr_t>(regs.r13) + static_cast<uintptr_t>(g_slots_base)) : nullptr;
+    apply(levels, source, opener, scene_node, listeners, g_counters, guarded_listener, slots);
     return true;
 }
 
@@ -108,6 +118,7 @@ KilnResult KILN_CALL t_status(KilnLootStatus* out) {
     status.size = sizeof status;
     status.available = g_available.load(std::memory_order_acquire);
     status.installed = g_installed.load(std::memory_order_acquire);
+    status.reserved = g_slots && status.installed ? KILN_LOOT_STATUS_SLOTS : 0;
     status.listeners = g_listeners.count();
     status.calls = g_counters.calls.load(std::memory_order_relaxed);
     status.changed = g_counters.changed.load(std::memory_order_relaxed);
@@ -121,6 +132,21 @@ KilnResult KILN_CALL t_status(KilnLootStatus* out) {
 const KilnLootApi kTable = {{sizeof(KilnLootApi), KILN_LOOT_VERSION}, &t_listen, &t_unlisten, &t_status};
 
 bool constant(const char* name, int64_t& out) { return g_api->constant(kstr(name), &out) == KILN_OK; }
+
+// v2 is optional: any miss leaves g_slots false, and every listener then gets the v1-sized record (floats only).
+void resolve_slots() {
+    int64_t at_min = 0, at_max = 0, at_cap = 0, at_players = 0;
+    if (!g_api->feature(kstr("content.loot_slots"))) { g_slots_note = "content.loot_slots is unavailable"; return; }
+    if (!constant("content/loot.inputs.min", at_min) || !constant("content/loot.inputs.max", at_max) ||
+        !constant("content/loot.inputs.cap", at_cap) || !constant("content/loot.inputs.players", at_players) ||
+        at_min < static_cast<int64_t>(sizeof(uint32_t)) || at_max != at_min + 1 || at_cap != at_min + 2 ||
+        at_players != at_min + 3) {
+        g_slots_note = "loot input captures did not resolve or are not contiguous";
+        return;
+    }
+    g_slots_base = at_min;
+    g_slots = true;
+}
 
 void install() {
     if (!g_api->feature(kstr("content.loot_roll"))) { g_reason = "content.loot_roll is unavailable"; return; }
@@ -164,6 +190,7 @@ void install() {
         g_reason = "owner cleanup is unavailable";
         return;
     }
+    resolve_slots();
     g_available.store(true, std::memory_order_release);
     if (!g_hook.install(g_api, g_owner, site, &hk_context, "content/LootContextBuilt")) {
         g_reason = g_hook.error() ? g_hook.error() : "loot context mid-hook installation failed";
@@ -180,9 +207,9 @@ void main(const KilnApi* api, KilnOwner owner) {
     g_owner = owner;
     install();
     char line[256];
-    const int n = std::snprintf(line, sizeof line, "loot: available %u, installed %u%s%s",
-                              unsigned(g_available.load()), unsigned(g_installed.load()),
-                              *g_reason ? ": " : "", g_reason);
+    const int n = std::snprintf(line, sizeof line, "loot: available %u, installed %u, slots %u%s%s%s%s",
+                              unsigned(g_available.load()), unsigned(g_installed.load()), unsigned(g_slots),
+                              *g_reason ? ": " : "", g_reason, *g_slots_note ? "; v1 records only: " : "", g_slots_note);
     if (n > 0) api->log(owner, g_installed.load() ? KILN_LOG_INFO : KILN_LOG_WARN, kstr(line));
     // Always published: status explains failure, listen refuses safely when the hook is unavailable.
     api->register_service(owner, kstr(KILN_LOOT_SERVICE), &kTable);
