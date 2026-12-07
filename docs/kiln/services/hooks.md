@@ -179,6 +179,12 @@ text as `path`.
 The map records `foreignOver`. Kiln never writes over that target again, and never removes the other module's jump.
 Kiln does not unhook its own detours (an empty chain just calls the real function).
 
+Greeneye mods are not "another module" in this sense any more: kiln-greeneye places each hook at a
+function's start as a raw link of its own owner `greeneye:<id>` (priority 1, newest first, label `greeneye:<id>`), like kiln-emf
+and kiln-shroudtopia, so Kiln's links on the function read the game's `caller()` and no `foreignBefore`/`foreignOver` is
+recorded for it. A Greeneye hook inside a function, with a prologue of its own, on a function the registry does not take, or
+a redirected call keeps Greeneye's own jump, and is reported here as before ([../engines/greeneye.md](../engines/greeneye.md#kilns-hook-chain)).
+
 ## Original code: `read_original`, `code_state` (since 0.2.0-dev.29.19)
 A plugin or a loader that needs the game's own code at an address (to compare with, or to follow a call the game
 makes there), or wants to know whether someone changed it, asks kiln.hooks. Two members are appended to the v2 table

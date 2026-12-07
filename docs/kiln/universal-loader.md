@@ -203,7 +203,8 @@ engine's functionality also added to Kiln's own C#/native API, so Kiln mod autho
 - **API surface:** 9 host functions + 3 hot-reload hooks + `mod.json` (7 fields). The loader owns every hook, so a mod
   never patches the game itself.
 - **Approach: C** (a `kiln-greeneye` plugin that implements `GreeneyeHost` on Kiln's services):
-  - `hook` / `redirectCall` → safetyhook detours in Kiln's hook chain;
+  - `hook` → a raw link in Kiln's hook chain at a function's start (Greeneye's own jump inside a function or with a prologue of
+    its own: greeneye.md "Kiln's hook chain"), `redirectCall` → Greeneye's own call patch;
   - `find` / `read` → Kiln's on-disk scan, which sees code as it was before hooks (Greeneye's own rule);
   - `enter` / `leave` → a generation lease;
   - `keep` → a named persistent block;
