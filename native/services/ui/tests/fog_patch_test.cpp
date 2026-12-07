@@ -125,6 +125,9 @@ void patched_fixture(const std::string& dir, const std::string& out_dir) {
     CHECK((now_a == was_a && now_b == b + 8 && was_b == r.out[at + 27]) || (now_b == was_b && now_a == b + 8 && was_a == r.out[at + 27]));
     // deterministic
     CHECK(run(w).out == r.out);
+    // an already-patched module is refused: the inserted F >> 8 is a use of the flags word that is not an AND
+    CHECK(candidate(r.out.data(), r.out.size()));
+    refused("patched twice", r.out, Verdict::reserved_bits);
 }
 
 void refusals(const std::string& dir) {
