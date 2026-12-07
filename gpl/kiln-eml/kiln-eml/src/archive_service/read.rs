@@ -75,21 +75,24 @@
 //! (kfc's `as_str`, as in ShroudForge): other bytes fail the reply.
 //!
 //! Named queries (`item:`, `template:`, `skill:`, `material:`) answer from a named index the startup controller gives the
-//! archive (`ArchiveBacking::with_named_index`); a kind without one is UNAVAILABLE, never another generation's or an
-//! empty answer.
+//! archive (`ArchiveBacking::with_named_index`). A generation without one still answers `item:` and `template:`
+//! (kiln#200: the startup passes give none): the archive names those resources itself, once per generation, by the
+//! BlobString member kiln-bootsnap names them by (`ItemInfo.debugName`; `TemplateResource.name`, else the GUID), over
+//! the resources this generation sees. `skill:` and `material:` name a row inside a resource, not a resource: without
+//! an index they are UNAVAILABLE, never another generation's or an empty answer.
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::c_char,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use kfc::{
     container::{KFCFile, KFCReader, KFCReaderOptions},
     guid::{ContentHash, Guid, ResourceId},
-    reflection::{LookupKey, TypeHandle, TypeMetadata, TypeRegistry},
+    reflection::{LookupKey, PrimitiveType, TypeHandle, TypeMetadata, TypeRegistry},
     resource::mapped::{MappedStruct, MappedValue},
 };
 use kiln_abi::{
@@ -143,6 +146,8 @@ pub struct ArchiveBacking {
     live: Option<Live>,
     named: BTreeMap<(NamedIndex, String), ResourceId>,
     indexed: Vec<NamedIndex>,
+    /// The names `item:`/`template:` read when no index was given for them: built by the first such query (`names`).
+    scanned: Mutex<BTreeMap<NamedIndex, Arc<BTreeMap<String, ResourceId>>>>,
     /// Per resource chunk: checked once against its file and its zstd frames, before the reader decompresses it.
     checked: Vec<OnceLock<()>>,
 }
@@ -264,6 +269,7 @@ impl ArchiveBacking {
             live: None,
             named: BTreeMap::new(),
             indexed: Vec::new(),
+            scanned: Mutex::new(BTreeMap::new()),
             checked,
         })
     }
@@ -507,11 +513,100 @@ impl ArchiveBacking {
         Ok(data)
     }
 
-    fn named(&self, kind: NamedIndex, name: &str) -> Result<Option<ResourceId>, ()> {
-        if !self.indexed.contains(&kind) {
-            return Err(());
+    /// The resource a named query reads: the given index's, else (`item:`, `template:`) the archive's own names.
+    /// `Err(None)`: this kind has no names to read; `Err(Some(cause))`: the names could not be read (not cached).
+    fn named(
+        &self,
+        kind: NamedIndex,
+        name: &str,
+        registry: &TypeRegistry,
+    ) -> Result<Option<ResourceId>, Option<String>> {
+        if self.indexed.contains(&kind) {
+            return Ok(self.named.get(&(kind, name.to_owned())).copied());
         }
-        Ok(self.named.get(&(kind, name.to_owned())).copied())
+        let mut scanned = self.scanned.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let std::collections::btree_map::Entry::Vacant(slot) = scanned.entry(kind) {
+            slot.insert(Arc::new(self.names(kind, registry)?));
+        }
+        Ok(scanned[&kind].get(name).copied())
+    }
+
+    /// Every `kind` resource this generation sees (the reference's, the live index's, the staged ones), by name, the
+    /// first in resource order for a name twice. Read through a reader of its own: the chunks it decompresses are not
+    /// kept for the generation's life.
+    fn names(&self, kind: NamedIndex, registry: &TypeRegistry) -> Result<BTreeMap<String, ResourceId>, Option<String>> {
+        let (type_name, member, guid_when_empty) = match kind {
+            NamedIndex::Item => ("keen::ItemInfo", "debugName", false),
+            NamedIndex::Template => ("keen::ecs::TemplateResource", "name", true),
+            NamedIndex::Skill | NamedIndex::Material => return Err(None),
+        };
+        let root = registry.get_by_name(LookupKey::Qualified(type_name)).ok_or(None)?;
+        let at = blob_string_member(registry, root, member).ok_or(None)?;
+        let reading = |e: anyhow::Error| Some(format!("reading the names of {type_name}: {e:#}"));
+        let mut scratch = match self.live {
+            Some(_) => Self::open_live(&self.dir, &self.stem),
+            None => Self::open(&self.dir, &self.stem, std::iter::empty()),
+        }
+        .map_err(reading)?;
+        scratch.transaction = self.transaction.clone();
+        let mut ids: Vec<ResourceId> = scratch.reference.file().resources().keys().to_vec();
+        ids.extend(self.live.iter().flat_map(|live| live.keys.iter().copied()));
+        ids.extend(self.transaction.keys().copied());
+        let mut seen = BTreeSet::new();
+        let mut names = BTreeMap::new();
+        for id in ids.into_iter().filter(|id| id.type_hash() == root.qualified_hash && seen.insert(*id)) {
+            let Some(found) = scratch.find(&id) else { continue };
+            let bytes = scratch
+                .bytes(&id, &found)
+                .map_err(|e| Some(format!("reading the names of {type_name}: {e}")))?;
+            let mut name = blob_string(&bytes, at);
+            if name.is_empty() && guid_when_empty {
+                name = id.guid().to_string().to_ascii_lowercase();
+            }
+            if !name.is_empty() {
+                names.entry(name).or_insert(id);
+            }
+        }
+        Ok(names)
+    }
+}
+
+/// The offset of a root struct's BlobString member, its base chain's fields included (at most 16 bases, as the live
+/// reader's reflection reads them). The member's type may be a typedef of it (`TemplateResource.name` is a `keen::string`).
+fn blob_string_member(registry: &TypeRegistry, root: &TypeMetadata, member: &str) -> Option<usize> {
+    let mut at = Some(root);
+    for _ in 0..16 {
+        let t = at?;
+        if let Some(field) = t.struct_fields.get(member) {
+            let mut of = registry.get(field.r#type)?;
+            for _ in 0..16 {
+                if of.primitive_type != PrimitiveType::Typedef {
+                    break;
+                }
+                of = registry.get(of.inner_type?)?;
+            }
+            return (of.primitive_type == PrimitiveType::BlobString).then_some(field.data_offset as usize);
+        }
+        at = t.inner_type.and_then(|base| registry.get(base));
+    }
+    None
+}
+
+/// The live reader's BlobString: "" unless `{i32 rel != 0, u32 len 1..=512}` at `at` points at printable ASCII.
+fn blob_string(bytes: &[u8], at: usize) -> String {
+    let head = bytes.get(at..).and_then(|b| b.get(..8));
+    let Some(head) = head else { return String::new() };
+    let rel = i32::from_le_bytes(head[..4].try_into().unwrap());
+    let len = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+    let text = (at as i64 + rel as i64)
+        .try_into()
+        .ok()
+        .and_then(|start: usize| bytes.get(start..start.checked_add(len)?));
+    match text {
+        Some(text) if rel != 0 && (1..=512).contains(&len) && text.iter().all(|c| (0x20..0x7f).contains(c)) => {
+            String::from_utf8_lossy(text).into_owned()
+        }
+        _ => String::new(),
     }
 }
 
@@ -1380,11 +1475,18 @@ pub(super) unsafe extern "C" fn resource_json(
         };
         let id = match parsed {
             Query::Resource(id) => id,
-            Query::Named(kind, name) => match backing.named(kind, &name) {
-                Err(()) => return record.finish(KILN_ERR_UNAVAILABLE, 0, 0),
-                Ok(None) => return record.finish(KILN_ERR_NOT_FOUND, 0, 0),
-                Ok(Some(id)) => id,
-            },
+            Query::Named(kind, name) => {
+                let registry = generation
+                    .registry
+                    .as_ref()
+                    .expect("a generation with an archive keeps its registry");
+                match backing.named(kind, &name, registry) {
+                    Err(None) => return record.finish(KILN_ERR_UNAVAILABLE, 0, 0),
+                    Err(Some(text)) => return failed(&record, KILN_ERR_INTERNAL, owner, view, cause(text)),
+                    Ok(None) => return record.finish(KILN_ERR_NOT_FOUND, 0, 0),
+                    Ok(Some(id)) => id,
+                }
+            }
         };
         let reply = generation.reply(id, || materialize(&generation, &backing, &id));
         match &*reply {
