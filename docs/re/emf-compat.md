@@ -5,8 +5,9 @@ through 0.6.22, MIT, "EMF contributors") mods an `EmfApi` v49 table built on Kil
 [docs/kiln/emf.md](../kiln/emf.md). EMF's own core is described in [emf-core.md](emf-core.md).
 
 ## The table
-- **Header:** `native/plugins/emf/include/emf/emf_api.h` is EMF's own header, unchanged below an MIT notice
-  (`licenses/EMF-LICENSE.txt`).
+- **Header:** `native/plugins/emf/include/emf/emf_api.h` is EMF's public header and the one copy: since kiln#142 it
+  carries EMF's history (EMF 0.6.23, the same v49 declarations as 0.6.22) with Kiln's two `world_setting_set` comments
+  under a short MIT preface (`licenses/EMF-LICENSE.txt`). EMF's Lua host builds against it too ([emf-lua.md](../kiln/emf-lua.md)).
 - **Size:** 144 function slots, `{version 49, size 1160}`; the original v21 prefix remains 592 bytes.
 - **Every slot is filled.** The pinned SDK's default `emf::init` checks `size >= sizeof(EmfApi)`, so an empty slot would crash a mod.
   Unsupported functions are stubs that log once and return a failure. The probe checks this (`every function slot is

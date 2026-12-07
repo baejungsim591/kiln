@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: MIT -->
+> EMF's Lua guide (`docs/modding/lua.md` in [matenm/emf-enshrouded](https://github.com/matenm/emf-enshrouded)), moved here with its history together with the Lua host it describes (`native/plugins/emf/lua`, kiln#142). It is written for EMF and kept as it was; links to EMF's other guides point at EMF 0.6.23. How the host is built and checked in Kiln: [emf-lua.md](emf-lua.md).
+
 # Lua mods: start here
 
 A Lua mod is a folder with two text files. No compiler, no Visual Studio: write the files, start the game, and change
@@ -10,7 +13,7 @@ the same rules: gameplay changes happen on the **host** (your own game, or the g
 ## Your first Lua mod (five minutes)
 
 The quickest start is the starter in the EMF zip: copy `template_lua\` into `<game>\emf\mods\` and follow
-[first_mod.md](first_mod.md) (a line on screen, a key, one setting of each kind, in 10 minutes). Or by hand:
+[first_mod.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/first_mod.md) (a line on screen, a key, one setting of each kind, in 10 minutes). Or by hand:
 
 1. Make a folder `<game>\emf\mods\hello_lua\`.
 2. Put `mod.json` into it:
@@ -60,7 +63,7 @@ Each version of the `lua` mod (the Lua host) adds to the one before. Put the new
 uses into `depends`: `"lua": ">=1.21"` for `emf.language`. A mod that uses none of them can depend on `">=1.0"`. The
 `lua` mod itself needs EMF API v20 (its `mod.json`), so it runs on no older core; the last column names the EMF API
 version the additions need (empty: the v20 the `lua` mod needs is enough). Ranges are explained in
-[guide.md](guide.md), "Dependencies and version ranges".
+[guide.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/guide.md), "Dependencies and version ranges".
 
 | Version | What it adds | EMF API |
 |---|---|---|
@@ -147,7 +150,7 @@ right away.
 | `emf.json.decode(text)` | (1.18) JSON text as a Lua value; nil plus a message when the text is not valid JSON |
 | `emf.json.null` | (1.18) the value `decode` gives for JSON `null` and `encode` writes as `null` (a Lua table cannot hold nil) |
 | `emf.on_event(name, fn [, "server"/"client"])` | `fn(world, event)` for each engine event `name`, with its fields as a table (see below); call it at the top of `main.lua` |
-| `emf.command(name, help, fn [, {players = true}])` | a console command `<id>.<name>` (1.6: a `name` that is exactly your mod's id is the command `<id>` itself); `fn(world, args)` (`args` is a table of words); answer with `emf.reply(text)`. The full name is 1-32 letters, digits, `_ . -` (with `<id>.`) and ignores case; another name is not added: false and a log line, the rest of the mod runs. `{players = true}` (1.4): every player may run it from the game's chat, not only the `[chat] admins` ([server.md](server.md)); use it for commands that read or act on their sender (`emf.sender()`). A reload can add or take off the mark. Write `help` as `<args>: what it does` (`"<name>: call a beast"`, `": your life skills"`): the console shows it as players type and offers `a\|b` choices and item names for an `<item>` argument |
+| `emf.command(name, help, fn [, {players = true}])` | a console command `<id>.<name>` (1.6: a `name` that is exactly your mod's id is the command `<id>` itself); `fn(world, args)` (`args` is a table of words); answer with `emf.reply(text)`. The full name is 1-32 letters, digits, `_ . -` (with `<id>.`) and ignores case; another name is not added: false and a log line, the rest of the mod runs. `{players = true}` (1.4): every player may run it from the game's chat, not only the `[chat] admins` ([server.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/server.md)); use it for commands that read or act on their sender (`emf.sender()`). A reload can add or take off the mark. Write `help` as `<args>: what it does` (`"<name>: call a beast"`, `": your life skills"`): the console shows it as players type and offers `a\|b` choices and item names for an `<item>` argument |
 | `emf.local_player()` | your player's entity id |
 | `emf.sender()` | inside a command: who typed it, `{chat, entity, account, admin}` (`chat` true: another player in the game's chat, `entity` 0 if unknown, `account` a text "0x" + 16 hex digits, `admin` (1.4) true when they may run every command: the console, the host, `[chat] admins`, the game's admins with `[chat] game_admins=1`); the host's own chat and the console give `chat` false; nil outside commands |
 | `emf.session()` | a number that changes when a world loads (entity ids from an older session mean nothing) |
@@ -183,9 +186,9 @@ right away.
 | `emf.xp_required(world, level)` | (1.11) the XP `level` needs before the next one (the game's own curve); nil outside 1..cap or when unknown. Host only |
 | `emf.level_cap(world)` | (1.11) the highest level a player can reach; nil when unknown. Host only |
 | `emf.set_level(world, player, level [, xp])` | (1.11) sets a player's level (1..cap) with `xp` (default 0) towards the next one: raises or lowers at once, without level-up events (to level up the game's way, give XP with `emf.attribute_add(w, player, "xp_pending", n)`). The skill points follow the level; after lowering, a skill tree that costs more points than the level gives is reset by the game at the next load. Saved with the character. Host only. true (done or queued) / false |
-| `emf.add_component(world, id, name [, data] [, opts] [, fn])` | (1.12) adds component `name` to entity `id` through the game's own command, with `data` = `{field = value}` by the real field names (absent fields are 0; pass `nil` for `data` to give `opts` or `fn` without it). In this version only `ScaleComponent` (`uniformScale` from 0.1 to 10) and `InteractionPause`; the components the world save keeps are refused until checked in game ([reference.md](reference.md), "v23"). A `ScaleComponent` added this way is not drawn (the game reads the size when it makes the creature): spawn with it instead (`emf.spawn`'s `components`). Only when absent: one already there is never overwritten. Never a player. Applied two server steps later; `fn(world, status, why)` then runs once: `status` is `"done"`, `"already"` or `"failed"` (not called when the world ends first). An unknown name or field is an error. Host only. true (queued) / false (refused: see the log; `fn` is not called) |
+| `emf.add_component(world, id, name [, data] [, opts] [, fn])` | (1.12) adds component `name` to entity `id` through the game's own command, with `data` = `{field = value}` by the real field names (absent fields are 0; pass `nil` for `data` to give `opts` or `fn` without it). In this version only `ScaleComponent` (`uniformScale` from 0.1 to 10) and `InteractionPause`; the components the world save keeps are refused until checked in game ([reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v23"). A `ScaleComponent` added this way is not drawn (the game reads the size when it makes the creature): spawn with it instead (`emf.spawn`'s `components`). Only when absent: one already there is never overwritten. Never a player. Applied two server steps later; `fn(world, status, why)` then runs once: `status` is `"done"`, `"already"` or `"failed"` (not called when the world ends first). An unknown name or field is an error. Host only. true (queued) / false (refused: see the log; `fn` is not called) |
 | `emf.remove_component(world, id, name [, opts] [, fn])` | (1.12) removes component `name` from entity `id`: one this mod added in this session (`ScaleComponent`, `InteractionPause`). `fn` as above (`"already"`: it was not there). Host only. true / false |
-| `emf.tell(world, id, text [, opts])` | (1.6) a chat line only player `id` sees, under their own name (in a game you host, a note for the host itself); (1.22) `opts` `{system = true}`: shown with no name, like the game's "joined" lines, also with text chat off (a label only as a prefix: `"[Raid] ..."`; an older core shows it under the player's name); `"\n"` splits lines, at most 10. Where players' chat is on: a dedicated server, or `[chat] players=1` in a game you host ([server.md](server.md)). A Lua mod may send 30 lines in 10 s. true when queued, false when refused (the log says why) |
+| `emf.tell(world, id, text [, opts])` | (1.6) a chat line only player `id` sees, under their own name (in a game you host, a note for the host itself); (1.22) `opts` `{system = true}`: shown with no name, like the game's "joined" lines, also with text chat off (a label only as a prefix: `"[Raid] ..."`; an older core shows it under the player's name); `"\n"` splits lines, at most 10. Where players' chat is on: a dedicated server, or `[chat] players=1` in a game you host ([server.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/server.md)). A Lua mod may send 30 lines in 10 s. true when queued, false when refused (the log says why) |
 | `emf.broadcast(text [, opts])` | (1.6) the same line for every connected player (a note for the host of a game you host); (1.22) `opts` as `emf.tell`. true / false |
 | `emf.on_chat(fn)` | (1.6) `fn(world, account, entity, text)` for every chat line a player sends that is not an EMF command, on the server world after its next step; `account` as text ("0x" + 16 hex digits), `entity` 0 when unknown. Read-only: the line is shown as usual. false where players' chat is off |
 | `emf.request_save()` | (1.6) asks the game to save the world now (the save its 30 s timer makes). Host or dedicated server. true when asked |
@@ -267,7 +270,7 @@ coalescing updates rather than publishing in a tight loop.
 ### Services on the bus
 
 One mod can offer a *service* that other mods call with request and reply messages (a world database, navigation, ...).
-[services.md](services.md) is the short guide: topic names, the JSON envelope, request ids, timeouts, announcing a
+[services.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/services.md) is the short guide: topic names, the JSON envelope, request ids, timeouts, announcing a
 service, and the examples `bus_service` and `bus_client`.
 
 ### JSON (1.18)
@@ -333,7 +336,7 @@ way the game's fast travel does. It returns true when queued, false when refused
 - When the session ends first (a reload of the world, back to the menu) or the script was reloaded meanwhile, `fn` is
   not called.
 
-The rules (what is refused, waits, NPCs) are those of `teleport` in [reference.md](reference.md) (v20).
+The rules (what is refused, waits, NPCs) are those of `teleport` in [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md) (v20).
 
 ### World settings
 
@@ -351,7 +354,7 @@ The rules (what is refused, waits, NPCs) are those of `teleport` in [reference.m
 - `list()`: `{{key, alias, group, type, min, max, value, world, changed, needs_client}, ...}`, empty without a hosted
   world. `type` is `"float"`, `"bool"`, `"enum"`, `"minutes"` or `"whole"`; `world` is the world's own value.
 
-The settings and their ranges are in [world_settings.md](world_settings.md). A mod that changes them should say so
+The settings and their ranges are in [world_settings.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/world_settings.md). A mod that changes them should say so
 in its README: players expect the world to keep the settings they chose.
 
 ## Hits (1.23)
@@ -359,7 +362,7 @@ in its README: players expect the world to keep the settings they chose.
 `emf.on_hit(fn)` sees each hit the server world applies to an entity, after it landed. `emf.hit_rule{...}` changes
 hits before they land, with no script call in between (a script never runs before a hit lands: the script lock is shared
 by the world threads, and a call per hit would slow fights). Both work on the server world only (a game you host or the
-dedicated server; see [server.md](server.md)).
+dedicated server; see [server.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/server.md)).
 
 `fn(world, hit)` gets a table:
 
@@ -417,7 +420,7 @@ blocked or parried hit changes stamina, not health.
 `emf.damage` also hits placed objects (an entity with `Destructible` and no `CombatFlags`, or with `handleHits` on): the
 game gives it health on the first hit and removes it at 0. A placed object's health is not saved: a reload heals it.
 
-Recipes: [cookbook.md](cookbook.md), "Hits".
+Recipes: [cookbook.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/cookbook.md), "Hits".
 
 ## Buffs (1.24)
 
@@ -426,7 +429,7 @@ removing work on the server world only (a game you host or the dedicated server)
 the next step, so every game rule runs (slots, giving again, faction exclusions, the food time factor, effects, the HUD
 icon, saving). The answer comes after that step. A joined player's game cannot give or remove. Store type ids, not
 names: names repeat ("Burning" is ten types) and change with the language, and the dedicated server has no names. Find
-ids with the console command `buffs.list` or `emf.buff_types`. Details: [reference.md](reference.md), "v32: buffs".
+ids with the console command `buffs.list` or `emf.buff_types`. Details: [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v32: buffs".
 
 `emf.buff_types(world [, slot])` and `emf.buff_type(world, id)` give type tables:
 
@@ -483,7 +486,7 @@ mod, a potion, food, rain, the end of the time). It compares after each step wit
 joined is compared within a quarter second). The first sight of a player (a new world, a join) says nothing.
 `"refreshed"`: its end moved later by more than a second. Returns true, or false on an older core.
 
-Recipes: [cookbook.md](cookbook.md), "Buffs".
+Recipes: [cookbook.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/cookbook.md), "Buffs".
 
 ## Markers (1.25)
 
@@ -491,7 +494,7 @@ Markers over the 3D view and on the game's map, drawn by EMF on each player's ga
 for the game your mod runs in; on a server (a game you host or the dedicated server) `emf.send_marker` puts them on a
 player's game, or on everyone's: players need EMF on their game, not your mod. The ids are your mod's own (EMF keeps
 them apart from other mods'); your markers go when your mod unloads or reloads, also from the players' games you sent
-them to. Details: [reference.md](reference.md), "v33: markers".
+them to. Details: [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v33: markers".
 
 ```lua
 emf.marker("home", {x = 4120, y = 96, z = 7333, text = "Home", game_map = true})
@@ -534,7 +537,7 @@ emf.unsend_marker(player, "pet")
 Players can act on the game's world map. `emf.map_cursor` and `emf.on_map_click` are for the game your mod runs in. A
 map action is for a server (a game you host or the dedicated server): players hold Shift and the left mouse button on
 their map, and your function gets the spot. Players need EMF on their game, not your mod. Details:
-[reference.md](reference.md), "v34".
+[reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v34".
 
 ```lua
 emf.map_action("height", {label = "Ground height", hold_ms = 800}, function(world, player, x, z, admin)
@@ -563,7 +566,7 @@ pauses or unloads; your click functions stop then too.
 
 A canvas is a drawing panel your mod owns. You place it, then hand EMF a list of shapes, and EMF draws it over the HUD
 every frame. These functions are for the game your mod runs in (the client); on a dedicated server they do nothing.
-Details: [reference.md](reference.md), "v35". The sample minimap in `mods/minimap/` is the full example.
+Details: [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v35". The sample minimap in `mods/minimap/` is the full example.
 
 | Function | What |
 |---|---|
@@ -630,7 +633,7 @@ Any other key is an error, so a typo cannot quietly lose the item.
 It refuses, and changes nothing, for a player, an id with no entity (or no position), a Flame Altar (even with
 `force`: use `emf.destroy` if you mean it), an object no player placed (use `emf.destroy`), and an object holding items
 unless `force`. It plays no pick-up sound.
-Details: [reference.md](reference.md), "v36".
+Details: [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v36".
 
 ```lua
 emf.command("takedown", "<entity>: remove a placed object, the item to you", function(world, args)
@@ -683,7 +686,7 @@ search memory full, usual above a few thousand nodes) mean the search ran out. W
 `"found"` with `reaches` false: ask again from the path's last point, and treat it as blocked when the answers stop
 getting nearer. Long paths need more `nodes`: 2000 got about 36 m of a 141 m route, 20000 got about 90 m in about 1.3 s.
 The grid exists only where the world is loaded, near players. Each query is a search in the game's own jobs, shared with
-every walking creature: do not ask every step. Details: [reference.md](reference.md), "v37".
+every walking creature: do not ask every step. Details: [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md), "v37".
 
 ```lua
 -- can this raider get to the altar?
@@ -980,7 +983,7 @@ takes one such command per villager per step and drops it once the villager arri
 
 ## Settings
 
-Declare settings in `mod.json` exactly as for C++ mods (see [reference.md](reference.md)): switches, numbers,
+Declare settings in `mod.json` exactly as for C++ mods (see [reference.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/reference.md)): switches, numbers,
 sliders with steps, lists, colours, key binds and text, under `group` headings, greyed out with `enabledWhen` while
 another setting does not have some value. They show in the console's Mods tab, in EMF.exe and in `settings <id>`. Read
 them with `emf.setting(key)`, every time you need them (the template reads them on each tick), and mark the ones you
@@ -1061,6 +1064,6 @@ files another ending than `.lua`: saving a `.lua` file or `mod.json` reloads the
 
 ## Lua or C++?
 
-Lua is the quick way: no build, live reload, and a script error cannot crash the game. C++ (see [README.md](README.md)) reaches everything: mod programs,
+Lua is the quick way: no build, live reload, and a script error cannot crash the game. C++ (see [README.md](https://github.com/matenm/emf-enshrouded/blob/v0.6.23/docs/modding/README.md)) reaches everything: mod programs,
 hooks into engine functions (`hook_pattern`), template data, memory writes, and it runs faster in tight loops. Both can
 live side by side, and a Lua mod can depend on a C++ mod in `mod.json`.
