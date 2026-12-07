@@ -36,6 +36,10 @@ internal interface IHarvestWorld
     /// when the entity is not a growing plant (or that cannot be read).</summary>
     EntityId? Stage(EntityId entity);
 
+    /// <summary>The entity is a planted crop's growth stage or the crop itself (the crop answer, <see cref="Crops.IsPlanted"/>);
+    /// null when that cannot be told here.</summary>
+    bool? IsPlanted(EntityId entity);
+
     /// <summary>The entity offers an interaction (gathered by hand, with E).</summary>
     bool HasOffer(EntityId entity);
 
@@ -63,7 +67,8 @@ internal static class HarvestTargets
         switch (w.Node(entity, out var resource))
         {
             case null: return No(HarvestStatus.Unavailable, entity, self, UnreadableText);
-            case true: return Found(entity, entity, self, resource, planted: false);
+            // a node asked about as it is: a wild one, or a planted crop's stage given as the stage itself (the crop answer decides)
+            case true: return Found(entity, entity, self, resource, planted: w.IsPlanted(entity) == true);
         }
         if (w.Stage(entity) is not { } stage)
             return No(HarvestStatus.NotHarvestable, entity, self, w.HasOffer(entity) ? ByHandText : NotANodeText);
@@ -135,6 +140,18 @@ internal sealed class KilnHarvestWorld : IHarvestWorld
         var bytes = World.ReadBytes(entity, HarvestCaps.StageComponent);
         if (bytes is null || offset < 0 || offset + 4 > bytes.Length) return null;
         return new EntityId(BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)));
+    }
+
+    public bool? IsPlanted(EntityId entity)
+    {
+        try
+        {
+            return Crops.IsPlanted(entity);
+        }
+        catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException)
+        {
+            return null;  // queries.crops is off: unknown reads as not planted, as before it existed
+        }
     }
 
     public bool HasOffer(EntityId entity) => World.Has(entity, "InteractionOfferRuntime");
