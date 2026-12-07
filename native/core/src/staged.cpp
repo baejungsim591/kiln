@@ -233,7 +233,7 @@ bool nesting_ok(std::string_view text, int max) {
 }
 // A mod's kiln.mod.json as Kiln.Host and Kiln.Admin read it (System.Text.Json with comments skipped and trailing commas
 // allowed): nlohmann 3.12.0 takes the comments, not the commas, so a manifest with a trailing comma loaded, but every start
-// refused the switch or the update that read it (0.2.0-dev.32.25 leftovers). The one comma before a closing ] or } goes;
+// refused the switch or the update that read it (a 32.25 review leftover). The one comma before a closing ] or } goes;
 // strings and comments are kept as they are, and a comma after [ { or another comma stays for the parser to refuse (as
 // System.Text.Json does).
 std::string without_trailing_commas(std::string_view text) {

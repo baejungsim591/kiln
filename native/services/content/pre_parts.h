@@ -37,7 +37,7 @@ struct Part {
 };
 
 // True when a Warn kept in `warned_us` (the clock's time of the last one, INT64_MIN: none yet) may be written at `now`,
-// and records it: at most one per `every_us`, whichever thread asks first (0.2.0-dev.32.25 leftovers: also the data pack
+// and records it: at most one per `every_us`, whichever thread asks first (a 32.25 review leftover: also the data pack
 // scan's failures, which came every 2 s).
 inline bool warn_due(std::atomic<int64_t>& warned_us, int64_t now, int64_t every_us = kWarnEveryUs) {
     int64_t last = warned_us.load(std::memory_order_relaxed);

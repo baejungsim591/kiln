@@ -904,7 +904,7 @@ static void refused(const char* name, const std::function<void(const fs::path&)>
     fs::remove_all(g);
 }
 
-// A mod's kiln.mod.json as Kiln.Host and Kiln.Admin read it (0.2.0-dev.32.25 leftovers): comments and one trailing comma. The
+// A mod's kiln.mod.json as Kiln.Host and Kiln.Admin read it (a 32.25 review leftover): comments and one trailing comma. The
 // start used to refuse every update and switch that read such a manifest, the installed one's or the staged one's.
 static Tree lenient_files(const std::string& id, const std::string& version) {
     Tree t = mod_files(id, version);

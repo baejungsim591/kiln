@@ -418,7 +418,7 @@ internal static unsafe class ItemRemap
         return [.. list];
     }
 
-    /// <summary>One warning (0.2.0-dev.32.25 leftovers) when the game's reflected types lack one of the <see cref="SlotTypes"/>
+    /// <summary>One warning (a 32.25 review leftover) when the game's reflected types lack one of the <see cref="SlotTypes"/>
     /// (a build that renamed it): its item ids are then remapped alone, as before the 12-06 fix, and an id that becomes 0
     /// leaves the slot's count and item entity (the client crash). Without it nothing would say so.</summary>
     internal static void WarnMissingSlotTypes(Func<string, GameType?> find)
