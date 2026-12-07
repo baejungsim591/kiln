@@ -326,6 +326,33 @@ public sealed class StagingTests : IDisposable
     private static JsonNode Unit(JsonObject list, string unit) => ((JsonArray)list["units"]!).Single(u => u!["unit"]!.GetValue<string>() == unit)!;
 
     [Fact]
+    public void Installed_packages_the_loaders_reader_seam_cannot_read_are_left_out_with_one_warning()
+    {
+        Pack(Path.Combine(Kiln, "mods", "bar.kiln"), "bar", "3.0.0");
+        var said = new List<string>();
+        Staging.Warn = said.Add;
+        try
+        {
+            // as the seam is in Kiln: the package is read, nothing is said
+            Assert.Equal("3.0.0", Unit(Staging.List(Kiln), "mod.bar.kiln")["current"]!["version"]!.GetValue<string>());
+            Assert.Empty(said);
+            // unset (never inside Kiln.Host): every package is unreadable, once with a word, however often it is asked
+            global::Kiln.ModPackageReader.Read = null;
+            Assert.Null(Unit(Staging.List(Kiln), "mod.bar.kiln")["current"]?["version"]);
+            Source("ok", ModFiles("bar", "4.0.0"));
+            Staging.StageMod(Kiln, "ok", null, "bar-folder", null, null, "t");
+            Assert.Single(said);
+            Assert.Contains("package reader is not set", said[0], StringComparison.Ordinal);
+            Assert.Contains("update_list", said[0], StringComparison.Ordinal);
+        }
+        finally
+        {
+            Staging.Warn = null;
+            global::Kiln.ModPackageReader.Read = ModCandidate.ReadPackageManifest;
+        }
+    }
+
+    [Fact]
     public void A_package_is_staged_with_every_copy_it_replaces()
     {
         var data = DataBefore();
