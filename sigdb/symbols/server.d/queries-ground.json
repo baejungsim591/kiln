@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "side": "server",
+  "comment": "kiln.queries playable_bounds and shroud_sample (kiln#142 G2): read-only, for kiln-emf's ground_at (the reset-box checks and the shroud at a landing). The sites are EMF's (matenm and the EMF contributors, MIT; EMF 0.6.23 src/common/signatures.cpp ResetBoundsSet and FogSample, src/core/ground_glue.cpp). ResetBoundsSet(manager, const keen::SceneResetPlayersOutOfBounds* source) is the scene's setter of the boxes outside which the game sends a player back to their altar: it empties the manager's box list, adds box 0 from the source's worldMin and worldMax, then one box for each playableAreas entry whose flag bit 0 is set. kiln.queries hooks it as an observer and copies box 0 from the source after the game's own set. FogSample(out, const FogQuery* query, const i64 position[3]) is the game's shroud sampler: out +0 is 1 when the fog there is not loaded, then the 18 weights (no fog, fog levels 0 to 15, removed fog). Every pattern matches the dedicated server 27094742 and the game client 27093864 once (the game's 2026-12-02 update); the older recorded exes were not at hand and are not checked here. The client uses this file unchanged.",
+  "symbols": {
+    "queries/ResetBoundsSet": {
+      "comment": "EMF's pattern (ResetBoundsSet): void* (manager, const keen::SceneResetPlayersOutOfBounds* source, ...). The captures are the setter's own reads of the source's worldMin and worldMax (movups xmm1, [rdx + world_min]; movups xmm0, [rdx + world_max]); kiln.queries checks them against kiln.types' keen::SceneResetPlayersOutOfBounds before it hooks",
+      "find": [
+        { "pattern": "48 8B C4 48 89 58 18 48 89 68 20 57 48 81 EC A0 00 00 00 48 8D 99 B0 00 00 00 C6 40 E8 00 48 C7 43 08 00 00 00 00 48 8B FA 0F 10 4A {queries/bounds.world_min:d8} 48 8B CB C7 40 EC 00 00 00 00 0F 10 42 {queries/bounds.world_max:d8} F2 0F 10 52 18" }
+      ]
+    },
+    "queries/FogSample": {
+      "comment": "EMF's pattern (FogSample): void (out, const FogQuery* query, const i64 position[3]), the position as 32.32 fixed metres (mov r9, [r8]; mov r10, [r8+8]; mov rax, [r8+0x10]); the query is kept in r14",
+      "find": [
+        { "pattern": "40 55 56 41 56 48 8D 6C 24 A0 48 81 EC 60 01 00 00 4D 8B 08 4C 8B F2 4D 8B 50 08 48 8B F1 49 8B 40 10 49 81 C1 00 00 00 80" }
+      ]
+    },
+    "@queries/FogSample.query": {
+      "comment": "FogSample's reads of its query (r14): the fog world at query + fog.world (+0x84 on both 2026-12-02 exes) and the fog's voxel mapping at query + fog.mapping (+0x140, then at every level read). kiln.queries checks both before it asks: a fog world is there, and the mapping is the server world's FogVoxelMapping singleton",
+      "find": [
+        { "scope": { "symbol": "queries/FogSample", "size": 512 }, "pattern": "4D 8B 46 {queries/fog.world:d8} 49 81 C2 00 00 00 80 49 8B D2 48 C1 F9 20" },
+        { "scope": { "symbol": "queries/FogSample", "size": 512 }, "pattern": "49 8B 4E {queries/fog.mapping:d8} 33 C0 F3 41 0F 59 C5" }
+      ]
+    },
+    "@queries/FogSample.unloaded": {
+      "comment": "FogSample's answer where the fog is not loaded (+0x110): the weights zeroed from out + fog.weights to the qword at out + fog.out_tail, the u32 at +4 zeroed and the not-loaded byte at +0 set to 1. kiln.queries checks that this is 18 weights in a buffer it can hand the game",
+      "find": [
+        { "scope": { "symbol": "queries/FogSample", "size": 512 }, "pattern": "0F 57 C0 33 C0 0F 11 46 {queries/fog.weights:d8} 0F 11 46 18 0F 11 46 28 0F 11 46 38 48 89 46 {queries/fog.out_tail:d8} 89 46 04 C6 06 01" }
+      ]
+    }
+  },
+  "constants": {
+    "queries/bounds.world_min": { "min_votes": 1 },
+    "queries/bounds.world_max": { "min_votes": 1 },
+    "queries/fog.world": { "min_votes": 1 },
+    "queries/fog.mapping": { "min_votes": 1 },
+    "queries/fog.weights": { "min_votes": 1 },
+    "queries/fog.out_tail": { "min_votes": 1 }
+  },
+  "features": {
+    "queries.playable_bounds": {
+      "symbols": [
+        "queries/ResetBoundsSet"
+      ],
+      "constants": [
+        "queries/bounds.world_min",
+        "queries/bounds.world_max"
+      ]
+    },
+    "queries.shroud": {
+      "symbols": [
+        "queries/FogSample",
+        "@queries/FogSample.query",
+        "@queries/FogSample.unloaded"
+      ],
+      "constants": [
+        "queries/fog.world",
+        "queries/fog.mapping",
+        "queries/fog.weights",
+        "queries/fog.out_tail"
+      ]
+    }
+  }
+}
