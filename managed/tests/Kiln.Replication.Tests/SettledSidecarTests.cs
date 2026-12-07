@@ -354,6 +354,16 @@ public sealed class SettledSidecarTests : IDisposable
             Assert.Equal(framesA + 1, a.FramesSent);  // and once only
             Assert.Equal(framesB, b.FramesSent);
             Assert.Equal(0L, r.Core.LastSettledSkippedPairs);  // A's ticks are 0 now, B's are not: they no longer share a certificate
+            // both entities are destroyed and created again in view of both: the creates name A's generations again, and A
+            // shares B's certificate again (no reconnect needed)
+            r.Core.OnEvents([Ev(A, ReplNetNative.TrackDestroyed, 1, 40), Ev(A, ReplNetNative.TrackCreated, 1, 41),
+                Ev(A, ReplNetNative.TrackDestroyed, 2, 40), Ev(A, ReplNetNative.TrackCreated, 2, 42),
+                Ev(B, ReplNetNative.TrackDestroyed, 1, 40), Ev(B, ReplNetNative.TrackCreated, 1, 41),
+                Ev(B, ReplNetNative.TrackDestroyed, 2, 40), Ev(B, ReplNetNative.TrackCreated, 2, 42)]);
+            r.Tick();
+            Assert.Equal((41u, 42u), (a.Tracked[1], a.Tracked[2]));
+            r.Settle();
+            Assert.Equal(r.Settled ? 2L : 0L, r.Core.LastSettledSkippedPairs);
         });
     }
 

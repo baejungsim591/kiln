@@ -447,8 +447,10 @@ public sealed class SidecarTests : IDisposable
         core.Step(2, 2);
         var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped both on the destroy: 60 gets its value back
         Assert.Equal((60u, 0u, 60u), (again.Entity, again.CreateTick, Units(again)));
-        Assert.Empty(Clears(h, p));
-        Assert.Equal([(60u, ext.Id)], core.PeerStates[p].Sent.Keys.ToList());  // 61's component test was made again: nothing
+        // 61's component test was made again: no value. Its destroy's CLEAR still goes (under 0, as nothing is trusted after
+        // a gap): the server cannot tell this from an id that kept its value through the gap; on this client it drops nothing.
+        Assert.Equal([new SidecarWire.Key(61, 0, ext.Id)], Clears(h, p));
+        Assert.Equal([(60u, ext.Id)], core.PeerStates[p].Sent.Keys.ToList());
         h.Sent.Clear();
         core.Step(3, 3);
         Assert.Empty(h.Sent);  // and once only
@@ -596,11 +598,96 @@ public sealed class SidecarTests : IDisposable
             Assert.Single(h.Of(a, SidecarWire.Update));  // in one message of the same size as the join's
             Assert.Equal(joinBytes, h.Of(a, SidecarWire.Update).Sum(s => s.Body.Length));
             Assert.Empty(Clears(h, a));
-            Assert.Empty(h.Sent.Where(s => s.Peer == b));  // the other peer is not touched
+            Assert.DoesNotContain(h.Sent, s => s.Peer == b);  // the other peer is not touched
             h.Sent.Clear();
             core.Step(1.5 + gap, (uint)(1 + gap));
             Assert.Empty(h.Sent);  // and once only
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_value_that_goes_in_the_step_of_a_gap_still_gets_its_CLEAR_under_createTick_0(bool settled)
+    {
+        var gone = new HashSet<uint>();
+        var ext = Register(e => gone.Contains(e) ? null : new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([70, 71]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 10), (71, 11)];
+        var core = new SidecarServerCore(h, settled);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        var client = ClientOf(h, p, tracking: true);
+        client.OnTrack(ReplNetNative.TrackCreated, 70, 10);
+        client.OnTrack(ReplNetNative.TrackCreated, 71, 11);
+        Deliver(h, p, client, 1);
+        Assert.NotNull(Held(client, ext.Id, 71));
+        // nothing came back inside the gap: the client still holds 71's value under the generation it has, and the provider
+        // stops giving one in the same step. The resend must not forget that the client has it.
+        gone.Add(71);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Equal([new SidecarWire.Key(71, 0, ext.Id)], Clears(h, p));
+        Deliver(h, p, client, 2);
+        Assert.Null(Held(client, ext.Id, 71));
+        Assert.Equal<(uint, uint)?>((10u, 70u), Held(client, ext.Id, 70));
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);  // and once only
+    }
+
+    [Fact]
+    public void A_CLEAR_that_waits_for_the_budget_when_a_gap_comes_still_goes_out()
+    {
+        var gone = new HashSet<uint>();
+        var ext = Register(e => gone.Contains(e) ? null : new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([70, 71]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 10), (71, 11)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        core.Budget = 0;  // nothing fits: 71's CLEAR waits in the queue
+        gone.Add(71);
+        core.Step(2, 2);
+        Assert.Empty(h.Sent);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);
+        core.Budget = SidecarServerCore.DefaultBudget;
+        core.Step(4, 4);
+        Assert.Equal([new SidecarWire.Key(71, 0, ext.Id)], Clears(h, p));
+        Assert.Equal([(70u, 0u)], Updates(h, p, _ => 8).Select(v => (v.Entity, v.CreateTick)).ToList());
+    }
+
+    [Fact]
+    public void A_gap_of_the_hosted_worlds_own_client_resends_nothing()
+    {
+        // it reads the server's values directly and drops nothing as stale: a gap cannot lose it a value, so it keeps its
+        // generations and gets no Changed again
+        var ext = Register(e => new Water { Charges = 42, Max = 43 });
+        var changed = new List<ReplExtensionChanged<Water>>();
+        ext.Changed += changed.Add;
+        var h = new Host();
+        h.WithFuel.Add(8);
+        const uint local = 0x0001_0000;
+        h.Maps[local] = [(8, 50)];
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(local, ReplNetNative.TrackCreated, 8, 50, 0, ReplNative.PeerLocal)]);
+        core.Step(1, 1);
+        Assert.Single(changed);
+        core.OnEvents([Ev(local, ReplNetNative.TrackGap, 0, 0, 0, ReplNative.PeerLocal)]);
+        core.Step(2, 2);
+        Assert.Single(changed);
+        Assert.Equal(50u, core.PeerStates[local].Tracked[8]);
+        Assert.False(core.PeerStates[local].Reseed);
+        Assert.Empty(h.Sent);
     }
 
     private static bool Stale(Host h) => h.Lines.Any(l => l.Contains("stale component test", StringComparison.Ordinal));
