@@ -184,6 +184,33 @@ public sealed class PackageCacheTests : ModsFixture
         Assert.False(File.Exists(made));
     }
 
+    // Only assets/cooked itself and what is below it are a cook's: a name that merely starts like it, the set-aside a
+    // cook that did not end well leaves, or a link below assets/cooked make the folder be unpacked again.
+    [Theory]
+    [InlineData("assets/cookedx/model.bin")]
+    [InlineData("assets/cooked.bin")]
+    [InlineData("cooked/model.bin")]
+    [InlineData("assets/.kiln-cooked-prev-0a1b/cooked/model.bin")]
+    [InlineData("assets/cooked/link")]
+    public void Warm_cache_keeps_nothing_beside_assets_cooked_and_no_link_in_it(string extra)
+    {
+        Package();
+        string root;
+        using (var first = NewManager(new FakeHost())) root = Assert.Single(first.BootCandidates()).Directory;
+        var path = Path.Combine(root, extra.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (extra.EndsWith("/link"))
+        {
+            try { File.CreateSymbolicLink(path, Path.Combine(root, "assets", "cooked", "model.bin")); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            { Assert.Skip("this platform or account cannot create links: " + e.Message); }
+        }
+        else File.WriteAllText(path, "made elsewhere");
+        using (var next = NewManager(new FakeHost())) Assert.Equal(root, Assert.Single(next.BootCandidates()).Directory);
+        Assert.False(File.Exists(path) || new FileInfo(path).LinkTarget is not null);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(root, "assets", "cooked", "model.bin")));
+    }
+
     [Fact]
     public void Update_does_not_retire_a_hash_in_use_by_another_host()
     {
