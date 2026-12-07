@@ -26,6 +26,7 @@ the file's own shape. Per exe:
      bytes into a 24-byte buffer and smashed Kiln's stack); the recorded ui/upload.result_bytes is that extent rounded up
      to a qword; and Upload stores the three qwords Kiln reads (+0, +8, +0x10);
   8. ImageAllocate's result and the reference ImageRelease clears are 16 bytes (an ImageRef): no store goes further.
+Before any exe, the store analysis of checks 7 and 8 runs on small hand-assembled functions (analyzer_cases).
 """
 import bisect
 import copy
@@ -40,7 +41,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools/sigport'))
-from capstone import CS_ARCH_X86, CS_MODE_64, CS_OP_MEM, CS_OP_REG, Cs  # noqa: E402
+from capstone import CS_AC_READ, CS_ARCH_X86, CS_MODE_64, CS_OP_MEM, CS_OP_REG, Cs  # noqa: E402
 from capstone.x86_const import (X86_REG_R12, X86_REG_R13, X86_REG_R14, X86_REG_R15, X86_REG_RAX, X86_REG_RBP,  # noqa: E402
                                 X86_REG_RBX, X86_REG_RCX, X86_REG_RDI, X86_REG_RDX, X86_REG_RSI)
 from peimg import Image  # noqa: E402
@@ -112,6 +113,7 @@ ELEMENT = {'uint8_t': 1, 'uint16_t': 2, 'uint32_t': 4, 'uint64_t': 8}
 CALLEE_SAVED = (X86_REG_RBX, X86_REG_RBP, X86_REG_RSI, X86_REG_RDI, X86_REG_R12, X86_REG_R13, X86_REG_R14, X86_REG_R15)
 FAMILY = {'rcx': ('rcx', 'ecx', 'cx', 'cl', 'ch'), 'rdx': ('rdx', 'edx', 'dx', 'dl', 'dh'), 'rbx': ('rbx', 'ebx', 'bx', 'bl', 'bh'), 'rbp': ('rbp', 'ebp', 'bp', 'bpl'),
           'rsi': ('rsi', 'esi', 'si', 'sil'), 'rdi': ('rdi', 'edi', 'di', 'dil'),
+          'rax': ('rax', 'eax', 'ax', 'al', 'ah'),
           **{f'r{n}': (f'r{n}', f'r{n}d', f'r{n}w', f'r{n}b') for n in (12, 13, 14, 15)}}
 ARG = {'rcx': X86_REG_RCX, 'rdx': X86_REG_RDX}
 FRAME_BASES = ('rsp', 'rbp', 'r11')  # the registers a prologue or epilogue spills to and restores from
@@ -157,11 +159,14 @@ def chunks_of(funcs, img, start):
 
 def arg_stores(funcs, img, start, reg='rcx'):
     """every store through an argument register (rcx: the first argument, rdx: the second) of the function at `start`,
-    over all its chunks: the argument is copied into a callee-saved register in the first instructions, and each instruction with that register as the base
-    of its destination operand counts as a store (movups through capstone's access flags would miss some, so the
-    destination operand rule is used: over-counting is the safe side). Returns (stores [(rva, disp, size)], problems):
-    a problem is a use that could write more than the stores show (the register passed on, overwritten, an indexed
-    store); the caller refuses a function with any."""
+    over all its chunks. The argument is copied into a callee-saved register in the first instructions. That copy holds
+    it from then on; the argument register itself (before and after the copy) and rax after a `mov rax, <it>` (the
+    pointer returned) hold it until they are written or a call ends them. Each instruction with one of those registers
+    as the base of its destination operand counts as a store (movups through capstone's access flags would miss some, so
+    the destination operand rule is used: over-counting is the safe side). Returns (stores [(rva, disp, size)],
+    problems): a problem is a use that could write more than the stores show (the pointer passed on or spilled, a
+    pointer derived from it, the copy overwritten, an indexed store, a string store that moves its base); the caller
+    refuses a function with any. Not followed: a callee reached while an argument register still holds the pointer."""
     cs = Cs(CS_ARCH_X86, CS_MODE_64)
     cs.detail = True
     code = []
@@ -178,40 +183,95 @@ def arg_stores(funcs, img, start, reg='rcx'):
     if alias is None:
         return stores, [f'{reg} is not copied into a callee-saved register at the entry']
 
-    def touches(i, regs, regs_ids):
-        return bool({i.reg_name(r) for r in regs_ids} & set(FAMILY[cs.reg_name(regs)]))
+    def touches(i, r, regs_ids):
+        return bool({i.reg_name(x) for x in regs_ids} & set(FAMILY[cs.reg_name(r)]))
+
+    def as_value(i, r):  # r read as a register operand (its value), not only as an address's base
+        return any(x.type == CS_OP_REG and i.reg_name(x.reg) in FAMILY[cs.reg_name(r)] and x.access & CS_AC_READ
+                   for x in i.operands)
+    volatile = {ARG[reg]}  # the argument in volatile registers: until written or a call
     for n, i in enumerate(code):
         o = i.operands
-        # before the copy only rcx itself is the argument
-        arg = ARG[reg] if n < copy_at else alias
+        where = f'{i.address:#x}: {i.mnemonic} {i.op_str}'
         if n == copy_at:
+            if ARG[reg] not in volatile:
+                problems.append(f'{where}: {reg} was written before its copy')
             continue
+        held = ([alias] if n > copy_at else []) + sorted(volatile)
         read, written = i.regs_access()
-        if n < copy_at and not touches(i, arg, read):
-            continue
-        dest_mem = bool(o) and o[0].type == CS_OP_MEM and o[0].mem.base == arg and i.mnemonic not in NOT_STORES
-        if dest_mem:
-            if o[0].mem.index:
-                problems.append(f'{i.address:#x}: {i.mnemonic} {i.op_str}: an indexed store')
+        mine = [r for r in held if touches(i, r, read) or touches(i, r, written)]
+        if mine:
+            dest = o[0] if o and o[0].type == CS_OP_MEM and o[0].mem.base in mine and i.mnemonic not in NOT_STORES else None
+            moved = [r for r in mine if touches(i, r, written)]
+            valued = [r for r in mine if as_value(i, r)]
+            zeroing = len(o) == 2 and o[0].type == o[1].type == CS_OP_REG and o[0].reg == o[1].reg and \
+                i.mnemonic in ('xor', 'sub', 'pxor', 'xorps')
+            if dest is not None:
+                if dest.mem.index:
+                    problems.append(f'{where}: an indexed store')
+                elif moved:
+                    problems.append(f'{where}: a string store that moves its base')
+                else:
+                    stores.append((i.address, dest.mem.disp, dest.size))
+                if valued:
+                    problems.append(f'{where}: the argument itself is stored')
+            elif i.mnemonic in ('cmp', 'test'):
+                pass  # compared (a null check): neither stores nor passes it on
+            elif i.mnemonic == 'mov' and len(o) == 2 and o[0].type == CS_OP_REG and o[0].reg == X86_REG_RAX and valued:
+                volatile.add(X86_REG_RAX)  # the pointer returned: stores through rax count too
             else:
-                stores.append((i.address, o[0].mem.disp, o[0].size))
-            continue
-        if n > copy_at and touches(i, alias, written):
-            restore = (i.mnemonic == 'pop' or (i.mnemonic == 'mov' and len(o) == 2 and o[1].type == CS_OP_MEM and
-                                                 i.reg_name(o[1].mem.base) in FRAME_BASES))
-            if not restore:
-                problems.append(f'{i.address:#x}: {i.mnemonic} {i.op_str}: the register is overwritten')
-            continue
-        if not touches(i, arg, read):
-            continue
-        through_mem = any(x.type == CS_OP_MEM and x.mem.base == arg for x in o) and i.mnemonic != 'lea'
-        result_return = i.mnemonic == 'mov' and len(o) == 2 and o[0].type == CS_OP_REG and o[0].reg == X86_REG_RAX and \
-            o[1].type == CS_OP_REG and o[1].reg == arg
-        spill = i.mnemonic == 'mov' and len(o) == 2 and o[0].type == CS_OP_MEM and i.reg_name(o[0].mem.base) in FRAME_BASES and \
-            o[1].type == CS_OP_REG and o[1].reg == arg
-        if not (through_mem or result_return or spill):
-            problems.append(f'{i.address:#x}: {i.mnemonic} {i.op_str}: the argument is used in a way that may pass it on')
+                derived = i.mnemonic == 'lea' and any(o[1].mem.base == r or o[1].mem.index == r for r in mine)
+                for r in moved:
+                    if r == alias:
+                        restore = (i.mnemonic == 'pop' or (i.mnemonic == 'mov' and len(o) == 2 and o[1].type == CS_OP_MEM and
+                                                             i.reg_name(o[1].mem.base) in FRAME_BASES))
+                        if not restore:
+                            problems.append(f'{where}: the copy is overwritten')
+                    elif zeroing or not (derived or valued):
+                        volatile.discard(r)  # a new value: it no longer holds the argument
+                if derived or (valued and not zeroing):
+                    problems.append(f'{where}: the argument is used in a way that may pass it on (spilled, copied or derived)')
+        if i.mnemonic == 'call':
+            volatile.clear()
     return stores, problems
+
+
+def analyzer_cases():
+    """arg_stores on small hand-assembled functions (no exe needed): what it must count, and what it must refuse because
+    a store could escape it (a null check, the argument register after its copy, the returned rax, a string store, a
+    spill and a derived pointer were each misjudged before kiln#184's review)"""
+    def run_on(code_hex, reg='rcx'):
+        code = bytes.fromhex(code_hex.replace(' ', ''))
+        img = bytearray(code) + bytearray(16)
+        img[len(code) + 8] = 1  # the unwind info: version 1, no chained-chunk flag
+        return arg_stores([(0, len(code), len(code) + 8)], img, 0, reg)
+
+    def ends(code_hex, reg='rcx'):
+        stores, problems = run_on(code_hex, reg)
+        return sorted((d, size) for _, d, size in stores), problems
+    # mov rsi, rcx ; mov [rsi+0x38], rax ; ret
+    check(ends('4889CE 48894638 C3') == ([(0x38, 8)], []), 'analyzer: a store through the copy of the argument counts')
+    # mov rsi, rcx ; test rsi, rsi ; je +3 ; mov [rsi], rax ; ret
+    check(ends('4889CE 4885F6 7403 488906 C3') == ([(0, 8)], []), 'analyzer: a null check of the argument is no problem')
+    # mov rsi, rcx ; mov [rcx+0x40], rax ; mov [rsi], rax ; ret
+    check(ends('4889CE 48894140 488906 C3')[0] == [(0, 8), (0x40, 8)],
+          'analyzer: a store through the argument register itself, after its copy and before it is overwritten, counts')
+    # mov rbp, rdx ; mov qword [rdx+8], 0 ; mov [rbp], rax ; ret
+    check(ends('4889D5 48C7420800000000 48894500 C3', 'rdx')[0] == [(0, 8), (8, 8)],
+          'analyzer: the same for the second argument')
+    # mov rsi, rcx ; mov [rsi], rax ; mov rax, rsi ; mov [rax+0x48], rdx ; ret
+    check(ends('4889CE 488906 4889F0 48895048 C3')[0] == [(0, 8), (0x48, 8)],
+          'analyzer: a store through rax after `mov rax, <argument>` (the pointer returned) counts')
+    # mov rsi, rcx ; mov [rsi], rax ; call +0 ; mov [rcx], rax ; ret
+    check(ends('4889CE 488906 E800000000 488901 C3') == ([(0, 8)], []),
+          'analyzer: after a call the volatile argument register no longer holds the argument')
+    # mov rdi, rcx ; mov ecx, 0x80 ; rep stosb ; ret
+    check(ends('4889CF B980000000 F3AA C3')[1] != [], 'analyzer: a string store through the argument (rep stosb) is refused')
+    # mov rsi, rcx ; mov [rsi], rdx ; mov [rsp+0x20], rsi ; mov rax, [rsp+0x20] ; mov [rax+0x40], rdx ; ret
+    check(ends('4889CE 488916 4889742420 488B442420 48895040 C3')[1] != [],
+          'analyzer: the argument spilled to the stack (a reload could store through it unseen) is refused')
+    # mov rsi, rcx ; mov [rsi], rax ; lea rcx, [rcx+0x40] ; mov [rcx], rdx ; ret
+    check(ends('4889CE 488906 488D4940 488911 C3')[1] != [], 'analyzer: a pointer derived from the argument register is refused')
 
 
 def written_extent(funcs, img, start, what, reg='rcx'):
@@ -330,6 +390,7 @@ def run(exe, ni):
 
 def main():
     ni = json.loads((ROOT / 'sigdb/symbols/client.d/native-images.json').read_text())
+    analyzer_cases()
     shape(ni)
     exes = sys.argv[1:]
     if not exes:
