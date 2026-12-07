@@ -218,13 +218,13 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<Record>, skip_cooked: bool) -> R
 }
 
 #[cfg(windows)]
-fn is_reparse_point(meta: &fs::Metadata) -> bool {
+pub(crate) fn is_reparse_point(meta: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
 }
 
 #[cfg(not(windows))]
-fn is_reparse_point(_meta: &fs::Metadata) -> bool {
+pub(crate) fn is_reparse_point(_meta: &fs::Metadata) -> bool {
     false
 }
 

@@ -79,7 +79,15 @@ internal static class ModPackageCache
             foreach (var info in directory.EnumerateFileSystemInfos())
             {
                 var name = Path.GetRelativePath(root, info.FullName).Replace(Path.DirectorySeparatorChar, '/');
-                if (!expected.Remove(name) || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                if (!expected.Remove(name))
+                {
+                    // What the launcher's cook (or kiln cook) made here: assets/cooked is made on each machine, never part of the
+                    // package (docs/kiln/modding/cooking.md); kiln.assets loads only what a cook receipt lists. Kept, links refused.
+                    if (!CookOutput(name, info is DirectoryInfo)) return false;
+                    if (info is DirectoryInfo made) pending.Push(made);
+                    continue;
+                }
                 if (info is DirectoryInfo dir) { if (package.Exists(name)) return false; pending.Push(dir); }
                 else
                 {
@@ -90,6 +98,11 @@ internal static class ModPackageCache
             }
         return expected.Count == 0;
     }
+
+    // The same rule as kiln-manage's mod_package::Content::complete: assets/cooked and what is in it, and the assets folder
+    // around it for a package without one. The package's own entries there are checked like any other.
+    private static bool CookOutput(string name, bool directory) =>
+        (name == "assets" && directory) || name == "assets/cooked" || name.StartsWith("assets/cooked/", StringComparison.Ordinal);
 
     public static void RetireOtherHashes(string root)
     {

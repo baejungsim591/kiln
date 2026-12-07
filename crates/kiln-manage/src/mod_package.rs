@@ -155,6 +155,181 @@ pub fn logical_hash(path: &Path) -> Result<String> {
 #[cfg(not(feature = "zip"))]
 pub fn logical_hash(_: &Path) -> Result<String> { Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support")) }
 
+/// The game's own readers (kiln.assets, kiln-vfx, Kiln.Audio, ...) read a package's files from the folder Kiln.Host
+/// unpacks it into (managed/Kiln.Host/ModPackageCache.cs): `<data folder>/<id>/.kiln-content/<SHA-256 of the
+/// package's bytes>`, every entry as the package holds it, each file read-only. A cook writes a package's
+/// `assets/cooked` there, never into the package: the host keeps what is there besides the package's own entries
+/// (it checks those as ever), as [`Content::complete`] does here.
+pub const CONTENT: &str = ".kiln-content";
+
+/// A package as the host unpacks it: [`content`].
+#[derive(Debug, Clone)]
+pub struct Content {
+    /// SHA-256 of the package's bytes: its folder's name under `.kiln-content`.
+    pub sha256: String,
+    pub id: String,
+    pub name: String,
+    /// The logical identity (kdh1, as [`logical_hash`]).
+    pub identity: String,
+    /// Each entry by its name in the package (a folder's ends with `/`), a file's with its (SHA-256, size).
+    entries: std::collections::BTreeMap<String, Option<(String, u64)>>,
+}
+
+/// What a cook leaves in a package's folder that the package does not hold: `assets/cooked` and what is in it (and
+/// the `assets` folder around it, for a package without one). The same rule as Kiln.Host's `ModPackageCache.Complete`.
+fn cook_output(name: &str, dir: bool) -> bool {
+    (name == "assets" && dir) || name == crate::hash::COOKED || crate::hash::is_cooked_key(name)
+}
+
+#[cfg(feature = "zip")]
+fn copy_hashed(from: &mut impl std::io::Read, to: &mut impl std::io::Write) -> Result<(String, u64)> {
+    use sha2::{Digest, Sha256};
+    let (mut digest, mut size, mut buf) = (Sha256::new(), 0u64, vec![0u8; 65536]);
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 { return Ok((crate::hash::hex(&digest.finalize()), size)); }
+        digest.update(&buf[..n]);
+        to.write_all(&buf[..n])?;
+        size += n as u64;
+    }
+}
+
+/// Reads a package (validated as an install does) for its unpacked folder.
+#[cfg(feature = "zip")]
+pub fn content(path: &Path) -> Result<Content> {
+    let (sha256, _) = crate::hash::sha256_file(path)?;
+    let mut zip = archive(path)?;
+    let (mut entries, mut records, mut manifest) = (std::collections::BTreeMap::new(), Vec::new(), None);
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(zip_error)?;
+        let name = entry.name().map_err(zip_error)?.into_owned();
+        if entry.is_dir() {
+            entries.insert(name, None);
+            continue;
+        }
+        let mut bytes = Vec::new();
+        let (sha, size) = if name == crate::manifest::KILN_MANIFEST { copy_hashed(&mut entry, &mut bytes)? } else { copy_hashed(&mut entry, &mut std::io::sink())? };
+        if name == crate::manifest::KILN_MANIFEST { manifest = Some(bytes); }
+        records.push(crate::hash::Record { path: name.clone(), size, sha256: sha.clone() });
+        entries.insert(name, Some((sha, size)));
+    }
+    let m = crate::manifest::parse_kiln(&crate::manifest::decode_text(&manifest.ok_or_else(|| Error::invalid(".kiln has no kiln.mod.json"))?))?;
+    Ok(Content { sha256, id: m.id, name: m.name, identity: crate::hash::mod_identity_records(records)?, entries })
+}
+#[cfg(not(feature = "zip"))]
+pub fn content(_: &Path) -> Result<Content> { Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support")) }
+
+impl Content {
+    /// Its folder in a game whose mods keep their data in `data` (`kiln/data`, or the profile's data folder).
+    pub fn folder(&self, data: &Path) -> std::path::PathBuf {
+        data.join(&self.id).join(CONTENT).join(&self.sha256)
+    }
+
+    /// Something to cook, as `cook::has_recipe` says of a folder: a recipe (`<folder>/cook.json`) or blocks.
+    pub fn cookable(&self) -> bool {
+        self.entries.iter().filter(|(_, f)| f.is_some()).filter_map(|(n, _)| n.split_once('/'))
+            .any(|(top, rest)| !rest.contains('/') && (rest == "cook.json" || (top == "blocks" && Path::new(rest).extension().is_some_and(|x| x == "json"))))
+    }
+
+    /// The package ships files in `assets/cooked` itself (`kiln pack` leaves them out): the host keeps those exactly,
+    /// so a cook there would be undone at every start.
+    pub fn ships_cooked(&self) -> bool {
+        self.entries.keys().any(|n| crate::hash::is_cooked_key(n.trim_end_matches('/')))
+    }
+
+    /// Whether `root` holds the package as Kiln.Host unpacks it (then the host keeps it, with a cook's outputs): every
+    /// entry, each file read-only with the package's bytes, nothing else besides what a cook makes, no link anywhere.
+    pub fn complete(&self, root: &Path) -> bool {
+        let plain = |m: &std::fs::Metadata| !m.file_type().is_symlink() && !crate::hash::is_reparse_point(m);
+        if !std::fs::symlink_metadata(root).is_ok_and(|m| m.is_dir() && plain(&m)) {
+            return false;
+        }
+        let mut expected = std::collections::HashSet::new();
+        for name in self.entries.keys() {
+            let mut key = name.trim_end_matches('/');
+            while expected.insert(key.to_string()) && let Some(i) = key.rfind('/') {
+                key = &key[..i];
+            }
+        }
+        let mut pending = vec![(root.to_path_buf(), String::new())];
+        while let Some((dir, prefix)) = pending.pop() {
+            let Ok(list) = std::fs::read_dir(&dir) else { return false };
+            for e in list {
+                let Some((path, meta, name)) = e.ok().and_then(|e| {
+                    let name = e.file_name().to_str().map(|n| if prefix.is_empty() { n.to_string() } else { format!("{prefix}/{n}") })?;
+                    Some((e.path(), std::fs::symlink_metadata(e.path()).ok()?, name))
+                }) else { return false };
+                if !plain(&meta) {
+                    return false;
+                }
+                if !expected.remove(&name) {
+                    if !cook_output(&name, meta.is_dir()) {
+                        return false;
+                    }
+                } else if meta.is_dir() {
+                    if matches!(self.entries.get(&name), Some(Some(_))) {
+                        return false;
+                    }
+                } else if !meta.permissions().readonly() || !matches!(self.entries.get(&name), Some(Some((sha, size)))
+                    if *size == meta.len() && crate::hash::sha256_file(&path).is_ok_and(|(have, _)| have == *sha)) {
+                    return false;
+                }
+                if meta.is_dir() {
+                    pending.push((path, name));
+                }
+            }
+        }
+        expected.is_empty()
+    }
+
+    /// Unpacks the package at `package` into `root` as Kiln.Host does, unless `root` holds it already ([`complete`]:
+    /// a cook's files there are kept then). A damaged folder is replaced whole, by a complete one made beside it.
+    #[cfg(feature = "zip")]
+    pub fn unpack(&self, package: &Path, root: &Path) -> Result<()> {
+        if self.complete(root) {
+            return Ok(());
+        }
+        let parent = root.parent().ok_or_else(|| Error::invalid("no package folder"))?;
+        std::fs::create_dir_all(parent).map_err(crate::util::io_at(parent, "creating"))?;
+        if std::fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink() || crate::hash::is_reparse_point(&m)) {
+            return Err(Error::new(ErrorCode::Refused, format!("{}: the package folder is a link", parent.display())));
+        }
+        let staging = crate::library::TempDir::new(parent, "tmp")?;
+        let mut zip = archive(package)?;
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(zip_error)?;
+            let name = entry.name().map_err(zip_error)?.into_owned();
+            let path = staging.path().join(name.trim_end_matches('/'));
+            std::fs::create_dir_all(if entry.is_dir() { &path } else { path.parent().unwrap_or(staging.path()) })?;
+            if entry.is_dir() {
+                continue;
+            }
+            let mut file = std::fs::File::create_new(&path).map_err(crate::util::io_at(&path, "creating"))?;
+            if Some(&Some(copy_hashed(&mut entry, &mut file)?)) != self.entries.get(&name) {
+                return Err(Error::new(ErrorCode::HashMismatch, format!("{}: the package changed while it was unpacked", package.display())));
+            }
+            let mut perms = file.metadata()?.permissions();
+            perms.set_readonly(true);
+            file.set_permissions(perms)?;
+        }
+        // what is there (damaged, or a link: moved as a link, never followed) goes once the new folder is in its place
+        let damaged = staging.path().with_extension("old");
+        let replaced = std::fs::symlink_metadata(root).is_ok();
+        if replaced {
+            std::fs::rename(root, &damaged).map_err(crate::util::io_at(root, "moving aside"))?;
+        }
+        std::fs::rename(staging.path(), root).map_err(crate::util::io_at(root, "creating"))?;
+        staging.keep();
+        if replaced {
+            let _ = crate::util::make_tree_writable(&damaged);
+            let _ = std::fs::remove_dir_all(&damaged).or_else(|_| std::fs::remove_file(&damaged));
+        }
+        Ok(())
+    }
+    #[cfg(not(feature = "zip"))]
+    pub fn unpack(&self, _: &Path, _: &Path) -> Result<()> { Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support")) }
+}
+
 /// Prepare an internal Library folder, without unpacking executable code or content. The ordinary Library import
 /// keeps its update, profile, rollback, icon and list behavior; profile rendering points the host at the package file.
 #[cfg(feature = "zip")]

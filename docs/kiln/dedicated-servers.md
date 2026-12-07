@@ -291,6 +291,10 @@ without them the server refuses those states, and then refuses every player whos
 kiln cook <server folder>/kiln/mods/<mod> --game <server folder>
 ```
 
+A packaged mod is cooked the same way, `kiln cook <server folder>/kiln/mods/<id>.kiln --game <server folder>`: the
+package is only read, and its cooked files go where the server's Kiln reads the package's files from
+(`kiln/data/<id>/.kiln-content/<sha256>/assets/cooked`). Cook it again after replacing the `.kiln` with an update.
+
 `kiln` is the command line tool in a release's `sdk/` folder (`kiln` for Linux, `kiln.exe` for Windows). It carries the
 cook tools itself and unpacks them on first use into Kiln's data folder (`cooktools/`): no Kiln source is needed. What it
 needs from the machine is Python 3.10 or newer (`python3`). Python 3.14 reads the game's archives by itself; an older
