@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // A read-only spell combat preview (GitHub issue 166, Spellbook): what a spell cast with a given owned staff would deal,
 // the staff substituted into one snapshot of the caster's gear, talents and effects, without casting, equipping, paying,
-// spawning an impact or advancing anything. Kiln computes what it has mapped (the hit's damage config by the game's own
-// formula, docs/re/abilities.md section 2 and docs/re/creatures.md section 16) and names every other part as a structured
-// gap (not mapped on this build, or not applicable), never a guess. Guide: docs/kiln/services/abilities.md "Spell combat
-// preview".
+// spawning an impact or advancing anything. Kiln computes what it can work out exactly with the game's own arithmetic (the
+// hit's damage config, docs/re/abilities.md section 2 and docs/re/creatures.md section 16; since 0.2.0-dev.32.25 the hit and
+// the critical hit on a neutral target, the hits per cast, the charge and fire times and the effects the hit puts on,
+// kiln#166, Preview/) and names every other part as a structured gap with its reason (a perk Kiln cannot evaluate, a rule
+// not decoded on this build, or not applicable), never a guess. Guide: docs/kiln/services/abilities.md "Spell combat preview".
 using System.Buffers.Binary;
 
 namespace Kiln;
@@ -34,7 +35,9 @@ public enum PreviewGap
 {
     /// <summary>It has a number.</summary>
     None = 0,
-    /// <summary>The game computes it in code Kiln has not mapped on this build: no number rather than a guess.</summary>
+    /// <summary>Kiln cannot work it out exactly: the game computes it in code Kiln has not decoded on this build, or an
+    /// input (a perk, a gem, an effect, named in <see cref="PreviewValue.Why"/>) is one Kiln cannot evaluate. No number
+    /// rather than a guess.</summary>
     NotMapped = 1,
     /// <summary>It does not apply (a healing spell has no damage; a refused preview has no values).</summary>
     NotApplicable = 2,
@@ -101,6 +104,31 @@ public enum PreviewEffectKind
 /// <param name="Detail">What it adds, or why it is left out.</param>
 public sealed record PreviewEffect(string Id, string DisplayName, DisplayNameSource DisplayNameSource, PreviewEffectKind Kind, bool Included, string Detail);
 
+/// <summary>What kind of effect a spell's hit puts on (kiln#166). Since 0.2.0-dev.32.25.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx034")]
+public enum SpellAppliedEffectKind
+{
+    /// <summary>Damage over time on the target (the hit hands the effect a damage of its own).</summary>
+    Periodic = 0,
+    /// <summary>An effect on the target without damage of its own (a slow, a weakness).</summary>
+    Debuff = 1,
+    /// <summary>An effect on the caster.</summary>
+    Buff = 2,
+}
+
+/// <summary>An effect a spell's hit puts on, listed apart from the hit's damage (kiln#166: periodic damage and debuffs are
+/// reported separately). Since 0.2.0-dev.32.25.</summary>
+/// <param name="Id">Kiln's id of the effect (<c>game:buff_&lt;id in hex&gt;</c>, the buffs registry's).</param>
+/// <param name="DisplayName">Its name for players, never null or empty.</param>
+/// <param name="DisplayNameSource">Where <paramref name="DisplayName"/> comes from.</param>
+/// <param name="Kind">Periodic damage, a debuff or a buff on the caster.</param>
+/// <param name="Duration">How long it lasts, in s (the hit's own duration, else the effect's default).</param>
+/// <param name="TickInterval">For periodic damage, the time between two ticks, in s.</param>
+/// <param name="DamagePerTick">For periodic damage, the damage of one tick.</param>
+[System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx034")]
+public sealed record SpellAppliedEffect(string Id, string DisplayName, DisplayNameSource DisplayNameSource, SpellAppliedEffectKind Kind,
+    PreviewValue Duration, PreviewValue TickInterval, PreviewValue DamagePerTick);
+
 /// <summary>The part of a hit of one kind of damage. Since 0.2.0-dev.32.1.</summary>
 /// <param name="Kind">The kind (cut to poison).</param>
 /// <param name="Damage">Damage points per hit of that kind.</param>
@@ -136,10 +164,15 @@ public sealed record CombatPreviewContext(EntityId Actor, ulong Revision, int Wo
 /// <param name="SpellPower">The spell's power at that level.</param>
 /// <param name="HitDamage">The hit's damage per kind (cut to poison), as the game writes the hit's damage config.</param>
 /// <param name="BaseHitDamage">Their sum, damage points per hit, before the caster's attributes, critical hits and the target.</param>
-/// <param name="CritProbability">The chance of a critical hit (0-1).</param>
-/// <param name="CritFactor">The damage factor of a critical hit.</param>
-/// <param name="CritDamage">The damage of a critical hit.</param>
-/// <param name="ExpectedDamagePerCycle">The expected damage of one cast (all its hits, critical hits weighted).</param>
+/// <param name="CritProbability">The chance of a critical hit (0-1): the sum the game compares its roll against (the
+/// caster's critical chance plus the magic adder for a magic hit, in the game's order), clamped to 0-1; 0 when the hit
+/// cannot be critical.</param>
+/// <param name="CritFactor">The game's raw critical factor (CritDamageMod): a critical hit adds (factor - 1) times the
+/// hit's base damage, so it is not a multiplier of <see cref="SpellCombatPreview.Hit"/>.</param>
+/// <param name="CritDamage">The damage of a critical hit on the neutral target (for a hit with a random factor, at its
+/// lowest; <see cref="SpellCombatPreview.CritDamageMax"/> at its highest).</param>
+/// <param name="ExpectedDamagePerCycle">The expected damage of one cast on one target: <see cref="SpellCombatPreview.HitsPerCast"/>
+/// hits, critical hits weighted by <see cref="CritProbability"/>; periodic damage and procs are not in it.</param>
 /// <param name="CastInterval">The time from one legal cast start to the next.</param>
 /// <param name="Effects">The inputs: included, or named as left out.</param>
 public sealed record SpellCombatPreview(SpellPreviewStatus Status, string? Reason, EntityId Actor, ulong ContextRevision,
@@ -158,6 +191,52 @@ public sealed record SpellCombatPreview(SpellPreviewStatus Status, string? Reaso
     /// <summary>True for <see cref="SpellPreviewStatus.Ok"/>.</summary>
     public bool Ok => Status == SpellPreviewStatus.Ok;
 
+    private const string Kilnx034Url = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx034";
+    private static readonly PreviewValue NoHit = PreviewValue.NotApplicable(CombatPreview.HitUnit, "not evaluated");
+    private IReadOnlyList<SpellAppliedEffect> _applied = [];
+
+    /// <summary>The damage of one hit without a critical hit on the neutral target, by the game's hit formula: the hit's
+    /// damage (<see cref="HitDamage"/>) scaled by the attribute the spell scales with, the staff's weapon category and the
+    /// hit's attack modifier, then the caster's damage and magic damage attributes, rounded as the game rounds. For a hit
+    /// with a random factor (a bolt's spread), the hit at the lowest factor; <see cref="HitMax"/> at the highest.
+    /// Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue Hit { get; init; } = NoHit;
+
+    /// <summary>The hit at the highest random factor; the same as <see cref="Hit"/> for a hit without one. Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue HitMax { get; init; } = NoHit;
+
+    /// <summary>The critical hit at the highest random factor; the same as <see cref="CritDamage"/> for a hit without one.
+    /// Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue CritDamageMax { get; init; } = NoHit;
+
+    /// <summary>How many direct hits one cast lands on one target (a projectile, or an explosion it ends in: 1).
+    /// Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue HitsPerCast { get; init; } = PreviewValue.NotApplicable("hits per cast", "not evaluated");
+
+    /// <summary>How long the cast charges, in s: the larger of the staff's and the spell's charge time, times the caster's
+    /// Spell_ChargeDurationMod, as the game's cast builder computes it. Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue ChargeTime { get; init; } = PreviewValue.NotApplicable("s", "not evaluated");
+
+    /// <summary>How long the cast fires, in s: the larger of the staff's and the spell's fire time, times the caster's
+    /// Spell_FireDurationMod. Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue FireTime { get; init; } = PreviewValue.NotApplicable("s", "not evaluated");
+
+    /// <summary>The damage per second: for a channelled spell while it channels, for another spell
+    /// <see cref="ExpectedDamagePerCycle"/> over <see cref="CastInterval"/>. Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public PreviewValue DamagePerSecond { get; init; } = PreviewValue.NotApplicable("damage points per s", "not evaluated");
+
+    /// <summary>The effects the spell's hit puts on (periodic damage, debuffs, buffs on the caster), listed apart from the
+    /// hit (a copy). Since 0.2.0-dev.32.25.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
+    public IReadOnlyList<SpellAppliedEffect> Applied { get => _applied; init => _applied = Array.AsReadOnly(value.ToArray()); }
+
     internal static SpellCombatPreview Refused(SpellPreviewStatus status, string why, EntityId actor, ulong revision, ItemInstanceRef staff, ItemId spell)
     {
         var none = PreviewValue.NotApplicable("", "the preview was refused");
@@ -165,7 +244,12 @@ public sealed record SpellCombatPreview(SpellPreviewStatus Status, string? Reaso
         var (spellName, spellSource) = DisplayNames.Item(spell.Value, null);
         return new SpellCombatPreview(status, $"{status}: {why}", actor, revision, staff, staffName, staffSource, 0, 0, spell, spellName, spellSource, 0, 0, [],
             none with { Unit = CombatPreview.HitUnit }, none with { Unit = "probability (0-1)" }, none with { Unit = "factor" }, none with { Unit = CombatPreview.HitUnit },
-            none with { Unit = "damage points per cast" }, none with { Unit = "s" }, []);
+            none with { Unit = "damage points per cast" }, none with { Unit = "s" }, [])
+        {
+            Hit = none with { Unit = CombatPreview.HitUnit }, HitMax = none with { Unit = CombatPreview.HitUnit }, CritDamageMax = none with { Unit = CombatPreview.HitUnit },
+            HitsPerCast = none with { Unit = "hits per cast" }, ChargeTime = none with { Unit = "s" }, FireTime = none with { Unit = "s" },
+            DamagePerSecond = none with { Unit = "damage points per s" },
+        };
     }
 }
 
@@ -180,6 +264,18 @@ internal sealed record SpellPreviewInput(EntityId Actor, ulong Revision, ItemIns
     public string? SpellKilnId { get; init; }
     /// <summary>The staff's gem's items registry id; null: the item id's hex form.</summary>
     public string? GemKilnId { get; init; }
+    /// <summary>The game data the attribute, crit and cast numbers read (kiln#166); null: they are gaps (<see cref="DataWhy"/>).</summary>
+    public IPreviewData? Data { get; init; }
+    public string DataWhy { get; init; } = "the game's data (items, programs, attributes) is not readable";
+    /// <summary>The caster as gathered; null: the attribute numbers are gaps (<see cref="CasterWhy"/>).</summary>
+    public PreviewCaster? Caster { get; init; }
+    public string CasterWhy { get; init; } = "the caster's attributes are not readable";
+    /// <summary>The staff's gem's program and configs; null: no gem, or <see cref="GemWhy"/>.</summary>
+    public PreviewEffectData? Gem { get; init; }
+    public string? GemWhy { get; init; }
+    /// <summary>Why the hit formula or the cast times cannot be used on this build (their sigdb capability is off); null: they can.</summary>
+    public string? HitCodeWhy { get; init; }
+    public string? CastCodeWhy { get; init; }
 }
 
 /// <summary>An item's power at the level used (Kiln.Content's damage solver, GearStats.PowerAt) and its damage shares.</summary>
@@ -199,7 +295,11 @@ internal sealed record PreviewWorn(EquipmentSlot Slot, ItemInstanceRef Item, int
 
 /// <summary>What a context revision covers (pure data).</summary>
 internal sealed record CombatPreviewContextParts(EntityId Actor, IReadOnlyList<PreviewWorn> Worn, ItemInstanceRef Held,
-    IReadOnlyList<(uint Node, int Level)> Talents, IReadOnlyList<(uint Buff, int Level)> Effects);
+    IReadOnlyList<(uint Node, int Level)> Talents, IReadOnlyList<(uint Buff, int Level)> Effects)
+{
+    /// <summary>The raw bits of the attributes the preview reads (every slot of their groups), by id; null: not readable.</summary>
+    public IReadOnlyList<(uint Id, int Bits)>? Attributes { get; init; }
+}
 
 /// <summary>
 /// Read-only previews of combat: <see cref="PreviewSpell"/> (GitHub issue 166). Server side, tick thread, host first
@@ -208,9 +308,11 @@ internal sealed record CombatPreviewContextParts(EntityId Actor, IReadOnlyList<P
 public static class CombatPreview
 {
     internal const string HitUnit = "damage points per hit";
+    // sigdb features (sigdb/symbols/server.d/combat-preview.json): the game code whose arithmetic the preview repeats
+    internal const string HitCapability = "combat.preview_hit", CastCapability = "combat.preview_cast";
 
     // the hit kinds the game's damage writer adds (docs/re/creatures.md section 16): healing and the whole-number kinds
-    // (wood, stone, metal, explosion) are not hit damage
+    // (wood, stone, metal, explosion) are not scaled shares
     private static readonly GearDamageKind[] HitKinds =
         [GearDamageKind.Cut, GearDamageKind.Pierce, GearDamageKind.Blunt, GearDamageKind.Fire, GearDamageKind.Ice, GearDamageKind.Shroud, GearDamageKind.Lightning,
          GearDamageKind.Poison];
@@ -238,10 +340,14 @@ public static class CombatPreview
     /// What a cast of <paramref name="spell"/> with the owned <paramref name="staff"/> would deal, the staff substituted
     /// into the caster's context of <paramref name="expectedContextRevision"/> (equipped or not), on
     /// <paramref name="target"/>. Read-only: no cast, no equip, no payment, no impact, no simulation step, no event.
-    /// Numbers Kiln has mapped come with their unit; the rest are gaps with their reason (<see cref="PreviewGap"/>):
-    /// in this release the hit's damage per kind (the game's damage config: the staff's and the spell's power at their
-    /// levels, times the spell's kinds of damage plus the shares of the staff's unlocked simple damage perks); the caster's
-    /// attributes, critical hits, the cast cycle and the interval between casts are not mapped yet.
+    /// Numbers Kiln can work out exactly come with their unit; the rest are gaps with their reason (<see cref="PreviewGap"/>):
+    /// the hit's damage per kind (the game's damage config: the staff's and the spell's power at their levels, times the
+    /// shares of the staff, its unlocked simple damage perks and the spell); since 0.2.0-dev.32.25 also the hit and the
+    /// critical hit on the neutral target with the caster's attributes (the held weapon's and the equipped spell's running
+    /// effects taken off, the staff's put on, by the game's arithmetic), the critical chance and factor, the hits per cast,
+    /// the expected damage per cast, the charge and fire times and the effects the hit puts on. A perk, gem, talent or effect
+    /// Kiln cannot evaluate exactly turns the numbers it touches into gaps that name it. The interval between casts and the
+    /// damage per second are gaps in this release.
     /// </summary>
     /// <param name="actor">The caster (a player character).</param>
     /// <param name="staff">An owned staff (in the caster's backpack, worn or held, or in one of the caster's storages), with its kiln.items stamp.</param>
@@ -291,13 +397,39 @@ public static class CombatPreview
         var staffLevel = Math.Max(1, at.Record.Level);
         var spellLevel = spellRank > 0 ? spellRank : spellGear.Level;
         var (staffName, staffSource) = (staffEntry.DisplayName, staffEntry.DisplayNameSource);
+        var gemKilnId = at.Record.Gem.IsNone || Content.Items.Get(at.Record.Gem) is not { } gemEntry ? null : KilnIdOf(gemEntry.Name);
+        // kiln#166: the game data, the caster as it is now and the staff's gem, read live; what cannot be read is a gap
+        var data = LivePreviewData.Now();
+        PreviewCaster? caster;
+        string? casterWhy;
+        try
+        {
+            (caster, casterWhy) = PreviewCasterReader.Read(actor, staff, spell, data);
+        }
+        catch (KilnUnavailableException e)
+        {
+            (caster, casterWhy) = (null, $"the caster is not readable ({e.Message})");
+        }
+        PreviewEffectData? gem = null;
+        string? gemWhy = null;
+        if (!at.Record.Gem.IsNone)
+        {
+            var (gemName, gemSource) = DisplayNames.Item(at.Record.Gem.Value, null);
+            if (data.Item(at.Record.Gem.Value) is { } g)
+                gem = new PreviewEffectData(gemKilnId ?? at.Record.Gem.ToString(), gemName, gemSource, PreviewEffectKind.Gem, g.Program, g.Configs);
+            else gemWhy = "the gem's item data (ItemInfo) is not readable";
+        }
         var input = new SpellPreviewInput(actor, revision, staff, staffName, staffSource, staffLevel, at.Record.PerksUnlocked, at.Record.Gem,
             new PreviewItemDamage(staffGear.PowerAt(staffLevel), SharesOf(staffGear)), spell, spellInfo.DisplayName, spellInfo.DisplayNameSource, spellLevel,
             new PreviewItemDamage(spellGear.PowerAt(spellLevel), SharesOf(spellGear)), PerksOf(staffEntry), target,
             parts.Worn.Count, parts.Talents.Count, parts.Effects.Count)
         {
-            StaffKilnId = KilnIdOf(staffEntry.Name), SpellKilnId = KilnIdOf(spellEntry!.Name),
-            GemKilnId = at.Record.Gem.IsNone || Content.Items.Get(at.Record.Gem) is not { } gemEntry ? null : KilnIdOf(gemEntry.Name),
+            StaffKilnId = KilnIdOf(staffEntry.Name), SpellKilnId = KilnIdOf(spellEntry!.Name), GemKilnId = gemKilnId,
+            Data = data, Caster = caster, CasterWhy = casterWhy ?? "the caster's attributes are not readable", Gem = gem, GemWhy = gemWhy,
+            HitCodeWhy = Capabilities.Is(HitCapability) ? null
+                : $"the game's hit formula (the crit and magic helpers, the attribute change and recalculation) is not verified on this build (capability {HitCapability})",
+            CastCodeWhy = Capabilities.Is(CastCapability) ? null
+                : $"the game's cast builder (charge and fire times) is not verified on this build (capability {CastCapability})",
         };
         return Evaluate(input);
     }
@@ -312,71 +444,89 @@ public static class CombatPreview
             new(x.SpellKilnId ?? x.Spell.ToString(), x.SpellDisplayName, x.SpellDisplayNameSource, PreviewEffectKind.Spell, true,
                 $"power {x.SpellDamage.Power} at level {x.SpellLevel}, its kinds of damage"),
         };
-        // the shares a hit is dealt in: the spell's, the staff's, and those of the staff's unlocked simple damage perks
-        var shares = HitKinds.ToDictionary(k => k, k => x.SpellDamage.Shares.GetValueOrDefault(k) + x.StaffDamage.Shares.GetValueOrDefault(k));
-        for (var i = 0; i < x.StaffPerks.Count; i++)
+        // the hit's damage config as the game's damage writer fills it (server 26430253 0x192250, RE.md section 6): the
+        // staff's shares, each unlocked damage perk's in the order of the staff's perk list, then the spell's, added in float,
+        // each kind times (float)(uint)(staff power + spell power); the whole-number kinds (wood to explosion) are not scaled
+        var acc = new float[PreviewMath.Kinds];
+        void Add(IReadOnlyDictionary<GearDamageKind, double> shares, bool healing)
         {
-            var perk = x.StaffPerks[i];
-            var unlocked = (perk.Slot >= 0 ? perk.Slot : i) < x.StaffUnlocked;
+            for (var i = 0; i < HitKinds.Length; i++) acc[KindIndex(i)] += (float)shares.GetValueOrDefault(HitKinds[i]);
+            if (healing) acc[7] += (float)shares.GetValueOrDefault(GearDamageKind.Healing);
+        }
+        Add(x.StaffDamage.Shares, true);
+        var perks = x.StaffPerks.Select((p, i) => (Perk: p, Place: p.Slot >= 0 ? p.Slot : i)).OrderBy(p => p.Place).ToArray();
+        foreach (var (perk, place) in perks)
+        {
+            var unlocked = place < x.StaffUnlocked;
             if (!perk.DamageModifier)
             {
-                effects.Add(new PreviewEffect(perk.KilnId, perk.DisplayName, perk.DisplayNameSource, PreviewEffectKind.Perk, false,
-                    unlocked ? "its effect is not a damage share (an attribute or an impact program): Kiln does not evaluate it" : "locked"));
-                continue;
+                if (!unlocked) effects.Add(new PreviewEffect(perk.KilnId, perk.DisplayName, perk.DisplayNameSource, PreviewEffectKind.Perk, false, "locked"));
+                continue;  // an unlocked one: its program is evaluated with the caster's attributes
             }
-            if (unlocked)
-                foreach (var k in HitKinds)
-                    shares[k] += perk.Shares.GetValueOrDefault(k);
+            if (unlocked) Add(perk.Shares, false);
             var adds = string.Join(", ", HitKinds.Where(k => perk.Shares.GetValueOrDefault(k) != 0).Select(k => $"{perk.Shares[k]:0.###} {k}"));
             effects.Add(new PreviewEffect(perk.KilnId, perk.DisplayName, perk.DisplayNameSource, PreviewEffectKind.Perk, unlocked,
                 unlocked ? $"adds {adds} to the hit's shares" : "locked"));
         }
-        if (!x.StaffGem.IsNone)
-        {
-            var (gem, gemSource) = DisplayNames.Item(x.StaffGem.Value, null);
-            effects.Add(new PreviewEffect(x.GemKilnId ?? x.StaffGem.ToString(), gem, gemSource, PreviewEffectKind.Gem, false, "a gem's effect is its own program: not evaluated"));
-        }
-        effects.Add(new PreviewEffect("caster.attributes", "Caster attributes", DisplayNameSource.Derived, PreviewEffectKind.CasterAttributes, false,
-            $"the caster's attributes from {x.WornItems} worn item(s) and the effects (magic damage, the attribute the spell scales with) act in the game's damage code, not mapped"));
-        effects.Add(new PreviewEffect("caster.talents", "Talents", DisplayNameSource.Derived, PreviewEffectKind.Talent, false,
-            $"{x.Talents} unlocked talent(s): their effects are attributes and programs, not mapped"));
-        effects.Add(new PreviewEffect("caster.effects", "Effects", DisplayNameSource.Derived, PreviewEffectKind.Buff, false,
-            $"{x.Effects} effect(s) on the caster: not mapped"));
-        effects.Add(new PreviewEffect("target.neutral", "Neutral target", DisplayNameSource.Derived, PreviewEffectKind.Target, true,
-            "one eligible, dry target with no armour and no susceptibility, a new cast at the first legal step, enough resources, full charge"));
+        Add(x.SpellDamage.Shares, true);
+        var power = (float)(uint)(x.StaffDamage.Power + x.SpellDamage.Power);
+        var raw = new float[PreviewMath.Kinds];
+        for (var k = 0; k < 9; k++) raw[k] = power * acc[k];
+        // the whole-number kinds: the items' own numbers, not scaled (docs/re/abilities.md section 2); the hit's sum takes them,
+        // and SpellPreviewNumbers names them as a gap
+        for (var j = 0; j < WholeKinds.Length; j++)
+            raw[9 + j] = (float)(x.StaffDamage.Shares.GetValueOrDefault(WholeKinds[j]) + x.SpellDamage.Shares.GetValueOrDefault(WholeKinds[j]));
 
-        const string notMapped = "the game computes it in its damage code (ApplyDamage: the caster's attributes, critical hits, armour and susceptibility), which Kiln has not mapped on this build";
         var healing = x.SpellDamage.Shares.GetValueOrDefault(GearDamageKind.Healing) > 0 && HitKinds.All(k => x.SpellDamage.Shares.GetValueOrDefault(k) == 0);
-        var interval = PreviewValue.NotMapped("s", "when the next cast can start is decided by the spell's sequence and the staff's charge, which Kiln has not mapped (a sequence's length is not the interval)");
+        var interval = PreviewValue.NotMapped("s", SpellPreviewNumbers.IntervalWhy);
         if (healing)
         {
             const string heals = "the spell heals: it deals no damage";
+            effects.Add(new PreviewEffect("target.neutral", "Neutral target", DisplayNameSource.Derived, PreviewEffectKind.Target, true, NeutralTarget));
+            var no = PreviewValue.NotApplicable(HitUnit, heals);
             return new SpellCombatPreview(SpellPreviewStatus.Ok, null, x.Actor, x.Revision, x.Staff, x.StaffDisplayName, x.StaffDisplayNameSource, x.StaffLevel,
                 x.StaffDamage.Power, x.Spell, x.SpellDisplayName, x.SpellDisplayNameSource, x.SpellLevel, x.SpellDamage.Power, [],
-                PreviewValue.NotApplicable(HitUnit, heals), PreviewValue.NotApplicable("probability (0-1)", heals), PreviewValue.NotApplicable("factor", heals),
-                PreviewValue.NotApplicable(HitUnit, heals), PreviewValue.NotApplicable("damage points per cast", heals), interval, effects);
+                no, PreviewValue.NotApplicable(SpellPreviewNumbers.Probability, heals), PreviewValue.NotApplicable(SpellPreviewNumbers.Factor, heals),
+                no, PreviewValue.NotApplicable(SpellPreviewNumbers.PerCast, heals), interval, effects)
+            {
+                Hit = no, HitMax = no, CritDamageMax = no, HitsPerCast = PreviewValue.NotApplicable(SpellPreviewNumbers.Hits, heals),
+                DamagePerSecond = PreviewValue.NotApplicable(SpellPreviewNumbers.PerSecond, heals),
+                ChargeTime = PreviewValue.NotApplicable("s", heals), FireTime = PreviewValue.NotApplicable("s", heals),
+            };
         }
-        var power = x.StaffDamage.Power + x.SpellDamage.Power;
-        var parts = HitKinds.Where(k => shares[k] != 0).Select(k => new SpellDamagePart(k, (float)(power * shares[k]))).ToArray();
+        var n = SpellPreviewNumbers.Compute(x, raw, effects);
+        effects.Add(new PreviewEffect("target.neutral", "Neutral target", DisplayNameSource.Derived, PreviewEffectKind.Target, true, NeutralTarget));
+        var parts = Enumerable.Range(0, HitKinds.Length).Where(i => acc[KindIndex(i)] != 0)
+            .Select(i => new SpellDamagePart(HitKinds[i], raw[KindIndex(i)])).ToArray();
         var total = parts.Sum(p => p.Damage);
         return new SpellCombatPreview(SpellPreviewStatus.Ok, null, x.Actor, x.Revision, x.Staff, x.StaffDisplayName, x.StaffDisplayNameSource, x.StaffLevel,
             x.StaffDamage.Power, x.Spell, x.SpellDisplayName, x.SpellDisplayNameSource, x.SpellLevel, x.SpellDamage.Power, parts,
-            PreviewValue.Of(total, HitUnit), PreviewValue.NotMapped("probability (0-1)", notMapped), PreviewValue.NotMapped("factor", notMapped),
-            PreviewValue.NotMapped(HitUnit, notMapped),
-            PreviewValue.NotMapped("damage points per cast", "the hits of one cast (projectiles, areas, periodic and summoned damage) and the critical hits are not mapped"),
-            interval, effects);
+            PreviewValue.Of(total, HitUnit), n.CritProbability, n.CritFactor, n.CritDamage, n.Expected, interval, effects)
+        {
+            Hit = n.Hit, HitMax = n.HitMax, CritDamageMax = n.CritDamageMax, HitsPerCast = n.HitsPerCast, ChargeTime = n.ChargeTime,
+            FireTime = n.FireTime, DamagePerSecond = n.DamagePerSecond, Applied = n.Applied,
+        };
     }
 
+    internal const string NeutralTarget = "one eligible, dry target: no armour, no susceptibility, no faction (no DamageModAgainst bonus), not soaked "
+        + "(no Vs_Soaked bonus) and no combat flags (it does not block, is not immune and ignores no kind of hit); a new cast at the first legal step, "
+        + "enough resources, full charge";
+
+    // a hit kind's place in the game's damage vector (keen::DamageSetup: cut .. lightning 0-6, healing 7, poison 8)
+    private static int KindIndex(int hitKind) => hitKind < 7 ? hitKind : 8;
+
     /// <summary>The revision of a context (pure): FNV-1a 64 over the canonical little-endian bytes of the parts, every list
-    /// sorted, so the order the game lists them in does not matter. A collision would only let a stale preview through
-    /// (nothing is written), and 64 bits make it practically impossible.</summary>
+    /// sorted, so the order the game lists them in does not matter. Form 2 (since 0.2.0-dev.32.25) also hashes the raw bits
+    /// of the caster's attributes the preview reads, so a change of one of them (an effect's strength, a stat point) is a
+    /// new revision. A collision would only let a stale preview through (nothing is written), and 64 bits make it
+    /// practically impossible.</summary>
     internal static ulong RevisionOf(CombatPreviewContextParts p)
     {
         var b = new List<byte>(256);
         void U32(uint v) { Span<byte> s = stackalloc byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(s, v); b.AddRange(s.ToArray()); }
         void U64(ulong v) { Span<byte> s = stackalloc byte[8]; BinaryPrimitives.WriteUInt64LittleEndian(s, v); b.AddRange(s.ToArray()); }
         void Ref(ItemInstanceRef r) { U32(r.Entity.Id.Value); U64(r.Entity.Serial); U32(r.Item.Value); }
-        U32(1);  // the form of these bytes
+        U32(2);  // the form of these bytes
         U32(p.Actor.Value);
         var worn = p.Worn.OrderBy(w => (int)w.Slot).ToArray();
         U32((uint)worn.Length);
@@ -395,6 +545,13 @@ public static class CombatPreview
         var effects = p.Effects.OrderBy(e => e.Buff).ThenBy(e => e.Level).ToArray();
         U32((uint)effects.Length);
         foreach (var (buff, level) in effects) { U32(buff); U32((uint)level); }
+        if (p.Attributes is { } attrs)
+        {
+            var sorted = attrs.OrderBy(a => a.Id).ToArray();
+            U32((uint)sorted.Length);
+            foreach (var (id, bits) in sorted) { U32(id); U32((uint)bits); }
+        }
+        else U32(uint.MaxValue);  // not readable: a stable marker
         var h = 0xcbf29ce484222325ul;
         foreach (var x in b) h = (h ^ x) * 0x100000001b3ul;
         return h == 0 ? 1 : h;
@@ -432,7 +589,16 @@ public static class CombatPreview
         {
             effects = [(uint.MaxValue, -1)];
         }
-        return new CombatPreviewContextParts(actor, worn, held, talents, effects);
+        IReadOnlyList<(uint, int)>? attributes;
+        try
+        {
+            attributes = PreviewCasterReader.ContextBits(actor, LivePreviewData.Now());
+        }
+        catch (KilnUnavailableException)
+        {
+            attributes = null;
+        }
+        return new CombatPreviewContextParts(actor, worn, held, talents, effects) { Attributes = attributes };
     }
 
     // The staff lies in the caster's own inventories, or in one of the caster's storages.
@@ -459,10 +625,12 @@ public static class CombatPreview
         return v.Name is { } name ? name.Equals("Staff", StringComparison.OrdinalIgnoreCase) : v.Integer == 6;
     }
 
+    private static readonly GearDamageKind[] WholeKinds = [GearDamageKind.Wood, GearDamageKind.Stone, GearDamageKind.Metal, GearDamageKind.Explosion];
+
     private static IReadOnlyDictionary<GearDamageKind, double> SharesOf(GearStats g)
     {
         var d = new Dictionary<GearDamageKind, double>();
-        foreach (var k in HitKinds.Append(GearDamageKind.Healing))
+        foreach (var k in HitKinds.Append(GearDamageKind.Healing).Concat(WholeKinds))
             if (g.Damage(k) is var v and not 0) d[k] = v;
         return d;
     }

@@ -6,7 +6,7 @@
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;KILNX034</NoWarn>
     <!-- not Kiln.Abilities.Tests: a namespace Kiln.Abilities would hide the class Kiln.Abilities -->
     <RootNamespace>Kiln.AbilitiesTests</RootNamespace>
   </PropertyGroup>

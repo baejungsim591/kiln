@@ -43,6 +43,12 @@ public sealed class CombatPreviewTests
         Assert.NotEqual(a, CombatPreview.RevisionOf(p with { Held = ItemInstanceRef.None }));
         // the order the lists come in does not matter
         Assert.Equal(a, CombatPreview.RevisionOf(p with { Worn = [p.Worn[1], p.Worn[0]], Talents = [(0xA2u, 1), (0xA1u, 1)] }));
+        // form 2 (kiln#166): the attributes the preview reads, by their raw bits; their order does not matter
+        var attrs = p with { Attributes = [(0x67369c1bu, 0x3e19999a), (0xf49706f0u, 20)] };
+        var r = CombatPreview.RevisionOf(attrs);
+        Assert.NotEqual(a, r);
+        Assert.Equal(r, CombatPreview.RevisionOf(p with { Attributes = [(0xf49706f0u, 20), (0x67369c1bu, 0x3e19999a)] }));
+        Assert.NotEqual(r, CombatPreview.RevisionOf(p with { Attributes = [(0x67369c1bu, 0x3e19999b), (0xf49706f0u, 20)] }));
     }
 
     // a level-12 staff (dmgMod 0.5, speed 1, no damage shares of its own: power int(int(10 * 0.15 * 12 + 10) * 0.5) = 14) and

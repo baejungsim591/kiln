@@ -77,6 +77,7 @@
     "roster.fail-install": "a lab control file name",
     "roster.no-pages": "a lab control file name",
     "systems.parallel": "a lab control file name",
-    "transform.position.x": "a field path in a doc comment"
+    "transform.position.x": "a field path in a doc comment",
+    "target.neutral": "Kiln.Abilities: the id of the spell combat preview's neutral-target effect row (CombatPreview), not a capability row"
   }
 }

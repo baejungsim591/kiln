@@ -22,6 +22,17 @@ public sealed class CritStatsTests
         Assert.Equal(expected, stats.ChanceFor(melee, ranged, magic, soaked), 6);
     }
 
+    // kiln#166: the game's crit helper (server 27054986 0x189750) adds in float order chance, then the soaked adder, then
+    // melee, ranged and magic; (0.05 + 0.05) + 0.25 is 0.35f, (0.05 + 0.25) + 0.05 is 0.35000002f
+    [Fact]
+    public void ChanceAddsInTheGamesOrderSoakedFirst()
+    {
+        var stats = new CritStats(0.05f, 0, 0, 0.25f, 0.05f, 1.5f, 0);
+        var game = (0.05f + 0.05f) + 0.25f;
+        Assert.Equal(BitConverter.SingleToInt32Bits(game), BitConverter.SingleToInt32Bits(stats.ChanceFor(false, false, true, true)));
+        Assert.NotEqual(BitConverter.SingleToInt32Bits((0.05f + 0.25f) + 0.05f), BitConverter.SingleToInt32Bits(game));
+    }
+
     [Theory]
     [InlineData(-0.5f, 0.1f, -0.4f)]
     [InlineData(0.75f, 0.5f, 1.25f)]

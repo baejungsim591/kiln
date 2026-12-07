@@ -329,6 +329,15 @@ public static unsafe partial class Abilities
         return g.All(b => b == 0) ? 0 : AbilitiesNative.Fnv(g);
     }
 
+    /// <summary>An entity's Impact component: its program GUID and its instance's impact id (kiln#166); null without one.</summary>
+    internal static (Guid Program, uint ImpactId)? ImpactOf(EntityId entity)
+    {
+        if (!World.Available || !World.TryRead<ImpactComponentRaw>(entity, "Impact", out var c)) return null;
+        var g = new byte[16];
+        for (var i = 0; i < 16; i++) g[i] = c.Program[i];
+        return (new Guid(g), c.ImpactId);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct ImpactComponentRaw
     {
