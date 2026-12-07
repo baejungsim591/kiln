@@ -270,7 +270,7 @@ export function LibraryPane({ server, rows, total, loading, q, onQ, picked, onPi
                   {...drag.source(() => loadOf(r), disabled || r.state === "notNeeded")}>
                   <input type="checkbox" className="k-check" checked={picked.has(k)} disabled={r.state === "notNeeded"} aria-label={t("servers.mods.pickNamed", { name })}
                     onChange={(e) => pick(k, e.target.checked)} />
-                  {r.state !== "notNeeded" && <span className="k-grip" aria-hidden><GripVertical size={14} /></span>}
+                  {r.state !== "notNeeded" && <span className="k-drag-grip" aria-hidden><GripVertical size={14} /></span>}
                   <ModIcon kind={r.entry.kind} entry={r.version ? refOf(r.entry, r.version) : null} />
                   <span className="k-stack k-lib-name" style={{ gap: 0, minWidth: 0 }}>
                     <b title={r.entry.id}>{name}</b>

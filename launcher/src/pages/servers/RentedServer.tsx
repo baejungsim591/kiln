@@ -392,7 +392,7 @@ export default function RentedServer({ id }: { id: string }) {
                             <li key={k} data-folder={m.folder} className={picked.has(k) ? "picked" : undefined} {...drag.source(() => loadOf(m), !canWrite || admin)}>
                               {!admin ? <input type="checkbox" className="k-check" checked={picked.has(k)} aria-label={t("servers.mods.pickNamed", { name: modName(m) })}
                                 onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(k); else next.delete(k); setPicked(next); }} /> : <span className="k-check-gap" />}
-                              {!admin && canWrite && <span className="k-grip" aria-hidden><GripVertical size={14} /></span>}
+                              {!admin && canWrite && <span className="k-drag-grip" aria-hidden><GripVertical size={14} /></span>}
                               <Toggle checked={m.enabled} disabled={busy || (admin && m.enabled)} aria-label={t("servers.rented.mods.switch", { name: m.id })}
                                 onChange={(on) => void switchOne(m, on)} />
                               <span><strong>{m.id}</strong> {m.version ?? ""} <span className="k-hint">{m.source ? t("servers.rented.mods.synced") : t("servers.rented.mods.byHand")}</span>{" "}

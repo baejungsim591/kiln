@@ -221,7 +221,7 @@ function ModsView({ id, live, liveError, ops }: { id: string; live: KilnMod[] | 
     ) },
     { key: "name", header: t("servers.modpack.mod"), sort: (a, b) => a.name.localeCompare(b.name), render: (r) => (
       <span className="k-srv-mod-name" {...drag.source(() => loadOf(r), !r.disk || !canWrite || isAdmin(r.disk))}>
-        {r.disk && !isAdmin(r.disk) && canWrite && <span className="k-grip" aria-hidden><GripVertical size={14} /></span>}
+        {r.disk && !isAdmin(r.disk) && canWrite && <span className="k-drag-grip" aria-hidden><GripVertical size={14} /></span>}
         <NameId name={r.name} id={r.id} dim={!!r.disk && !r.disk.enabled} />
         {(r.live?.version ?? r.disk?.version) && <span className="k-mono k-muted k-srv-mod-ver">{r.live?.version ?? r.disk?.version}</span>}
         {r.disk && isPackage(r.disk.folder) && <span className="k-badge k-tone-idle" title={r.disk.folder}>.kiln</span>}

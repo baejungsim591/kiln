@@ -376,8 +376,8 @@ button.k-mod-switch:hover:not(:disabled) { background: rgba(255, 150, 80, .1); }
 .k-lib-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-lib-name .k-mono { font-size: 13.5px; }
 [data-drag-source] { cursor: grab; user-select: none; }
-.k-grip { display: inline-flex; flex: none; color: var(--k-text-3); }
-[data-drag-source]:hover .k-grip { color: var(--k-ember-300); }
+.k-drag-grip { display: inline-flex; flex: none; color: var(--k-text-3); }
+[data-drag-source]:hover .k-drag-grip { color: var(--k-ember-300); }
 .k-srv-mod-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .k-srv-mod-name .k-name-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name keeps its width in the row (ui.css caps it at 70% of a box that is as wide as its text) */
