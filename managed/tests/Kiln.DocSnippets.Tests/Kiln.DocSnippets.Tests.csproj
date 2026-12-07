@@ -11,8 +11,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- what a snippet may leave out without being wrong: docs, unused names, an async body without await, unreachable
          code after an early return, experimental API (the pages say so), and the same block name on two pages (KILN110:
-         every snippet is a mod of its own) -->
-    <NoWarn>$(NoWarn);CS1591;CS0168;CS0169;CS0219;CS0162;CS0414;CS0649;CS1998;CS4014;CS8321;KILN110;KILNX001;KILNX002;KILNX031;KILNX033</NoWarn>
+         every snippet is a mod of its own; KILN150, a window that does not say ClassicLook: the pages teach the game look) -->
+    <NoWarn>$(NoWarn);CS1591;CS0168;CS0169;CS0219;CS0162;CS0414;CS0649;CS1998;CS4014;CS8321;KILN110;KILN150;KILNX001;KILNX002;KILNX031;KILNX033</NoWarn>
     <!-- what the Kiln.Sdk passes to the analyzers for a mod: every service these snippets use -->
     <KilnServicesList>Blocks,Build,Chat,Client,Combat,Content,Creatures,Gameplay,Items,Map,Markers,Pets,Players,Registry,Rules,Saves,Settings,Spawn,Taming,Terrain,Ui,World</KilnServicesList>
     <KilnModId>doc-snippets</KilnModId>
