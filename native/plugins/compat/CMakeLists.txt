@@ -7,7 +7,8 @@
 #   shroudtopia_test.dll a Shroudtopia mod that checks the whole ModContext (shroudtopia_client.dll: client only;
 #                        built with the DLL CRT, as Shroudtopia's own mods are, to cross the CRT boundary)
 #   greeneye_lab.dll, shroudtopia_lab.dll  probes for a lab dedicated server (read-only; tests/lab.sh)
-#   dummy.dll            an empty DLL (fakeflame.dll: one that carries the text of Flame's entry point, as its loader does)
+#   dummy.dll            an empty DLL (fakeflame.dll: one that carries the text of Flame's entry point, as its loader does;
+#                        fakeloader.dll: one that carries the text "CreateModInstance", as Shroudtopia's shroudtopia.dll does)
 # Everything goes to bin/compat-tests/.
 set(CT_OUT "${CMAKE_BINARY_DIR}/bin/compat-tests")
 add_executable(compathost tests/compathost.cpp)
@@ -46,6 +47,9 @@ compat_test_dll(fakeflame dummy.cpp FAKE_FLAME)
 compat_test_dll(flame_dependency flame_test.cpp FT_DEPENDENCY)
 target_link_libraries(compat-flame_dependency PRIVATE compat-fakeflame)
 compat_test_dll(fakeshroud dummy.cpp FAKE_SHROUD)
+# fakeloader.dll: copied to shroudtopia.dll where a scenario needs Shroudtopia's loader. A file by that name is the loader
+# only by its text; dummy.dll under that name is a mod's own DLL (the RU voice mod's, kiln#201) and is not.
+compat_test_dll(fakeloader dummy.cpp FAKE_LOADER)
 # pdbpath.dll: an empty DLL whose only mention of Shroudtopia is the build path its debug directory records (a mod built
 # in a folder with the name; a build folder named for a lane does the same to st_native.dll). Not a loader.
 compat_test_dll(pdbpath dummy.cpp)

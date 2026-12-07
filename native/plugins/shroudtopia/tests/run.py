@@ -315,6 +315,7 @@ std::string pe(bool pe64, const char* sig, const std::string& path, const std::s
     return d;
 }
 bool names(std::string d) { return kshroud::names_shroudtopia(d); }
+bool names_entry(std::string d) { return kshroud::names_shroudtopia(d, true); }
 int main() {
     const std::string path = "C:/src/Shroudtopia-mods/x64/Release/mod.pdb", loader = "shroudtopia.dll";
     for (bool pe64 : {true, false}) {
@@ -322,6 +323,13 @@ int main() {
         check(names(pe(pe64, "RSDS", path, loader)), pe64 ? "PE32+: other text naming Shroudtopia is" : "PE32: other text naming Shroudtopia is");
         check(!names(pe(pe64, "NB10", path, "")), "NB10 record: the build path alone is not a loader");
     }
+    // A file named shroudtopia.dll is the loader by its text, which may name only the entry point it looks up (kiln#201): the
+    // RU voice mod's own shroudtopia.dll names none of the three; a build path naming the entry point does not count either.
+    const std::string entry = "CreateModInstance";
+    check(names_entry(pe(true, "RSDS", path, entry)) && !names(pe(true, "RSDS", path, entry)), "the entry point's name counts for a file named shroudtopia.dll");
+    check(names_entry(pe(true, "RSDS", path, "SHROUDWEAVE")) && names_entry(pe(false, "RSDS", path, "createmodinstance")), "either case, either PE kind");
+    check(!names_entry(pe(true, "RSDS", "C:/src/CreateModInstance/x.pdb", "")) && !names_entry(pe(true, "RSDS", path, "")) && !names_entry(std::string()),
+          "a plain DLL's text, or a build path, does not");
     std::string d = pe(true, "RSDS", path, loader);
     const std::string before = d;
     kshroud::blank_build_path(d);

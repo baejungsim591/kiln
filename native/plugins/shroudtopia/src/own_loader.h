@@ -33,11 +33,13 @@ inline void blank_build_path(std::string& d) {
     }
 }
 
-// Whether the text of a loader file (read from disk, build path ignored) names Shroudtopia or Shroudweave.
-inline bool names_shroudtopia(std::string& d) {
+// Whether the text of a loader file (read from disk, build path ignored) names Shroudtopia or Shroudweave. `entry`: also
+// whether it names the mods' entry point, "CreateModInstance": a loader looks it up in every mod without exporting it.
+inline bool names_shroudtopia(std::string& d, bool entry = false) {
     blank_build_path(d);
     const std::string l = kcompat::lower(d);
-    return l.find("shroudtopia") != std::string::npos || l.find("shroudweave") != std::string::npos;
+    return l.find("shroudtopia") != std::string::npos || l.find("shroudweave") != std::string::npos ||
+           (entry && l.find("createmodinstance") != std::string::npos);
 }
 
 inline std::string own_loader_in_process(const std::filesystem::path& game) {
@@ -54,9 +56,15 @@ inline std::string own_loader_in_process(const std::filesystem::path& game) {
         // Wine's builtin winmm.dll reports a game-folder winmm.dll's path without running that file.
         if (!kcompat::module_is_file(modules[i], file)) continue;
         if (kcompat::kiln_own_module(modules[i], file)) continue;  // Kiln's proxy and plugins name every engine
+        // A file named shroudtopia.dll is the loader by its text, not its name: the RU voice mod ships a shroudtopia.dll of
+        // its own (kiln#201: F3, a SoundStart hook) whose text names none of the three. A mod exporting CreateModInstance is not.
         if (kcompat::lower(kcompat::path_utf8(file.filename())) == "shroudtopia.dll" &&
-            !kcompat::pe_exports_name(file, "CreateModInstance"))
-            return "Shroudtopia's loader is loaded (" + kcompat::to_utf8(p) + ")";
+            !kcompat::pe_exports_name(file, "CreateModInstance")) {
+            std::string d;
+            kcompat::read_file(p, &d);
+            if (names_shroudtopia(d, true)) return "Shroudtopia's loader is loaded (" + kcompat::to_utf8(p) + ")";
+            continue;  // below, only text naming Shroudtopia or Shroudweave counts: none of it here
+        }
         std::error_code ec;
         const bool in_game = std::filesystem::equivalent(file.parent_path(), game, ec);
         const bool chain = std::filesystem::equivalent(file.parent_path(), game / L"kiln" / L"chain", ec);
