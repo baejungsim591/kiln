@@ -220,6 +220,11 @@ public sealed class CropsTestMod : Mod
         var byPart = scatterParts.GroupBy(c => c.Part).Select(g => $"{g.Key}={g.Count()}");
         Check(scatterParts.All(c => c.Part != CropPart.Stage || c.Crop == r), "crops.world-scatter", $"{scatter.Count} 'Scatter_Loot' entities in the loaded world: {string.Join(", ", byPart)}");
 
+        // the crop was reported once in this world, not again at each pass over the world (the watch keeps what it saw per
+        // server world session)
+        var appeared = _events.Count(e => e.Crop == r && e.Cause == CropStageCause.Appeared);
+        Check(appeared == 1, "crops.event-once", $"{appeared} Appeared event(s) for root {r} since it was planted");
+
         // growth: raise the root's Level by a tracked write; the game's upgrade program spawns the next stage (a new entity),
         // and the event says Grew
         var first = _events.Count(e => e.Crop == r);

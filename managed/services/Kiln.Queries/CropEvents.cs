@@ -117,7 +117,7 @@ internal static class CropWatch
     private static int _tickGeneration = -1;
     private static readonly Dictionary<EntityId, State> Seen = [];
     private static List<EntityId> _known = [];   // the roots the last pass found, read again at every step in between
-    private static ulong _passedAt;
+    private static ulong _passedAt, _session;
     private static bool _passed, _failed;
 
     /// <summary>Adds the step handler (once per service tick generation: tests that reset the tick add it again).</summary>
@@ -148,6 +148,7 @@ internal static class CropWatch
         _known = [];
         _passed = false;
         _failed = false;
+        _session = 0;
     }
 
     /// <summary>How many roots are followed (tests).</summary>
@@ -167,6 +168,15 @@ internal static class CropWatch
         {
             Idle();
             return;
+        }
+        // the ids of one server world mean nothing in the next: a game that hosts may load another world, or the same one
+        // again, without a restart, and a root or stage there can have an id seen here before. What was seen goes with the
+        // world it was seen in; the new world's crops are reported anew (Appeared)
+        var session = TaskBackend.Current?.WorldSession(WorldKind.Server, out _) ?? 0;
+        if (session != _session)
+        {
+            Idle();
+            _session = session;
         }
         var world = CropReads.World;
         var step = tick.Step;

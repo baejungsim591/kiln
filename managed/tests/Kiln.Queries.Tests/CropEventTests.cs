@@ -218,6 +218,26 @@ public sealed class CropEventTests : IDisposable
     }
 
     [Fact]
+    public void A_new_server_world_reports_its_crops_anew_even_under_ids_seen_in_the_last_one()
+    {
+        _game.Crop(10, stage: 11, level: 3);
+        using var kiln = Started();
+        var seen = Watch(kiln);
+        kiln.Step(2);
+        Assert.Single(seen);
+        // a game that hosts leaves its world and loads it again without a restart: the root and its stage come back under the
+        // ids the last world gave them, and a mod still learns of the crop in the new world
+        kiln.LeaveWorld();
+        kiln.Step(2);
+        kiln.EnterWorld();
+        kiln.Step(2);
+        Assert.Equal(2, seen.Count);
+        Assert.Equal((E(10), E(11), CropStageCause.Appeared), (seen[1].Crop, seen[1].Stage, seen[1].Cause));
+        kiln.Step(CropWatch.PassEvery + 1);
+        Assert.Equal(2, seen.Count);  // once per world, not once per step
+    }
+
+    [Fact]
     public void A_wild_plant_the_flame_altar_and_a_root_that_cannot_be_read_post_nothing()
     {
         _game.Wild(20);
