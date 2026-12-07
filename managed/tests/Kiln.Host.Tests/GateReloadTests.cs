@@ -42,13 +42,15 @@ public sealed unsafe class GateReloadTests : ModsFixture
     }
 
     // live-balance 4d: kiln-content.dll publishes v5 (96 bytes, balance_revision at 88 for Kiln.Content's content sync), and since
-    // 0.2.0-dev.32.17 v6 (104 bytes, host10s: export_revision at 96, the content sync's too); Kiln.Host hands the load order to
-    // either as to v4 (88 bytes), and the Gate's reload call still takes each.
+    // 0.2.0-dev.32.17 v6 (104 bytes, host10s: export_revision at 96, the content sync's too), and v7 (136 bytes, null-item: the four
+    // missing_* members at 104, the content sync's); Kiln.Host hands the load order to each as to v4 (88 bytes), and the Gate's reload
+    // call still takes each.
     [Theory]
     [InlineData(4u, 88u)]
     [InlineData(5u, 96u)]
     [InlineData(6u, 104u)]
-    public void The_load_order_goes_to_kiln_internal_registry_v4_to_v6(uint version, uint size)
+    [InlineData(7u, 136u)]
+    public void The_load_order_goes_to_kiln_internal_registry_v4_to_v7(uint version, uint size)
     {
         InstallHello();
         var host = new FakeHost();
@@ -80,11 +82,11 @@ public sealed unsafe class GateReloadTests : ModsFixture
     [Fact]
     public void An_unknown_registry_host_version_is_not_called_for_order_or_reload()
     {
-        var t = (byte*)NativeMemory.AllocZeroed(112);
+        var t = (byte*)NativeMemory.AllocZeroed(144);
         try
         {
-            *(uint*)t = 112;
-            *(uint*)(t + 4) = 7;  // v6 is 0.2.0-dev.32.17's (host10s)
+            *(uint*)t = 144;
+            *(uint*)(t + 4) = 8;  // v7 (136 bytes) is the null-item build's
             *(delegate* unmanaged[Cdecl]<KilnStr, int>*)(t + 8) = &SetOrder;
             *(delegate* unmanaged[Cdecl]<KilnStr, uint, int>*)(t + 80) = &GateReload;
             var host = new FakeHost();
@@ -106,7 +108,8 @@ public sealed unsafe class GateReloadTests : ModsFixture
     [InlineData(4u, 88u, true)]
     [InlineData(5u, 96u, true)]
     [InlineData(6u, 104u, true)]
-    [InlineData(7u, 112u, false)]
+    [InlineData(7u, 136u, true)]
+    [InlineData(8u, 144u, false)]
     public void Runtime_passes_use_only_known_registry_host_versions(uint version, uint size, bool supported)
     {
         using var registry = new FakeRegistry { OffTick = true };

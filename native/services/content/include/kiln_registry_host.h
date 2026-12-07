@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MIT
- * kiln.internal.registry v6: what Kiln.Host tells kiln.registry (kiln_registry.h) before the stage, a runtime pass's reads,
+ * kiln.internal.registry v7: what Kiln.Host tells kiln.registry (kiln_registry.h) before the stage, a runtime pass's reads,
  * (v3) Registry.Reauthor's turn prepared off the world tick, (v4) a hot reload's begin and end for the Gate, (v5) the balance
- * revision Kiln.Content's content sync reads each step (its second consumer; read by offset) and (v6) the export revision it
- * builds its document by. Kiln-internal
+ * revision Kiln.Content's content sync reads each step (its second consumer; read by offset), (v6) the export revision it
+ * builds its document by and (v7) the missing-item state a Kiln client reports to its server. Kiln-internal
  * (docs/kiln/services/README.md "Kiln-internal tables"): NOT a public ABI, never in native/core/abi, kiln-abi or the SDK;
  * it may change between Kiln builds. Published by kiln-content.dll (a kiln/services DLL of this very build) and meant for
  * the managed host: Kiln.Host checks header.version and header.size per version and, on a mismatch, logs it and runs the stage
- * without its order (orderSource "folders"); Kiln.Content reads only balance_revision (v5 of at least 96 bytes or v6 of at least
- * 104) and v6's export_revision.
+ * without its order (orderSource "folders"); Kiln.Content reads only balance_revision (v5 or later of at least 96 bytes),
+ * export_revision (v6 or later of at least 104) and v7's four missing_* members (136 bytes).
  * Resolving it from the managed host's KilnApi needs the core to hand out this one published internal name to it
  * (native/core/src/api.cpp, api_service_managed_host), as it does kiln.internal.tasks.host: registry slice S11.
  *
@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 #define KILN_REGISTRY_HOST_SERVICE "kiln.internal.registry"
-#define KILN_REGISTRY_HOST_VERSION 6u
+#define KILN_REGISTRY_HOST_VERSION 7u
 
 /* set_mode: where the stage runs (P1-PLAN.md section 1). */
 enum {
@@ -119,6 +119,23 @@ typedef struct KilnRegistryHostApi {
      * only after it moved and 10 s passed since the last build, instead of every 10 s whatever happened. Any thread; takes kiln-content's
      * store lock for a moment (no game memory is read: O(definitions)). */
     uint64_t(KILN_CALL* export_revision)(void);
+    /* v7 (null-item): the universal "Missing mod item" of a Kiln client (docs/kiln/services/content.md, "Missing mod item"). The
+     * client world's registry answers an item id it lacks with a copy of Kiln's null item; Kiln.Content tells the server which
+     * ids those are (kiln:content message 3), so the server stops hiding them from this client, and takes the server's item index
+     * ("@kilnItems") out of the content document for kiln-content. All four: any thread. */
+    /* bit 0: unknown ids of the client world's registry are answered (the self-check passed); bit 1: more ids lack than the report
+     * holds (2048); bits 32-63: the lacking set's generation, +1 per change. 0 on a server and before the client world's registry
+     * is complete. */
+    uint64_t(KILN_CALL* missing_state)(void);
+    /* The server's "@kilnItems" document (format 1: {"mods": [{"id", "name"}], "items": [[id, mod index or -1, display name, root
+     * game item id]]}) as JSON text; kiln-content builds each id's answer on its root game item and names the item and its mod in
+     * the copy's description. An identical index publishes nothing. KILN_ERR_INVALID_ARGUMENT: not such a document (the previous
+     * index stays). */
+    KilnResult(KILN_CALL* missing_index)(KilnStr json);
+    /* Asks the client world's Pre to bring the lacking set and the copies up to date (at most once a second there). */
+    KilnResult(KILN_CALL* missing_prepare)(void);
+    /* The lacking set, sorted, distinct, at most 2048 ids. KILN_ERR_BUFFER_TOO_SMALL: more than `cap` ids; *count says how many. */
+    KilnResult(KILN_CALL* missing_list)(uint32_t* ids, uint32_t cap, uint32_t* count);
 } KilnRegistryHostApi;
 
 #ifdef __cplusplus
@@ -126,25 +143,29 @@ typedef struct KilnRegistryHostApi {
 #endif
 
 #ifdef __cplusplus
-static_assert(sizeof(KilnRegistryHostApi) == 104 && offsetof(KilnRegistryHostApi, set_order) == 8 &&
+static_assert(sizeof(KilnRegistryHostApi) == 136 && offsetof(KilnRegistryHostApi, set_order) == 8 &&
                   offsetof(KilnRegistryHostApi, set_mode) == 16 && offsetof(KilnRegistryHostApi, read_pass) == 24 &&
                   offsetof(KilnRegistryHostApi, epoch) == 32 && offsetof(KilnRegistryHostApi, read_pass_in) == 40 &&
                   offsetof(KilnRegistryHostApi, prepare) == 48 && offsetof(KilnRegistryHostApi, install) == 56 &&
                   offsetof(KilnRegistryHostApi, discard) == 64 && offsetof(KilnRegistryHostApi, build_report) == 72 &&
                   offsetof(KilnRegistryHostApi, gate_reload) == 80 && offsetof(KilnRegistryHostApi, balance_revision) == 88 &&
-                  offsetof(KilnRegistryHostApi, export_revision) == 96 && sizeof(KilnRegistryPassCall) == 32 &&
+                  offsetof(KilnRegistryHostApi, export_revision) == 96 && offsetof(KilnRegistryHostApi, missing_state) == 104 &&
+                  offsetof(KilnRegistryHostApi, missing_index) == 112 && offsetof(KilnRegistryHostApi, missing_prepare) == 120 &&
+                  offsetof(KilnRegistryHostApi, missing_list) == 128 && sizeof(KilnRegistryPassCall) == 32 &&
                   sizeof(KilnRegistryTurnItem) == 16,
-              "kiln.internal.registry v6 (Kiln-internal; checked with the build stamp, not an ABI promise)");
+              "kiln.internal.registry v7 (Kiln-internal; checked with the build stamp, not an ABI promise)");
 #else
-_Static_assert(sizeof(KilnRegistryHostApi) == 104 && offsetof(KilnRegistryHostApi, set_order) == 8 &&
+_Static_assert(sizeof(KilnRegistryHostApi) == 136 && offsetof(KilnRegistryHostApi, set_order) == 8 &&
                    offsetof(KilnRegistryHostApi, set_mode) == 16 && offsetof(KilnRegistryHostApi, read_pass) == 24 &&
                    offsetof(KilnRegistryHostApi, epoch) == 32 && offsetof(KilnRegistryHostApi, read_pass_in) == 40 &&
                    offsetof(KilnRegistryHostApi, prepare) == 48 && offsetof(KilnRegistryHostApi, install) == 56 &&
                    offsetof(KilnRegistryHostApi, discard) == 64 && offsetof(KilnRegistryHostApi, build_report) == 72 &&
                    offsetof(KilnRegistryHostApi, gate_reload) == 80 && offsetof(KilnRegistryHostApi, balance_revision) == 88 &&
-                   offsetof(KilnRegistryHostApi, export_revision) == 96 && sizeof(KilnRegistryPassCall) == 32 &&
+                   offsetof(KilnRegistryHostApi, export_revision) == 96 && offsetof(KilnRegistryHostApi, missing_state) == 104 &&
+                  offsetof(KilnRegistryHostApi, missing_index) == 112 && offsetof(KilnRegistryHostApi, missing_prepare) == 120 &&
+                  offsetof(KilnRegistryHostApi, missing_list) == 128 && sizeof(KilnRegistryPassCall) == 32 &&
                    sizeof(KilnRegistryTurnItem) == 16,
-               "kiln.internal.registry v6 (Kiln-internal; checked with the build stamp, not an ABI promise)");
+               "kiln.internal.registry v7 (Kiln-internal; checked with the build stamp, not an ABI promise)");
 #endif
 
 #endif /* KILN_REGISTRY_HOST_H */

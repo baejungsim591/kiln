@@ -932,8 +932,9 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
     [InlineData(5u, 96u, true)]
     [InlineData(5u, 104u, true)]
     [InlineData(6u, 104u, true)]  // host10s (0.2.0-dev.32.17): v6 adds export_revision at 96
-    [InlineData(7u, 112u, false)]
-    public void Balance_revision_requires_v5_of_96_bytes_or_v6_of_104(uint version, uint size, bool prompt)
+    [InlineData(7u, 112u, true)]  // a table only grows at its tail: v5's member is read from any later table of at least v5's size
+    [InlineData(7u, 136u, true)]  // null-item: v7 adds the four missing_* members at 104 (MissingNative reads them)
+    public void Balance_revision_requires_v5_of_96_bytes_or_a_later_table_of_at_least_that_size(uint version, uint size, bool prompt)
     {
         var table = (byte*)Backend.Tables["kiln.internal.registry"];
         *(uint*)table = size;

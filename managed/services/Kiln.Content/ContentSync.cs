@@ -106,7 +106,7 @@ public static unsafe class ContentSync
     public const string ChannelVersion = "1";
     internal const ushort Format = 1;
     internal const byte CodecDeflate = 1;
-    private const ushort MsgPart = 0, MsgAck = 1, MsgResend = 2;
+    private const ushort MsgPart = 0, MsgAck = 1, MsgResend = 2, MsgMissing = 3;
     // Compressed bytes per message at most. The server cuts parts to fit one kiln.net frame (its max frame minus the
     // headers), so the state never depends on Kiln.Network's fragmentation; up to PartBytes a client accepts any size.
     internal const int PartBytes = 96 * 1024;
@@ -165,6 +165,44 @@ public static unsafe class ContentSync
             return new ResendMsg(id, parts, missing);
         }
     }
+
+    /// <summary>Client to server (null-item): the item ids this client's game lacks, which it shows as Kiln's "Missing mod item".
+    /// <c>Flags</c>: 1 = Answering (kiln-content answers an unknown id with the null item), 2 = Overflow (more than
+    /// <see cref="MaxMissing"/> ids lack: the list is cut and the server treats the client as one that shows none). <c>Ids</c> are
+    /// sorted and distinct. Only to a server whose WELCOME has <see cref="MissingItemsProperty"/>; an older server has no handler for
+    /// message 3 and ignores it.</summary>
+    internal sealed record MissingItemsMsg(byte Flags, uint StateId, IReadOnlyList<uint> Ids)
+    {
+        internal const int MaxMissing = 2048;
+        internal const byte FlagAnswering = 1, FlagOverflow = 2;
+
+        public void Encode(NetWriter w)
+        {
+            w.Byte(Flags).UInt32(StateId).VarUInt((ulong)Ids.Count);
+            foreach (var id in Ids) w.UInt32(id);
+        }
+
+        public static MissingItemsMsg Decode(ref NetReader r)
+        {
+            var flags = r.Byte();
+            var state = r.UInt32();
+            var n = r.VarUInt();
+            if (n > MaxMissing) throw new NetFormatException($"{n} missing items");
+            var ids = new List<uint>((int)n);
+            for (var i = 0UL; i < n; i++)
+            {
+                var id = r.UInt32();
+                if (ids.Count > 0 && id <= ids[^1]) throw new NetFormatException($"item {id:x8} after {ids[^1]:x8}: not sorted or repeated");
+                ids.Add(id);
+            }
+            return new MissingItemsMsg(flags, state, ids);
+        }
+    }
+
+    /// <summary>Handshake property, value "1" (null-item), on both sides. A server's WELCOME: it takes <see cref="MissingItemsMsg"/>,
+    /// so a client that shows the items it lacks tells it which, and the server stops hiding them from it. A client's HELLO carries it
+    /// too (Kiln's properties go both ways); the server does not read it.</summary>
+    internal const string MissingItemsProperty = "kiln.content.missing-items";
 
     /// <summary>Handshake property, value "1" (since 0.2.0-dev.32.1): a server's WELCOME says it takes <see cref="ResendMsg"/>, so a
     /// client asks it for the parts it lacks; a client's HELLO carries it too (Kiln's properties go both ways).</summary>
@@ -427,15 +465,14 @@ public static unsafe class ContentSync
         return _balanceSeen != _balanceExported && Clock() >= _balancePromptAt;
     }
 
-    /// <summary>kiln.internal.registry v5 or v6 when this build's kiln-content.dll publishes it (one of those versions, at least
-    /// its size), else null: without it balance changes keep the periodic export's timing. Looked up at server ticks only.</summary>
+    /// <summary>kiln.internal.registry v5 or later when this build's kiln-content.dll publishes it (at least v5's size), else null: without it balance changes keep the periodic export's timing. Looked up at server ticks only.</summary>
     private static BalanceRevisionTable* BalanceTable()
     {
         if (_balanceTable != null) return _balanceTable;
         var t = (BalanceRevisionTable*)Backend.Current.Service(BalanceRevisionTable.Name, BalanceRevisionTable.Version5);
-        if (t != null && t->BalanceRevision != null &&
-            ((t->Version == BalanceRevisionTable.Version5 && t->Size >= BalanceRevisionTable.SizeV5) ||
-             (t->Version == BalanceRevisionTable.Version6 && t->Size >= BalanceRevisionTable.SizeV6)))
+        // v5 or any later version of at least its size: the table only grows at its tail (v6 adds export_revision, v7 the missing_*
+        // members: MissingNative), and each later member is read only when its own version and size are there
+        if (t != null && t->BalanceRevision != null && t->Version >= BalanceRevisionTable.Version5 && t->Size >= BalanceRevisionTable.SizeV5)
             _balanceTable = t;
         return _balanceTable;
     }

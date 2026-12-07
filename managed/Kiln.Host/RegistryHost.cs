@@ -35,11 +35,16 @@ internal unsafe struct KilnRegistryHostApi
     public delegate* unmanaged[Cdecl]<KilnStr, uint, int> GateReload;
     public delegate* unmanaged[Cdecl]<ulong> BalanceRevision;
     public delegate* unmanaged[Cdecl]<ulong> ExportRevision;
+    // v7 (null-item): Kiln.Content reads these by offset (ContentSync's MissingTable); Kiln.Host never calls them
+    public delegate* unmanaged[Cdecl]<ulong> MissingState;
+    public delegate* unmanaged[Cdecl]<KilnStr, int> MissingIndex;
+    public delegate* unmanaged[Cdecl]<int> MissingPrepare;
+    public delegate* unmanaged[Cdecl]<uint*, uint, uint*, int> MissingList;
 
     public const string Name = "kiln.internal.registry";
-    public const uint Version1 = 1, Version2 = 2, Version3 = 3, Version4 = 4, Version5 = 5, Version6 = 6;
+    public const uint Version1 = 1, Version2 = 2, Version3 = 3, Version4 = 4, Version5 = 5, Version6 = 6, Version7 = 7;
     public const uint ModeResourcesReady = 0, ModeOnBoot = 1;
-    public const uint SizeV2 = 32, SizeV3 = 80, SizeV4 = 88, SizeV5 = 96;
+    public const uint SizeV2 = 32, SizeV3 = 80, SizeV4 = 88, SizeV5 = 96, SizeV6 = 104;
     public const uint GateReloadBegin = 1, GateReloadEnd = 2;
     public const uint InstallAnyway = 1;
 }
@@ -120,15 +125,16 @@ internal static unsafe class RegistryHost
                 log(LogLevel.Info, "registry: no kiln.internal.registry table (kiln-content.dll does not run the registry stage): nothing to hand over");
                 return;
             }
-            if (t->Version < KilnRegistryHostApi.Version1 || t->Version > KilnRegistryHostApi.Version6 || t->Size < 24 ||
+            if (t->Version < KilnRegistryHostApi.Version1 || t->Version > KilnRegistryHostApi.Version7 || t->Size < 24 ||
                 (t->Version == KilnRegistryHostApi.Version2 && t->Size != KilnRegistryHostApi.SizeV2) ||
                 (t->Version == KilnRegistryHostApi.Version3 && t->Size != KilnRegistryHostApi.SizeV3) ||
                 (t->Version == KilnRegistryHostApi.Version4 && t->Size != KilnRegistryHostApi.SizeV4) ||
                 (t->Version == KilnRegistryHostApi.Version5 && t->Size != KilnRegistryHostApi.SizeV5) ||
-                (t->Version == KilnRegistryHostApi.Version6 && t->Size != (uint)sizeof(KilnRegistryHostApi)))
+                (t->Version == KilnRegistryHostApi.Version6 && t->Size != KilnRegistryHostApi.SizeV6) ||
+                (t->Version == KilnRegistryHostApi.Version7 && t->Size != (uint)sizeof(KilnRegistryHostApi)))
             {
                 log(LogLevel.Warn, $"registry: kiln.internal.registry is v{t->Version}, {t->Size} bytes, not v1, v2 of {KilnRegistryHostApi.SizeV2}, v3 of " +
-                                   $"{KilnRegistryHostApi.SizeV3}, v4 of {KilnRegistryHostApi.SizeV4}, v5 of {KilnRegistryHostApi.SizeV5} or v6 of {sizeof(KilnRegistryHostApi)}: " +
+                                   $"{KilnRegistryHostApi.SizeV3}, v4 of {KilnRegistryHostApi.SizeV4}, v5 of {KilnRegistryHostApi.SizeV5}, v6 of {KilnRegistryHostApi.SizeV6} or v7 of {sizeof(KilnRegistryHostApi)}: " +
                                    "the stage runs in the mod folders' order");
                 return;
             }
@@ -198,7 +204,7 @@ internal static unsafe class RegistryHost
         try
         {
             var t = (KilnRegistryHostApi*)service(KilnRegistryHostApi.Name, KilnRegistryHostApi.Version4);
-            if (t == null || t->Version < KilnRegistryHostApi.Version4 || t->Version > KilnRegistryHostApi.Version6 ||
+            if (t == null || t->Version < KilnRegistryHostApi.Version4 || t->Version > KilnRegistryHostApi.Version7 ||
                 t->Size < KilnRegistryHostApi.SizeV4 || t->GateReload == null) return;
             foreach (var id in mods.Distinct(StringComparer.Ordinal))
             {

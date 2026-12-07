@@ -919,9 +919,21 @@ registering in the client world's Pre is too late: `apply_armor` faulted on a he
   ids. So neither the game nor Kiln ever creates one. A mod that gives the raw id (`Items.Give(0x851DDCEB)`) is not stopped (Kiln puts no limit on
   mod code): such a stack is a normal item on the server, the null item on Kiln clients and an empty slot for vanilla clients.
 - **Unknown ids**: a miss in a client world's registry (a mod this game lacks, or a server's definitions that have not arrived) answers a
-  copy of the null item carrying that id: "Missing mod item", a Bronze Sword's record without perks, Kiln's icon, no stack
-  limit. The game cannot fault on it, the server still owns the stack, and a definition that arrives later wins because the registry is asked
+  copy of the null item carrying that id: "Missing mod item", Kiln's icon, no perks, no stack limit, no caption, lore or hints. The game
+  cannot fault on it, the server still owns the stack, and a definition that arrives later wins because the registry is asked
   first. kiln.log: `the game asked the client world's registry for item 0x...`, once per id. Server worlds keep the game's behaviour.
+  The copy is never NULL for an id the hook takes: one that cannot be made (no memory near its source, 8192 copies already) answers the
+  null item's own record (another id, but a complete, inert one; kiln.log says so once).
+- **Missing mod items: kinds, texts and the lacking set** (null-item): the server sends, with its definitions, an index of the items it
+  defines (`@kilnItems`: id, mod, display name and the root game item each is built on; at most 20,000 rows; the content sync removes it before
+  the document is applied, and a client of an earlier build ignores it). kiln-content builds a copy for such an id on that root game item's own
+  record, so a chest piece the client lacks looks like a chest piece (a sword when the index has no row, the root is unknown, or the root is a
+  blueprint, a building tool or an NPC: item flags 0x178). Its description names the item and its mod ("Frost Wand from the mod Kiln Shaper (id
+  0xd115f667). ..."), in the game's language (`content.missing_item.from`; `from_unknown`, with only the id, for an id the index has no row for).
+  Once a second at most, in the client world's Pre, kiln-content makes the **lacking set**: the index's ids this registry lacks plus the ids the
+  game asked for that nothing here has (not the game's own items, at most 2048; beyond that the overflow bit is set). It is what the client
+  tells the server (`kiln:content` message 3, [replication.md](replication.md#vanilla-safety)), and `kiln.internal.registry` v7 gives it to
+  Kiln.Content (`missing_state`, `missing_index`, `missing_prepare`, `missing_list`).
   The game's own items outside its registry are not unknown ids: its data has keen::ItemInfo resources the registry doesn't list (55 on
   client 26430625, test and deprecated items; the catalog marks them `"registered": false`), and the game asks for some of them
   (`Armor_Tint_TEST`, 0x4ef84410). Those get NULL, as without Kiln. Kiln lists the game's ItemInfo resources once (kiln.assets, without

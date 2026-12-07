@@ -955,6 +955,10 @@ constexpr char kNullItemGuid[] = "c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8";
 constexpr uint32_t kNullItemId = 0x851DDCEB;
 constexpr char kNullItemName[] = "Kiln_Unknown_Item";
 bool g_no_answers = false;  // <kiln>/data/content/no-unknown-items: an unknown id is not answered (the item is still defined)
+// The null item's texts per language (define_null_item, read once): the per-id descriptions of its copies are built from them.
+std::map<std::string, missing::Texts> g_missing_langs;
+// The client world's copies and lacking set (the "ids this game does not know" section below): states other code reads.
+std::atomic<bool> g_prepare_wanted{false};  // the lacking set or a copy may have changed: the client world's Pre does missing_prepare_step
 
 void reset_ws(uint32_t kind, uintptr_t world, uint32_t session) {
     std::lock_guard store_lock(store_mutex());  // nc_export_fingerprint / nc_definitions_json may read membership on any thread
@@ -1770,6 +1774,7 @@ uint32_t loot_sync(WorldState& ws, uintptr_t world);  // distribution (below)
 void drops_sync();
 void note_registered(uint32_t kind, uintptr_t world, WorldState& ws);  // early registration (below)
 void unknown_enable(WorldState& ws);
+void missing_prepare_step();
 uint32_t g_early_kind = KILN_WORLD_CLIENT;  // the kind registered at registry load (<kiln>/data/content/early-test: server)
 
 // ---- the workshop registry: a workshop of a mod's own, by name ----
@@ -2039,7 +2044,10 @@ bool sync_world_pass(uint32_t kind, uintptr_t world) {
              d.guid_s.c_str(), rc == 4 ? "replaced in" : "added to", wname(kind), d.base.c_str(), reinterpret_cast<void*>(clone));
     }
     items_timer.reset();
-    if (kind == g_early_kind) unknown_enable(ws);  // the registry is complete: from here a miss is an unknown id
+    if (kind == g_early_kind) {
+        unknown_enable(ws);  // the registry is complete: from here a miss is an unknown id
+        if (added_items) g_prepare_wanted.store(true, std::memory_order_relaxed);  // the client world's registry got items: some ids are no longer lacking
+    }
     // ---- recipes ----
     std::optional<PhaseTimer> recipes_timer(std::in_place, PH_SYNC_RECIPES);
     if (!ws.rreg || !recipes_loaded(ws.rreg)) {
@@ -3907,6 +3915,7 @@ void KILN_CALL on_client_pre(const KilnTickInfo* t, void*) {
     client_diag(w);
     sync_world(KILN_WORLD_CLIENT, w);
     item_names_step(w);  // item_name()'s copy (since 0.2.0-dev.32.17): only when the items, the language or a table changed
+    missing_prepare_step();  // the lacking set and the null item's copies (once a second, when the index or the registry changed)
     const bool fresh = templates_changed(KILN_WORLD_CLIENT);
     // its own clones only: a clone the hosted server world has is written in the server world's Pre (retry_kitbash)
     if ((fresh || t->step % 50 == 7) && g_ws[KILN_WORLD_CLIENT].world == w && g_ws[KILN_WORLD_CLIENT].ireg)
@@ -3998,6 +4007,83 @@ bool build_game_items(std::string* why) {
     return true;
 }
 
+// ---- the server's item index, the answers' kinds, and the lacking set (null-item) ----
+// With its definitions the server sends an index of the items it defines ("@kilnItems": id, mod, display name, and the id of the
+// root game item the item is built on). A copy of the null item for an id this registry lacks is then built on that root, so a
+// chest piece stays a chest piece on the character and a bow stays a bow, and its description names the item and its mod. Without
+// a row (an old server, an item of another loader, an index not yet received) the copy is the template's: a sword, as since dev.29.
+struct IndexEntry {
+    std::string mod_id, mod_name, item;
+    uint32_t root = 0;  // the root game base's id; 0: unknown
+    bool operator==(const IndexEntry&) const = default;
+};
+using IndexMap = std::unordered_map<uint32_t, IndexEntry>;
+std::atomic<const IndexMap*> g_missing_index{nullptr};  // immutable, swapped, never freed: job threads read it
+constexpr uint32_t kToolNpcFlags = 0x178;  // ItemFlag bits 3 IsBlueprint, 4/5/6 the building tools, 8 IsNpc: the game would use such a base as one
+constexpr size_t kMaxIndexRows = 20000, kMaxLacking = 2048, kMaxCopies = 8192;
+
+std::atomic<bool> g_answering{false};  // unknown ids of the client world's registry are answered (the probe passed): the report's Answering flag
+std::atomic<bool> g_lacking_overflow{false};
+std::atomic<const std::vector<uint32_t>*> g_lacking{nullptr};  // immutable, sorted, never freed: the ids this client lacks (<= kMaxLacking)
+std::atomic<uint32_t> g_lacking_gen{0};  // +1 per change of the set or the overflow bit, and at the first set made since answering began (so 0: not made yet)
+std::atomic<bool> g_lacking_made{false};
+std::mutex g_prep_mu;                                // the step's own state (below) and the publishing of the set
+std::unordered_map<uint32_t, std::string> g_prep_key;  // per id: what its published copy was built from (item, mod, root)
+uint64_t g_prep_last = 0;
+
+const IndexEntry* index_entry(uint32_t id) {
+    const IndexMap* m = g_missing_index.load(std::memory_order_acquire);
+    if (!m) return nullptr;
+    const auto it = m->find(id);
+    return it == m->end() ? nullptr : &it->second;
+}
+
+// The record a copy for `id` is built on: the real item's root game base from the index, else the template. A base that is a
+// building tool, a blueprint or an NPC (kToolNpcFlags) is not used: the game would show and use the copy as one.
+uintptr_t copy_source(uint32_t id, uintptr_t tmpl) {
+    const IndexEntry* e = index_entry(id);
+    const Field* flags = L.item.find("flags");
+    const uintptr_t reg = g_unknown_reg.load(std::memory_order_relaxed);
+    if (!e || !e->root || !flags || !reg) return tmpl;
+    const uintptr_t base = g_itemfind_hook.call<uintptr_t>(e->root, reg);
+    uint32_t bits = 0;
+    if (!base || !rd(base + flags->offset, &bits, std::min<size_t>(flags->bytes, 4)) || (bits & kToolNpcFlags)) return tmpl;
+    return base;
+}
+
+// A complete record that answers `id`: `source`'s own record (rebased as every clone is) with the null item's id-independent parts
+// laid over it: Kiln's icon (the template's objectId), its name tag, its perks (inert) and stack size; the id; the description tag
+// (`desc_tag`, or the template's when null); and no caption, lore, hints (the base's texts would mislead). nullptr: no memory near
+// `source`, or a blob field out of reach. The caller keeps the pointer for ever: the game keeps its own.
+uint8_t* make_copy(uint32_t id, uintptr_t source, const uint8_t* desc_tag) {
+    const uintptr_t tmpl = g_unknown_tmpl.load(std::memory_order_acquire);
+    if (!tmpl || !source) return nullptr;
+    std::vector<uint8_t> t(L.item.size);
+    if (!rd(tmpl, t.data(), t.size())) return nullptr;
+    auto* p = static_cast<uint8_t*>(near_alloc(source, L.item.size));
+    if (!p || !rd(source, p, L.item.size)) return nullptr;
+    for (uint32_t o : L.item_relocs)
+        if (!rebase(p, source, o)) return nullptr;
+    std::memcpy(p + L.i_id, &id, 4);
+    std::memcpy(p + L.i_guid, t.data() + L.i_guid, 16);
+    const auto from_template = [&](const Field* f) {
+        if (f && f->bytes && f->offset + f->bytes <= L.item.size) std::memcpy(p + f->offset, t.data() + f->offset, f->bytes);
+    };
+    for (int s = 0; s < kTextSlots; ++s) {
+        const Field* f = L.item.find(kTextPaths[s]);
+        if (!f || f->bytes != 16 || f->offset + 16 > L.item.size) continue;
+        if (s == 0) from_template(f);                                                    // name: "Missing mod item"
+        else if (s == 2) desc_tag ? static_cast<void>(std::memcpy(p + f->offset, desc_tag, 16)) : from_template(f);  // description
+        else std::memset(p + f->offset, 0, 16);                                          // caption, lore, acquisitionHint, the 3 hints
+    }
+    for (int i = 0; i < 5; ++i) {
+        from_template(L.item.find("perkReferences[" + std::to_string(i) + "]"));
+        from_template(L.item.find("perkIds[" + std::to_string(i) + "]"));
+    }
+    from_template(L.item.find("maxStackSize"));  // 65535: the template's definition (define_null_item)
+    return p;
+}
+
 uintptr_t unknown_make(uint32_t id) {
     const uintptr_t tmpl = g_unknown_tmpl.load(std::memory_order_acquire);
     if (!tmpl) return 0;
@@ -4005,11 +4091,18 @@ uintptr_t unknown_make(uint32_t id) {
     const UnknownMap* cur = g_unknown.load(std::memory_order_acquire);
     if (cur)
         if (auto it = cur->find(id); it != cur->end()) return it->second;
-    auto* p = static_cast<uint8_t*>(near_alloc(tmpl, L.item.size));
-    if (!p || !rd(tmpl, p, L.item.size)) return 0;
-    for (uint32_t o : L.item_relocs)
-        if (!rebase(p, tmpl, o)) return 0;
-    std::memcpy(p + L.i_id, &id, 4);
+    // Never NULL for an id this hook takes: a copy that cannot be made answers the template's own record (another id, but a
+    // complete, inert record), and the next lookup tries again.
+    static std::atomic<bool> said{false};
+    const auto fallback = [&](const char* why) {
+        if (!said.exchange(true)) LOGW("new content: no copy of the null item for 0x%08x (%s): the template's record answers instead", id, why);
+        return tmpl;
+    };
+    if (cur && cur->size() >= kMaxCopies) return fallback("8192 copies exist already");
+    const uintptr_t source = copy_source(id, tmpl);
+    uint8_t* p = make_copy(id, source, nullptr);
+    if (!p && source != tmpl) p = make_copy(id, tmpl, nullptr);
+    if (!p) return fallback("no memory near it, or a field out of reach");
     auto* next = cur ? new UnknownMap(*cur) : new UnknownMap();  // the old map stays: a reader may still hold it
     next->emplace(id, reinterpret_cast<uintptr_t>(p));
     g_unknown.store(next, std::memory_order_release);
@@ -4017,6 +4110,110 @@ uintptr_t unknown_make(uint32_t id) {
         LOGW("new content: the game asked the client world's registry for item 0x%08x, which has no definition here (a mod this "
              "game does not have, or a server's definitions that have not arrived): it shows as Missing mod item until then", id);
     return reinterpret_cast<uintptr_t>(p);
+}
+
+// Publishes the lacking set (g_prep_mu held); the generation moves when the set or the overflow bit changed, and at the first set
+// the step makes (`step`) even when it is empty: the client's report waits for a generation above 0, so it never says "nothing lacks"
+// before the set was made.
+bool lacking_publish(std::vector<uint32_t> ids, bool overflow, bool step) {
+    const std::vector<uint32_t>* cur = g_lacking.load(std::memory_order_acquire);
+    const bool same = cur ? *cur == ids : ids.empty();
+    const bool was = g_lacking_overflow.exchange(overflow, std::memory_order_acq_rel);
+    const bool first = step && !g_lacking_made.exchange(true, std::memory_order_acq_rel);
+    if (same && was == overflow && !first) return false;
+    if (!same) g_lacking.store(new std::vector<uint32_t>(std::move(ids)), std::memory_order_release);  // the old one stays: a reader may hold it
+    g_lacking_gen.fetch_add(1, std::memory_order_acq_rel);
+    return true;
+}
+
+// The client world's registry is being replaced or is gone: nothing is answered (until unknown_enable's probe passes again) and
+// nothing is lacking. `world_gone`: the client world stopped, so the server's index is the last server's and goes too (the next
+// server sends its own); a new registry alone keeps it: the server's document may have arrived before the world was set up.
+void missing_reset(bool world_gone) {
+    std::lock_guard lock(g_prep_mu);
+    static const IndexMap none;
+    g_answering.store(false, std::memory_order_release);
+    lacking_publish({}, false, false);
+    g_lacking_made.store(false, std::memory_order_release);
+    g_prep_key.clear();
+    g_prepare_wanted.store(false, std::memory_order_relaxed);
+    if (world_gone) g_missing_index.store(&none, std::memory_order_release);
+}
+
+// Once a second at most, on the client world's Pre (g_answering and a wish): the lacking set (ids the index names and this registry
+// lacks, ids the game asked for that nothing here has), a per-id description for each and a copy built on its root game base
+// (copy_source), swapped into g_unknown in one step; then the set is published and its generation moves when it changed.
+void missing_prepare_step() {
+    if (!g_answering.load(std::memory_order_acquire) || !g_prepare_wanted.load(std::memory_order_relaxed)) return;
+    std::lock_guard prep(g_prep_mu);
+    const uint64_t now = GetTickCount64();
+    if (g_prep_last && now - g_prep_last < 1000) return;
+    g_prep_last = now;
+    g_prepare_wanted.store(false, std::memory_order_relaxed);
+    const uintptr_t reg = g_unknown_reg.load(std::memory_order_acquire), tmpl = g_unknown_tmpl.load(std::memory_order_acquire);
+    if (!reg || !tmpl || !g_itemfind_hook) return;
+    PhaseTimer pt(PH_MISSING);
+    const IndexMap* index = g_missing_index.load(std::memory_order_acquire);
+    const UnknownMap* asked = g_unknown.load(std::memory_order_acquire);
+    // 1. the lacking set: an id of the index or one the game asked for, that this registry (asked as the game does) lacks
+    std::vector<uint32_t> ids;
+    const auto consider = [&](uint32_t id) {
+        if (id && id != kUnknownProbe && id != kNullItemId && !is_game_item(id) && !g_itemfind_hook.call<uintptr_t>(id, reg)) ids.push_back(id);
+    };
+    if (index)
+        for (const auto& [id, e] : *index) consider(id);
+    if (asked)
+        for (const auto& [id, p] : *asked) consider(id);
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    const bool overflow = ids.size() > kMaxLacking;
+    if (overflow) {
+        ids.resize(kMaxLacking);
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true))
+            LOGW("new content: this game lacks more than %zu of the server's items: the server is told, and it hides them from this client as for a game without Kiln", kMaxLacking);
+    }
+    // 2. texts and a copy for each id whose item, mod or root changed (or that has no copy yet)
+    uint8_t null_guid[16];
+    guid_parse(kNullItemGuid, null_guid);
+    std::vector<std::pair<uint32_t, uintptr_t>> made;
+    size_t existing = asked ? asked->size() : 0;
+    for (uint32_t id : ids) {
+        const IndexEntry* e = index_entry(id);
+        const std::string mod = e ? (e->mod_name.empty() ? e->mod_id : e->mod_name) : std::string();
+        const bool known = e && !mod.empty();
+        const std::string key = known ? e->item + '\x1f' + mod + '\x1f' + std::to_string(e->root) : (e ? std::to_string(e->root) : std::string("?"));
+        const auto prev = g_prep_key.find(id);
+        const bool has_copy = asked && asked->count(id);
+        if (prev != g_prep_key.end() && prev->second == key && has_copy) continue;
+        if (!has_copy && existing + made.size() >= kMaxCopies) continue;
+        char purpose[32];
+        std::snprintf(purpose, sizeof purpose, "kiln.missing.%08x", id);
+        uint8_t tag[16];
+        derive_guid(null_guid, purpose, tag);
+        TextSet set;
+        for (const auto& [lang, tx] : g_missing_langs)
+            if (valid_lang(lang)) set[lang] = known ? missing::format(tx.from, e->item, mod, id) : missing::format(tx.from_unknown, "", "", id);
+        set_texts(fnv1a(tag, 16), set);
+        const uintptr_t source = copy_source(id, tmpl);
+        uint8_t* p = make_copy(id, source, tag);
+        if (!p && source != tmpl) p = make_copy(id, tmpl, tag);
+        if (!p) continue;  // the game's own lookup answers the template's record meanwhile (unknown_make's fallback)
+        made.emplace_back(id, reinterpret_cast<uintptr_t>(p));
+        g_prep_key[id] = key;
+    }
+    if (!made.empty()) {
+        std::lock_guard lock(g_unknown_mu);  // the latest map: an answer made meanwhile stays
+        const UnknownMap* cur = g_unknown.load(std::memory_order_acquire);
+        auto* next = cur ? new UnknownMap(*cur) : new UnknownMap();
+        for (const auto& [id, p] : made) (*next)[id] = p;
+        g_unknown.store(next, std::memory_order_release);
+    }
+    // 3. the set
+    const size_t n = ids.size();
+    if (lacking_publish(std::move(ids), overflow, true) || !made.empty())
+        LOGI("new content: this game lacks %zu item id(s) of the server's (server index %s): %zu answer(s) built or refreshed", n,
+             index ? "received" : "not received", made.size());
 }
 
 uintptr_t __fastcall hk_itemfind(uint32_t id, uintptr_t reg) {
@@ -4156,6 +4353,8 @@ void unknown_enable(WorldState& ws) {
         return;
     }
     LOGI("new content: unknown item ids are answered in this registry (%p; self-check through the game's lookup: ok)", reinterpret_cast<void*>(ws.ireg));
+    g_answering.store(true, std::memory_order_release);  // the client's report says so; the lacking set is made in the next Pre (missing_prepare_step)
+    g_prepare_wanted.store(true, std::memory_order_relaxed);
     if (!listed) {
         LOGI("new content: the game's own items outside its registry are not known (%s): such an id would answer the null item too", why.c_str());
         return;
@@ -4204,6 +4403,7 @@ void early_bind(uintptr_t world, uintptr_t ireg) {
     si.size = sizeof si;
     g_api->session(&si);
     g_unknown_reg.store(0);  // the next registry is still empty: its misses are not unknown ids yet
+    missing_reset(false);
     g_early_ireg.store(0);
     g_early_world.store(world);
     reset_ws(g_early_kind, world, si.sessions[g_early_kind] + 1);
@@ -4229,7 +4429,7 @@ uintptr_t __fastcall hk_regsingleton(uintptr_t world, uintptr_t name, uintptr_t 
     // Any world's new registry: at the old client registry's address (the allocator reuses it, a hosted server world first
     // of all) its misses are not ours to answer.
     uintptr_t expected = object;
-    g_unknown_reg.compare_exchange_strong(expected, 0);
+    if (g_unknown_reg.compare_exchange_strong(expected, 0)) missing_reset(false);
     uint8_t kind = 0xFF;
     if (rdv(world + g_kind_off, kind) && kind == g_early_kind) early_bind(world, object);
     return r;
@@ -4303,6 +4503,7 @@ void KILN_CALL on_world(const KilnWorldEvent* ev, void*) {
             // the world is still intact and its teardown may ask: unknown ids stay answered until a new registry appears
             // (hk_regsingleton); without that hook nothing would ever stop answering at this address
             if (!g_regsingleton_hook) g_unknown_reg.store(0);
+            missing_reset(true);  // nothing is lacking in a world that is gone, and its server's index goes with it
             g_early_ireg.store(0);
             g_early_world.store(0);
         }
@@ -4517,6 +4718,74 @@ void text_boot() {
 }
 
 }  // namespace
+
+// ---- kiln.internal.registry v7's members (null-item): outside the anonymous namespace, the registry service calls them ----
+uint64_t missing_state() {
+    return (g_answering.load(std::memory_order_acquire) ? 1ull : 0ull) | (g_lacking_overflow.load(std::memory_order_acquire) ? 2ull : 0ull) |
+           (static_cast<uint64_t>(g_lacking_gen.load(std::memory_order_acquire)) << 32);
+}
+
+KilnResult missing_prepare_ask() {
+    g_prepare_wanted.store(true, std::memory_order_relaxed);
+    return KILN_OK;
+}
+
+KilnResult missing_list_ids(uint32_t* ids, uint32_t cap, uint32_t* count) {
+    if (!count || (!ids && cap)) return KILN_ERR_INVALID_ARGUMENT;
+    const std::vector<uint32_t>* v = g_lacking.load(std::memory_order_acquire);
+    const uint32_t n = v ? static_cast<uint32_t>(v->size()) : 0;
+    *count = n;
+    if (n > cap) return KILN_ERR_BUFFER_TOO_SMALL;
+    if (n) std::memcpy(ids, v->data(), n * sizeof(uint32_t));
+    return KILN_OK;
+}
+
+// The server's "@kilnItems" (format 1): {"mods": [{"id", "name"}], "items": [[id, mod index or -1, display name, root id]]}. A row
+// that is not that is ignored; names are cut to 64 bytes. An identical index publishes nothing (a content resend sends it again).
+KilnResult missing_index_set(const char* text, size_t len) {
+    if (!text && len) return KILN_ERR_INVALID_ARGUMENT;
+    try {
+        const json doc = json::parse(text, text + len, nullptr, false);
+        if (doc.is_discarded() || !doc.is_object()) return KILN_ERR_INVALID_ARGUMENT;
+        const auto fmt = doc.find("format");
+        if (fmt == doc.end() || !fmt->is_number_integer() || fmt->get<int64_t>() != 1) return KILN_ERR_INVALID_ARGUMENT;
+        const auto str = [](const json& o, const char* key) {
+            const auto it = o.is_object() ? o.find(key) : o.end();
+            return o.is_object() && it != o.end() && it->is_string() ? missing::clean(it->get<std::string>()) : std::string();
+        };
+        std::vector<std::pair<std::string, std::string>> mods;  // id, name
+        if (const auto it = doc.find("mods"); it != doc.end() && it->is_array())
+            for (const json& m : *it) {
+                std::string id = str(m, "id"), name = str(m, "name");
+                mods.emplace_back(id, name.empty() ? id : name);
+            }
+        auto next = std::make_unique<IndexMap>();
+        if (const auto it = doc.find("items"); it != doc.end() && it->is_array())
+            for (const json& r : *it) {
+                if (next->size() >= kMaxIndexRows) break;
+                if (!r.is_array() || r.size() != 4 || !r[0].is_number_unsigned() || !r[1].is_number_integer() || !r[2].is_string() ||
+                    !r[3].is_number_unsigned())
+                    continue;
+                const uint64_t id = r[0].get<uint64_t>(), root = r[3].get<uint64_t>();
+                if (!id || id > UINT32_MAX || root > UINT32_MAX || id == kNullItemId) continue;
+                IndexEntry e;
+                e.item = missing::clean(r[2].get<std::string>());
+                e.root = static_cast<uint32_t>(root);
+                if (const int64_t mi = r[1].get<int64_t>(); mi >= 0 && static_cast<size_t>(mi) < mods.size())
+                    e.mod_id = mods[static_cast<size_t>(mi)].first, e.mod_name = mods[static_cast<size_t>(mi)].second;
+                next->emplace(static_cast<uint32_t>(id), std::move(e));
+            }
+        const IndexMap* cur = g_missing_index.load(std::memory_order_acquire);
+        if (cur ? *cur == *next : next->empty()) return KILN_OK;
+        const size_t rows = next->size();
+        g_missing_index.store(next.release(), std::memory_order_release);  // the old map stays: a reader may still hold it
+        g_prepare_wanted.store(true, std::memory_order_relaxed);
+        LOGI("new content: the server's item index: %zu item(s) it defines", rows);
+        return KILN_OK;
+    } catch (...) {
+        return KILN_ERR_INVALID_ARGUMENT;
+    }
+}
 
 KilnResult nc_text(uint32_t id, std::string* out) {
     out->clear();
@@ -6127,6 +6396,7 @@ void define_null_item() {
         for (const std::string& why : skipped) LOGW("new content: the null item's texts: locale file %s", why.c_str());
     }
     const missing::Texts& en = missing::english();
+    g_missing_langs = langs;
     json texts = json::object();
     for (const auto& [lang, t] : langs)
         if (lang != "*" && valid_lang(lang_key(lang))) texts[lang_key(lang)] = {{"name", t.name}, {"description", t.description}};

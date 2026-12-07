@@ -1036,9 +1036,14 @@ KilnResult KILN_CALL h_discard(uint64_t ticket) { registry_live_discard(ticket);
 KilnResult KILN_CALL h_build_report() { return registry_live_build_report() ? KILN_OK : KILN_ERR_UNAVAILABLE; }
 uint64_t KILN_CALL h_balance_revision() { return store_balance_revision(); }  // v5, live-balance 4d: content sync's per-step read
 uint64_t KILN_CALL h_export_revision() { return content_export_revision(); }  // v6, host10s: content sync builds only after it moved
+uint64_t KILN_CALL h_missing_state() { return missing_state(); }  // v7, null-item: the client's report of what it lacks
+KilnResult KILN_CALL h_missing_index(KilnStr json) { return missing_index_set(json.ptr, json.len); }
+KilnResult KILN_CALL h_missing_prepare() { return missing_prepare_ask(); }
+KilnResult KILN_CALL h_missing_list(uint32_t* ids, uint32_t cap, uint32_t* count) { return missing_list_ids(ids, cap, count); }
 const KilnRegistryHostApi kHostTable = {{sizeof(KilnRegistryHostApi), KILN_REGISTRY_HOST_VERSION}, &h_set_order, &h_set_mode, &h_read_pass,
                                         &h_epoch, &h_read_pass_in, &h_prepare, &h_install, &h_discard, &h_build_report, &h_gate_reload,
-                                        &h_balance_revision, &h_export_revision};
+                                        &h_balance_revision, &h_export_revision, &h_missing_state, &h_missing_index, &h_missing_prepare,
+                                        &h_missing_list};
 
 // ---- the limits registry's hooks (limits.h): installed only when a registry value is not the game's ----
 kiln::RawHook g_altar_hook, g_gift_hook;
