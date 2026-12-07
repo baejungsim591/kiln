@@ -18,7 +18,7 @@
 // that array, not the maps).
 // Client worlds get the definitions when their item registry finishes loading (hook on ItemRegistryUpdate, loading
 // screen), before any step: the prediction world steps first and reads the client world's registry (docs/re/content.md
-// section 9). Ids this game has no definition for are answered in the client world by a placeholder ("[Unknown item]",
+// section 9). Ids this game has no definition for are answered in the client world by a placeholder ("Missing mod item",
 // hook on ItemRegistryFind): dozens of the game's call sites use the lookup's result unchecked. That hook goes in only
 // when it is needed: a client world's registry loads while this game joined a server, or while mods define items.
 // Lifecycle: definitions are queued until the registries load (world load, before the save is read: saved stacks of
@@ -53,6 +53,7 @@
 #include "code_frontend.h"  // gate-writes-loops: the menu hook's reads land no Gate write (codefront::Look)
 #include "content.h"
 #include "menulayout.h"  // kiln.stationmenus: station menu layouts and the own workshops' trees (own_build)
+#include "missing_item_texts.h"  // the null item's ("Missing mod item") texts in every language Kiln ships
 #include "nlohmann/json.hpp"
 #include "pre_parts.h"
 #include "recipe_knowledge.h"  // the recipes a mod registered, for kiln.knowledge's boot build
@@ -792,7 +793,7 @@ struct Def {
     json body = json::object();             // the normalized definition (sync to Kiln clients, placeholder records)
     bool pack = false, seen = true, orphan = false;
     bool placeholder = false;  // "[Missing: mod:item]": keeps saved stacks of an item whose mod is gone (A4)
-    bool internal = false;     // Kiln's own "[Unknown item]" template: client world only, in no list a mod or the sync sees
+    bool internal = false;     // Kiln's own null item ("Missing mod item", kNullItemId): in every world's registry, in no list a mod, the sync or a selector sees
     std::string lab_refuse;    // labs only (kiln.json boot.testFault): every world refuses it at registration, with this reason
     uint64_t version = 0;
     uint64_t export_version = ~0ull, export_body = 0;  // body hash cached by version; versions themselves are not export inputs
@@ -946,6 +947,15 @@ std::mutex g_ui_mu;  // the recipe-UI hook reads the client / server state from 
 
 const char* wname(uint32_t k) { return k == KILN_WORLD_CLIENT ? "client" : k == KILN_WORLD_SERVER ? "server" : "prediction"; }
 
+// Kiln's universal null item ("Missing mod item", debug name Kiln_Unknown_Item since dev.29): defined on every side before any mod's
+// content (define_null_item), in every world's registry, and in no list: no name, GUID or id selector, no reference of a definition
+// and no catalog finds it, so neither the game nor Kiln ever creates one. Its id is FNV-1a of the GUID's 16 bytes in the game's order
+// (guid_parse); tests/itemfind_test.cpp pins the two together, and Kiln.Items' MissingItem.Id is the same number.
+constexpr char kNullItemGuid[] = "c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8";
+constexpr uint32_t kNullItemId = 0x851DDCEB;
+constexpr char kNullItemName[] = "Kiln_Unknown_Item";
+bool g_no_answers = false;  // <kiln>/data/content/no-unknown-items: an unknown id is not answered (the item is still defined)
+
 void reset_ws(uint32_t kind, uintptr_t world, uint32_t session) {
     std::lock_guard store_lock(store_mutex());  // nc_export_fingerprint / nc_definitions_json may read membership on any thread
     std::lock_guard lock(g_ui_mu);
@@ -972,6 +982,7 @@ void build_names(WorldState& ws) {
     std::vector<uint64_t> vals;
     if (!map_read(ws.ireg + E.items_map, &keys, &vals)) return;
     for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] == kNullItemId) continue;  // the null item is in no name map
         NameRec r{keys[i], {}, static_cast<uintptr_t>(vals[i])};
         if (!r.info || !rd(r.info + L.i_guid, r.guid, 16)) continue;
         const std::string n = read_blob_string(r.info + L.i_dbg);
@@ -993,6 +1004,7 @@ bool resolve_item(WorldState& ws, const std::string& sel, NameRec* out) {
         if (const auto* v = g_index.named(KILN_CONTENT_ITEMS, low)) d = v->front();
         if (auto it = g_index.guid_text.find(low); it != g_index.guid_text.end() && (!d || it->second->at < d->at)) d = it->second;
         if (d) {
+            if (d->internal) return false;  // Kiln's own item (the null item): no selector reaches it
             out->id = d->id;
             std::memcpy(out->guid, d->guid, 16);
             out->info = static_cast<uintptr_t>(map_get(ws.ireg + E.items_map, d->id));
@@ -1001,13 +1013,14 @@ bool resolve_item(WorldState& ws, const std::string& sel, NameRec* out) {
     }
     build_names(ws);
     if (auto it = ws.names.find(lower(sel)); it != ws.names.end()) {
+        if (it->second.id == kNullItemId) return false;
         *out = it->second;
         return true;
     }
     uint32_t id = 0;
     if (sel.size() == 36 && guid_parse(sel, g)) id = fnv1a(g, 16);
     else if (sel.size() > 2 && sel[0] == '0' && (sel[1] == 'x' || sel[1] == 'X')) id = static_cast<uint32_t>(std::strtoul(sel.c_str() + 2, nullptr, 16));
-    if (!id) return false;
+    if (!id || id == kNullItemId) return false;
     const uintptr_t info = static_cast<uintptr_t>(map_get(ws.ireg + E.items_map, id));
     if (!info || !rd(info + L.i_guid, out->guid, 16)) return false;
     out->id = id;
@@ -1936,7 +1949,7 @@ bool sync_world_pass(uint32_t kind, uintptr_t world) {
     std::optional<PhaseTimer> items_timer(std::in_place, PH_SYNC_ITEMS);
     for (const DefPtr& dp : defs) {
         Def& d = *dp;
-        if (d.kind != KILN_CONTENT_ITEMS || (d.internal && kind != g_early_kind)) continue;
+        if (d.kind != KILN_CONTENT_ITEMS) continue;  // an internal definition (the null item) goes into every world's registry
         if (!d.lab_refuse.empty()) {
             fail_once(ws, kind, d, d.lab_refuse);
             continue;
@@ -2012,11 +2025,13 @@ bool sync_world_pass(uint32_t kind, uintptr_t world) {
         g_shown_roots.set(d.id, shown_root);
         d.error.clear();
         build_names(ws);
-        ws.names[lower(d.name)] = NameRec{d.id, {}, clone};
-        std::memcpy(ws.names[lower(d.name)].guid, d.guid, 16);
-        if (ws.all_gen == ws.names_gen++) {  // world_items() stays current: the new item at its end
-            ws.all.push_back(clone);
-            ws.all_gen = ws.names_gen;
+        if (!d.internal) {  // the null item is in no name map and no item list (resolve_item, world_items)
+            ws.names[lower(d.name)] = NameRec{d.id, {}, clone};
+            std::memcpy(ws.names[lower(d.name)].guid, d.guid, 16);
+            if (ws.all_gen == ws.names_gen++) {  // world_items() stays current: the new item at its end
+                ws.all.push_back(clone);
+                ws.all_gen = ws.names_gen;
+            }
         }
         if (active && !d.internal) add_kc_entry(KILN_CONTENT_ITEMS, d, clone);
         ++added_items;
@@ -3934,7 +3949,7 @@ std::atomic<uintptr_t> g_unknown_tmpl{0};  // the clone copied per id
 uint32_t g_unknown_id = 0;                 // Kiln_Unknown_Item's own id
 uintptr_t g_itemfind_fn = 0;
 bool g_itemfind_tried = false;             // installed (it stays until the process ends), or failed for good; a checked refusal is tried again
-constexpr uint32_t kUnknownProbe = 0x4B494C4E;  // the self-check's id ("KILN"), asked once per world
+constexpr uint32_t kUnknownProbe = 0x4B494C4E;  // the self-check's id ("KILN"), asked once per world; the null item's own id is kNullItemId
 
 // The game's data holds more keen::ItemInfo resources than its registry lists (test and deprecated items: Armor_Tint_TEST
 // 0x4ef84410 and 54 more on client 26430625), and the game asks for some of them. It gets NULL and copes, so these ids get
@@ -4000,7 +4015,7 @@ uintptr_t unknown_make(uint32_t id) {
     g_unknown.store(next, std::memory_order_release);
     if (id != kUnknownProbe)
         LOGW("new content: the game asked the client world's registry for item 0x%08x, which has no definition here (a mod this "
-             "game does not have, or a server's definitions that have not arrived): it shows as [Unknown item] until then", id);
+             "game does not have, or a server's definitions that have not arrived): it shows as Missing mod item until then", id);
     return reinterpret_cast<uintptr_t>(p);
 }
 
@@ -4064,12 +4079,13 @@ FindInstall itemfind_install(bool world_runs, std::string* why) {
 // The client world's registry is complete (unknown_enable): whether the lookup is hooked for it, installing it on first
 // need. One kiln.log line per world says which and why.
 bool itemfind_hooked(WorldState& ws) {
+    if (g_no_answers) return false;  // <kiln>/data/content/no-unknown-items: the null item stays defined, nothing answers with it
     const char* w = wname(g_early_kind);
     if (ws.find_decided) {
         if (!g_itemfind_hook && !ws.find_late_said && mod_items() > ws.find_items) {
             ws.find_late_said = true;
             LOGI("new content: %s world: an item was defined while this world runs and the game's item lookup is not hooked: "
-                 "its [Unknown item] placeholder starts with the next world", w);
+                 "its Missing mod item placeholder starts with the next world", w);
         }
         return static_cast<bool>(g_itemfind_hook);
     }
@@ -4098,7 +4114,7 @@ bool itemfind_hooked(WorldState& ws) {
     std::string why;
     const FindInstall rc = itemfind_install(world_runs, &why);
     if (rc == FindInstall::unchecked) {  // nothing written: the next world's registry load tries again
-        LOGW("new content: %s world: the [Unknown item] placeholder is off for this world: the game's item lookup could not be "
+        LOGW("new content: %s world: the Missing mod item placeholder is off for this world: the game's item lookup could not be "
              "hooked because the install could not be checked while a world runs (%s); the next world's registry load tries again",
              w, why.c_str());
         return false;
@@ -4111,16 +4127,16 @@ bool itemfind_hooked(WorldState& ws) {
     const char* how = world_runs ? "checked install: a world runs" : "no world runs yet";
     if (!hosts)
         LOGI("new content: %s world: the game's item lookup is hooked now (this game joined a server, which may send items of "
-             "mods this game does not have: they show as [Unknown item]; %s)", w, how);
+             "mods this game does not have: they show as Missing mod item; %s)", w, how);
     else
         LOGI("new content: %s world: the game's item lookup is hooked now (mods here define %zu item(s): one this world's "
-             "registry does not have yet shows as [Unknown item]; %s)", w, items, how);
+             "registry does not have yet shows as Missing mod item; %s)", w, items, how);
     return true;
 }
 
 // The registry is complete here: every item of the game's registry is in it, so a miss is an item outside it.
 void unknown_enable(WorldState& ws) {
-    if (!g_unknown_id || !g_itemfind_fn) return;  // no placeholder: no-unknown-items, no symbol, or the template was refused
+    if (g_no_answers || !g_unknown_id || !g_itemfind_fn) return;  // no answers: no-unknown-items, no symbol, or the template was refused
     const auto it = ws.items.find(g_unknown_id);
     if (it == ws.items.end()) return;
     if (!itemfind_hooked(ws) || g_unknown_reg.load() == ws.ireg) return;
@@ -4141,7 +4157,7 @@ void unknown_enable(WorldState& ws) {
     }
     LOGI("new content: unknown item ids are answered in this registry (%p; self-check through the game's lookup: ok)", reinterpret_cast<void*>(ws.ireg));
     if (!listed) {
-        LOGI("new content: the game's own items outside its registry are not known (%s): such an id would answer [Unknown item] too", why.c_str());
+        LOGI("new content: the game's own items outside its registry are not known (%s): such an id would answer the null item too", why.c_str());
         return;
     }
     // The game's items this registry lacks, and one of them through the game's lookup: NULL, as without Kiln.
@@ -4271,7 +4287,7 @@ void world_started(const KilnWorldEvent& ev) {
         LOGI("new content: %s world %p first step (session %u): the client world's registry got the definitions %llu ms before it: %zu item(s), %zu recipe(s)",
              wname(ev.kind), reinterpret_cast<void*>(ev.world), ev.session, static_cast<unsigned long long>(g_first_step_ms[ev.kind] - ws.registered_ms), items, ws.recipes.size());
     else
-        LOGW("new content: %s world %p first step (session %u): the definitions are NOT in the client world's registry yet; unknown ids answer [Unknown item] if the template is in",
+        LOGW("new content: %s world %p first step (session %u): the definitions are NOT in the client world's registry yet; unknown ids answer Missing mod item if the template is in",
              wname(ev.kind), reinterpret_cast<void*>(ev.world), ev.session);
 }
 
@@ -6086,11 +6102,60 @@ uint32_t nc_undefine_owner(KilnOwner owner) {
     return n;
 }
 
+// <game>/kiln, from the host (empty: not known)
+std::string kiln_dir() {
+    char b[1024];
+    size_t n = 0;
+    if (!g_api->path || g_api->path(KILN_PATH_KILN, b, sizeof b, &n) != KILN_OK || !n || n >= sizeof b) return {};
+    return std::string(b, n);
+}
+
+// Kiln's universal null item: the first definition on every side (a client, a dedicated server, a hosted game's both worlds), before
+// any mod's content, so nothing a mod loads or fails to load can affect it. A sword's record is complete for every reader (hand,
+// armour slot, UI); the item is inert (no perks) and no stack is ever cut in the client's own simulation. Its name and description
+// are in every language Kiln ships (Kiln's own locale files, the game's language picks); its icon is Kiln's, on a client with the file.
+// It is internal: in every world's registry, in no list a mod, the sync or a selector sees (kNullItemId). On a dedicated server it
+// only reserves its id. A refusal leaves g_unknown_id 0: everything built on it stays off.
+void define_null_item() {
+    const std::string kiln = kiln_dir();
+    std::vector<std::string> skipped;
+    std::map<std::string, missing::Texts> langs;
+    if (kiln.empty()) {
+        langs["en"] = langs["*"] = missing::english();
+    } else {
+        langs = missing::load_locales(std::filesystem::path(std::u8string(kiln.begin(), kiln.end())) / "locales", &skipped);
+        for (const std::string& why : skipped) LOGW("new content: the null item's texts: locale file %s", why.c_str());
+    }
+    const missing::Texts& en = missing::english();
+    json texts = json::object();
+    for (const auto& [lang, t] : langs)
+        if (lang != "*" && valid_lang(lang_key(lang))) texts[lang_key(lang)] = {{"name", t.name}, {"description", t.description}};
+    json def = {{"guid", kNullItemGuid}, {"name", kNullItemName}, {"base", "Weapon_T1_1H_SwordEpic_01"},
+                {"displayName", en.name}, {"description", en.description}, {"texts", texts},
+                {"perks", json::array({"none", "none", "none", "none", "none"})},
+                {"fields", {{"maxStackSize", 65535}}}};
+    if (g_api->side() == KILN_SIDE_CLIENT && !kiln.empty())
+        if (const std::string icon = kiln + "\\assets\\missing-mod-item.png"; path_exists(icon)) def["icon"] = icon;
+    std::string rep;
+    const KilnResult rc = nc_define(g_owner, KILN_CONTENT_ITEMS, def.dump(), false, "kiln (null item)", &rep);
+    uint8_t g[16];
+    guid_parse(kNullItemGuid, g);
+    std::lock_guard lock(store_mutex());
+    if (const DefPtr d = find_def(KILN_CONTENT_ITEMS, g); rc == KILN_OK && d && d->id == kNullItemId) {
+        d->internal = true;
+        g_unknown_id = d->id;
+    } else {
+        LOGW("new content: the null item (Missing mod item) was refused (%d): %s", rc, rep.c_str());
+    }
+}
+
 // Client worlds: registration at registry load, and answers for unknown ids. Everything here fails soft: without a
 // hook the definitions go in at the first Pre as before and a miss stays NULL (kiln.log says so).
 void early_boot() {
     const auto file = [](const char* n) { return path_exists(data_dir() + "\\content\\" + n); };
     g_early_test = file("early-test");
+    g_no_answers = file("no-unknown-items");
+    define_null_item();  // every side, before the side test below: the item reserves its id on a dedicated server too
     if (g_api->side() != KILN_SIDE_CLIENT && !g_early_test) return;
     if (g_early_test) {
         g_early_kind = KILN_WORLD_SERVER;
@@ -6110,33 +6175,11 @@ void early_boot() {
         if (g_itemupdate_hook) g_itemupdate_orig = g_itemupdate_hook.original<FourArgFn>();
     }
     // The item lookup is hooked on first need (itemfind_hooked), not here; the lab's early-test file hooks it at boot.
-    bool unknown = !file("no-unknown-items") && sym("content/ItemRegistryFind", &g_itemfind_fn);
+    bool unknown = !g_no_answers && g_unknown_id && sym("content/ItemRegistryFind", &g_itemfind_fn);
     if (unknown && g_early_test) {
         g_itemfind_tried = true;
         unknown = g_itemfind_hook.install(g_api, g_owner, g_itemfind_fn, reinterpret_cast<void*>(&hk_itemfind),
                                           "content/ItemRegistryFind");
-    }
-    if (unknown) {
-        // what a lookup of an unknown id answers. A sword: its record is complete for every reader (hand, armour slot, UI);
-        // inert (no perks); no stack is ever cut in the client's own simulation. Only a client world has it.
-        static const char kGuid[] = "c7d9a1e4-52b6-4f08-93ad-6e1f0b7c24d8";
-        const json def = {{"guid", kGuid}, {"name", "Kiln_Unknown_Item"}, {"base", "Weapon_T1_1H_SwordEpic_01"},
-                          {"displayName", "[Unknown item]"},
-                          {"description", "An item from a mod this game does not have. It is not lost: the server keeps it. Install the mod to see it."},
-                          {"perks", json::array({"none", "none", "none", "none", "none"})},
-                          {"fields", {{"maxStackSize", 65535}}}};
-        std::string rep;
-        const KilnResult rc = nc_define(g_owner, KILN_CONTENT_ITEMS, def.dump(), false, "kiln (unknown items)", &rep);
-        uint8_t g[16];
-        guid_parse(kGuid, g);
-        std::lock_guard lock(store_mutex());
-        if (const DefPtr d = find_def(KILN_CONTENT_ITEMS, g); rc == KILN_OK && d) {
-            d->internal = true;
-            g_unknown_id = d->id;
-        } else {
-            LOGW("new content: the unknown-item template was refused (%d): %s", rc, rep.c_str());
-            unknown = false;
-        }
     }
     LOGI("new content: client worlds: registration at registry load %s, unknown item ids %s", early ? "on" : "OFF (at the first Pre)",
          !unknown         ? "NOT answered (a miss stays NULL)"

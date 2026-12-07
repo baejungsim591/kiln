@@ -19,6 +19,9 @@
 //  - the server world registers between the client registration's session snapshot and its claims: its claim stays
 //  - the worlds resolve a reference differently (a bare GUID only a client-world item uses): the server world's clone
 //    is only ever the server world's to write
+//  - the null item ("Missing mod item", Kiln_Unknown_Item): it goes into the server world's registry and the client world's
+//    (a dedicated server only reserves its id), and into no name map, item list or selector: its name, GUID and 0x id resolve
+//    to nothing, and a definition whose base is it is refused
 // With KITBASH_TSAN (lateref_test.sh's second build, ThreadSanitizer): a reader thread copies the server world's clone while the client
 // world's retry runs, as the GameServer thread reads its items while the main thread steps the client world.
 // Each case runs in a child process: definitions and clones live as long as the process, as in the game.
@@ -220,12 +223,18 @@ std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
+// the game's order (game.cpp): the first three groups little-endian, so an id is the real FNV-1a of the real GUID bytes
 bool guid_parse(const std::string& s, uint8_t out[16]) {
-    std::string hex;
-    for (char c : s)
-        if (c != '-') hex += c;
-    if (hex.size() != 32) return false;
-    for (int i = 0; i < 16; ++i) out[i] = static_cast<uint8_t>(std::strtoul(hex.substr(i * 2, 2).c_str(), nullptr, 16));
+    unsigned d1, d2, d3, b[8];
+    if (s.size() != 36 || std::sscanf(s.c_str(), "%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x", &d1, &d2, &d3, &b[0], &b[1], &b[2], &b[3],
+                                      &b[4], &b[5], &b[6], &b[7]) != 11)
+        return false;
+    const uint32_t v1 = d1;
+    const uint16_t v2 = static_cast<uint16_t>(d2), v3 = static_cast<uint16_t>(d3);
+    std::memcpy(out, &v1, 4);
+    std::memcpy(out + 4, &v2, 2);
+    std::memcpy(out + 6, &v3, 2);
+    for (int i = 0; i < 8; ++i) out[8 + i] = static_cast<uint8_t>(b[i]);
     return true;
 }
 std::string guid_text(const uint8_t*) { return "00000000-0000-0000-0000-000000000000"; }
@@ -303,8 +312,22 @@ bool self_relative_fields(const char*, std::vector<uint32_t>* out, std::string*)
     out->clear();
     return true;
 }
-bool encode(const Field&, const KilnContentValue&, uint8_t*, std::string*) { return false; }
-const Field* Schema::find(const std::string&) const { return nullptr; }
+// the one scalar field the null item's definition sets (fields.maxStackSize)
+const Field kStackField = [] {
+    Field f;
+    f.path = "maxStackSize";
+    f.offset = 0x180;
+    f.bytes = 4;
+    f.vt = KILN_CV_INT;
+    return f;
+}();
+bool encode(const Field& f, const KilnContentValue& v, uint8_t* out, std::string*) {
+    if (f.bytes != 4) return false;
+    const int32_t x = static_cast<int32_t>(v.i);
+    std::memcpy(out, &x, 4);
+    return true;
+}
+const Field* Schema::find(const std::string& p) const { return p == "maxStackSize" ? &kStackField : nullptr; }
 const Entry* Registry::lookup(const std::string&) const { return nullptr; }
 Registry& reg(uint32_t) {
     static Registry r;
@@ -845,6 +868,53 @@ int run_tsan() {
 }
 #endif
 
+// The null item in a hosted game's two worlds: in both registries, in no name map or item list, and no selector reaches it.
+void case_null_item_worlds() {
+    boot();
+    worlds(true, false);
+    const uintptr_t sword_s = fake::make_item(0x5A0D0001, 0x5C, "Weapon_T1_1H_SwordEpic_01"), sword_c = fake::make_item(0x5A0D0001, 0x5C, "Weapon_T1_1H_SwordEpic_01");
+    fake::server_reg.put(0x5A0D0001, sword_s);
+    fake::client_reg.put(0x5A0D0001, sword_c);
+    kc::define_null_item();
+    check(kc::g_unknown_id == kc::kNullItemId, "the null item is defined (internal)");
+    check(define(), "a mod's item is defined too");
+    kc::sync_world(KILN_WORLD_SERVER, fake::server_world);
+    kc::sync_world(KILN_WORLD_CLIENT, fake::client_world);
+    const uintptr_t ns = fake::server_reg.get(kc::kNullItemId), nc = fake::client_reg.get(kc::kNullItemId);
+    check(ns && nc && ns != nc, "the null item is in the server world's registry and the client world's, a clone each");
+    check(fake::server_reg.get(item_id()) && fake::client_reg.get(item_id()), "the mod's item is in both, as always");
+    for (uint32_t kind : {KILN_WORLD_SERVER, KILN_WORLD_CLIENT}) {
+        kc::WorldState& ws = kc::g_ws[kind];
+        kc::build_names(ws);
+        check(ws.names.count("kiln_unknown_item") == 0 && ws.names.count("test_sword") == 1 && ws.names.count("weapon_t1_1h_swordepic_01") == 1,
+              std::string("the ") + kc::wname(kind) + " world's name map has the game's item and the mod's, not the null item");
+        const std::vector<uintptr_t>& all = kc::world_items(ws);
+        const uintptr_t mine = kind == KILN_WORLD_SERVER ? ns : nc;
+        check(std::find(all.begin(), all.end(), mine) == all.end() && std::find(all.begin(), all.end(), kind == KILN_WORLD_SERVER ? fake::server_reg.get(item_id()) : fake::client_reg.get(item_id())) != all.end(),
+              std::string("the ") + kc::wname(kind) + " world's item list has the mod's item, not the null item");
+        kc::NameRec r{};
+        check(!kc::resolve_item(ws, "Kiln_Unknown_Item", &r) && !kc::resolve_item(ws, "kiln_unknown_item", &r),
+              std::string("the ") + kc::wname(kind) + " world: the null item's name resolves to nothing");
+        check(!kc::resolve_item(ws, kc::kNullItemGuid, &r), std::string("the ") + kc::wname(kind) + " world: its GUID resolves to nothing");
+        check(!kc::resolve_item(ws, "0x851ddceb", &r) && !kc::resolve_item(ws, "0X851DDCEB", &r), std::string("the ") + kc::wname(kind) + " world: its 0x id resolves to nothing");
+        check(kc::resolve_item(ws, "Test_Sword", &r) && r.id == item_id() && kc::resolve_item(ws, "Weapon_T1_1H_SwordEpic_01", &r) && r.id == 0x5A0D0001,
+              std::string("the ") + kc::wname(kind) + " world: other items still resolve");
+    }
+    // a definition whose base is the null item: refused ("not found"), not registered
+    std::string rep;
+    const std::string based = R"({"guid":"11111111-2222-4333-8444-555555555555","name":"Based_On_Null","base":"Kiln_Unknown_Item"})";
+    check(kc::nc_define(7, KILN_CONTENT_ITEMS, based, false, "test", &rep) == KILN_OK, "a definition based on the null item's name is accepted as a definition");
+    kc::sync_world(KILN_WORLD_SERVER, fake::server_world);
+    kc::sync_world(KILN_WORLD_CLIENT, fake::client_world);
+    uint8_t g[16];
+    kc::guid_parse("11111111-2222-4333-8444-555555555555", g);
+    check(fake::server_reg.get(kc::fnv1a(g, 16)) == 0 && fake::client_reg.get(kc::fnv1a(g, 16)) == 0,
+          "...but it is registered in no world: the null item cannot be a base");
+    check(fake::logged("Based_On_Null") >= 1 && fake::logged("base item Kiln_Unknown_Item not found") >= 1, "kiln.log says the base was not found");
+    // the null item never reaches a managed list: not in the definitions Kiln.Content reads
+    check(kc::nc_definitions_json().find(kc::kNullItemGuid) == std::string::npos, "the definitions the managed side reads do not have the null item");
+}
+
 }  // namespace
 
 int main() {
@@ -866,6 +936,7 @@ int main() {
         {"a copy's root base for the game's shown-item swap", &case_shown_root},
         {"the shown-item root follows a rolled-back clone", &case_shown_root_rollback},
         {"a refused clone cannot change a foreign item's shown identity", &case_shown_root_collision},
+        {"the null item in both worlds, in no list", &case_null_item_worlds},
     };
     std::string failed;
     for (const auto& [name, fn] : cases) {

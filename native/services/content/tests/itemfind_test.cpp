@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// kiln.content: Kiln's hook on the game's item lookup (ItemRegistryFind, the "[Unknown item]" placeholder) goes in only
+// kiln.content: Kiln's hook on the game's item lookup (ItemRegistryFind, the "Missing mod item" placeholder) goes in only
 // when it is needed (GitHub issue 39), on the host: newcontent.cpp's own early_boot, unknown_enable and hk_itemfind over
 // a fake kiln.hooks table and a fake lookup whose entry jumps to the hook once it is "installed".
 //  - boot: the lookup is not hooked (the placeholder is defined); the lab's early-test file hooks it at boot
@@ -13,7 +13,9 @@
 //  - a join whose client world already steps (early registration off): the checked installer
 //  - the handler entered while install() has not returned yet (a job thread on the fresh detour): it answers through the
 //    chain and never through an unset pointer
-//  - <kiln>/data/content/no-unknown-items: never hooked
+//  - <kiln>/data/content/no-unknown-items: never hooked, and the null item ("Missing mod item") is still defined
+//  - the null item is the first definition on every side (a dedicated server too), with Kiln's texts in every language its
+//    locale files have and, on a client with the file, Kiln's icon; its id is FNV-1a of its GUID (kNullItemId)
 // Each case runs in a child process: the hook and the definitions live as long as the process, as in the game.
 #include <windows.h>
 #include <sys/wait.h>
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -63,6 +66,7 @@ KilnHandle placer = 0;           // the checked placer's mid link on the lookup
 bool placer_revoked = false;
 std::vector<std::string> lines;     // kiln.log
 KilnHandle next_handle = 1;
+std::string kiln_root;              // the fake <game>/kiln folder (the repository's runtime/: locales/ and assets/); empty: the host gives none
 
 constexpr uint32_t kKnown = 0x11112222;  // an item of the registry
 uint8_t known_item[64];
@@ -154,9 +158,17 @@ KilnResult KILN_CALL session(KilnSessionInfo* s) {
     return KILN_OK;
 }
 
+KilnResult KILN_CALL path(int kind, char* out, size_t cap, size_t* n) {
+    if (kind != KILN_PATH_KILN || kiln_root.empty() || kiln_root.size() >= cap) return KILN_ERR_NOT_FOUND;
+    std::memcpy(out, kiln_root.data(), kiln_root.size());
+    *n = kiln_root.size();
+    return KILN_OK;
+}
+
 KilnApi api = [] {
     KilnApi a{};
     a.size = sizeof a;
+    a.path = &path;
     a.service = &service;
     a.symbol = &symbol;
     a.constant = &constant;
@@ -202,12 +214,18 @@ std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
+// the game's order (game.cpp): the first three groups little-endian, so an id is the real FNV-1a of the real GUID bytes
 bool guid_parse(const std::string& s, uint8_t out[16]) {
-    std::string hex;
-    for (char c : s)
-        if (c != '-') hex += c;
-    if (hex.size() != 32) return false;
-    for (int i = 0; i < 16; ++i) out[i] = static_cast<uint8_t>(std::strtoul(hex.substr(i * 2, 2).c_str(), nullptr, 16));
+    unsigned d1, d2, d3, b[8];
+    if (s.size() != 36 || std::sscanf(s.c_str(), "%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x", &d1, &d2, &d3, &b[0], &b[1], &b[2], &b[3],
+                                      &b[4], &b[5], &b[6], &b[7]) != 11)
+        return false;
+    const uint32_t v1 = d1;
+    const uint16_t v2 = static_cast<uint16_t>(d2), v3 = static_cast<uint16_t>(d3);
+    std::memcpy(out, &v1, 4);
+    std::memcpy(out + 4, &v2, 2);
+    std::memcpy(out + 6, &v3, 2);
+    for (int i = 0; i < 8; ++i) out[8 + i] = static_cast<uint8_t>(b[i]);
     return true;
 }
 std::string guid_text(const uint8_t*) { return "00000000-0000-0000-0000-000000000000"; }
@@ -227,8 +245,14 @@ PhaseTimer::~PhaseTimer() {}
 std::string owner_label(KilnOwner o) { return o == 1 ? "kiln" : "mod test-items"; }
 std::string data_dir() { return "D:\\kiln\\data"; }
 bool path_exists(const std::string& p) {
-    return (fake::early_test && p == "D:\\kiln\\data\\content\\early-test") ||
-           (fake::no_unknown && p == "D:\\kiln\\data\\content\\no-unknown-items");
+    if ((fake::early_test && p == "D:\\kiln\\data\\content\\early-test") ||
+        (fake::no_unknown && p == "D:\\kiln\\data\\content\\no-unknown-items"))
+        return true;
+    if (fake::kiln_root.empty() || p.rfind(fake::kiln_root, 0) != 0) return false;  // a file of the fake <game>/kiln folder
+    std::string host = p;
+    for (char& c : host)
+        if (c == '\\') c = '/';
+    return std::filesystem::exists(host);
 }
 const std::string& current_pack_dir() {
     static const std::string none;
@@ -321,6 +345,13 @@ uint32_t id_of(uintptr_t item) {
     uint32_t id = 0;
     if (item) std::memcpy(&id, reinterpret_cast<const void*>(item + kc::L.i_id), 4);
     return id;
+}
+
+// The null item's definition (every side). The fake <game>/kiln folder is the repository's runtime/: locales/ and assets/.
+kc::DefPtr null_def() {
+    uint8_t g[16];
+    kc::guid_parse(kc::kNullItemGuid, g);
+    return kc::find_def(KILN_CONTENT_ITEMS, g);
 }
 
 void case_boot() {
@@ -447,11 +478,62 @@ void case_opt_out() {
     registry_loaded(fake::kReg, 1);
     check(!fake::has(fake::installs, kFind), "no-unknown-items: a join is not hooked either");
     check(fake::entry(0x0badf00d, fake::kReg) == 0, "no-unknown-items: an unknown id stays NULL");
+    check(null_def() && null_def()->internal && kc::g_unknown_id == kc::kNullItemId,
+          "no-unknown-items: the null item is still defined (it only reserves its id: no answers)");
+}
+
+void case_null_item_server() {
+    fake::client = false;  // a dedicated server
+    boot();
+    uint8_t g[16];
+    check(kc::guid_parse(kc::kNullItemGuid, g) && kc::fnv1a(g, 16) == kc::kNullItemId && kc::kNullItemId == 0x851DDCEB,
+          "the null item's id is FNV-1a of its GUID's 16 bytes in the game's order (0x851ddceb)");
+    const kc::DefPtr d = null_def();
+    check(d && d->internal && d->id == kc::kNullItemId && kc::g_unknown_id == kc::kNullItemId,
+          "a dedicated server: the null item is defined at boot, internal, with its id");
+    check(d && d->name == kc::kNullItemName && d->base == "Weapon_T1_1H_SwordEpic_01" && d->owner == kc::g_owner,
+          "the null item: debug name Kiln_Unknown_Item, on a sword's record, Kiln's own");
+    check(d && d->texts[0]["*"] == "Missing mod item" && d->texts[0]["en"] == "Missing mod item" &&
+              d->texts[0]["de"] == "Fehlender Mod-Gegenstand" && d->texts[0]["ja"] == "見つからないモッドアイテム" &&
+              d->texts[0]["zh-cn"] == "缺失的模组物品" && d->texts[0]["zh"] == "缺失的模组物品" && d->texts[0]["pt"] == "Item de mod ausente",
+          "the name is in every language Kiln's locale files have (and the primary subtags)");
+    check(d && d->texts[2]["fr"].find("serveur") != std::string::npos && d->texts[2]["*"].find("server keeps the real item") != std::string::npos,
+          "the description is there too, in French and in English");
+    check(d && d->icon_file.empty(), "a server draws no icon: the definition has none");
+    check(!fake::has(fake::installs, kFind) && !kc::g_itemfind_hook, "a dedicated server hooks nothing (no client world, nothing to answer)");
+    check(kc::mod_items() == 0, "the null item is no mod item (the lookup's need is decided by mods' items alone)");
+}
+
+void case_null_item_client() {
+    fake::client = true;
+    boot();
+    const kc::DefPtr d = null_def();
+    check(d && d->internal && d->icon_file == fake::kiln_root + "\\assets\\missing-mod-item.png",
+          "a client with Kiln's icon file: the definition names it (an absolute path)");
+}
+
+void case_null_item_no_files() {
+    fake::client = true;
+    fake::kiln_root.clear();  // the host gives no <game>/kiln folder: English from the compiled-in table, no icon
+    boot();
+    const kc::DefPtr d = null_def();
+    check(d && d->internal && d->icon_file.empty() && d->texts[0]["*"] == "Missing mod item" && d->texts[0]["en"] == "Missing mod item" &&
+              d->texts[0].count("de") == 0,
+          "without locale files: still defined, in English, without an icon");
+}
+
+void case_null_item_no_icon_file() {
+    fake::client = true;
+    fake::kiln_root = fake::kiln_root + "/locales";  // a kiln folder without assets/ (the locales folder stands in for one)
+    boot();
+    const kc::DefPtr d = null_def();
+    check(d && d->internal && d->icon_file.empty(), "a client whose kiln folder has no icon file: no icon (the sword's own shows)");
 }
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1) fake::kiln_root = argv[1];  // the repository's runtime/ folder: <game>/kiln's locales/ and assets/
     const std::pair<const char*, void (*)()> cases[] = {
         {"boot", &case_boot},
         {"join", &case_join},
@@ -462,6 +544,10 @@ int main() {
         {"handler entered during install", &case_enter_during_install},
         {"early-test", &case_early_test},
         {"no-unknown-items", &case_opt_out},
+        {"the null item on a dedicated server", &case_null_item_server},
+        {"the null item on a client", &case_null_item_client},
+        {"the null item without locale files", &case_null_item_no_files},
+        {"the null item without its icon file", &case_null_item_no_icon_file},
     };
     std::string failed;
     for (const auto& [name, fn] : cases) {
