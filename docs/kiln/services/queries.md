@@ -437,14 +437,14 @@ while `queries.crops` is off throws `KilnUnavailableException`.
 **Server world only.** The growth data lives in the server world: a dedicated server, or the world of a game that hosts.
 A game joined to a server has none of its own, so `queries.crops` is off there (`WrongSide`), `Crops.Of`, `IsPlanted` and
 `All` throw `KilnUnavailableException` naming it, and a mod guards with `Capabilities.Is(Crops.Capability)`. The row is also
-off when the build's type table does not have the four fields named in the table below (`SymbolMissing`), or kiln.world is
-older than 0.2.0-dev.32.9 (it reads no template values).
+off when the build's type table lacks one of the required names in the table below (`SymbolMissing`; the two back-link
+fields are optional), or kiln.world is older than 0.2.0-dev.32.9 (it reads no template values).
 
 | Needs | From |
 |---|---|
 | `DynamicUpgrade.entityId`, `DynamicUpgrade.spawnedLevel` | `kiln.types`; both required |
 | `DespawnLink.parentEntityId`, `OwnerRelationship.ownerEntityId` | `kiln.types`; each optional: without one, the other links and the roots' own names still decide |
-| the template component `Growth` | `kiln.world`'s template reads: tells a crop's root from the flame altar's |
+| the template component `Growth` | the type in `kiln.types` (required: kiln.world reads a template component only by a type it has) and `kiln.world`'s template reads: tells a crop's root from the flame altar's |
 | template names, `DisplayName`s; the order of the stages | `kiln.spawn`; `kiln.assets` (optional: without them the names are made from the ids and `StageIndex` is -1) |
 
 `Harvesting.TargetOf(...).Planted` uses the same answer. Given the crop it resolves to the crop's stage and is `true`; given the
@@ -469,7 +469,7 @@ No surface normal, no cell coordinate, no entity. The position lies a hair befor
 | `queries.ground`, `queries.line_of_sight` | built on the ray; off with it |
 | `queries.overlap_origins` | entity origins, from `kiln.world` |
 | `queries.doors` | `Doors.State` and `SeeDoors` (since 0.2.0-dev.32.12): needs `kiln.world`, `world.entities`, `world.find`, and `ServerToggleState.state` in `kiln.types`; not the ray |
-| `queries.crops` | `Crops` and `CropStageEvent`: needs `kiln.world` (with template reads), `world.entities`, `world.find`, and `DynamicUpgrade.entityId` and `spawnedLevel` in `kiln.types`; off on a game joined to a server; not the ray |
+| `queries.crops` | `Crops` and `CropStageEvent`: needs `kiln.world` (with template reads), `world.entities`, `world.find`, and `DynamicUpgrade.entityId`, `spawnedLevel` and `Growth` in `kiln.types`; off on a game joined to a server; not the ray |
 | `queries.water` | the water questions (since 0.2.0-dev.32.14): the game's in-water test and the server's update resolved on this build (a sigdb feature); off for the process if a read faults |
 | `queries.water_write` | the water writes (since 0.2.0-dev.32.17): the game's Add, Remove, ClearBox, area test and the server's update resolved on this build (a sigdb feature); off for the process after a fault or an answer Kiln does not know |
 

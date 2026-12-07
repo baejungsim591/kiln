@@ -8,9 +8,10 @@ using System.Globalization;
 namespace Kiln;
 
 /// <summary>Where the crop parts are on this build, found by name in the game's type table (kiln.types). The growth root's
-/// stage (<c>DynamicUpgrade.entityId</c>) and level (<c>spawnedLevel</c>) are required; a stage's links back
-/// (<c>DespawnLink.parentEntityId</c>, <c>OwnerRelationship.ownerEntityId</c>) are each optional: without one the roots'
-/// own stage names (the per-step index) still tell a stage.</summary>
+/// stage (<c>DynamicUpgrade.entityId</c>) and level (<c>spawnedLevel</c>) are required, and so is the type <c>Growth</c>
+/// (kiln.world reads a template component only by a type kiln.types has: without it no root would ever read as a crop);
+/// a stage's links back (<c>DespawnLink.parentEntityId</c>, <c>OwnerRelationship.ownerEntityId</c>) are each optional:
+/// without one the roots' own stage names (the per-step index) still tell a stage.</summary>
 /// <param name="Stage">Offset of <c>DynamicUpgrade.entityId</c> (four bytes).</param>
 /// <param name="Level">Offset of <c>DynamicUpgrade.spawnedLevel</c>.</param>
 /// <param name="LevelSize">Its size in bytes (1, 2 or 4).</param>
@@ -24,38 +25,32 @@ internal static class CropLayouts
     internal const string UpgradeComponent = "DynamicUpgrade", DespawnComponent = "DespawnLink", OwnerComponent = "OwnerRelationship",
         GrowthComponent = "Growth";
 
-    private static CropLayout? _layout;
-    private static string? _why;
-    private static ulong _triedAt = ulong.MaxValue;
-    private static int _triedIn = -1;
+    // one look-up, swapped whole: the row's check (a subscription to CropStageEvent, on the subscribing thread) and the tick
+    // thread's reads may both ask, and neither may see a look-up half made (a miss with no reason, a step marked as tried
+    // with no layout yet)
+    private sealed record Tried(CropLayout? Layout, string? Why, ulong Step, int Generation);
+    private static Tried? _tried;
 
     /// <summary>The layout of this build, or null (<see cref="Why"/> says why). Found once; a miss is asked again in a later
-    /// step (kiln.types may come late in a test kit, never in a game).</summary>
+    /// step (kiln.types may come late in a test kit, never in a game). Any thread.</summary>
     internal static CropLayout? Layout
     {
         get
         {
             var (step, generation) = (ServiceTick.Step, ServiceTick.Generation);
-            if (_triedIn != generation) _layout = null;
-            if (_layout is { } known) return known;
-            if (_triedAt == step && _triedIn == generation) return null;
-            (_triedAt, _triedIn) = (step, generation);
-            (_layout, _why) = Resolve();
-            return _layout;
+            if (Volatile.Read(ref _tried) is { } tried && tried.Generation == generation && (tried.Layout is not null || tried.Step == step))
+                return tried.Layout;
+            var (layout, why) = Resolve();
+            Volatile.Write(ref _tried, new Tried(layout, why, step, generation));
+            return layout;
         }
     }
 
     /// <summary>Why <see cref="Layout"/> is null.</summary>
-    internal static string Why => _why ?? "the crop layout was not looked up yet";
+    internal static string Why => Volatile.Read(ref _tried)?.Why ?? "the crop layout was not looked up yet";
 
     /// <summary>Forgets the layout (tests).</summary>
-    internal static void Reset()
-    {
-        _layout = null;
-        _why = null;
-        _triedAt = ulong.MaxValue;
-        _triedIn = -1;
-    }
+    internal static void Reset() => Volatile.Write(ref _tried, null);
 
     private static (CropLayout?, string?) Resolve()
     {
@@ -66,6 +61,10 @@ internal static class CropLayouts
         if (upgrade.Field("spawnedLevel") is not { } level || level.Type.Resolved.Size is not (1 or 2 or 4) || level.Offset < 0 ||
             level.Offset + level.Type.Resolved.Size > upgrade.Size)
             return (null, "kiln.types has no keen::ecs::DynamicUpgrade.spawnedLevel (one, two or four bytes) on this build");
+        // the template component that makes a root a crop: kiln.world sizes a template read by kiln.types, so without the type
+        // every root would read as "no Growth" and every planted crop as None, a wrong answer rather than an off row
+        if (GameTypes.Find("keen::ecs::" + GrowthComponent) is not { Size: > 0 })
+            return (null, "kiln.types has no keen::ecs::Growth on this build: a crop's root cannot be told from the flame altar's");
         return (new CropLayout(stage.Offset, level.Offset, level.Type.Resolved.Size, upgrade.Size,
             Link("DespawnLink", "parentEntityId"), Link("OwnerRelationship", "ownerEntityId")), null);
     }

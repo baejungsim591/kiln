@@ -58,6 +58,7 @@ public sealed unsafe class CropNativeTests : IDisposable
         Upgrade(levelAt: 8, levelType: _u32);
         Type("keen::ecs::DespawnLink", GameTypeKind.Struct, 12, fields: [("parentEntityId", _u32, 4), ("despawnOnDeath", _u8, 8)]);
         Type("keen::ecs::OwnerRelationship", GameTypeKind.Struct, 4, fields: [("ownerEntityId", _u32, 0)]);
+        Type("keen::ecs::Growth", GameTypeKind.Struct, 24);
         var types = Alloc(sizeof(TypesNative.Table));
         Bind<TypesNative.Table>(types, "TypeCount", new CountFn(() => (uint)_types.Count));
         Bind<TypesNative.Table>(types, "TypeByName", new NameFn(n => _types.FirstOrDefault(t => t.Value.Name == n.ToString()).Key));
@@ -227,6 +228,18 @@ public sealed unsafe class CropNativeTests : IDisposable
         Drop("keen::ecs::DynamicUpgrade");
         Assert.Null(CropLayouts.Layout);
         Assert.Contains("DynamicUpgrade", CropLayouts.Why);
+    }
+
+    [Fact]
+    public void Without_the_Growth_type_there_is_no_layout_rather_than_every_crop_read_as_wild()
+    {
+        // kiln.world reads a template component only by a type kiln.types has: with no Growth type no root would be a crop
+        Drop("keen::ecs::Growth");
+        Assert.Null(CropLayouts.Layout);
+        Assert.Contains("Growth", CropLayouts.Why);
+        var off = _world.Unavailable();
+        Assert.NotNull(off);
+        Assert.Contains(off.Value.Reason, new[] { CapabilityReason.SymbolMissing, CapabilityReason.ServiceMissing, CapabilityReason.ServiceOlder });
     }
 
     [Fact]
