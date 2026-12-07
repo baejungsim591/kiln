@@ -101,4 +101,19 @@ test.describe("Admin > Spawn: level, health and damage", () => {
     await expect(page.getByText("Spawned 1 × Creature A")).toBeVisible(LOAD);
     await expect(page.getByText(/too old to set a level, health or damage/)).toBeVisible(LOAD);
   });
+
+  test("health and damage 1 (the game's own) on a server too old for them: no warning, nothing was lost", async ({ page }) => {
+    await kapServer(page, (world) => {
+      (world as unknown as { op_spawn: (req: Record<string, unknown>) => unknown }).op_spawn = () => ({ spawned: 1, failed: 0, reason: null });
+    });
+    await page.goto(HARNESS("spawn"));
+    await pickCreatureA(page);
+    await field(page, "Health").fill("1");
+    await field(page, "Health").blur();
+    await field(page, "Damage").fill("1");
+    await field(page, "Damage").blur();
+    await page.getByRole("button", { name: "Spawn", exact: true }).click();
+    await expect(page.getByText("Spawned 1 × Creature A")).toBeVisible(LOAD);
+    await expect(page.getByText(/too old to set a level, health or damage/)).toHaveCount(0);
+  });
 });

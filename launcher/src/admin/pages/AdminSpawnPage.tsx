@@ -97,11 +97,13 @@ function SpawnPage() {
     if (bad) return toastError({ message: bad });
     // only what is set: the op's plain spawn is the same without them
     const strength = Object.fromEntries(Object.entries(fx).filter(([, v]) => v != null)) as Record<string, number>;
+    // health and damage 1 are the game's own: a server that ignores them changed nothing
+    const asked = fx.level != null || (fx.health != null && fx.health !== 1) || (fx.damage != null && fx.damage !== 1);
     spawn.mutate({ guid: p.guid, count: n, x: pos.x, y: pos.y, z: pos.z, spread, ...strength }, {
       onSuccess: (r) => {
         toastOk(r.failed ? t("admin.spawn.spawnedFailed", { spawned: r.spawned, label: p.label, failed: r.failed }) : t("admin.spawn.spawned", { spawned: r.spawned, label: p.label }));
         // a Kiln.Admin from before the fields ignores them and does not answer them: say so, as the creatures came without
-        if (Object.keys(strength).length && !("level" in r)) toastError({ message: t("admin.spawn.strengthIgnored") });
+        if (asked && !("level" in r)) toastError({ message: t("admin.spawn.strengthIgnored") });
       },
       onError: (e) => toastError(e),
     });
