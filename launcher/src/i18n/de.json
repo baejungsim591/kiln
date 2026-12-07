@@ -6571,7 +6571,7 @@
     },
     "serverPack": {
       "title": "{name} {version} auf einem Server",
-      "lead": "Die Server-Mods der Version, ihre Server-Einstellungen und Spieleinstellungen kommen auf den Server, und das Modpack für Spieler wird daraus gebaut. Halte den Server vorher an.",
+      "lead": "Die Server-Mods der Version, ihre Server-Einstellungen und Spieleinstellungen kommen auf den Server, und das Modpack für Spieler wird daraus gebaut. Läuft der Server, wirst du gefragt, bevor er anhält; sobald das Paket drauf ist, startet er neu.",
       "go": "Auf den Server",
       "done": "{version} ist auf dem Server",
       "failed": "Das Server-Pack wurde nicht erstellt",

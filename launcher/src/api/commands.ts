@@ -2760,8 +2760,8 @@ export const serverDeploy = (serverId: ServerId, version: string) => call<TaskId
 export const serverSettingsGet = (serverId: ServerId) => call<ServerSettings>("server_settings_get", { serverId });
 export const serverSettingsSet = (serverId: ServerId, values: Json) => call<ServerSettings>("server_settings_set", { serverId, values });
 export const serverMods = (serverId: ServerId) => call<ServerMod[]>("server_mods", { serverId });
-/** Task result: ServerMod[]. */
-/** Makes `mods` the server's whole set of launcher mods: the others go into the backups (0.2.0-dev.32.25), asks first. */
+/** Makes `mods` the server's whole set of launcher mods: the others go into the backups (0.2.0-dev.32.25), asks first.
+ *  Task result: kiln_manage::server::manage::ExactResult ({backup, removed, kept, notes, mods: ServerMod[], ...}). */
 export const serverModsSync = (serverId: ServerId, mods: LibraryRef[], answers?: ServerExactOptions) => call<TaskId>("server_mods_sync", { serverId, mods, answers: answers ?? null });
 /** A drop on the server's Mods page, step 1: imports the files and plans where each mod goes. Task result: ServerAddPlan. */
 export const serverModsPlan = (serverId: ServerId, paths: string[]) => call<TaskId>("server_mods_plan", { serverId, paths });

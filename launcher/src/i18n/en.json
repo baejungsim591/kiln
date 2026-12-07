@@ -7930,7 +7930,7 @@
     },
     "serverPack": {
       "title": "{name} {version} on a server",
-      "lead": "The version's server mods, its server settings and its game settings go onto the server, and the modpack players download is built from it. Stop the server first.",
+      "lead": "The version's server mods, its server settings and its game settings go onto the server, and the modpack players download is built from it. A running server stops for it once you say yes, and starts again when the pack is on.",
       "go": "Put on the server",
       "done": "{version} is on the server",
       "failed": "The server pack was not made",

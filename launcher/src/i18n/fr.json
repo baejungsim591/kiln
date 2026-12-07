@@ -6571,7 +6571,7 @@
     },
     "serverPack": {
       "title": "{name} {version} sur un serveur",
-      "lead": "Les mods serveur de la version, ses réglages serveur et de partie vont sur le serveur, et le modpack que téléchargent les joueurs est construit à partir de lui. Arrête d'abord le serveur.",
+      "lead": "Les mods serveur de la version, ses réglages serveur et de partie vont sur le serveur, et le modpack que téléchargent les joueurs est construit à partir de lui. Si le serveur tourne, on te demande avant de l'arrêter, et il redémarre une fois le pack installé.",
       "go": "Mettre sur le serveur",
       "done": "{version} est sur le serveur",
       "failed": "Le pack serveur n'a pas été créé",

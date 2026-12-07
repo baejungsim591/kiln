@@ -6571,7 +6571,7 @@
     },
     "serverPack": {
       "title": "{name} {version} en un servidor",
-      "lead": "Los mods de servidor de la versión, su configuración de servidor y sus ajustes de partida van al servidor, y desde ahí se construye el modpack que descargan los jugadores. Detén antes el servidor.",
+      "lead": "Los mods de servidor de la versión, su configuración de servidor y sus ajustes de partida van al servidor, y desde ahí se construye el modpack que descargan los jugadores. Si el servidor está en marcha, se te pregunta antes de detenerlo, y arranca de nuevo cuando el paquete esté puesto.",
       "go": "Poner en el servidor",
       "done": "{version} está en el servidor",
       "failed": "No se creó el pack de servidor",

@@ -6879,7 +6879,7 @@
     },
     "serverPack": {
       "title": "{name} {version} na serwerze",
-      "lead": "Mody serwerowe tej wersji, jej ustawienia serwera i gry trafiają na serwer, a z niego powstaje modpack pobierany przez graczy. Najpierw zatrzymaj serwer.",
+      "lead": "Mody serwerowe tej wersji, jej ustawienia serwera i gry trafiają na serwer, a z niego powstaje modpack pobierany przez graczy. Jeśli serwer działa, najpierw zapytamy o jego zatrzymanie; uruchomi się ponownie po instalacji paczki.",
       "go": "Umieść na serwerze",
       "done": "{version} jest na serwerze",
       "failed": "Paczka serwerowa nie powstała",
