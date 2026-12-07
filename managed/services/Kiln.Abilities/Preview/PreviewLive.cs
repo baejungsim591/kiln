@@ -110,29 +110,30 @@ internal sealed class LivePreviewData : IPreviewData
             var placed = GuidAt(d, t, "equipment.placedEntity");
             var perks = new List<Guid>();
             for (var i = 0; i < 5; i++) perks.Add(GuidAt(d, t, $"perkReferences[{i}]"));
-            int spawns = 0, impacts = 0, others = 0;
+            int spawns = 0, impacts = 0, others = 0, vary = 0;
             for (var i = 0; i < CountAt(d, t, "sequences"); i++)
             {
-                var (s, im, o) = SequenceEvents(GuidAt(d, t, $"sequences[{i}].sequence"), placed);
+                var (s, im, o, v) = SequenceEvents(GuidAt(d, t, $"sequences[{i}].sequence"), placed);
                 spawns += s;
                 impacts += im;
                 others += o;
+                vary += v;
             }
             return new PreviewItemData(id, placed, GuidAt(d, t, "equipment.program"), ConfigsAt(d, t, "impactValues"), perks, spawns, impacts)
             {
-                AmmoType = (int)U32(d, t, "ammunitionType"), OtherSpawns = others,
+                AmmoType = (int)U32(d, t, "ammunitionType"), OtherSpawns = others, SpawnsVary = vary,
             };
         });
     }
 
-    // SpawnEntityEvents of the item's own entity (no template of its own, or the placed entity), SpawnImpact events and
-    // SpawnEntityEvents of another template
-    private (int Spawns, int Impacts, int Others) SequenceEvents(Guid sequence, Guid placed)
+    // SpawnEntityEvents of the item's own entity (no template of its own, or the placed entity), SpawnImpact events,
+    // SpawnEntityEvents of another template, and the own entity's SpawnEntityEvents that do not spawn exactly one entity each time
+    private (int Spawns, int Impacts, int Others, int Vary) SequenceEvents(Guid sequence, Guid placed)
     {
-        if (sequence == Guid.Empty) return (0, 0, 0);
+        if (sequence == Guid.Empty) return (0, 0, 0, 0);
         if (!_sequences.TryGetValue((sequence, placed), out var counts))
         {
-            counts = [0, 0, 0];
+            counts = [0, 0, 0, 0];
             if (ReflectedResources.Get(sequence, "keen::actor::ActorSequenceResource") is { } r)
             {
                 var d = r.Bytes;
@@ -145,7 +146,9 @@ internal sealed class LivePreviewData : IPreviewData
                         if (name.EndsWith("::SpawnEntityEvent", StringComparison.Ordinal))
                         {
                             var g = GuidAt(d, t, e + ".templateReference");
-                            counts[g == Guid.Empty || g == placed ? 0 : 2]++;
+                            var own = g == Guid.Empty || g == placed;
+                            counts[own ? 0 : 2]++;
+                            if (own && !SpawnsOne(d, t, e)) counts[3]++;
                         }
                         else if (name.EndsWith("::SpawnImpact", StringComparison.Ordinal) && GuidAt(d, t, e + ".impact") != Guid.Empty)
                             counts[1]++;
@@ -153,7 +156,28 @@ internal sealed class LivePreviewData : IPreviewData
             }
             _sequences[(sequence, placed)] = counts;
         }
-        return (counts[0], counts[1], counts[2]);
+        return (counts[0], counts[1], counts[2], counts[3]);
+    }
+
+    // a SpawnEntityEvent that spawns exactly one entity whenever its time comes: a count of 1..1, a chance of 1, no skill or entity
+    // tag condition and no cap by the number of enemies (the event's fields on 26430253, 27054986 and 27094742). A field this build
+    // does not have: not known to be one
+    private static bool SpawnsOne(byte[] d, GameType t, string e)
+    {
+        try
+        {
+            if (U32(d, t, e + ".minSpawnCount") != 1 || U32(d, t, e + ".maxSpawnCount") != 1) return false;
+            if (Raw(d, t, e + ".chance") is not { Length: 4 } c || !(BitConverter.ToSingle(c) >= 1f)) return false;
+            if (GuidAt(d, t, e + ".requiredSkill") != Guid.Empty || GuidAt(d, t, e + ".forbiddenSkill") != Guid.Empty
+                || GuidAt(d, t, e + ".requiredEntityTag") != Guid.Empty) return false;
+            for (var k = 0; k < 4; k++)
+                if (GuidAt(d, t, $"{e}.forbiddenTags[{k}].tag") != Guid.Empty) return false;
+            return U32(d, t, e + ".maxSpawnByEnemyAmount") == 0;
+        }
+        catch (Exception x) when (x is ArgumentException or InvalidDataException)
+        {
+            return false;
+        }
     }
 
     public PreviewTemplate? Template(Guid guid)

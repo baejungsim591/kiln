@@ -18,6 +18,10 @@ internal sealed record PreviewItemData(uint Id, Guid PlacedEntity, Guid Program,
     /// <summary>The SpawnEntityEvents of its sequences that spawn a template other than its own entity.</summary>
     public int OtherSpawns { get; init; }
 
+    /// <summary>The SpawnEntityEvents of its own entity that do not spawn exactly one entity each time: a spawn count other than
+    /// 1..1, a chance under 1, a skill or entity tag condition, or a cap by the number of enemies.</summary>
+    public int SpawnsVary { get; init; }
+
     /// <summary>ItemInfo.ammunitionType (Invalid 0, Arrow 1, Spell 2, FishingBait 3): the cast builder takes the arrow
     /// duration attributes for 1 and the spell ones otherwise; -1: not read.</summary>
     public int AmmoType { get; init; } = -1;
@@ -261,6 +265,8 @@ internal static class SpellAnalysis
             hitsWhy = ZoneWhy(site, clearNs, lifeNs);
         else if (spawnsAgain)
             hitsWhy = "an entity of the spell can spawn the damage entity more than once";
+        else if (spell.SpawnsVary > 0)
+            hitsWhy = "how many times one cast spawns the spell's entity depends on its sequence's spawn count range, chance or skill and tag conditions";
         else if (spell.SpawnEvents != 1)
             hitsWhy = spell.SpawnEvents == 0 ? "the spell's sequences do not spawn its entity themselves" : $"one cast spawns the spell's entity {spell.SpawnEvents} times, each its own impact that lands at most one hit on a target; how many land on one target (at most {spell.SpawnEvents}) depends on where they land";
         else if (spell.OtherSpawns > 0 || spell.ImpactEvents > 0)

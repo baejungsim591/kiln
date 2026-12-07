@@ -612,6 +612,20 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void ASpawnThatIsNotExactlyOneMakesTheHitsPerCastAGap()
+    {
+        // a SpawnEntityEvent of the spell's entity with a count range, a chance under 1 or a skill or tag condition: how many entities
+        // one cast spawns is not one for sure (review-166-m2)
+        var d = Game();
+        d.Items[FireballItem] = d.Items[FireballItem] with { SpawnsVary = 1 };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("chance", r.HitsPerCast.Why);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
     public void AProcOfTheWornGearMakesTheExpectedDamageAGap()
     {
         var d = Game();
