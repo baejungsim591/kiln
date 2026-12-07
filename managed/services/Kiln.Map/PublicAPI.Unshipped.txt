@@ -1,1 +1,3 @@
 #nullable enable
+Kiln.MapActionRequest.SteamId.get -> ulong
+Kiln.MapActionRequest.SteamId.init -> void
