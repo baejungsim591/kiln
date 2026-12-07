@@ -112,7 +112,7 @@
 
 // ---- kiln_light: a root entry with no child. One point light. ---------------------------------------------------------
 #define KL_VERSION          0   // u32 KILN_VFX_ABI
-#define KL_FLAGS            4   // u32 written to PointLightData.flags. 0 today (bit 0 is unnamed in the game)
+#define KL_FLAGS            4   // u32 written to PointLightData.flags. 0 today (bit 0 = shadowed, bit 1 = spot)
 #define KL_LIFETIME         8   // f32 seconds. 0 = until the instance stops
 #define KL_FADE_IN         12   // f32 seconds
 #define KL_FADE_OUT        16   // f32 seconds, at the end of the lifetime or after the instance stops
