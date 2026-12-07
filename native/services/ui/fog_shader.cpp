@@ -251,11 +251,13 @@ void told_refused(const Entry& e, VkResult why) {
     add_off(e.key);
 }
 
-// The pipelines of one create call, made (again) with the game's own module where the patched one was; a pipeline an earlier
-// call made is destroyed first. False: it could not be done (nothing was changed, `result` is not set).
+// The pipelines of one create call, made (again) with the game's own module where the patched one was. `made`: an earlier
+// call with these infos filled `pipelines` (a failed create sets what it did not make to VK_NULL_HANDLE), and what it made is
+// destroyed first; otherwise `pipelines` is the game's uninitialised output and is never read. False: it could not be done
+// (nothing was changed, `result` is not set).
 bool remake_with_game_module(const FogReal& real, const Last& last, VkDevice device, VkPipelineCache cache, uint32_t count,
                              const VkComputePipelineCreateInfo* infos, const VkAllocationCallbacks* allocator, VkPipeline* pipelines,
-                             VkResult* result) {
+                             bool made, VkResult* result) {
     if (!real.gdpa) return false;
     const auto destroy_pipeline = reinterpret_cast<PFN_vkDestroyPipeline>(real.gdpa(device, "vkDestroyPipeline"));
     const auto destroy_module = reinterpret_cast<PFN_vkDestroyShaderModule>(real.gdpa(device, "vkDestroyShaderModule"));
@@ -275,7 +277,7 @@ bool remake_with_game_module(const FogReal& real, const Last& last, VkDevice dev
     for (VkComputePipelineCreateInfo& c : copy)
         if (c.stage.module == last.module) c.stage.module = own;
     for (uint32_t i = 0; i < count; ++i) {
-        if (pipelines[i] != VK_NULL_HANDLE) destroy_pipeline(device, pipelines[i], allocator);
+        if (made && pipelines[i] != VK_NULL_HANDLE) destroy_pipeline(device, pipelines[i], allocator);
         pipelines[i] = VK_NULL_HANDLE;
     }
     *result = real.create_compute_pipelines(device, cache, count, copy.data(), allocator, pipelines);
@@ -378,7 +380,7 @@ VkResult fog_create_compute_pipelines(const FogReal& real, VkDevice device, VkPi
         }
         if (say_it) say(KILN_LOG_WARN, "kiln/state/fog-patch.trying cannot be written: the game's own fog shader is used for this start");
         VkResult own = VK_SUCCESS;
-        if (remake_with_game_module(real, last, device, cache, count, infos, allocator, pipelines, &own)) return own;
+        if (remake_with_game_module(real, last, device, cache, count, infos, allocator, pipelines, false, &own)) return own;
         return real.create_compute_pipelines(device, cache, count, infos, allocator, pipelines);  // nothing better to do
     }
     const VkResult r = real.create_compute_pipelines(device, cache, count, infos, allocator, pipelines);
@@ -386,7 +388,7 @@ VkResult fog_create_compute_pipelines(const FogReal& real, VkDevice device, VkPi
     if (r >= VK_SUCCESS || r == VK_ERROR_DEVICE_LOST) return r;
     told_refused(*last.entry, r);
     VkResult own = r;
-    remake_with_game_module(real, last, device, cache, count, infos, allocator, pipelines, &own);
+    remake_with_game_module(real, last, device, cache, count, infos, allocator, pipelines, true, &own);
     return own;  // the game's own module's result, or the patched one's error when it could not be tried
 }
 

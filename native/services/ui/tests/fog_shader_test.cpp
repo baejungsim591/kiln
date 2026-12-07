@@ -297,6 +297,28 @@ void case_marker_not_writable() {
     EXPECT(D.modules.size() == 2 && D.modules[1].code == w);              // the module the pipeline is made from is the game's own
     EXPECT(D.pipelines.size() == 1 && D.pipelines[0].module == D.modules[1].handle && D.pipelines[0].module != patched_module);
     EXPECT(logged("fog-patch.trying cannot be written") == 1);
+    EXPECT(D.destroyed_pipelines.empty());
+    // the game's output array holds whatever was there before the call: nothing in it is Kiln's to destroy
+    const VkShaderModuleCreateInfo info = info_of(w);
+    VkShaderModule m = VK_NULL_HANDLE;
+    EXPECT(fog_create_shader_module(kReal, nullptr, &info, nullptr, &m) == VK_SUCCESS && m == D.modules[2].handle);
+    VkComputePipelineCreateInfo ci{};
+    ci.stage.module = m;
+    VkPipeline p = reinterpret_cast<VkPipeline>(static_cast<uintptr_t>(0xBAD0BAD0));
+    EXPECT(fog_create_compute_pipelines(kReal, nullptr, VK_NULL_HANDLE, 1, &ci, nullptr, &p) == VK_SUCCESS);
+    EXPECT(D.destroyed_pipelines.empty());
+    EXPECT(D.pipelines.size() == 2 && D.pipelines[1].module == D.modules[3].handle && D.modules[3].code == w);
+}
+
+// The game passes back what it was handed: an already-patched module is never patched again (fog_patch_test checks the
+// patcher's verdict; here the hooks hand the driver those bytes unchanged).
+void case_patched_input_not_repatched() {
+    start();
+    std::vector<uint32_t> once;
+    const auto w = fog_module();
+    EXPECT(fog::patch(w.data(), w.size(), &once, nullptr) == fog::Verdict::patched);
+    EXPECT(game_makes(once) == VK_SUCCESS && D.modules.size() == 1 && D.modules[0].code == once);
+    EXPECT(logged("was left as the game made it: the game reads flag bits 8-15") == 1);
 }
 
 void case_other_thread() {
@@ -376,7 +398,8 @@ int main(int argc, char** argv) {
     const Case cases[] = {{"switches", case_switches}, {"patched", case_patched}, {"no_site_is_logged_once", case_no_site_is_logged_once},
                           {"module_refused", case_module_refused}, {"device_lost", case_device_lost}, {"pipeline_refused", case_pipeline_refused},
                           {"off_list", case_off_list}, {"old_version_ignored", case_old_version_ignored}, {"crash_marker", case_crash_marker},
-                          {"marker_not_writable", case_marker_not_writable}, {"other_thread", case_other_thread},
+                          {"marker_not_writable", case_marker_not_writable}, {"patched_input_not_repatched", case_patched_input_not_repatched},
+                          {"other_thread", case_other_thread},
                           {"not_found_at_600", case_not_found_at_600}, {"off_costs_nothing", case_off_costs_nothing}};
     unsigned bad = 0;
     for (const Case& c : cases) bad += !run_case(c, work);
