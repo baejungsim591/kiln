@@ -58,6 +58,74 @@ pub struct RemoveOptions {
 /// What removing a mod that changes skill costs does (the ask's words; the launcher's own are in its locales).
 pub const SKILL_COSTS_WARNING: &str = "Players whose talent trees rely on this mod's cheaper skills will have their whole tree reset by the game when they next join.";
 
+/// (0.2.0-dev.32.26) What the player said yes to for a [`switch`]: switching off a mod that changes skill costs, switching
+/// on one that changes characters when players join (super::effects).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchOptions {
+    #[serde(default)]
+    pub skill_costs: bool,
+    #[serde(default)]
+    pub changes_characters: bool,
+}
+
+/// [`control::set_enabled`] with the Mods page's asks checked on the mod's files (the page's list may be older than
+/// them): switching off a Kiln mod that changes skill costs (the game resets the talent trees bought at its prices at
+/// the next join, as after a removal) or switching on one that changes characters when players join refuses with
+/// `consent_required` until `opts` says yes; the detail is [`remove`]'s and [`super::add::checked_with`]'s
+/// (`{byHand, skillCosts: [{id, name, where}], changesCharacters: [{id, name, what}]}`). A switch that changes nothing
+/// asks nothing.
+pub fn switch(instance: &ServerInstance, folder: &str, enabled: bool, opts: SwitchOptions) -> Result<()> {
+    if let Some(e) = switched(instance.local_dir()?, folder)
+        && e.enabled != enabled
+    {
+        let label = e.name.clone().unwrap_or_else(|| e.id.clone());
+        let costs = !enabled && !opts.skill_costs && !e.effects.skill_costs.is_empty();
+        let characters = if enabled && !opts.changes_characters { e.effects.changes_characters.clone() } else { None };
+        if costs {
+            return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {label} changes skill costs: {SKILL_COSTS_WARNING}"))
+                .with_detail(serde_json::json!({ "byHand": [], "changesCharacters": [],
+                    "skillCosts": [{ "id": e.id, "name": label, "where": e.effects.skill_costs }] })));
+        }
+        if let Some(what) = characters {
+            return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {label} changes characters when players join: {what}"))
+                .with_detail(serde_json::json!({ "byHand": [], "skillCosts": [],
+                    "changesCharacters": [{ "id": e.id, "name": label, "what": what }] })));
+        }
+    }
+    control::set_enabled(instance, folder, enabled)
+}
+
+/// The Kiln entry a switch of `folder` changes (a folder in kiln/mods, or a `.kiln` package on or off) and what it does
+/// to players' characters; None for other kinds and names set_enabled refuses or does not find.
+struct Switched {
+    id: String,
+    name: Option<String>,
+    enabled: bool,
+    effects: super::effects::ModEffects,
+}
+fn switched(server: &Path, folder: &str) -> Option<Switched> {
+    if !control::folder_ok(folder) && !control::hand_placed_ok(folder) {
+        return None;
+    }
+    let on = server.join("kiln/mods").join(folder);
+    if crate::mod_package::is_package(Path::new(folder)) {
+        let off = crate::engine_mods::server_disabled_root(ModKind::Kiln, server).join(folder);
+        let (path, enabled) = if control::package_file(&on) { (on, true) } else if control::package_file(&off) { (off, false) } else { return None };
+        let m = crate::mod_package::manifest(&path).ok();
+        let id = m.as_ref().map_or_else(|| folder.trim_end_matches(".kiln").to_string(), |m| m.id.clone());
+        let name = m.map(|m| m.name).filter(|n| !n.is_empty());
+        return Some(Switched { effects: super::effects::of(ModKind::Kiln, &id, &path), id, name, enabled });
+    }
+    if !on.is_dir() || std::fs::symlink_metadata(&on).is_ok_and(|m| m.file_type().is_symlink()) {
+        return None;
+    }
+    let m = crate::manifest::read_kiln(&on).ok();
+    let id = m.as_ref().map_or_else(|| folder.to_string(), |m| m.id.clone());
+    let name = m.map(|m| m.name).filter(|n| !n.is_empty());
+    Some(Switched { effects: super::effects::of(ModKind::Kiln, &id, &on), id, name, enabled: !on.join(DISABLED).exists() })
+}
+
 /// A mod the launcher took off the server, as its backup holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -654,7 +722,13 @@ pub fn remove(dirs: &DataDirs, instance: &ServerInstance, targets: &[ModTarget],
         let _ = std::fs::remove_dir_all(&dir);
     }
     if let Err(e) = r {
-        return Err(if kept_any { e.with_detail(serde_json::json!({ "backup": name })) } else { e });
+        if kept_any {
+            // what went into the backup before the stop (a mod, or the staged state that goes first) is Undo's to put
+            // back: its record says so
+            let _ = save_record(&dir, &record);
+            return Err(e.with_detail(serde_json::json!({ "backup": name })));
+        }
+        return Err(e);
     }
     if kept_any {
         out.backup = Some(name);
@@ -773,6 +847,7 @@ pub fn undo(dirs: &DataDirs, instance: &ServerInstance, name: &str, progress: &m
             let dst = server.join(&r);
             if std::fs::symlink_metadata(&src).is_err() { continue; }
             if std::fs::symlink_metadata(&dst).is_ok() {
+                out.notes.push(format!("{r} is on the server again, so the backup keeps the one it holds."));
                 left_state.push(r);
                 continue;
             }
@@ -785,7 +860,8 @@ pub fn undo(dirs: &DataDirs, instance: &ServerInstance, name: &str, progress: &m
     if let Some(c) = live {
         c.shutdown();
     }
-    let done = record.entries.is_empty() && record.staged.is_empty();
+    // Kiln's staged state that could not go back (a kept earlier version is a whole copy of the mod) keeps the backup too
+    let done = record.entries.is_empty() && record.staged.is_empty() && record.unit_state.is_empty();
     if done {
         let _ = std::fs::remove_dir_all(&dir);
     } else {

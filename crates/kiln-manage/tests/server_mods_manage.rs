@@ -9,7 +9,7 @@ use kiln_manage::manifest::ModKind;
 use kiln_manage::paths::DataDirs;
 use kiln_manage::profile::{self, ProfileMod};
 use kiln_manage::server::add::{self, AddAction, AddOptions};
-use kiln_manage::server::manage::{self, ModTarget, RemoveOptions};
+use kiln_manage::server::manage::{self, ModTarget, RemoveOptions, SwitchOptions};
 use kiln_manage::server::{control, instance::ServerInstance};
 use kiln_manage::task::NoProgress;
 use std::path::{Path, PathBuf};
@@ -341,6 +341,131 @@ mod packages {
         assert_eq!(rows.iter().filter(|m| m.id == "night-owl").count(), 1, "{rows:#?}");
         assert!(rows.iter().all(|m| !m.folder_conflict));
     }
+
+    /// free-airborne-architect as a `.kiln` (its content/skills.json inside, never extracted): listed with its skill
+    /// costs, and removing or switching it off asks first, on or off.
+    #[test]
+    fn a_kiln_package_that_changes_skill_costs_asks_before_it_comes_off_or_goes_out() {
+        let t = tmp("package-costs");
+        let dirs = DataDirs::at(t.0.join("data"));
+        let server = t.0.join("server");
+        let inst = instance(&server);
+        let path = server.join("kiln/mods/free-airborne-architect.kiln");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for (name, data) in [
+            ("kiln.mod.json", &br#"{ "id": "free-airborne-architect", "name": "Free Airborne Architect", "version": "1.0.0", "apiVersion": "0.2", "side": "server", "clients": "none" }"#[..]),
+            ("content/skills.json", &br#"{ "format": 1,
+  "skills": { "0x4475e8dd": { "costs": 0 } } }"#[..]),
+        ] {
+            z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+        let row = control::mods(&inst).unwrap().into_iter().find(|m| m.folder == "free-airborne-architect.kiln").unwrap();
+        assert_eq!(row.effects.skill_costs, ["content/skills.json"], "{row:#?}");
+
+        let e = manage::switch(&inst, "free-airborne-architect.kiln", false, SwitchOptions::default()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+        assert!(path.is_file(), "nothing changed before the yes");
+        manage::switch(&inst, "free-airborne-architect.kiln", false, SwitchOptions { skill_costs: true, ..Default::default() }).unwrap();
+        let off = server.join("kiln/disabled/kiln/free-airborne-architect.kiln");
+        assert!(off.is_file() && !path.exists());
+        // switched off, it still asks before it comes off
+        let e = manage::remove(&dirs, &inst, &[kiln("free-airborne-architect.kiln")], RemoveOptions { by_hand: true, skill_costs: false }, &mut NoProgress).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+        assert_eq!(e.detail.as_ref().unwrap()["skillCosts"][0]["where"], serde_json::json!(["content/skills.json"]));
+        assert!(off.is_file());
+    }
+}
+
+/// Switching a mod off is removing it for the game at the next join (owner's server, 12-06): the switch asks on the
+/// files themselves, so a page whose list is older than them still asks. Switching on a mod that changes characters
+/// when players join asks too; a switch the other way, or one that changes nothing, does not.
+#[test]
+fn the_switch_asks_on_the_files_before_a_mod_that_changes_skill_costs_goes_out_or_one_that_changes_characters_comes_on() {
+    let t = tmp("switch");
+    let server = t.0.join("server");
+    let inst = instance(&server);
+    let faa = server.join("kiln/mods/free-airborne-architect");
+    put(&faa, "kiln.mod.json", br#"{ "id": "free-airborne-architect", "name": "Free Airborne Architect", "version": "1.0.0", "apiVersion": "0.2", "side": "server", "clients": "none" }"#);
+    put(&faa, "content/skills.json", br#"{ "format": 1, "skills": { "0x4475e8dd": { "costs": 0 } } }"#);
+    let kf = server.join("kiln/mods/kiln-kindred-flame");
+    put(&kf, "kiln.mod.json", &manifest("kiln-kindred-flame", "0.4.0", "server"));
+    put(&kf, ".disabled", b"");
+
+    let e = manage::switch(&inst, "free-airborne-architect", false, SwitchOptions::default()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert!(e.message.contains("whole tree reset by the game when they next join"), "{}", e.message);
+    let d = e.detail.as_ref().unwrap();
+    assert_eq!(d["skillCosts"][0]["id"], "free-airborne-architect");
+    assert_eq!(d["skillCosts"][0]["where"], serde_json::json!(["content/skills.json"]));
+    assert!(!faa.join(".disabled").exists(), "nothing changed before the yes");
+    // a yes to the other ask is not a yes to this one
+    assert!(manage::switch(&inst, "free-airborne-architect", false, SwitchOptions { changes_characters: true, ..Default::default() }).is_err());
+    manage::switch(&inst, "free-airborne-architect", false, SwitchOptions { skill_costs: true, ..Default::default() }).unwrap();
+    assert!(faa.join(".disabled").exists());
+    // on again, or off when it is off already: nothing to ask
+    manage::switch(&inst, "free-airborne-architect", true, SwitchOptions::default()).unwrap();
+    assert!(!faa.join(".disabled").exists());
+
+    let e = manage::switch(&inst, "kiln-kindred-flame", true, SwitchOptions::default()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert_eq!(e.detail.as_ref().unwrap()["changesCharacters"][0]["id"], "kiln-kindred-flame");
+    assert!(kf.join(".disabled").exists(), "nothing changed before the yes");
+    manage::switch(&inst, "kiln-kindred-flame", false, SwitchOptions::default()).unwrap();
+    manage::switch(&inst, "kiln-kindred-flame", true, SwitchOptions { changes_characters: true, ..Default::default() }).unwrap();
+    assert!(!kf.join(".disabled").exists());
+    // Kiln.Admin is still refused, whatever the yes
+    put(&server, "kiln/mods/kiln-admin/kiln.mod.json", &manifest("kiln-admin", "0.2.0", "server"));
+    assert_eq!(manage::switch(&inst, "kiln-admin", false, SwitchOptions { skill_costs: true, changes_characters: true }).unwrap_err().code, ErrorCode::Refused);
+}
+
+/// A removal that stops part way (a mod folder that can't move) keeps the record of what went into its backup, so Undo
+/// puts back the staged update it took off the server.
+#[cfg(unix)]
+#[test]
+fn a_removal_that_stops_part_way_keeps_its_record_and_undo_puts_kilns_staged_state_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tmp("partway");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let server = t.0.join("server");
+    let inst = instance(&server);
+    put(&server, "kiln/mods/night-owl/kiln.mod.json", &manifest("night-owl", "1.0.0", "both"));
+    let staged = server.join("kiln/staged");
+    put(&staged, "mods/night-owl/staged.json", br#"{"format":1,"kind":"mod","folder":"night-owl","id":"night-owl","version":"1.1.0","from":"1.0.0"}"#);
+    let mods = server.join("kiln/mods");
+    std::fs::set_permissions(&mods, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let e = manage::remove(&dirs, &inst, &[kiln("night-owl")], YES, &mut NoProgress);
+    std::fs::set_permissions(&mods, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let e = e.unwrap_err();
+    assert!(server.join("kiln/mods/night-owl").is_dir(), "the mod stayed");
+    let backup = e.detail.as_ref().and_then(|d| d["backup"].as_str()).expect("the error names the backup").to_string();
+    manage::undo(&dirs, &inst, &backup, &mut NoProgress).unwrap();
+    assert!(staged.join("mods/night-owl/staged.json").is_file(), "the staged update is back");
+}
+
+/// Undo puts Kiln's staged state of a mod back only where nothing took its place since; what it can't put back stays in
+/// the backup (a kept earlier version is a whole copy of the mod), never deleted with it.
+#[test]
+fn undo_keeps_kilns_staged_state_in_the_backup_when_its_place_is_taken_again() {
+    let t = tmp("taken");
+    let dirs = DataDirs::at(t.0.join("data"));
+    let server = t.0.join("server");
+    let inst = instance(&server);
+    put(&server, "kiln/mods/night-owl/kiln.mod.json", &manifest("night-owl", "1.0.0", "both"));
+    let staged = server.join("kiln/staged");
+    put(&staged, "previous/mods/night-owl/kept.json", br#"{"format":1,"version":"0.9.0"}"#);
+    put(&staged, "previous/mods/night-owl/files/M.dll", b"0.9.0");
+    let r = manage::remove(&dirs, &inst, &[kiln("night-owl")], YES, &mut NoProgress).unwrap();
+    let dir = r.backup_dir.clone().unwrap();
+    // since then Kiln kept another version of it
+    put(&staged, "previous/mods/night-owl/kept.json", br#"{"format":1,"version":"1.0.0"}"#);
+    let u = manage::undo(&dirs, &inst, r.backup.as_deref().unwrap(), &mut NoProgress).unwrap();
+    assert!(server.join("kiln/mods/night-owl/kiln.mod.json").is_file(), "the mod is back");
+    assert!(dir.join("files/kiln/staged/previous/mods/night-owl/files/M.dll").is_file(), "the earlier version stays in the backup");
+    assert!(!u.notes.is_empty(), "the player is told: {u:#?}");
+    assert_eq!(manage::backups(&dirs, "t").unwrap().len(), 1);
 }
 
 /// The owner's server, 12-06: free-airborne-architect (a data pack making Airborne Architect free) was removed, and both

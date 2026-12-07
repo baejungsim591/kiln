@@ -267,9 +267,13 @@ pub async fn server_mods_match(server_id: String, profile_id: String) -> Result<
     blocking(move || kiln_manage::server::manage::match_plan(&dirs()?, &mods_instance(&server_id)?, &profile_id)).await
 }
 
+/// A mod switched on or off for the next start. (0.2.0-dev.32.26) `options`: what the player said yes to; switching off a
+/// mod that changes skill costs, or on one that changes characters when players join, refuses with `consent_required`
+/// without it (kiln_manage::server::manage::switch checks the mod's files).
 #[tauri::command]
-pub async fn server_mod_enable(server_id: String, folder: String, enabled: bool) -> Result<(), Error> {
-    blocking(move || kiln_manage::server::control::set_enabled(&instance::get(&server_id)?, &folder, enabled)).await
+pub async fn server_mod_enable(server_id: String, folder: String, enabled: bool,
+                               options: Option<kiln_manage::server::manage::SwitchOptions>) -> Result<(), Error> {
+    blocking(move || kiln_manage::server::manage::switch(&instance::get(&server_id)?, &folder, enabled, options.unwrap_or_default())).await
 }
 
 #[tauri::command]

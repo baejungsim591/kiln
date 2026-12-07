@@ -83,12 +83,16 @@ fn json_changes_costs(text: &str) -> bool {
         || (t.contains("\"registry\":\"skills\"") && t.contains("\"field\":\"cost\""))
 }
 
-/// A DLL that changes skill costs: `PlayerRules.SkillCost` (its metadata names `set_SkillCost`), or the skills' `costs`
+/// A DLL that changes skill costs: `PlayerRules.SkillCost` (its metadata names `set_SkillCost`), a `skills` registry
+/// edit of `Cost` from C# (`stage.Skills[...].Cost = 0`: a `SkillNodeEntry` and its `set_Cost`), or the skills' `costs`
 /// through `Content.Skills` (`get_Skills` with the string "costs").
 fn dll_changes_costs(bytes: &[u8]) -> Option<&'static str> {
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     if has(b"set_SkillCost") {
         return Some("PlayerRules.SkillCost");
+    }
+    if has(b"SkillNodeEntry") && has(b"set_Cost") {
+        return Some("skills registry Cost");
     }
     let costs: Vec<u8> = "costs".encode_utf16().flat_map(u16::to_le_bytes).collect();
     (has(b"get_Skills") && has(&costs)).then_some("Content.Skills costs")
@@ -186,6 +190,9 @@ mod tests {
         code.extend("costs".encode_utf16().flat_map(u16::to_le_bytes));
         assert_eq!(dll_changes_costs(&code), Some("Content.Skills costs"));
         assert_eq!(dll_changes_costs(b"MZ get_SkillCount get_Skills"), None);
+        // the C# registry edit (mods/samples/RegistryEdits: `stage.Skills["game:skill_4475e8dd"].Cost = 0`)
+        assert_eq!(dll_changes_costs(b"MZ get_Skills RegistryEntries`1 SkillNodeEntry get_Item set_Cost"), Some("skills registry Cost"));
+        assert_eq!(dll_changes_costs(b"MZ SkillNodeEntry get_Cost get_Amount"), None);
         assert!(is_mod_dll("lib/Mod.dll") && !is_mod_dll("Kiln.Api.dll") && !is_json("kiln.mod.json") && is_json("content/a.JSONC"));
     }
 }

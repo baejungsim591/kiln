@@ -219,7 +219,14 @@ pub enum Request {
     Add { entries: Vec<LibraryRef> },
     /// One mod folder off the server (a copy is kept in the backup).
     Remove { folder: String },
-    Enable { folder: String, enabled: bool },
+    /// (0.2.0-dev.32.26) `options`: the player's yes (server::manage::switch: off for a mod that changes skill costs, on
+    /// for one that changes characters when players join).
+    Enable {
+        folder: String,
+        enabled: bool,
+        #[serde(default)]
+        options: crate::server::manage::SwitchOptions,
+    },
     /// A backup of an earlier change put back.
     Restore { backup: String },
     /// (0.2.0-dev.32.26) The Mods page's change of several mods at once (a multi-select removal, "Match a profile"):
@@ -266,8 +273,8 @@ fn title_of(req: &Request, dirs: &DataDirs) -> String {
             format!("Add {}", names.join(", "))
         }
         Request::Remove { folder } => format!("Remove {folder}"),
-        Request::Enable { folder, enabled: true } => format!("Switch {folder} on"),
-        Request::Enable { folder, enabled: false } => format!("Switch {folder} off"),
+        Request::Enable { folder, enabled: true, .. } => format!("Switch {folder} on"),
+        Request::Enable { folder, enabled: false, .. } => format!("Switch {folder} off"),
         Request::Restore { backup } => format!("Put back the backup {backup}"),
         Request::Change { add, remove, .. } => {
             let mut parts = Vec::new();
@@ -313,7 +320,7 @@ pub fn plan_at(dirs: &DataDirs, id: &str, layout: Layout, s: &mut Session, req: 
             Request::Remove { folder } => {
                 crate::server::control::remove_folder(dirs, &inst, folder, progress)?;
             }
-            Request::Enable { folder, enabled } => crate::server::control::set_enabled(&inst, folder, *enabled)?,
+            Request::Enable { folder, enabled, options } => crate::server::manage::switch(&inst, folder, *enabled, *options)?,
             Request::Restore { backup } => restore_into(dirs, id, backup, &m)?,
             Request::Change { add, remove, replace_by_hand, remove_options, changes_characters } => {
                 for r in add {

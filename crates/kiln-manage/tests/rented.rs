@@ -93,7 +93,7 @@ fn mods_go_up_switch_and_come_off_with_a_plan_first_and_a_backup_kept() {
     assert_eq!(std::fs::read(h.join("kiln/mods/night-owl/M.dll")).unwrap(), b"night-owl 1.1.0");
 
     // switch the hand-placed one off, then remove it: a backup keeps it, and puts it back
-    let p = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &Request::Enable { folder: "by-hand".into(), enabled: false }, &mut NoProgress).unwrap();
+    let p = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &Request::Enable { folder: "by-hand".into(), enabled: false, options: Default::default() }, &mut NoProgress).unwrap();
     assert_eq!(p.changes, vec![Change::SwitchOff { path: "kiln/mods/by-hand".into() }]);
     ops::apply_at(&dirs, "gtx", &spec(), layout.clone(), &mut s, &p.id, &mut NoProgress).unwrap();
     assert!(h.join("kiln/mods/by-hand/.disabled").is_file());
@@ -260,6 +260,16 @@ fn a_change_of_several_mods_is_one_plan_and_asks_for_copies_put_there_by_hand_fi
     let layout = Layout::new(t.0.join("srv"));
     let mut s = session(&h);
     ops::status_at(&dirs, "gtx", &spec(), layout.clone(), &mut s, &mut NoProgress).unwrap();
+    // switching it off is the same for the game at the next join: asked first too (dev.32.26 review)
+    let off = |yes: bool| Request::Enable { folder: "free-arch".into(), enabled: false,
+        options: kiln_manage::server::manage::SwitchOptions { skill_costs: yes, ..Default::default() } };
+    let e = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &off(false), &mut NoProgress).unwrap_err();
+    assert_eq!(e.code, ErrorCode::ConsentRequired, "{e:?}");
+    assert_eq!(e.detail.as_ref().unwrap()["skillCosts"][0]["id"], "free-arch");
+    assert!(!layout.mirror().join("kiln/mods/free-arch/.disabled").exists());
+    let p = ops::plan_at(&dirs, "gtx", layout.clone(), &mut s, &off(true), &mut NoProgress).unwrap();
+    assert_eq!(p.what, "disable");
+    // (the next plan drops this one: the mirror goes back to the host's state)
     let owl = import_kiln_mod(&dirs, &t.0, "night-owl", "1.0.0");
     let remove = vec![ModTarget { kind: Some(ModKind::Kiln), folder: "by-hand".into() }, ModTarget { kind: None, folder: "free-arch".into() }];
     let change = |opts: RemoveOptions| Request::Change { add: vec![owl.clone()], remove: remove.clone(), replace_by_hand: false,

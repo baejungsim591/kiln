@@ -131,8 +131,8 @@ fn every_local_test_server_takes_the_whole_flow() {
         assert_eq!(std::fs::read(layout.mirror().join("kiln/mods/by-hand/H.dll")).unwrap().len(), 3 << 20);
         // off, on, removed with a backup, put back
         for (req, check) in [
-            (ops::Request::Enable { folder: "by-hand".into(), enabled: false }, "off"),
-            (ops::Request::Enable { folder: "by-hand".into(), enabled: true }, "on"),
+            (ops::Request::Enable { folder: "by-hand".into(), enabled: false, options: Default::default() }, "off"),
+            (ops::Request::Enable { folder: "by-hand".into(), enabled: true, options: Default::default() }, "on"),
             (ops::Request::Remove { folder: "by-hand".into() }, "gone"),
         ] {
             let p = ops::plan_at(&dirs, "live", layout.clone(), &mut s, &req, &mut NoProgress).unwrap();
