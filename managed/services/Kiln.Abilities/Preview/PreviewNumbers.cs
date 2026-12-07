@@ -18,8 +18,9 @@ internal static class SpellPreviewNumbers
     internal const string Probability = "probability (0-1)", Factor = "factor", PerCast = "damage points per cast", Hits = "hits per cast",
         PerSecond = "damage points per s";
 
-    internal const string IntervalWhy = "when the next cast can start depends on whether a held cast re-enters its charge after the fire step or "
-        + "after the ease-out, and on the spell sequence's loop timing, which Kiln has not decoded on this build (ChargeTime and FireTime are the parts it knows)";
+    internal const string IntervalWhy = "when the next cast can start depends on whether a held cast re-enters its charge after the fire step or after the "
+        + "ease-out (the ranged weapon's state machine), on how long the cast sequence's Loop events hold (they stay alive on the Preparing and Shooting state flags), and on "
+        + "the simulation step the cast ends in; Kiln has not decoded the re-entry or the ease-out's length on this build (ChargeTime and FireTime are the parts it knows)";
 
     private enum Mode { On, Off, Running, SpellPerk, Standing }
 
@@ -303,14 +304,17 @@ internal static class SpellPreviewNumbers
         if (hitWhy is null)
         {
             var lo = PreviewMath.Hit(raw, statScale, weaponScale, attack?.Min, damageMod, magic, magicMod, perType, critFactor);
-            var hi = attack is { Random: true } r ? PreviewMath.Hit(raw, statScale, weaponScale, r.Max, damageMod, magic, magicMod, perType, critFactor) : lo;
+            // a random factor whose two ends are the same value is that value for every random number (the expression is monotone in
+            // it), as a bolt whose spread is configured as 0 (random x 0 + 1)
+            var spread = attack is { Random: true } sp && sp.Min != sp.Max ? attack : null;
+            var hi = spread is { } sr ? PreviewMath.Hit(raw, statScale, weaponScale, sr.Max, damageMod, magic, magicMod, perType, critFactor) : lo;
             hit = PreviewValue.Of(lo.Hit, CombatPreview.HitUnit);
             hitMax = PreviewValue.Of(hi.Hit, CombatPreview.HitUnit);
             if (!canCrit) (critDamage, critDamageMax) = (noCrit, noCrit);
             else if (critWhy is null) (critDamage, critDamageMax) = (PreviewValue.Of(lo.Crit, CombatPreview.HitUnit), PreviewValue.Of(hi.Crit, CombatPreview.HitUnit));
             else (critDamage, critDamageMax) = (PreviewValue.NotMapped(CombatPreview.HitUnit, critWhy), PreviewValue.NotMapped(CombatPreview.HitUnit, critWhy));
-            if (attack is { Random: true })
-                expectedWhy = $"the hit has a random factor ({attack.Value.Min:0.###} to {attack.Value.Max:0.###}); its average over the game's random values is not proven, so Hit and HitMax give the range";
+            if (spread is { } sw)
+                expectedWhy = $"the hit has a random factor ({sw.Min:0.###} to {sw.Max:0.###}); its average over the game's random values is not proven, so Hit and HitMax give the range";
             else if (!canCrit) expectedHit = lo.Hit;
             else if (critWhy is null)
             {
@@ -377,8 +381,8 @@ internal static class SpellPreviewNumbers
             const string ticks = "the effect's own program deals its ticks; their timing and damage are not decoded on this build";
             applied.Add(new SpellAppliedEffect($"game:buff_{a.Buff:x8}", b?.Name ?? $"Buff {a.Buff:x8}", b?.Source ?? DisplayNameSource.Derived,
                 (SpellAppliedEffectKind)(int)a.Kind, duration,
-                periodic ? PreviewValue.NotMapped("s", ticks) : PreviewValue.NotApplicable("s", "not periodic damage"),
-                periodic ? PreviewValue.NotMapped(CombatPreview.HitUnit, ticks) : PreviewValue.NotApplicable(CombatPreview.HitUnit, "not periodic damage")));
+                periodic ? PreviewValue.NotMapped("s", a.IntervalWhy ?? ticks) : PreviewValue.NotApplicable("s", a.NotPeriodicWhy ?? "not periodic damage"),
+                periodic ? PreviewValue.NotMapped(CombatPreview.HitUnit, a.DamageWhy ?? ticks) : PreviewValue.NotApplicable(CombatPreview.HitUnit, a.NotPeriodicWhy ?? "not periodic damage")));
         }
 
         // ---- the caster rows ----

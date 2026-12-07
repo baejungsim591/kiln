@@ -663,11 +663,11 @@ foreach (var e in p.Applied)                                     // a burn, a sl
 | `Hit`, `HitMax` | one hit on the neutral target in damage points, without a critical hit. A hit with a random factor (a bolt's spread) gives its exact range: `Hit` at the lowest factor, `HitMax` at the highest; otherwise they are equal |
 | `CritDamage`, `CritDamageMax` | the same hit when it is critical (`CritDamage` existed; it now has a number) |
 | `CritProbability`, `CritFactor` | the chance of a critical hit (0 to 1) and its factor (both existed; they now have numbers) |
-| `HitsPerCast` | direct hits one cast lands on one target: 1 for a projectile, or the explosion it ends in |
+| `HitsPerCast` | direct hits one cast lands on one target: 1 for a projectile, or the explosion it ends in (an explosion whose damage call runs for every collision of a step, like Fireball's or Lightburst's, still lands one hit: see "How many hits a cast lands" below) |
 | `ExpectedDamagePerCycle` | `HitsPerCast x ((1 - p) x Hit + p x CritDamage)` (existed; it now has a number when all its parts are known and nothing reacts to the hit) |
 | `ChargeTime`, `FireTime` | how long the cast charges and fires, in s: the larger of the staff's and the spell's time, times the caster's `RangedCombat_Spell_ChargeDurationMod` / `_FireDurationMod`, in the game's float steps |
 | `DamagePerSecond` | a gap in this release (it needs the cast interval) |
-| `Applied` | `SpellAppliedEffect` per effect the hit puts on: `Kind` (`Periodic` damage, `Debuff`, `Buff` on the caster), `Duration`, and for periodic damage `TickInterval` and `DamagePerTick` (gaps in this release); `Id`, `DisplayName`, `DisplayNameSource` |
+| `Applied` | `SpellAppliedEffect` per effect the hit puts on: `Kind` (`Periodic` damage, `Debuff`, `Buff` on the caster; since the next release from the effect's own program, see below), `Duration`, and for periodic damage `TickInterval` and `DamagePerTick` (gaps, with the reason read from the program); `Id`, `DisplayName`, `DisplayNameSource` |
 
 How the numbers are made:
 - **The hit** follows the game's steps in float32: the hit's damage scaled by the attribute the spell scales with
@@ -691,21 +691,56 @@ How the numbers are made:
 
 **The neutral target** is dry (not soaked), has no armour, no damage susceptibility, no creature kind or faction, and no
 combat flags: none of the game's target-side steps (the soaked critical bonuses, `DamageModAgainst_*`, susceptibility,
-blocking) apply. A real target can take more or less.
+blocking) apply. It is touched by one collision of the damage entity per step: a target an explosion touches in two collisions
+of one step would roll its critical hit and attack modifier twice, and the game keeps the larger hit, so `ExpectedDamagePerCycle`
+is for one collision. A real target can take more or less.
+
+**How many hits a cast lands** (`HitsPerCast`; since the release after 0.2.0-dev.32.25, proven from the game's hit code on server
+27054986 and 27094742): the game applies the hits of one impact to one target by the largest one per step
+(`combat/HitConclusion`, 0x199010 on both builds, keeps the biggest health change of an impact on a target and drops the rest),
+and a hit of an impact that already hit the target is skipped when the call's `ignoreConsecutiveHits` is on (`combat/AlreadyHit`,
+0x9a6450 on 27054986, 0x9a69e0 on 27094742). So Kiln follows the damage call's control flow:
+- **A call that can run again only in the same step** (the explosion of Fireball, Meteor and Acid Cone: a wait, one pass over
+  the step's collisions, a wait, `DSELF`; Lightburst's four sites by the target's faction, which differ only in the target they
+  name and the hit reaction, so they are one site) lands **one** hit per target per cast. Only the sites of one entity are
+  merged: each spawned entity is an impact of its own, so two entities' sites are two hits (a gap), even with one program.
+- **A call that can run again in a later step** (a zone: Blizzard, Fire Pillar) is a gap. A later step is a path through an
+  `RVM`, or through a native that can make the entity wait (`destroyEntity`, which suspends, or a native tools/impact does not
+  know, such as a Kiln or mod native, which may answer a step later); two sites of one hit that run in different steps count
+  the same way. A zone's re-hit timer (`clearConsecutiveHits`, 0x184430) forgets a hit once it is a timer old, so one target
+  takes **at most lifetime / timer + 1** hits (Blizzard: at most 13 over 12 s with a 1 s timer, which the reason names), and
+  how many it takes depends on when it is in the zone and on the simulation's step length (a step is a varying number of the
+  game's 1/60 s clock ticks), so there is no exact count.
+- **A channelled spell** repeats inside Loop events of its cast sequence that stay alive while the cast is held: the number of
+  hits depends on how long the player channels, and its period is the sequence's loop timing, which is not decoded.
+
+**An effect's kind** is read from the effect's own program, not from the call that applies it: a program that deals damage again
+and again in a loop is `Periodic` (Burning, the acid cone's poison cloud), one that does not is a `Debuff` (a slow) or, on the
+caster, a `Buff`. An effect with no program of its own (its buff type's `impact` is empty; the rest of a buff type is effects,
+sounds and a follow-up buff) cannot deal damage over time, whatever the hit hands it, so it is not periodic. When a hit applies
+one effect with and without damage by a branch Kiln cannot decide, and its program cannot be read, the effect is not called
+periodic and the reason says so. The ticks stay gaps: a tick comes at the first simulation step
+after the program's wait, and the tick's damage goes through the hit formula for the attacker the program names (the effect's own
+entity), whose attributes Kiln has not decoded the source of.
 
 **Gaps** (each `NotMapped` with its reason, never an estimate):
-- a zone that can hit the same target again (its lifetime and re-hit timer are in the reason), a spell with several damage
-  sites (Lightburst) or several spawns per cast, a cast that also starts other entities or impacts, a channelled spell, and
-  a summon, totem or companion: `HitsPerCast`, and with it `ExpectedDamagePerCycle`;
-- the average of a random factor: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range);
+- a zone that can hit the same target again (its lifetime, re-hit timer and the most hits one target can take are in the
+  reason), a spell with damage sites that hit differently, several spawns per cast (Meteor), a spawn of the spell's entity with
+  a count range, a chance under 1, or a skill, tag or enemy-count condition, a cast that also starts other
+  entities or impacts, a channelled spell, and a summon, totem or companion: `HitsPerCast`, and with it `ExpectedDamagePerCycle`;
+- the average of a random factor with a real spread: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range; a factor whose two ends are equal, like the Fire and Ice Bolts' spread of 0, is no random factor and has a number);
 - a hit category with melee, ranged, tool or skill-shot steps, a computed hit input (a damage, attack modifier or other
   input the program writes as it runs), a visceral hit, a weapon category the game does not list, a damage config with
   healing (the game makes that a healing hit), or items with wood, stone, metal or explosion damage: the hit and the
   critical hit;
-- `CastInterval` and `DamagePerSecond`: when the next cast can start is not decoded;
+- `CastInterval` and `DamagePerSecond`: when the next cast can start is not decoded. The ranged weapon's state machine (hold,
+  aim, aim and charge, fire, fire ease-out) sets the cast's phases, and the cast sequence's Loop events stay alive on its
+  Preparing and Shooting state flags; whether a held cast re-enters its charge after the fire step or after the ease-out, and
+  how long the ease-out lasts, is not decoded on this build;
 - the wand config (0x1e8302eb) on the staff or the spell, or a spell whose ammunition type is not Spell: `ChargeTime` and
   `FireTime`;
-- the ticks of periodic damage (`TickInterval`, `DamagePerTick`);
+- the ticks of periodic damage (`TickInterval`, `DamagePerTick`): the wait ends at a simulation step and the attacker's
+  attributes are not decoded (reasons read from the effect's program);
 - an effect, perk or gem Kiln cannot evaluate exactly: the numbers it touches, with its name in the reason.
 
 **Per build.** The arithmetic the preview repeats is checked on each game build by two sigdb features:

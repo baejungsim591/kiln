@@ -85,7 +85,8 @@ public enum PreviewEffectKind
     Perk,
     /// <summary>The staff's gem.</summary>
     Gem,
-    /// <summary>The caster's attributes (magic damage, the attribute the spell scales with), from gear and effects.</summary>
+    /// <summary>The caster's attributes (magic damage, the attribute the spell scales with), from gear and effects; also a worn
+    /// item's own program, perks and gem (armour, rings), which are the caster's gear and not the staff's.</summary>
     CasterAttributes,
     /// <summary>The caster's talents.</summary>
     Talent,
@@ -108,9 +109,9 @@ public sealed record PreviewEffect(string Id, string DisplayName, DisplayNameSou
 [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/analyzers.md#kilnx034")]
 public enum SpellAppliedEffectKind
 {
-    /// <summary>Damage over time on the target (the hit hands the effect a damage of its own).</summary>
+    /// <summary>Damage over time on the target: the effect's own program deals damage again and again (a burn, a poison).</summary>
     Periodic = 0,
-    /// <summary>An effect on the target without damage of its own (a slow, a weakness).</summary>
+    /// <summary>An effect on the target without damage over time of its own (a slow, a weakness).</summary>
     Debuff = 1,
     /// <summary>An effect on the caster.</summary>
     Buff = 2,
@@ -212,8 +213,9 @@ public sealed record SpellCombatPreview(SpellPreviewStatus Status, string? Reaso
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
     public PreviewValue CritDamageMax { get; init; } = NoHit;
 
-    /// <summary>How many direct hits one cast lands on one target (a projectile, or an explosion it ends in: 1).
-    /// Since 0.2.0-dev.32.25.</summary>
+    /// <summary>How many direct hits one cast lands on one target: 1 for a projectile, or the explosion it ends in, whose
+    /// damage call may run for every collision of a step (the game keeps one hit per target and impact in a step). A zone that
+    /// can hit the same target again, several spawns and a channelled spell are gaps. Since 0.2.0-dev.32.25.</summary>
     [System.Diagnostics.CodeAnalysis.Experimental("KILNX034", UrlFormat = Kilnx034Url)]
     public PreviewValue HitsPerCast { get; init; } = PreviewValue.NotApplicable("hits per cast", "not evaluated");
 
@@ -509,8 +511,9 @@ public static class CombatPreview
     }
 
     internal const string NeutralTarget = "one eligible, dry target: no armour, no susceptibility, no faction (no DamageModAgainst bonus), not soaked "
-        + "(no Vs_Soaked bonus) and no combat flags (it does not block, is not immune and ignores no kind of hit); a new cast at the first legal step, "
-        + "enough resources, full charge";
+        + "(no Vs_Soaked bonus) and no combat flags (it does not block, is not immune and ignores no kind of hit), touched by one collision of the "
+        + "damage entity per step (two collisions at once would roll its critical hit twice, and the game keeps the larger hit); a new cast at the first "
+        + "legal step, enough resources, full charge";
 
     // a hit kind's place in the game's damage vector (keen::DamageSetup: cut .. lightning 0-6, healing 7, poison 8)
     private static int KindIndex(int hitKind) => hitKind < 7 ? hitKind : 8;

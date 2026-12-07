@@ -26,7 +26,7 @@ public sealed class SpellPreviewTests
         for (var k = args.Length - 1; k >= 0; k--)
             if (args[k] < 0) w.Add(IConst0);
             else w.AddRange([IConst, 0xffff0000u | (uint)args[k]]);
-        w.AddRange([Ecall, native, 0x5173u, Pop]);
+        w.AddRange([Ecall, 0x5173u, native, Pop]);  // ECALL site, hash (docs/re/impact.md section 4)
         return [.. w];
     }
 
@@ -259,7 +259,7 @@ public sealed class SpellPreviewTests
         Assert.Equal(0, hit.Args[14]);
         Assert.Equal(-1, hit.Args[20]);
         Assert.Equal(0, p.FirstDamageVar);
-        Assert.False(p.Repeats(hit));
+        Assert.Equal(Rerun.None, p.Reruns(hit, Cfg()));
         // a bound config wins over the initial data
         Assert.Equal(F(1.5f), p.Start(1, Cfg((AttackCfg, F(1.5f)))));
         Assert.Equal(F(1f), p.Start(1, Cfg()));
@@ -290,21 +290,52 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void ARandomFactorWithoutSpreadIsNoRandomFactor()
+    {
+        // Fire Bolt's attackMod is AttackMod x (random x AttackVariation + 1) with AttackVariation 0: the same value for every
+        // random number, so the hit has no range and its expected damage is a number
+        V[] vars = [.. HitVars, new(0, FloatT, 4), new(0, OpT, 4, U(0)), new(0, FloatT, 4, F(1f)), new(0, FloatT, 4), new(0, OpT, 4, U(2)),
+            new(0, FloatT, 4), new(0, FloatT, 4, F(0f))];
+        uint[] code = [.. Call(ImpactProgramModel.RandomValue, 13), .. Call(ImpactProgramModel.MulValues, 11, 12, 13, 14),
+            .. Call(ImpactProgramModel.AddValues, 8, 9, 10, 11), .. HitCall(8), DSelf, Rvm];
+        var d = Game();
+        d.Add(Bolt, Blob(Bolt, vars, code));
+        d.Templates[Bolt] = new PreviewTemplate(Bolt, "Fire_Bolt", Bolt, null, Cfg());
+        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Bolt };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Equal(r.Hit.Value, r.HitMax.Value);
+        Assert.NotNull(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
     public void AZoneThatCanHitAgainIsAGapWithItsLifetimeAndTimer()
     {
         var d = Game();
-        V[] vars = [.. HitVars, new(0, TimeT, 8, T(1))];
-        d.Add(Zone, Blob(Zone, vars, [.. Call(ImpactProgramModel.ClearConsecutiveHits, 8), .. HitCall(), Rvm, Br, 0]));
-        d.Templates[Zone] = new PreviewTemplate(Zone, "Ice_Blizzard_Zone", Zone, 12_000_000_000, Cfg());
-        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Zone };
-        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        SpellCombatPreview Zoned(byte ignore)
+        {
+            // vars 8: the re-hit timer (1 s), 9: ignoreConsecutiveHits
+            V[] vars = [.. HitVars, new(0, TimeT, 8, T(1)), new(0, BoolT, 1, [ignore])];
+            d.Add(Zone, Blob(Zone, vars, [.. Call(ImpactProgramModel.ClearConsecutiveHits, 8),
+                .. Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4), (23, 9))), Rvm, Br, 0]));
+            d.Templates[Zone] = new PreviewTemplate(Zone, "Ice_Blizzard_Zone", Zone, 12_000_000_000, Cfg());
+            d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Zone };
+            return CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        }
+        var r = Zoned(1);
         Assert.Equal(297.0, r.Hit.Value);  // one hit is known
         Assert.Null(r.HitsPerCast.Value);
         Assert.Contains("zone", r.HitsPerCast.Why);
         Assert.Contains("every 1 s", r.HitsPerCast.Why);
         Assert.Contains("12 s", r.HitsPerCast.Why);
-        Assert.Contains("kiln#174", r.HitsPerCast.Why);
+        // the zone's hit set forgets a hit once a timer old (IgnoreConsecutiveHits on), so a target takes at most lifetime / timer + 1 hits
+        Assert.Contains("at most 13 hits", r.HitsPerCast.Why);
+        Assert.Contains("step length", r.HitsPerCast.Why);
         Assert.Null(r.ExpectedDamagePerCycle.Value);
+        // a hit that does not ignore consecutive hits can land every step: the timer bounds nothing
+        var every = Zoned(0);
+        Assert.DoesNotContain("at most", every.HitsPerCast.Why);
+        Assert.Contains("not decoded", every.HitsPerCast.Why);
     }
 
     [Fact]
@@ -502,7 +533,7 @@ public sealed class SpellPreviewTests
         // a frame opcode (LOAD): the control flow is not followed
         var framed = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. HitCall(), DSelf, Rvm, 21, 0]));
         Assert.True(framed.HasBranches);
-        Assert.Null(framed.Repeats(framed.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage)));
+        Assert.Null(framed.Reruns(framed.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage), Cfg()));
     }
 
     [Fact]
@@ -569,6 +600,32 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void SeveralSpawnsOfOneCastBoundTheHitsOnOneTarget()
+    {
+        // Meteor: ten explosions, each its own impact (a hit set of its own) that lands at most one hit on a target
+        var d = Game();
+        d.Items[FireballItem] = d.Items[FireballItem] with { SpawnEvents = 10 };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("at most 10", r.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void ASpawnThatIsNotExactlyOneMakesTheHitsPerCastAGap()
+    {
+        // a SpawnEntityEvent of the spell's entity with a count range, a chance under 1 or a skill or tag condition: how many entities
+        // one cast spawns is not one for sure (review-166-m2)
+        var d = Game();
+        d.Items[FireballItem] = d.Items[FireballItem] with { SpawnsVary = 1 };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("chance", r.HitsPerCast.Why);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
     public void AProcOfTheWornGearMakesTheExpectedDamageAGap()
     {
         var d = Game();
@@ -579,6 +636,340 @@ public sealed class SpellPreviewTests
         Assert.Equal(297.0, r.Hit.Value);
         Assert.Null(r.ExpectedDamagePerCycle.Value);
         Assert.Contains("Venom Ring", r.ExpectedDamagePerCycle.Why);
+    }
+
+    // ---- M2: the control flow of the real programs (out/spell-preview-166-m2/RE.md) ----
+
+    private const uint GLoad = 22, LTime = 25, IAdd = 1, ILeq = 7, Dup = 17, BrT = 9, BrF = 10;
+    private const uint ForEachCollision = 0xd0a532b0, HasFaction = 0x695e7565;
+
+    /// <summary>A program's code with labels (a branch's operand is the word index of its label).</summary>
+    private sealed class Asm
+    {
+        private readonly List<uint> _w = [];
+        private readonly Dictionary<string, int> _at = new();
+        private readonly List<(int Slot, string Label)> _fix = [];
+        public Asm Raw(params uint[] w) { _w.AddRange(w); return this; }
+        public Asm Label(string l) { _at[l] = _w.Count; return this; }
+        public Asm Jump(uint op, string l) { _w.Add(op); _fix.Add((_w.Count, l)); _w.Add(0); return this; }
+        public Asm Call(uint native, params int[] args) => Raw(SpellPreviewTests.Call(native, args));
+        /// <summary>A call whose result is branched on (the ECALL's result stays on the stack).</summary>
+        public Asm CallKeep(uint native, params int[] args) => Raw(SpellPreviewTests.Call(native, args)[..^1]);
+        public Asm GLoadVar(int v) => Raw(GLoad, 0xffff0000u | (uint)v);
+        /// <summary>The game's wait loop (80a2448f): gload t; ltime; iadd; L: dup; ltime; ileq; brt done; rvm; br L; done: pop.</summary>
+        public Asm Wait(int timeVar, string id) => GLoadVar(timeVar).Raw(LTime, IAdd).Label("w" + id).Raw(Dup, LTime, ILeq).Jump(BrT, "d" + id).Raw(Rvm)
+            .Jump(Br, "w" + id).Label("d" + id).Raw(Pop);
+        public uint[] Done()
+        {
+            foreach (var (slot, label) in _fix) _w[slot] = (uint)_at[label];
+            return [.. _w];
+        }
+    }
+
+    // 80a2448f's shape: a wait, then one pass over the collision stream (applyDamage per event, a buff by DebuffCanBeBlocked and
+    // wasBlocked), a wait, the spawn, DSELF. vars: HitVars (0-7), wasBlocked 8, WaitTime 9, PostWaitTime 10, DebuffCanBeBlocked 11
+    // (config 0x6489a096), the collision's entity 12 and root 13
+    private static readonly V[] ExplosionVars =
+    [
+        .. HitVars, new(0, BoolT, 1), new(0, TimeT, 8, T(0)), new(0, TimeT, 8, T(0.15)), new(0x6489a096, BoolT, 1), new(0, EntityT, 4), new(0, EntityT, 4),
+    ];
+
+    private static byte[] ExplosionBlob(bool damageToBuff = true) => Blob(Explosion, ExplosionVars, new Asm()
+        .Wait(9, "a")
+        .Label("loop").CallKeep(ForEachCollision, Args(11, (0, 12), (1, 13))).Jump(BrT, "body")
+        .Wait(10, "b").Raw(DSelf, Halt)
+        .Label("body").CallKeep(ImpactProgramModel.ApplyDamage, Args(25, (0, 8), (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(BrT, "hit")
+        .Label("back").Jump(Br, "loop")
+        .Label("hit").GLoadVar(11).Jump(BrT, "blockable").Jump(Br, "plain")
+        .Label("blockable").GLoadVar(8).Jump(BrF, "notBlocked").Jump(Br, "back")
+        .Label("notBlocked").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (2, damageToBuff ? 0 : -1), (4, 7))).Jump(Br, "back")
+        .Label("plain").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (4, 7))).Jump(Br, "back")
+        .Done());
+
+    private static SpellCombatPreview ExplosionPreview(Action<Data>? setup = null)
+    {
+        var d = Game();
+        d.Add(Explosion, ExplosionBlob());
+        setup?.Invoke(d);
+        return CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+    }
+
+    [Fact]
+    public void TheRealExplosionsCollisionLoopHitsOneTargetOnceNotAZone()
+    {
+        // one pass over the collisions with no RVM between a call and the loop back: every call of a step lands in one step, and the
+        // game keeps one hit per target and impact in a step (HitConclusion), so a cast lands one hit; not "a zone"
+        var r = ExplosionPreview();
+        Assert.Equal(1.0, r.HitsPerCast.Value);
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.NotNull(r.ExpectedDamagePerCycle.Value);
+    }
+
+    private static SpellCombatPreview FactionSites(int attackModOfTheSecond)
+    {
+        // Lightburst (d9021d36): hasFaction on the hit root picks the site; a target may or may not be in the mask, so both sites can
+        // run for it, and what they hit with decides whether they are one hit
+        const uint Fogger = 0xf00d;
+        V[] vars = [.. HitVars, new(0, 0xfa17fa17, 4, U(Fogger)), new(0, EntityT, 4), new(0, EntityT, 4), new(AttackCfg, FloatT, 4, F(2f))];
+        var code = new Asm()
+            .Label("loop").CallKeep(ForEachCollision, Args(11, (0, 9), (1, 10))).Jump(BrT, "body").Raw(Halt)
+            .Label("body").CallKeep(0x695e7565, 8, 10, -1).Jump(BrT, "fog").Jump(Br, "plain")
+            .Label("fog").Call(ImpactProgramModel.ApplyDamage, Args(25, (1, 9), (2, 9), (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(Br, "loop")
+            .Label("plain").Call(ImpactProgramModel.ApplyDamage, Args(25, (1, 9), (2, 10), (6, attackModOfTheSecond), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(Br, "loop")
+            .Done();
+        var d = Game();
+        d.Add(Explosion, Blob(Explosion, vars, code));
+        return CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+    }
+
+    [Fact]
+    public void DamageSitesThatOnlyDifferInWhereTheyHitAreOneHit()
+    {
+        // the two sites name another target variable (the collider, its root) and nothing else: whichever runs, a cast lands the
+        // same one hit on a target (the game keeps one hit per target and impact in a step)
+        var r = FactionSites(1);
+        Assert.Equal(1.0, r.HitsPerCast.Value);
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.NotNull(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
+    public void DamageSitesThatDifferInTheirHitAreSeveral()
+    {
+        // the second site hits with another attack modifier (a variable of its own): which runs decides the number
+        var r = FactionSites(11);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("2 damage sites", r.HitsPerCast.Why);
+        Assert.Null(r.Hit.Value);
+    }
+
+    [Fact]
+    public void ACallRunsAgainInTheSameStepOrALaterOne()
+    {
+        var cfg = Cfg();
+        var hit = (ImpactProgramModel p) => p.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage);
+        // a pass over the collisions, then the end (80a2448f): the loop repeats the call, but never across an RVM
+        var explosion = ImpactProgramModel.Decode(ExplosionBlob());
+        Assert.Equal(Rerun.SameStep, explosion.Reruns(hit(explosion), cfg));
+        // a zone (62b4d50e): the same pass, then an RVM and the next step's pass
+        V[] vars = [.. HitVars, new(0, EntityT, 4)];
+        var zone = ImpactProgramModel.Decode(Blob(Zone, vars, new Asm()
+            .Label("top").Label("loop").CallKeep(ForEachCollision, Args(11, (0, 8))).Jump(BrT, "body").Raw(Rvm).Jump(Br, "top")
+            .Label("body").CallKeep(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(BrT, "hit")
+            .Label("back").Jump(Br, "loop").Label("hit").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 8), (4, 7))).Jump(Br, "back").Done()));
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, zone.Reruns(hit(zone), cfg));
+        // after a DSELF an RVM ends the path: a loop that destroys itself before it yields does not come back
+        var dead = ImpactProgramModel.Decode(Blob(Explosion, HitVars,
+            new Asm().Label("top").Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Raw(DSelf, Rvm).Jump(Br, "top").Done()));
+        Assert.Equal(Rerun.None, dead.Reruns(hit(dead), cfg));
+        // without the DSELF the same loop comes back a step later
+        var alive = ImpactProgramModel.Decode(Blob(Explosion, HitVars,
+            new Asm().Label("top").Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Raw(Rvm).Jump(Br, "top").Done()));
+        Assert.Equal(Rerun.LaterStep, alive.Reruns(hit(alive), cfg));
+    }
+
+    [Fact]
+    public void DamageSitesOfTwoEntitiesAreTwoHitsNotOne()
+    {
+        // each spawned entity is an impact of its own, and the game keeps one hit per target AND impact in a step: two explosions
+        // with the same program land two hits, so their sites are not one hit (review-166-m2)
+        var second = new Guid("22222222-0000-0000-0000-000000000005");
+        var d = Game();
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Explosion.ToByteArray()), new(0, GuidT, 16, second.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), .. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 2))), DSelf, Rvm]));
+        d.Templates[second] = new PreviewTemplate(second, "Fireball_Explosion_Echo", Explosion, null, Cfg());
+        var two = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(two.HitsPerCast.Value);
+        Assert.Contains("2 damage sites", two.HitsPerCast.Why);
+        Assert.Null(two.ExpectedDamagePerCycle.Value);
+        // the same template spawned twice: two entities as well
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Explosion.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), .. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), DSelf, Rvm]));
+        var twice = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(twice.HitsPerCast.Value);
+        Assert.Contains("2 damage sites", twice.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void AZoneSpawnedByAnotherEntityKeepsItsOwnTimer()
+    {
+        // the projectile clears no hits; the zone it spawns forgets its hits every second: the zone's timer bounds the zone's hits
+        var d = Game();
+        V[] vars = [.. HitVars, new(0, TimeT, 8, T(1)), new(0, BoolT, 1, [1])];
+        d.Add(Zone, Blob(Zone, vars, [.. Call(ImpactProgramModel.ClearConsecutiveHits, 8),
+            .. Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4), (23, 9))), Rvm, Br, 0]));
+        d.Templates[Zone] = new PreviewTemplate(Zone, "Ice_Blizzard_Zone", Zone, 12_000_000_000, Cfg());
+        d.Add(Projectile, Blob(Projectile, [new(0, EntityT, 4), new(0, GuidT, 16, Zone.ToByteArray())],
+            [.. Call(ImpactProgramModel.SpawnEntity, Args(13, (0, 0), (5, 1))), DSelf, Rvm]));
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Contains("every 1 s", r.HitsPerCast.Why);
+        Assert.Contains("at most 13 hits", r.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void OneHitAtTwoPlacesInTwoStepsIsNotOneHit()
+    {
+        // the same hit before and after an RVM: each call runs once, but the second lands in a later step, where the first
+        // step's hit is no longer there to be merged with: not one hit per cast
+        var d = Game();
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. HitCall(), Rvm, .. HitCall(), DSelf, Rvm]));
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.HitsPerCast.Value);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+        // the same two calls in one step are one hit (the game keeps the larger)
+        d.Add(Explosion, Blob(Explosion, HitVars, [.. HitCall(), .. HitCall(), DSelf, Rvm]));
+        Assert.Equal(1.0, CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false))).HitsPerCast.Value);
+    }
+
+    [Fact]
+    public void ANativeThatCanWaitMakesItsLoopCrossSteps()
+    {
+        // a suspending native (destroyEntity) or one Kiln does not know (a mod's, which may answer a step later) runs again in the next
+        // step: a collision loop through one is not one step, even without an RVM
+        var cfg = Cfg();
+        V[] vars = [.. HitVars, new(0, EntityT, 4)];
+        ImpactProgramModel Loop(uint native) => ImpactProgramModel.Decode(Blob(Explosion, vars, new Asm()
+            .Label("loop").CallKeep(ForEachCollision, Args(11, (0, 8))).Jump(BrT, "body").Raw(DSelf, Halt)
+            .Label("body").Call(native, 8).Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(Br, "loop").Done()));
+        var hit = (ImpactProgramModel p) => p.Calls.First(c => c.Native == ImpactProgramModel.ApplyDamage);
+        var known = Loop(ImpactProgramModel.GetSelf);
+        Assert.Equal(Rerun.SameStep, known.Reruns(hit(known), cfg));
+        var destroys = Loop(0xc691c4da);
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, destroys.Reruns(hit(destroys), cfg));
+        var unknown = Loop(0xdeadbeef);
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, unknown.Reruns(hit(unknown), cfg));
+        // after a DSELF the entity ends with the step, so a wait there does not come back
+        var dead = ImpactProgramModel.Decode(Blob(Explosion, vars, new Asm()
+            .Label("top").Call(ImpactProgramModel.ApplyDamage, Args(25, (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Raw(DSelf).Call(0xdeadbeef, 8).Jump(Br, "top").Done()));
+        Assert.Equal(Rerun.SameStep, dead.Reruns(hit(dead), cfg));
+        // the preview: the hits per cast are a gap
+        var d = Game();
+        d.Programs[Explosion] = unknown;
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Null(r.HitsPerCast.Value);
+    }
+
+    [Fact]
+    public void TheNeutralTargetsBranchesDecideWhichCallsCanRun()
+    {
+        var p = ImpactProgramModel.Decode(ExplosionBlob());
+        var buffs = p.Calls.Where(c => c.Native == ImpactProgramModel.ApplyBuff).ToList();
+        var withDamage = buffs.Single(c => c.Args[2] >= 0);
+        var plain = buffs.Single(c => c.Args[2] < 0);
+        // DebuffCanBeBlocked unbound is its start value (false): the hit puts the plain buff on; the neutral target does not block
+        Assert.True(p.Reachable(plain, Cfg()));
+        Assert.False(p.Reachable(withDamage, Cfg()));
+        // bound true: the branch on wasBlocked is decided by the neutral target (not blocked), so the buff with damage runs
+        var blockable = Cfg((0x6489a096, [1]));
+        Assert.True(p.Reachable(withDamage, blockable));
+        Assert.False(p.Reachable(plain, blockable));
+        // a scaled (unknown) config decides nothing: both can run
+        var scaled = Cfg((0x6489a096, null));
+        Assert.True(p.Reachable(withDamage, scaled));
+        Assert.True(p.Reachable(plain, scaled));
+        // a program with frame opcodes is not followed
+        var framed = ImpactProgramModel.Decode(Blob(Explosion, HitVars, [.. HitCall(), DSelf, Rvm, 21, 0]));
+        Assert.Null(framed.Reachable(framed.Calls.First(), Cfg()));
+    }
+
+    // ---- M2: the kind of an effect comes from its own program ----
+
+    private static readonly Guid DotProgram = new("51a10f44-8a11-46e4-90a1-ff5abd0b8b9b"), SlowProgram = new("7273aee2-0000-0000-0000-000000000001");
+
+    private static void WithBuffPrograms(Data d)
+    {
+        // Burning (51a10f44): its own entity is the attacker; a wait, then a flat hit, in a loop
+        V[] dot = [new(0, DamageT, 52), new(0, EntityT, 4), new(0, TimeT, 8, T(1)), new(0, TimeT, 8)];
+        d.Add(DotProgram, Blob(DotProgram, dot, new Asm().Call(ImpactProgramModel.GetSelf, 1)
+            .Label("top").Wait(2, "t").Call(ImpactProgramModel.ApplyDamage, Args(25, (1, 1), (14, 0))).Jump(Br, "top").Done()));
+        d.Add(SlowProgram, Blob(SlowProgram, [new(0, FloatT, 4, F(0.5f))], [.. Call(ImpactProgramModel.AddSkillLevel, 0, -1), Rvm, Br, 0]));
+    }
+
+    [Fact]
+    public void AnEffectsKindAndItsTickGapsComeFromItsOwnProgram()
+    {
+        // Burning deals its damage itself in a wait loop: periodic, whatever the hit passes it; its ticks are gaps with the reasons
+        var burning = ExplosionPreview(d =>
+        {
+            WithBuffPrograms(d);
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = DotProgram };
+        });
+        var dot = Assert.Single(burning.Applied);
+        Assert.Equal(SpellAppliedEffectKind.Periodic, dot.Kind);
+        Assert.Equal(PreviewGap.NotMapped, dot.TickInterval.Gap);
+        Assert.Contains("simulation step", dot.TickInterval.Why);
+        Assert.Contains("51a10f44", dot.TickInterval.Why);
+        Assert.Equal(PreviewGap.NotMapped, dot.DamagePerTick.Gap);
+        Assert.Contains("own entity", dot.DamagePerTick.Why);
+        // a slow has no damage in it: a debuff, even when the hit hands it a damage
+        var slowed = ExplosionPreview(d =>
+        {
+            WithBuffPrograms(d);
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = SlowProgram };
+            d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) };
+        });
+        var slow = Assert.Single(slowed.Applied);
+        Assert.Equal(SpellAppliedEffectKind.Debuff, slow.Kind);
+        Assert.Equal(PreviewGap.NotApplicable, slow.TickInterval.Gap);
+    }
+
+    [Fact]
+    public void WithoutTheEffectsProgramTheHitsCallsDecideWhenTheyAgree()
+    {
+        // DebuffCanBeBlocked unbound: only the plain buff runs (no damage): a debuff
+        Assert.Equal(SpellAppliedEffectKind.Debuff, Assert.Single(ExplosionPreview().Applied).Kind);
+        // bound true: only the buff with the hit's damage runs: periodic, its ticks unknown as its program is not readable
+        var unloaded = new Guid("51a10f44-0000-0000-0000-00000000dead");
+        var blockable = ExplosionPreview(d =>
+        {
+            d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) };
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = unloaded };
+        });
+        var periodic = Assert.Single(blockable.Applied);
+        Assert.Equal(SpellAppliedEffectKind.Periodic, periodic.Kind);
+        Assert.Contains("not readable", periodic.TickInterval.Why);
+        // an effect with no program of its own cannot deal damage over time, whatever the hit hands it (review-166-m2)
+        var none = Assert.Single(ExplosionPreview(d => d.Templates[Explosion] = d.Templates[Explosion] with { Configs = Cfg((0x6489a096, [1])) }).Applied);
+        Assert.Equal(SpellAppliedEffectKind.Debuff, none.Kind);
+        Assert.Contains("no program", none.TickInterval.Why);
+        // a branch Kiln cannot decide leaves both calls: they disagree, so it is not called periodic, and the reason says why
+        var mixed = ExplosionPreview(d =>
+        {
+            d.Buffs[BurnId] = d.Buffs[BurnId] with { Program = unloaded };
+            d.Add(Explosion, Blob(Explosion, ExplosionVars, new Asm()
+                .CallKeep(ForEachCollision, Args(11, (0, 12), (1, 13))).Jump(BrT, "body").Raw(DSelf, Halt)
+                .Label("body").CallKeep(ImpactProgramModel.ApplyDamage, Args(25, (0, 8), (6, 1), (11, 3), (14, 0), (15, 2), (16, 4))).Jump(BrT, "hit").Raw(Halt)
+                .Label("hit").CallKeep(FetchAttribute, Args(3, (0, 12))).Jump(BrT, "with")
+                .Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (4, 7))).Raw(Halt)
+                .Label("with").Call(ImpactProgramModel.ApplyBuff, Args(5, (0, 5), (1, 13), (2, 0), (4, 7))).Raw(Halt).Done()));
+        });
+        var unsure = Assert.Single(mixed.Applied);
+        Assert.Equal(SpellAppliedEffectKind.Debuff, unsure.Kind);
+        Assert.Contains("branch", unsure.TickInterval.Why);
+    }
+
+    [Fact]
+    public void TheHeldAndSpellSlotsAreFoundByTheirItemEntities()
+    {
+        PreviewCasterReader.Slot S(uint item, uint pide) => new(new ItemId(item), pide, 0, [], [], 0);
+        ItemInstanceRef R(uint item, uint pide) => new(new EntityRef(new EntityId(pide), 5), new ItemId(item));
+        var none = ItemInstanceRef.None;
+        IReadOnlyList<PreviewCasterReader.Slot> slots = [S(StaffItem, 5101), S(0, 0), S(0x5, 6001), S(FireballItem, 7001)];
+        // the held staff is slot 0's by its entity; the equipped spell is another slot's
+        Assert.Equal((0, 3, (string?)null), PreviewCasterReader.Locate(slots, R(StaffItem, 5101), R(FireballItem, 7001), false));
+        // an empty hand and an empty held slot: nothing to take off
+        Assert.Equal((-1, -1, (string?)null), PreviewCasterReader.Locate([S(0, 0), S(0, 0)], none, none, false));
+        // the same item type with another entity is not the held item: a reason, not slot 0's effects taken off
+        var other = PreviewCasterReader.Locate(slots, R(StaffItem, 5999), R(FireballItem, 7001), false);
+        Assert.Equal(-1, other.Held);
+        Assert.Contains("not in the equipment's held impact slot", other.Why);
+        // an item in slot 0 while none is held
+        Assert.Contains("while no held item is reported", PreviewCasterReader.Locate(slots, none, none, false).Why);
+        // the equipped spell that is not found is a reason only when its effects are to be taken off
+        Assert.Contains("equipped spell", PreviewCasterReader.Locate(slots, R(StaffItem, 5101), R(FireballItem, 7999), false).Why);
+        Assert.Null(PreviewCasterReader.Locate(slots, R(StaffItem, 5101), R(FireballItem, 7999), true).Why);
     }
 
     [Fact]

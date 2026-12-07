@@ -3,7 +3,8 @@
 // tools/kfc decodes it (JSON: attributes[] {type, ids[], structure[].calculation[], debugNames[]}; never committed), and
 // KILN_ITEMREG_JSON optionally its keen::ItemRegistryResource. The preview's attribute ids are where the game has them,
 // with the type its hit formula reads, every formula of their groups runs in Kiln's interpreter, and the staff weapon
-// category's damage mod is FNV-1a of its GUID.
+// category's damage mod is FNV-1a of its GUID. KILN_PROGRAMS_DIR optionally names a folder of the game's impact programs as
+// tools/impact assembles them (<guid>.bin, never committed): the spell families' real control flow.
 using System.Text.Json;
 using Kiln;
 using Xunit;
@@ -61,6 +62,59 @@ public sealed class SpellPreviewHostTests
             var slots = Enumerable.Repeat(1f, g.Ids.Length).ToArray();
             Assert.True(PreviewMath.Recalc(g.Formulas, slots), $"{g.Root}: a formula Kiln's interpreter does not run");
         }
+    }
+
+    private static ImpactProgramModel Program(string guid)
+    {
+        var dir = Environment.GetEnvironmentVariable("KILN_PROGRAMS_DIR");
+        if (string.IsNullOrEmpty(dir)) Assert.Skip("KILN_PROGRAMS_DIR is not set (the game's impact programs, <guid>.bin from tools/impact asm, never committed)");
+        var path = Directory.GetFiles(dir, guid + "*.bin").SingleOrDefault();
+        if (path is null) Assert.Skip($"no program {guid} in KILN_PROGRAMS_DIR");
+        return ImpactProgramModel.Decode(File.ReadAllBytes(path));
+    }
+
+    private static IEnumerable<ImpactCall> Calls(ImpactProgramModel p, uint native) => p.Calls.Where(c => !c.Shutdown && c.Native == native);
+
+    private static readonly IReadOnlyDictionary<uint, byte[]?> NoConfigs = new Dictionary<uint, byte[]?>();
+
+    [Fact]
+    public void TheRealSpellProgramsControlFlowHasTheShapeTheShapeAnalysisReads()
+    {
+        // 80a2448f, the generic explosion (Fireball, Meteor, Acid Cone): one pass over the collisions in a step, then the end: the
+        // damage call repeats in the same step only; the buffs behind DebuffCanBeBlocked (start value false) run on the plain branch
+        var explosion = Program("80a2448f");
+        Assert.Equal(Rerun.SameStep, explosion.Reruns(Assert.Single(Calls(explosion, ImpactProgramModel.ApplyDamage)), NoConfigs));
+        var buffs = Calls(explosion, ImpactProgramModel.ApplyBuff).ToList();
+        Assert.Equal(4, buffs.Count);
+        Assert.All(buffs.Where(c => explosion.Reachable(c, NoConfigs) == true), c => Assert.True(c.Args[2] < 0));
+        Assert.Equal(2, buffs.Count(c => explosion.Reachable(c, NoConfigs) == true));
+        // DebuffCanBeBlocked bound true, and the neutral target does not block: the other pair runs, whose first buff takes the hit's damage
+        var blockable = new Dictionary<uint, byte[]?> { [0x6489a096] = [1] };
+        Assert.Equal(2, buffs.Count(c => explosion.Reachable(c, blockable) == true));
+        Assert.Equal(1, buffs.Count(c => explosion.Reachable(c, blockable) == true && c.Args[2] >= 0));
+        // 62b4d50e, the zone (Blizzard, Fire Pillar): the same pass, and the next step's after an RVM
+        var zone = Program("62b4d50e");
+        Assert.Equal(Rerun.SameStep | Rerun.LaterStep, zone.Reruns(Assert.Single(Calls(zone, ImpactProgramModel.ApplyDamage)), NoConfigs));
+        // d9021d36, Lightburst: four damage sites by the target's faction and an attribute, all in the same pass with no RVM
+        var burst = Program("d9021d36");
+        var sites = Calls(burst, ImpactProgramModel.ApplyDamage).ToList();
+        Assert.Equal(4, sites.Count);
+        Assert.All(sites, c => Assert.Equal(Rerun.SameStep, burst.Reruns(c, NoConfigs)));
+        // they take the same variables for everything but the target and the hit reaction: the numbers do not depend on which runs
+        for (var k = 0; k < sites[0].Args.Length; k++)
+            if (k is not (0 or 2 or 13)) Assert.All(sites, c => Assert.Equal(sites[0].Args[k], c.Args[k]));
+        // bae6dc9c, the Fireball projectile: it spawns its explosion once, then destroys itself before it yields
+        var projectile = Program("bae6dc9c");
+        foreach (var spawn in Calls(projectile, ImpactProgramModel.SpawnEntity)) Assert.False(projectile.OnCycle(spawn, NoConfigs));
+        // the effects' own programs, by their structure (no configs: the neutral target's branches are not the question): Burning and
+        // the poison cloud deal damage in a loop
+        foreach (var dot in new[] { "51a10f44", "8aa2b17a" })
+        {
+            var p = Program(dot);
+            var hit = Assert.Single(Calls(p, ImpactProgramModel.ApplyDamage));
+            Assert.True((p.Reruns(hit, null)!.Value & Rerun.LaterStep) != 0, dot);
+        }
+        Assert.Empty(Calls(Program("7273aee2"), ImpactProgramModel.ApplyDamage));
     }
 
     [Fact]
