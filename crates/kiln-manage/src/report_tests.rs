@@ -1670,6 +1670,44 @@ fn native_mod_that_is_an_engines_own_loader() {
     assert!(!ids(&build(&f.input())).contains(&"native-loader"));
 }
 
+/// kiln#201: the RU voice mod (Nexus 174) ships its own shroudtopia.dll, which kiln-shroudtopia took for Shroudtopia's
+/// loader and stood aside for. The report called that a problem, and support told the player to switch the DLL off, which
+/// broke the voice mod. A plugin that stood aside while the profile has no Shroudtopia mod switched on left nothing
+/// unloaded: a note, and no advice to switch anything off. With Shroudtopia mods in the profile it is the problem it was.
+#[test]
+fn shroudtopia_aside_with_no_shroudtopia_mods_in_the_profile_is_a_note() {
+    let f = Fx::healthy("st-aside-note");
+    f.w("kiln/state/shroudtopia.json", br#"{"format":1,"plugin":"kiln-shroudtopia","steppedAside":true,
+        "steppedAsideReason":"Shroudtopia's loader is loaded (S:\\Enshrouded\\shroudtopia.dll)","mods":[]}"#);
+    let note = |f: &Fx| {
+        let r = build(&f.input());
+        let n = finding(&r, "own-loader").clone();
+        assert_eq!(n.level, Level::Info, "{}", n.text);
+        assert!(!ids(&r).contains(&"own-loader") && !r.summary.contains("own loader runs in the game"), "{}", r.summary);
+        assert!(n.text.starts_with("kiln-shroudtopia stood aside at the last start: Shroudtopia's loader is loaded (")
+            && n.text.contains("shroudtopia.dll") && n.text.contains("The profile has no Shroudtopia mods"), "{}", n.text);
+        let lower = n.text.to_lowercase();
+        assert!(!["switch", "remove", "delete", "disable", "turn"].iter().any(|w| lower.contains(w)), "no advice to switch it off: {}", n.text);
+    };
+    // the voice mod's player: the profile has Kiln mods and no Shroudtopia mod
+    note(&f);
+    // one that is switched off: nothing was left unloaded either
+    f.profile(serde_json::json!(false), serde_json::json!({"shroudtopia": [{"id": "sa", "path": r"S:\library\sa", "enabled": false}]}));
+    note(&f);
+    // one that is on did not load through Kiln: the problem
+    f.profile(serde_json::json!(false), serde_json::json!({"shroudtopia": [{"id": "sa", "path": r"S:\library\sa"}]}));
+    let r = build(&f.input());
+    let n = finding(&r, "own-loader");
+    assert_eq!(n.level, Level::Problem);
+    assert!(n.text.starts_with("kiln-shroudtopia stood aside at the last start: Shroudtopia's own loader runs in the game.")
+        && n.text.contains("The Shroudtopia mods in the profile did not load through Kiln"), "{}", n.text);
+    assert!(ids(&r).contains(&"own-loader"), "{:?}", ids(&r));
+    // no profile file to say there is none: as before
+    f.rm("kiln/profile.json");
+    let r = build(&f.input());
+    assert_eq!(finding(&r, "own-loader").level, Level::Problem);
+}
+
 #[test]
 fn mods_in_the_game_folder_the_profile_skips() {
     let f = Fx::healthy("unlisted");
