@@ -73,6 +73,21 @@ NI_ASSERT(offsetof(KilnNativeImageApi, pool_destroy) == 16 && offsetof(KilnNativ
 NI_ASSERT(KILN_NIMG_MISSING == 0 && KILN_NIMG_PENDING == 1 && KILN_NIMG_READY == 2 && KILN_NATIVE_IMAGE_VERSION == 1, "numbers");'
 printf '%s\n' "$ni_probe" | "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c -; n=$((n + 1))
 printf '%s\n' "$ni_probe" | "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c++ -; n=$((n + 1))
+# kiln.render v9 (0.2.0-dev.32.28, outline-box-skip): KILN_RENDER_OUTLINE_NO_SHAPES is the next free outline flag bit (append
+# only: PULSE 1, THROUGH_WALLS 2, NO_SHAPES 4); no member is added, so the table stays 312 bytes and only the version says an
+# older core (which refuses unknown flags) is not talking. As C11 and C++20
+render_probe='#include <stddef.h>
+#include "services/kiln_render.h"
+#ifdef __cplusplus
+#define RENDER_ASSERT static_assert
+#else
+#define RENDER_ASSERT _Static_assert
+#endif
+RENDER_ASSERT(KILN_RENDER_OUTLINE_PULSE == 1 && KILN_RENDER_OUTLINE_THROUGH_WALLS == 2 && KILN_RENDER_OUTLINE_NO_SHAPES == 4, "outline flag bits are append-only");
+RENDER_ASSERT(sizeof(KilnRenderOutline) == 24 && offsetof(KilnRenderOutline, flags) == 12, "the outline request record is unchanged");
+RENDER_ASSERT(KILN_RENDER_VERSION == 9 && sizeof(KilnRenderApi) == 312 && offsetof(KilnRenderApi, gpu_frames) == 304, "v9 adds no table member");'
+printf '%s\n' "$render_probe" | "$cc" -std=c11 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c -; n=$((n + 1))
+printf '%s\n' "$render_probe" | "$cxx" -std=c++20 -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -x c++ -; n=$((n + 1))
 # ...and kiln.internal.hooks (src/hooks_protect_internal.h, C++ only: Kiln-internal, like launch_internal.h)
 "$cxx" -std=c++20 -x c++ -Wall -Wextra -Werror -fsyntax-only "${inc[@]}" -I"$here/../src" -include hooks_protect_internal.h /dev/null; n=$((n + 1))
 # kiln.eml.startup v1 (Kiln-internal, not in the SDK's headers): the probe's size, offset, width, enum and signature
@@ -138,4 +153,4 @@ if grep -l -E 'kiln-internal (begin|end)' "$here/../abi"/*.h "$here/../abi"/serv
 fi
 n=$((n + 1))
 rm -rf "$pub"
-echo "abi headers: PASS $n checks (kiln_world.h and kiln_abilities.h together in both orders, C and C++; each alone; kiln_tasks.h, tasks_host.h; kiln_registry.h, kiln_registry_host.h; kiln_items_storage.h as C and C++, Windows x64; kiln_launch.h, launch_internal.h; kiln_hooks.h, hooks_protect_internal.h; kiln_eml_startup.h run as C and C++, Windows x64 layout; kiln_build.h as C11 and C++20; kiln_native_image.h as C11 and C++20; kiln_client.h and kiln_net.h whole in the core's view and the SDK's)"
+echo "abi headers: PASS $n checks (kiln_world.h and kiln_abilities.h together in both orders, C and C++; each alone; kiln_tasks.h, tasks_host.h; kiln_registry.h, kiln_registry_host.h; kiln_items_storage.h as C and C++, Windows x64; kiln_launch.h, launch_internal.h; kiln_hooks.h, hooks_protect_internal.h; kiln_eml_startup.h run as C and C++, Windows x64 layout; kiln_build.h as C11 and C++20; kiln_native_image.h as C11 and C++20; kiln_render.h's outline flags and v9 table as C11 and C++20; kiln_client.h and kiln_net.h whole in the core's view and the SDK's)"

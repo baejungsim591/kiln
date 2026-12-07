@@ -73,8 +73,8 @@ internal static unsafe class FakeRender
     {
         if (AddRc != 0) return AddRc;
         if (owner == 0 || entity == 0 || o == null || o->Size < 24 || (o->Rgba & 0xFF) == 0 || o->Reserved != 0 ||
-            (o->Flags & ~(Table->Base.Header.Version >= 3 ? 3u : 1u)) != 0)  // v3 (0.2.0-dev.30.5) takes THROUGH_WALLS
-            return 1;
+            (o->Flags & ~(Table->Base.Header.Version >= 9 ? 7u : Table->Base.Header.Version >= 3 ? 3u : 1u)) != 0)
+            return 1;  // v3 (0.2.0-dev.30.5) takes THROUGH_WALLS, v9 (0.2.0-dev.32.28) NO_SHAPES; an older core refuses an unknown flag
         var handle = NextHandle++;
         Added.Add((owner, entity, *o, handle));
         Infos[handle] = (owner, new RenderNative.OutlineInfo { Size = 24, State = 0, Reason = 1, Entity = entity });
@@ -243,6 +243,51 @@ public sealed unsafe class WorldOutlineTests : IDisposable
         using (Ui.World.Outline(Chest, new OutlineOptions { Pulse = true }))
             Assert.Equal(RenderNative.OutlinePulse, FakeRender.Added[^1].Opts.Flags);
         Assert.False(new OutlineOptions().ThroughWalls);
+    }
+
+    [Theory]
+    [InlineData(9u, SilhouetteShape.Box, true, true)]    // a core that has the flag: a Box silhouette needs no model shape
+    [InlineData(9u, SilhouetteShape.Auto, true, false)]  // Auto may use the model's shape
+    [InlineData(9u, SilhouetteShape.Mesh, true, false)]  // Mesh needs it
+    [InlineData(9u, SilhouetteShape.Box, false, false)]  // no through-walls request: no shape was ever read for it
+    [InlineData(10u, SilhouetteShape.Box, true, true)]   // later cores keep it
+    [InlineData(8u, SilhouetteShape.Box, true, false)]   // an older core refuses an unknown flag: it is not sent
+    [InlineData(5u, SilhouetteShape.Box, true, false)]
+    [InlineData(3u, SilhouetteShape.Box, true, false)]
+    public void A_Box_silhouette_skips_the_model_read_only_where_kiln_render_v9_takes_the_flag(
+        uint version, SilhouetteShape shape, bool throughWalls, bool expectFlag)
+    {
+        // 0.2.0-dev.32.28 (outline-box-skip): KILN_RENDER_OUTLINE_NO_SHAPES, kiln.render v9. The fake refuses an unknown flag
+        // as an older kiln-core does (INVALID_ARGUMENT, an ArgumentException here), so a request that was accepted was not sent it.
+        Assert.Equal(4u, RenderNative.OutlineNoShapes);
+        PrepareSilhouettes([Ui.World.OutlineCapability, Ui.World.ThroughWallsCapability, Ui.World.MeshSilhouetteCapability]);
+        InstallMeshTable();
+        FakeRender.Table->Base.Header.Version = version;
+        UiCaps.Rows.Refresh();
+        Assert.Equal(version >= 9, RenderNative.HasOutlineNoShapes);
+        using var o = Ui.World.Outline(Chest, new OutlineOptions { ThroughWalls = throughWalls, Silhouette = shape, Pulse = true });
+        var flags = RenderNative.OutlinePulse | (throughWalls ? RenderNative.OutlineThroughWalls : 0) |
+                    (expectFlag ? RenderNative.OutlineNoShapes : 0);
+        Assert.Equal(flags, FakeRender.Added[^1].Opts.Flags);
+        if (!throughWalls || shape != SilhouetteShape.Box) return;
+        // the box is drawn as before, with or without the flag: it needs the entity's position only
+        Position(o.Handle, RenderNative.OutlineShown, 0);
+        DrawSilhouettes();
+        Assert.Equal(3, _silhouettePolylines);
+        Assert.Equal((SilhouetteShape.Box, SilhouetteReason.None), (o.SilhouetteShown, o.SilhouetteReason));
+    }
+
+    [Fact]
+    public void Which_requests_carry_the_flag_is_per_request_not_per_entity()
+    {
+        PrepareSilhouettes([Ui.World.OutlineCapability, Ui.World.ThroughWallsCapability]);
+        FakeRender.Table->Base.Header.Version = 9;
+        using var box = Ui.World.Outline(Chest, new OutlineOptions { ThroughWalls = true, Silhouette = SilhouetteShape.Box });
+        using var auto = Ui.World.Outline(Chest, new OutlineOptions { ThroughWalls = true, Priority = 2 });
+        using var plain = Ui.World.Outline(Chest, new OutlineOptions { Silhouette = SilhouetteShape.Box });
+        Assert.Equal(
+            [RenderNative.OutlineThroughWalls | RenderNative.OutlineNoShapes, RenderNative.OutlineThroughWalls, 0u],
+            FakeRender.Added.Select(a => a.Opts.Flags));
     }
 
     [Fact]

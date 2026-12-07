@@ -82,7 +82,7 @@ KilnRenderGpuFrames record() {
 }
 
 void abi() {
-    CHECK(KILN_RENDER_VERSION == 8u);
+    CHECK(KILN_RENDER_VERSION >= 8u);  // v9 (0.2.0-dev.32.28) adds an outline flag, no member
     CHECK(offsetof(KilnRenderApi, gpu_frames) == 304 && sizeof(KilnRenderApi) == 312);
     CHECK(sizeof(KilnRenderGpuFrames) == 168 && offsetof(KilnRenderGpuFrames, completed) == 24 &&
           offsetof(KilnRenderGpuFrames, frames_in_flight) == 32 && offsetof(KilnRenderGpuFrames, detail) == 40);

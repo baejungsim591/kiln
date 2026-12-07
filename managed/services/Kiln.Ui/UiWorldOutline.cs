@@ -36,7 +36,9 @@ public sealed record OutlineOptions
     /// <see cref="SilhouetteShape.Auto"/> (the default) draws the hull of the entity's model as the game holds it
     /// (kiln.render reads the model instance, Kiln.Ui its positions) and the box while that shape is not known: still
     /// being read, a model Kiln cannot read, or the row <see cref="Ui.World.MeshSilhouetteCapability"/> off.
-    /// <see cref="SilhouetteShape.Box"/> always draws the box (the look before 0.2.0-dev.32.13). <see cref="SilhouetteShape.Mesh"/>
+    /// <see cref="SilhouetteShape.Box"/> always draws the box (the look before 0.2.0-dev.32.13); since 0.2.0-dev.32.28 Kiln
+    /// then also tells kiln.render (v9 or later) not to read the entity's model for the request, so a Box silhouette costs no
+    /// model reads each client step. <see cref="SilhouetteShape.Mesh"/>
     /// draws only the model's shape, nothing while it is not known; asking for it while the row
     /// <see cref="Ui.World.MeshSilhouetteCapability"/> is off throws <see cref="KilnUnavailableException"/> with the row's
     /// reason. <see cref="WorldOutline.SilhouetteShown"/> and <see cref="WorldOutline.SilhouetteReason"/> say what was drawn.
@@ -426,7 +428,11 @@ internal static unsafe class WorldOutlines
         {
             Size = (uint)sizeof(RenderNative.Outline), Rgba = options.Color.Rgba, Priority = options.Priority,
             Flags = (options.Pulse ? RenderNative.OutlinePulse : 0) |
-                    (options.ThroughWalls ? RenderNative.OutlineThroughWalls : 0),
+                    (options.ThroughWalls ? RenderNative.OutlineThroughWalls : 0) |
+                    // a Box silhouette uses no model shape: kiln.render (v9, 0.2.0-dev.32.28) then does not read the model for it.
+                    // An older kiln-core refuses the flag, so it is sent only where the table says it is known.
+                    (options.ThroughWalls && options.Silhouette == SilhouetteShape.Box && RenderNative.HasOutlineNoShapes
+                        ? RenderNative.OutlineNoShapes : 0),
             DurationMs = options.DurationMs,
         };
         ulong h = 0;

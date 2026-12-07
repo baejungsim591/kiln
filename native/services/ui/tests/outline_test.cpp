@@ -105,9 +105,10 @@ struct World {
     kout::Setting setting = kout::kGameFirst;
     uintptr_t renderer = 0x1000;
     kout::Plan last;
+    std::vector<uint8_t> res;  // the latest step's results per target (kShown ...)
     void step() {
         last = book.plan(models, setting, slots);
-        std::vector<uint8_t> res;
+        res.clear();
         kout::apply(r, renderer, last, applied, res, nullptr, true);
         book.results(last.generation, res);
     }
@@ -245,6 +246,84 @@ int main() {
         o = blank();
         check(w.book.shape(1, &o, nullptr, 0, false) == KILN_ERR_NOT_FOUND || o.state == KILN_RENDER_SHAPE_NONE,
               "shapes: a cleared owner's request has none (its mod unloaded)");
+
+        // ---- the box skip (outline-box-skip, 0.2.0-dev.32.28): KILN_RENDER_OUTLINE_NO_SHAPES ----
+        check(KILN_RENDER_OUTLINE_NO_SHAPES == 4u && KILN_RENDER_OUTLINE_NO_SHAPES != KILN_RENDER_OUTLINE_PULSE &&
+                  KILN_RENDER_OUTLINE_NO_SHAPES != KILN_RENDER_OUTLINE_THROUGH_WALLS &&
+                  kout::kKnownFlags == (KILN_RENDER_OUTLINE_PULSE | KILN_RENDER_OUTLINE_THROUGH_WALLS | KILN_RENDER_OUTLINE_NO_SHAPES) &&
+                  (8u & ~kout::kKnownFlags) != 0,
+              "box skip: the next free flag bit; outline_add takes it and still refuses a bit after it");
+        // the stage's loop (outline.cpp read_shapes): each shown target the plan marks reads its shape through read_shape
+        auto stage = [&](World& s) {
+            m.reads = 0;
+            size_t n = 0;
+            for (size_t i = 0; i < s.last.targets.size() && i < s.res.size(); ++i) {
+                if (!kout::reads_shape(s.last.targets[i], s.res[i])) continue;
+                kout::HeadCache c;
+                kout::Shape x;
+                bool copied = false;
+                kout::read_shape(m, l, inst, c, x, &copied);
+                ++n;
+            }
+            return n;
+        };
+        constexpr uint32_t kBox = KILN_RENDER_OUTLINE_THROUGH_WALLS | KILN_RENDER_OUTLINE_NO_SHAPES;
+        World auto_w;
+        auto_w.models[1001] = auto_w.r.make(7);
+        auto_w.book.add(11, 1001, opts(gold, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 1);
+        auto_w.step();
+        check(auto_w.res.size() == 1 && auto_w.res[0] == kout::kShown && stage(auto_w) == 1 && m.reads == 5,
+              "box skip: a shown through-walls target without the flag reads its shape (the first step's 5 reads)");
+        World box;
+        box.models[1001] = box.r.make(7);
+        box.book.add(11, 1001, opts(gold, 0, kBox), 0, 1);
+        box.step();
+        check(box.res.size() == 1 && box.res[0] == kout::kShown && box.last.targets.size() == 1 && !box.last.targets[0].wall,
+              "box skip: the box target shows and the plan does not mark it for a shape read");
+        check(stage(box) == 0 && m.reads == 0, "box skip: a through-walls target with NO_SHAPES makes no shape reads");
+        check(box.book.wall_entities() == std::vector<KilnEntity>{1001}, "box skip: the box still has its position read");
+        const double box_at[3] = {512.25, 41.5, 2048.0};
+        box.book.set_position(1001, true, box_at, 7);
+        check(info(box.book, 1).position_ok == 1 && info(box.book, 1).position[2] == 2048.0,
+              "box skip: and outline_info still carries it");
+        shapes.clear();
+        shapes[1001] = sh;
+        box.book.set_shapes(shapes);
+        check(box.book.shape_count() == 0, "box skip: a shape of an entity only NO_SHAPES requests name is not kept");
+        o = blank();
+        check(box.book.shape(1, &o, nullptr, 0, false) == KILN_OK && o.state == KILN_RENDER_SHAPE_NONE &&
+                  box.book.shape(1, &o, nullptr, 0, true) == KILN_OK && o.state == KILN_RENDER_SHAPE_NONE,
+              "box skip: its outline_shape says none, also where mesh shapes are off");
+        // NO_SHAPES alone means nothing: no through-walls request, no position, no shape
+        World bare;
+        bare.models[1001] = bare.r.make(7);
+        bare.book.add(11, 1001, opts(gold, 0, KILN_RENDER_OUTLINE_NO_SHAPES), 0, 1);
+        bare.step();
+        check(!bare.last.targets[0].wall && bare.book.wall_entities().empty() && stage(bare) == 0,
+              "box skip: the flag without THROUGH_WALLS changes nothing");
+        // two requests on one entity: the one that wants the shape keeps it read, and only that one answers it
+        World mixed;
+        mixed.models[1001] = mixed.r.make(7);
+        mixed.book.add(11, 1001, opts(gold, 5, kBox), 0, 1);  // wins the entity: shown
+        mixed.book.add(12, 1001, opts(green, 0, KILN_RENDER_OUTLINE_THROUGH_WALLS), 0, 2);  // waits (outshone)
+        mixed.step();
+        check(mixed.last.targets.size() == 1 && mixed.last.targets[0].wall && stage(mixed) == 1 && m.reads == 5,
+              "box skip: an entity a box request and a mesh request both name is read once, for the mesh request");
+        mixed.book.set_shapes(shapes);
+        o = blank();
+        check(mixed.book.shape_count() == 1 && mixed.book.shape(1, &o, nullptr, 0, false) == KILN_OK &&
+                  o.state == KILN_RENDER_SHAPE_NONE,
+              "box skip: the box request that shows has none, though the entity's shape is held for the other");
+        mixed.book.remove(1);
+        mixed.step();
+        mixed.book.set_shapes(shapes);
+        o = blank();
+        check(mixed.book.shape(2, &o, nullptr, 0, false) == KILN_OK && o.state == KILN_RENDER_SHAPE_OK && stage(mixed) == 1,
+              "box skip: the box request ended: the mesh request shows and has the entity's shape");
+        mixed.book.remove(2);
+        mixed.step();
+        check(mixed.book.shape_count() == 0 && mixed.last.targets.empty() && stage(mixed) == 0 && m.reads == 0,
+              "box skip: the last request that wants the shape ends: the entity's shape goes and nothing is read");
     }
     // ---- the stage's game memory (outline_mem.h, fix-outline-read): core's checked read, one call per read ----
     {

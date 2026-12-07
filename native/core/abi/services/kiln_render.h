@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * kiln.render v8 (client only): per-frame drawing for mods on top of the game's picture, in screen space and at world
+ * kiln.render v9 (client only): per-frame drawing for mods on top of the game's picture, in screen space and at world
  * positions; v2 (0.2.0-dev.30.3, appended) outlines an entity's model with the game's own highlight. Registered by kiln-ui.dll next to kiln.ui (native/core/abi/services/kiln_ui.h), whose overlay frame it
  * draws into. Usage: docs/kiln/render.md. RE: docs/re/client-render.md ("The camera").
  *
@@ -59,12 +59,13 @@ extern "C" {
 #endif
 
 #define KILN_RENDER_SERVICE "kiln.render"
-#define KILN_RENDER_VERSION 8u /* v2: outlines (0.2.0-dev.30.3); v3: THROUGH_WALLS and outline_info's position
+#define KILN_RENDER_VERSION 9u /* v2: outlines (0.2.0-dev.30.3); v3: THROUGH_WALLS and outline_info's position
                                   (0.2.0-dev.30.5, no new member); v4: text_styled (0.2.0-dev.32.2); v5: outline_shape
                                   and outline_shape_status, the model shape of a through-walls request (0.2.0-dev.32.13);
                                   v6: image_quad and render textures with frame capture (0.2.0-dev.32.14); v7: world
                                   faces tested against the scene depth (0.2.0-dev.32.16); v8: gpu_frames, the game's GPU
-                                  frame clock (0.2.0-dev.32.17) */
+                                  frame clock (0.2.0-dev.32.17); v9: KILN_RENDER_OUTLINE_NO_SHAPES (0.2.0-dev.32.28, no new
+                                  member) */
 
 /* text flags */
 enum {
@@ -143,6 +144,13 @@ enum {
      * do; outline_info's position) and Kiln.Ui draws a screen-space silhouette on its own UI layer. A kiln-core before
      * 0.2.0-dev.30.5 refuses the flag (KILN_ERR_INVALID_ARGUMENT). */
     KILN_RENDER_OUTLINE_THROUGH_WALLS = 2u,
+    /* 0.2.0-dev.32.28 (v9, no new member): with THROUGH_WALLS, kiln.render reads no model shape for this request: the caller
+     * draws the box (Kiln.Ui's SilhouetteShape.Box) and has no use for the mesh, and the stage's reads of the entity's model
+     * instance are skipped (outline_shape answers KILN_RENDER_SHAPE_NONE for the request). The entity's position is still read
+     * for outline_info. The model is still read for the entity while another live request on it has THROUGH_WALLS without
+     * this bit. Without THROUGH_WALLS the bit does nothing. A kiln-core before v9 refuses the flag
+     * (KILN_ERR_INVALID_ARGUMENT, like any unknown flag): send it only when header.version >= 9. */
+    KILN_RENDER_OUTLINE_NO_SHAPES = 4u,
 };
 /* KilnRenderOutlineInfo.state */
 enum {
@@ -209,7 +217,7 @@ typedef struct KilnRenderOutlineStatus {
 } KilnRenderOutlineStatus;
 
 /* ---- mesh shapes of through-walls requests (v5, since 0.2.0-dev.32.13) ----
- * For a THROUGH_WALLS request whose outline shows (state SHOWN), kiln.render reads, once per client step inside the
+ * For a THROUGH_WALLS request without NO_SHAPES (v9) whose outline shows (state SHOWN), kiln.render reads, once per client step inside the
  * render program that applies the outlines, the entity's model instance as the renderer holds it: its pose and its model
  * (the in-memory keen::RenderModel resource). The caller (Kiln.Ui) decodes the model's positions from its renderData
  * content blob and draws a silhouette in the model's shape. The instance's model and pose are reached as GreeneyeDS'
@@ -218,7 +226,7 @@ typedef struct KilnRenderOutlineStatus {
 /* KilnRenderOutlineShape.state */
 enum {
     KILN_RENDER_SHAPE_OK = 0,         /* pose and head are of the entity's model instance at 'step' */
-    KILN_RENDER_SHAPE_NONE = 1,       /* nothing now: not a THROUGH_WALLS request, ended, not shown, or not read yet */
+    KILN_RENDER_SHAPE_NONE = 1,       /* nothing now: not a THROUGH_WALLS request, one with NO_SHAPES, ended, not shown, or not read yet */
     KILN_RENDER_SHAPE_OFF = 2,        /* mesh shapes are off on this build (outline_shape_status' detail says why) */
     KILN_RENDER_SHAPE_UNREADABLE = 3, /* the instance's model or pose could not be read (out of range, faulted) */
 };
@@ -523,7 +531,8 @@ typedef struct KilnRenderApi {
      * outline: a new request (out = its handle). KILN_ERR_UNAVAILABLE: a server, feature ui.world_outline off, kiln.world
      *   without client-world wraps, or the mechanism failed (outline_status' detail says which). KILN_ERR_INVALID_ARGUMENT:
      *   owner 0, entity 0, opts NULL or short, alpha 0, an unknown flag, reserved not 0. KILN_ERR_BUFFER_TOO_SMALL: the
-     *   owner holds 1024 live requests already.
+     *   owner holds 1024 live requests already. flags: PULSE, THROUGH_WALLS (v3 and later) and NO_SHAPES (v9 and later); a core
+     *   older than a flag's version refuses it.
      * outline_info: a request's state (also after it ended, until the owner's next outline_clear or 4096 newer ended
      *   requests). KILN_ERR_NOT_FOUND: an unknown handle.
      * outline_remove: ends one request (its entity's group is given back at the next client step). KILN_ERR_NOT_FOUND.

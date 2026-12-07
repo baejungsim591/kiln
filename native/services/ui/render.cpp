@@ -379,7 +379,7 @@ const KilnRenderApi kTable = {
     &kui::faces::status,
     &kui::gpu_frames::query,  // v8 (0.2.0-dev.32.17): the GPU frame clock (gpu_frames.cpp)
 };
-static_assert(sizeof(kTable) == 312 && offsetof(KilnRenderApi, gpu_frames) == 304, "kiln.render v8: 312 bytes");
+static_assert(sizeof(kTable) == 312 && offsetof(KilnRenderApi, gpu_frames) == 304, "kiln.render v8 and v9 (a flag, no member): 312 bytes");
 
 bool sym(const char* n, uintptr_t* out) { return g_api->symbol(KilnStr{n, std::strlen(n)}, out) == KILN_OK && *out; }
 bool cst(const char* n, int64_t* out) { return g_api->constant(KilnStr{n, std::strlen(n)}, out) == KILN_OK; }

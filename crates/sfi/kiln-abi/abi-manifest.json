@@ -8491,7 +8491,7 @@
           "size": 168
         }
       },
-      "sha256": "535863630d704b8a19c4d89292b85d63fd20ebd1523fc30ae27cd90f1e36ff25"
+      "sha256": "f9f5cf48c0f92751c3363a41d7f2b7315b06acc2c2fd624c0052f68122285b0b"
     },
     "native/core/abi/services/kiln_repl.h": {
       "function_macros": [],
@@ -14134,7 +14134,7 @@
     "src/services/kiln_registry_declared.rs": "e043c4188ccbc558878ad6e7448f0d352a402cd99392ced9618897e5467f5d0b",
     "src/services/kiln_registry_live.rs": "da9a69836002b7be3e9ae74260cc342c848da7ff6a71b1c6ca9ef8424f079805",
     "src/services/kiln_registry_view.rs": "3b9f0e24d87b8f23b8b18590ee5642b77456a701c1eb270d2d3026f1f7827956",
-    "src/services/kiln_render.rs": "14ef01ec379190a6e8a9085461548b2fbd5b41a56809edc3657ff10041bdf991",
+    "src/services/kiln_render.rs": "eb7c925eae61757ffc60ef7a9dc4680a17c6eac90c4e61957deac3a383c5bb83",
     "src/services/kiln_repl.rs": "8c2db82ccb6fe51694e7afc836137c9505b03378d7dc3952a24356b1952b3974",
     "src/services/kiln_routines.rs": "0fc673ffd0779da62c111ea49bd1d31c40c47edbf6a6ca6659d5f49bdf959c21",
     "src/services/kiln_rules.rs": "0f0af53cb016649643c10260e6a0891ce8e055712c4f62979a305d1fe739ce03",
