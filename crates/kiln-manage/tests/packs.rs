@@ -885,6 +885,10 @@ fn a_pack_install_on_a_server_backs_up_what_it_takes_off_keeps_what_the_player_k
         source: ModpackSource::Path { path: file, sha256: None }, consent: true, allow_http: false,
         optional: BTreeMap::new(), settings: true, modpack_out: None, answers: Default::default(),
     };
+    // Kiln.Admin, even with a launcher marker: it comes and goes with Kiln, never with a pack
+    put(&server, "kiln/mods/kiln-admin/kiln.mod.json", br#"{ "id": "kiln-admin", "version": "0.2.0", "apiVersion": "0.2", "entryAssembly": "Kiln.Admin.dll", "side": "server" }"#);
+    put(&server, "kiln/mods/kiln-admin/.kiln-source.json",
+        br#"{ "format": 1, "library": { "kind": "kiln", "id": "kiln-admin", "version": "0.2.0", "hash": "x" }, "synced": "2026-12-06T00:00:00Z", "by": "test" }"#);
     // the preview: the pack's mods go on, the launcher's others come off, the one that changes skill costs marked
     let plan = pack::plan_server(&dirs, &inst, &sreq, &mut NoProgress).unwrap();
     let on: Vec<&str> = plan.plan.add.iter().map(|i| i.entry.id.as_str()).collect();
@@ -917,6 +921,7 @@ fn a_pack_install_on_a_server_backs_up_what_it_takes_off_keeps_what_the_player_k
     assert!(!server.join("kiln/mods/free-airborne-architect").exists());
     manage::undo(&dirs, &inst, r.backup.as_deref().unwrap(), &mut NoProgress).unwrap();
     assert!(server.join("kiln/mods/free-airborne-architect/content/skills.json").is_file());
+    assert!(server.join("kiln/mods/kiln-admin/kiln.mod.json").is_file(), "Kiln.Admin stays");
 
     // the same pack again with nothing risky to take off: no ask, nothing removed
     std::fs::remove_dir_all(server.join("kiln/mods/free-airborne-architect")).unwrap();

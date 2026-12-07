@@ -193,7 +193,8 @@ function ServerPack({ studio: st, version, onClose }: { studio: Studio; version:
   const plan = useQuery({
     queryKey: ["studio_server_pack_plan", st.source.id, version, target?.id],
     queryFn: () => runTask<PackServerInstallPlan>(() => api.studioServerPackPlan(st.source.id, version, target!.id), { quiet: true }),
-    enabled: !!target, retry: false,
+    // a task that reads the pack: once per open and server, not on every focus
+    enabled: !!target, retry: false, refetchOnWindowFocus: false,
   });
   const p = plan.data;
   const done = (r: PackServerInstallResult, server: { id: string; name: string }) => {
