@@ -5890,6 +5890,13 @@
           "gamePending": true
         },
         {
+          "title": "Mod lights can say how much they glow in fog",
+          "text": "Mod lights can now say how much they glow in fog and mist. Kiln adjusts one of the game's fog shaders while the game loads, and if anything about it fails the game's own shader is used. It is on by default with Kiln's overlay and can be turned off in kiln.json (kiln#203).",
+          "area": "api",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
           "title": "Keys page: a draggable scroll bar and search",
           "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR). A dialog that opens over a list's scroll bar no longer scrolls the list behind it when you click the dialog.",
           "area": "launcher",
