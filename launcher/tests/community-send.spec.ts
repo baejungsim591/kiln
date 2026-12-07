@@ -155,6 +155,17 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("kc-sent")).toBeVisible();
   });
 
+  test("with the Discord app on this PC, Send to Kiln support's Join opens the app's invite, not the browser", async ({ page }) => {
+    await open(page, "/?mock=1&discord=in&discordapp=1#/community");
+    await page.getByTestId("kc-send").click();
+    await writeAndCheck(page);
+    await mock(page, (h) => h.community.leave());
+    await page.getByTestId("kc-send-now").click();
+    const state = page.getByTestId("kc-send-state");
+    await state.getByRole("status").filter({ hasText: "You're not in the Kiln Discord yet" }).getByRole("button", { name: "Join the Kiln Discord" }).click();
+    await expect.poll(() => opened(page)).toEqual(["discord://-/invite/7pjr8SMTfU"]);
+  });
+
   test("too many reports: how many, when again, the last post", async ({ page }) => {
     await open(page, "/?mock=1&discord=in,ratelimit#/community");
     await page.getByTestId("kc-send").click();

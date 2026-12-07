@@ -16,7 +16,6 @@ import { ReportContentsView, SummaryText, leftOutText, replacedInAll, replacedTe
 
 const MAX = 90;
 const WORDS_MAX = 1500;
-const open = (url: string) => { api.appOpenUrl(url).catch((e) => toast.error(e)); };
 
 /** Where a known problem's own button goes. */
 export const KNOWN_ROUTE: Record<KnownAction, string> = { mods: "/", runtime: "/runtime", logs: "/logs", settings: "/settings" };
@@ -91,7 +90,7 @@ export function SendDialog() {
           {s.sentAnon && <>
             {notify && <p className="kc-p k-muted">{t("community.send.sent.anonNotify")}</p>}
             <p className="kc-p">{t("community.reports.noAnswer")}</p>
-            <Button onClick={() => open(INVITE)}>{t("community.join")}</Button>
+            <Button onClick={() => openInDiscord(INVITE)}>{t("community.join")}</Button>
           </>}
         </div>
       </Modal>
@@ -185,7 +184,7 @@ export function SendDialog() {
             <span className="k-hint">{t("community.send.check.redacted")}</span>
           </section>
           <div ref={errRef} className="k-stack" style={{ gap: 8 }} data-testid="kc-send-state">
-            {anon && !off && <Banner tone="info" title={t("community.send.check.anonTitle")} actions={<Button size="s" onClick={() => open(INVITE)}>{t("community.join")}</Button>}>{t(acct ? "community.send.check.anonMember" : "community.send.check.anonText")}</Banner>}
+            {anon && !off && <Banner tone="info" title={t("community.send.check.anonTitle")} actions={<Button size="s" onClick={() => openInDiscord(INVITE)}>{t("community.join")}</Button>}>{t(acct ? "community.send.check.anonMember" : "community.send.check.anonText")}</Banner>}
             {anon && <label className="kc-tick"><input type="checkbox" className="k-check" data-testid="kc-anon-notify" checked={notify} disabled={busy} onChange={(e) => setNotify(e.target.checked)} /> {t("community.send.check.notify")}</label>}
             {off && <SendError err={{ kind: "anon_off", detail: {} }} anon size={p.size} retry={() => {}} sendWithout={() => {}} sendAnon={() => {}} save={save} recheck={() => {}} signIn={!acct ? signIn : undefined} />}
             {!err && st.data && !st.data.online && <Banner tone="warn" title={t("community.send.err.offlineTitle")} actions={<Button size="s" onClick={save}>{t("community.send.err.saveReport")}</Button>}>{t("community.send.err.offline")}</Banner>}
@@ -231,7 +230,7 @@ export function SendError({ err, size, retry, sendWithout, sendAnon, save, reche
       </>}>{t(signIn ? "community.send.err.blocked" : "community.send.err.blockedSignedIn")}</Banner>;
     case "anon_off":
       return <Banner tone="info" title={t("community.send.err.anonOffTitle")} actions={<>
-        <Button size="s" onClick={() => open(INVITE)}>{t("community.join")}</Button>
+        <Button size="s" onClick={() => openInDiscord(INVITE)}>{t("community.join")}</Button>
         {signIn && <Button size="s" onClick={signIn}>{t("community.account.signIn")}</Button>}
         <Button size="s" onClick={save}>{t("community.send.err.saveReport")}</Button>
       </>}>{t("community.send.err.anonOff")}</Banner>;
@@ -241,7 +240,7 @@ export function SendError({ err, size, retry, sendWithout, sendAnon, save, reche
       return <Banner tone="info" title={t("community.account.out")}>{t("community.send.check.signInHint")}</Banner>;
     case "not_member":
       return <Banner tone="info" title={t("community.send.err.notMemberTitle")} actions={<>
-        <Button size="s" onClick={() => open(INVITE)}>{t("community.join")}</Button>
+        <Button size="s" onClick={() => openInDiscord(INVITE)}>{t("community.join")}</Button>
         <Button size="s" onClick={sendAnon}>{t("community.send.check.sendAnon")}</Button>
         <button type="button" className="k-link" onClick={recheck}>{t("community.send.err.joined")}</button>
       </>}>{t("community.send.err.notMember")}</Banner>;

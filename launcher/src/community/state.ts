@@ -16,7 +16,8 @@ import { toast } from "../ui";
 export const INVITE = "https://discord.gg/7pjr8SMTfU";
 /** The Kiln Discord (its channels link opens the server in the Discord app; the web fallback is the invite). */
 export const GUILD = "1568454645683195976";
-/** "Open in Discord" for a discord.com link: the Discord app when this PC has it, else the browser. */
+/** "Open in Discord" for any Discord link (a post, the server, the invite): the Discord app when this PC has it, else the browser.
+ *  Every Discord link goes this way; the browser opener (api.appOpenUrl) is for the rest (the backend hands it a Discord one too). */
 export const openInDiscord = (url: string, fallback?: string) => { api.appOpenDiscord(url, fallback).catch((e) => toast.error(e)); };
 export const PRIVACY_URL = "https://frostdev.io/kiln/privacy";
 export const TERMS_URL = "https://frostdev.io/kiln/terms";

@@ -41,7 +41,7 @@ export default function CommunityPage() {
     <Page className="kc-page">
       <PageHeader title={t("community.title")} sub={sayLine(s)}
         meta={acct ? <StatusPill tone={acct.member ? "ok" : "warn"}>{acct.member ? t("community.account.member") : t("community.account.notMember")}</StatusPill> : undefined}
-        actions={<Button onClick={() => (acct?.member ? openInDiscord(`https://discord.com/channels/${GUILD}`, INVITE) : openUrl(INVITE))} disabled={s ? !s.online : false} data-testid="kc-join">{acct?.member ? t("community.openDiscord") : t("community.join")}</Button>} />
+        actions={<Button onClick={() => openInDiscord(acct?.member ? `https://discord.com/channels/${GUILD}` : INVITE, INVITE)} disabled={s ? !s.online : false} data-testid="kc-join">{acct?.member ? t("community.openDiscord") : t("community.join")}</Button>} />
       <SplitPage form aside={
         <>
           <Card title={t("community.account.title")} data-testid="kc-account">

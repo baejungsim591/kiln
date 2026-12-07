@@ -22,6 +22,12 @@ test.describe("desktop", () => {
     expect((await mock(page, (h) => h.opened())).filter((u) => u.startsWith("https://discord"))).toEqual([]);
   });
 
+  test("with the Discord app on this PC, Join the Kiln Discord (not signed in) opens the app's invite", async ({ page }) => {
+    await open(page, "/?mock=1&discordapp=1#/community");
+    await page.getByTestId("kc-join").click();
+    await expect.poll(() => mock(page, (h) => h.opened())).toEqual(["discord://-/invite/7pjr8SMTfU"]);
+  });
+
   test("without the Discord app, the same buttons open the web links (the server's invite for Open Discord)", async ({ page }) => {
     await open(page, "/?mock=1&discord=in#/community");
     await post(page, "p3").getByRole("button", { name: "Open in Discord" }).click();
