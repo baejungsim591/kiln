@@ -488,8 +488,13 @@ struct PackScan {
     bool fresh = false;  // finished, not compared yet
 };
 PackScan& g_scan = *new PackScan;  // never destroyed either: the thread may still hold its lock at exit
+// A scan that keeps failing (it runs every 2 s) says so at most once a minute, as a slow part of the Pre does (pre_parts.h).
 registry::ReportWriter& pack_scanner() {
-    static registry::ReportWriter& w = *new registry::ReportWriter([](const char* what) { LOGW("data pack scan: %s", what); });
+    static std::atomic<int64_t> warned_us{INT64_MIN};
+    static registry::ReportWriter& w = *new registry::ReportWriter([](const char* what) {
+        const int64_t now = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (kc::pre_parts::warn_due(warned_us, now)) LOGW("data pack scan: %s", what);
+    });
     return w;
 }
 void post_pack_scan() {

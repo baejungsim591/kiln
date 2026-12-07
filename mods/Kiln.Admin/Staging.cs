@@ -566,10 +566,25 @@ internal static class Staging
 
     private static string Rel(Layout p, string full) => Path.GetRelativePath(p.Game, full).Replace('\\', '/');
 
+    /// <summary>Where Staging's one warning goes (Kiln.Admin's log: its ops set it when they register). Null: nowhere, as in a
+    /// test that does not look; the warning is then still to come.</summary>
+    internal static Action<string>? Warn { get; set; }
+
+    private static int _noReaderWarned;
+
     /// <summary>A package's id and version, by Kiln.Host's own reader (never extracted); refused with the reader's reason.</summary>
     private static (string Id, string Version) ReadPackage(string file, string shown)
     {
-        var read = global::Kiln.ModPackageReader.Read ?? throw new StagingError("this Kiln cannot read .kiln packages (no Kiln.Host)");
+        var read = global::Kiln.ModPackageReader.Read;
+        if (read is null)
+        {
+            // Kiln.Host sets the reader before any mod loads, so this does not happen in Kiln. Without it every installed
+            // package is left out of update_list and out of the copies a staged change replaces (TryReadPackage answers
+            // null), and nothing would say why: one line, the first time.
+            if (Warn is { } warn && Interlocked.Exchange(ref _noReaderWarned, 1) == 0)
+                warn("staged updates cannot read the installed .kiln packages: Kiln.Host's package reader is not set, so they are left out of update_list and of the copies an update replaces");
+            throw new StagingError("this Kiln cannot read .kiln packages (no Kiln.Host)");
+        }
         try
         {
             return read(file);

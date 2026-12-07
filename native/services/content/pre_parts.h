@@ -36,14 +36,21 @@ struct Part {
     std::atomic<int64_t> warned_us{INT64_MIN};
 };
 
+// True when a Warn kept in `warned_us` (the clock's time of the last one, INT64_MIN: none yet) may be written at `now`,
+// and records it: at most one per `every_us`, whichever thread asks first (a 32.25 review leftover: also the data pack
+// scan's failures, which came every 2 s).
+inline bool warn_due(std::atomic<int64_t>& warned_us, int64_t now, int64_t every_us = kWarnEveryUs) {
+    int64_t last = warned_us.load(std::memory_order_relaxed);
+    if (last != INT64_MIN && now - last < every_us) return false;
+    return warned_us.compare_exchange_strong(last, now, std::memory_order_relaxed);
+}
+
 // A part that took `us`, of it `wait_us` waiting for the store lock; `now` is the clock's now.
 inline void account(const Hooks& h, Part& part, int64_t us, int64_t wait_us, int64_t now) {
     if (us < kNoteUs) return;
     if (h.note) h.note(part.name, std::strlen(part.name), static_cast<float>(us / 1000.0));
     if (us < kWarnUs) return;
-    int64_t last = part.warned_us.load(std::memory_order_relaxed);
-    if (last != INT64_MIN && now - last < kWarnEveryUs) return;
-    if (!part.warned_us.compare_exchange_strong(last, now, std::memory_order_relaxed)) return;
+    if (!warn_due(part.warned_us, now)) return;
     if (h.warn) h.warn(part.name, us / 1000.0, wait_us / 1000.0);
 }
 

@@ -231,12 +231,63 @@ bool nesting_ok(std::string_view text, int max) {
     }
     return true;
 }
-bool read_json(const fs::path& file, json& out, std::string& why, bool comments = false) {
+// A mod's kiln.mod.json as Kiln.Host and Kiln.Admin read it (System.Text.Json with comments skipped and trailing commas
+// allowed): nlohmann 3.12.0 takes the comments, not the commas, so a manifest with a trailing comma loaded, but every start
+// refused the switch or the update that read it (a 32.25 review leftover). The one comma before a closing ] or } goes;
+// strings and comments are kept as they are, and a comma after [ { or another comma stays for the parser to refuse (as
+// System.Text.Json does).
+std::string without_trailing_commas(std::string_view text) {
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+    // where the comment that starts at `i` ends, or `i` when none does: exactly where nlohmann's lexer ends it (// at the
+    // first \n, \r or NUL, /* at */), so this scan and the parser agree on what is a string and what a comment
+    const auto comment_end = [&](size_t i) -> size_t {
+        if (i + 1 >= text.size() || text[i] != '/') return i;
+        if (text[i + 1] == '/') return std::min(text.find_first_of(std::string_view("\n\r\0", 3), i), text.size());
+        if (text[i + 1] != '*') return i;
+        const size_t end = text.find("*/", i + 2);
+        return end == std::string_view::npos ? text.size() : end + 2;
+    };
+    // the first character at or after `i` that is neither white space nor inside a comment
+    const auto significant = [&](size_t i) {
+        for (;;) {
+            if (i < text.size() && space(text[i])) ++i;
+            else if (const size_t end = comment_end(i); end != i) i = end;
+            else return i;
+        }
+    };
+    std::string out;
+    out.reserve(text.size());
+    char prev = 0;  // the last character written that is neither white space nor in a comment
+    for (size_t i = 0; i < text.size();) {
+        const char ch = text[i];
+        if (ch == '"') {
+            size_t end = i + 1;
+            while (end < text.size() && text[end] != '"') end += text[end] == '\\' ? 2 : 1;
+            end = std::min(end + 1, text.size());
+            out.append(text.substr(i, end - i));
+            prev = '"';
+            i = end;
+        } else if (const size_t end = comment_end(i); end != i) {
+            out.append(text.substr(i, end - i));
+            i = end;
+        } else if (ch == ',' && prev != '[' && prev != '{' && prev != ',' && significant(i + 1) < text.size() &&
+                   (text[significant(i + 1)] == ']' || text[significant(i + 1)] == '}')) {
+            ++i;
+        } else {
+            out.push_back(ch);
+            if (!space(ch)) prev = ch;
+            ++i;
+        }
+    }
+    return out;
+}
+// `lenient`: a mod's kiln.mod.json (comments, a trailing comma); Kiln's own records are strict.
+bool read_json(const fs::path& file, json& out, std::string& why, bool lenient = false) {
     std::string text;
     if (!read_text(file, kMaxManifest, text, why)) return false;
     if (!nesting_ok(text, kMaxJsonDepth))
         return why = s8(file.filename()) + " is nested deeper than " + std::to_string(kMaxJsonDepth) + " levels", false;
-    out = json::parse(text, nullptr, false, comments);
+    out = json::parse(lenient ? without_trailing_commas(text) : text, nullptr, false, lenient);
     if (out.is_discarded() || !out.is_object()) return why = s8(file.filename()) + " is not a JSON object", false;
     return true;
 }

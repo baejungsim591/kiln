@@ -1273,6 +1273,10 @@ fn data_dir(install: &GameInstall, file: Option<&crate::profile::ProfileFile>) -
 /// folder Kiln.Host of that game unpacks it into (the cook's folder). None for a package with nothing to cook, or one
 /// that ships `assets/cooked` itself (the host keeps those files exactly: it is left as it is).
 fn cookable_package(install: &GameInstall, file: &crate::profile::ProfileFile, package: &Path) -> Option<(crate::mod_package::Content, PathBuf)> {
+    // the names in its central directory first: a package with no recipe or blocks is not hashed (every Play asks)
+    if !crate::mod_package::may_cook(package) {
+        return None;
+    }
     let c = crate::mod_package::content(package).ok().filter(|c| c.cookable() && !c.ships_cooked())?;
     let folder = c.folder(&data_dir(install, Some(file))?);
     Some((c, folder))
@@ -1399,6 +1403,17 @@ pub fn error_text(text: &str, why: &str) -> String {
 pub fn cook_mods(install: &GameInstall, jobs: &[CookJob], tools: std::result::Result<(), String>,
                  cook: &mut dyn FnMut(&CookJob, &mut dyn FnMut(&str)) -> (bool, String),
                  on_event: &mut dyn FnMut(usize, usize, &CookJob, Option<&str>), stop: &dyn Fn() -> bool) -> Result<CookRun> {
+    cook_mods_unless(install, jobs, tools, &|_| None, cook, on_event, stop)
+}
+
+/// [`cook_mods`] that first asks `refuse(job)` of each package job (a 32.25 review leftover): Some(why) leaves the mod
+/// as it is, not even unpacked, and records it as not cooked with that sentence. The launcher asks whether another game
+/// that shares the package's data folder runs ([`used_elsewhere`]) there: unpacking a package whose folder is not
+/// complete replaces that folder under the other game.
+pub(crate) fn cook_mods_unless(install: &GameInstall, jobs: &[CookJob], tools: std::result::Result<(), String>,
+                               refuse: &dyn Fn(&CookJob) -> Option<String>,
+                               cook: &mut dyn FnMut(&CookJob, &mut dyn FnMut(&str)) -> (bool, String),
+                               on_event: &mut dyn FnMut(usize, usize, &CookJob, Option<&str>), stop: &dyn Fn() -> bool) -> Result<CookRun> {
     let due: Vec<&CookJob> = jobs.iter().filter(|j| j.reason.is_some()).collect();
     let mut run = CookRun::default();
     if due.is_empty() {
@@ -1412,8 +1427,15 @@ pub fn cook_mods(install: &GameInstall, jobs: &[CookJob], tools: std::result::Re
         }
         let reason = job.reason.expect("filtered above");
         on_event(i, due.len(), job, None);
+        // asked before the package is unpacked: only a package, and only when a tool can run at all
+        let refused = if tools.is_ok() && job.package.is_some() { refuse(job) } else { None };
         let (ok, error) = match &tools {
             Err(why) => (false, Some(why.clone())),
+            Ok(()) if refused.is_some() => {
+                let why = refused.unwrap_or_default();
+                on_event(i, due.len(), job, Some(&format!("kiln: {why}")));
+                (false, Some(why))
+            }
             // a package is cooked in the folder its host unpacks it into: unpacked first when it is not there as the
             // package holds it (what a cook made there stays), and checked after the cook (package_changed)
             Ok(()) => match job.package.as_deref().map(|p| crate::mod_package::content(p).and_then(|c| c.unpack(p, &job.folder))) {
@@ -1508,7 +1530,8 @@ pub fn cook_due(dirs: &crate::paths::DataDirs, install: &GameInstall, only: Opti
         }
         started.get()
     };
-    let mut run = cook_mods(install, &jobs, ready,
+    // a package is not even unpacked while another game that loads its folder runs: asked before cook_mods unpacks it
+    let mut run = cook_mods_unless(install, &jobs, ready, &|job| used_elsewhere(dirs, install, &job.folder),
         &mut |job, line| match tools.as_ref() {
             Ok(t) => {
                 // a Library entry another game loads too: never cooked while that game runs or starts

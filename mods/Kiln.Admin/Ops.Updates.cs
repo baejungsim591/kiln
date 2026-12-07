@@ -20,6 +20,7 @@ internal static partial class Ops
 
     static partial void RegisterUpdates(Bridge bridge, Logger log)
     {
+        Staging.Warn = log.Warn;  // the one line for installed packages Kiln.Host's reader seam cannot read
         // off the tick thread: it reads every installed .kiln's manifest (0.2.0-dev.32.25)
         bridge.RegisterAsync("update_list", _ =>
         {
