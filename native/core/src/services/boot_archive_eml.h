@@ -16,13 +16,16 @@
 //    them. Before any of it kiln.boot checks kiln-eml's kiln.caps rows for what it uses (eml.archive.metadata and
 //    eml.archive.read, their acquire, identity, release and resource_json rows: boot_service.cpp); a held, off or absent
 //    row refuses (refuse()). Anything else leaves the view unbound with the reason: OnBoot's game data is unavailable.
-//  - tree() answers item:, template:, skill:, material: and resource: through resource_json; names:... lists are the
-//    snapshot's and answer unavailable, saying how to read a record without them. kiln-eml names the item: and
-//    template: resources itself (a kiln-backend start's OnBoot answers them since kiln#200); skill: and material: name
-//    a row, not a resource, and answer unavailable there until kiln-eml indexes them. Each reply's pin must be the
-//    view's. The lossless envelope is translated into kiln.boot's result {"resourceId","typeHash","part","value"}, the
-//    value as the snapshot holds values (docs/kiln/modding/boot-gamedata.md "The value") as far as the tree carries it
-//    (translate_value below). A refused, faulted or revoked read is unavailable, never another generation's answer.
+//  - tree() answers item:, template:, skill:, material:, resource: and the name lists names:items, names:templates,
+//    names:templates/<component> and names:resources/<type> through resource_json. kiln-eml names the item: and
+//    template: resources itself (a kiln-backend start's OnBoot answers them since kiln#200) and makes the lists from the
+//    same scan; skill: and material: name a row, not a resource, and so do names:skills and names:materials: they answer
+//    unavailable, saying how to read a record without them. Each reply's pin must be the view's. The lossless envelope
+//    is translated into kiln.boot's result {"resourceId","typeHash","part","value"}, the value as the snapshot holds
+//    values (docs/kiln/modding/boot-gamedata.md "The value") as far as the tree carries it (translate_value below); a
+//    list reply (schema/sfi/eml-archive/names.schema.json) into the snapshot's list, {"names":[...]} and for a type
+//    "resources" too (translate_names). A refused, faulted or revoked read is unavailable, never another generation's
+//    answer.
 //  - release() (the commit) waits for the reads in flight and then releases the view: no read after it, and a bind()
 //    after it or still under way binds nothing (what it acquired is given back).
 //
@@ -479,9 +482,11 @@ class CommittedView final : public BaseView {
         leave();
         if (rc != KILN_OK) return rc;
         const auto j = nlohmann::json::parse(reply, nullptr, false);
-        if (!j.is_object() || !j.contains("schema_version") || j["schema_version"] != 1 || !j.contains("pin") || !j.contains("value"))
+        const bool list = q.compare(0, 6, "names:") == 0;
+        if (!j.is_object() || !j.contains("schema_version") || j["schema_version"] != 1 || !j.contains("pin") || (!list && !j.contains("value")))
             return *why = "kiln-eml's reply is not a resource_json envelope", KILN_ERR_UNAVAILABLE;
         if (j["pin"] != p.pin) return *why = "kiln-eml's reply belongs to another archive generation", KILN_ERR_UNAVAILABLE;
+        if (list) return translate_names(j, q.compare(0, 16, "names:resources/") == 0, capacity, result_max, budget_left, json, required, value_bytes, why);
         std::string guid;
         const auto id = j.find("resourceId"), type = j.find("typeHash"), part = j.find("part");
         if (id == j.end() || !id->is_string() || !eml_tree::unhex(id->get_ref<const std::string&>(), "guid:", &guid, 16) || type == j.end() ||
@@ -571,10 +576,18 @@ class CommittedView final : public BaseView {
         const size_t colon = query.find(':');
         if (colon == std::string_view::npos) return KILN_ERR_INVALID_ARGUMENT;
         const std::string_view form = query.substr(0, colon), arg = query.substr(colon + 1);
-        if (form == "names")
+        if (form == "names") {
+            // kiln-eml makes the lists of items, templates, a component's templates and a type's resources; a type goes by its hash
+            if (arg == "items" || arg == "templates" || arg.substr(0, 10) == "templates/") return *q = std::string(query), KILN_OK;
+            if (arg.substr(0, 10) == "resources/") {
+                char h[9];
+                std::snprintf(h, sizeof h, "%08x", boot_gd::fnv1a32(arg.substr(10)));
+                return *q = "names:resources/" + std::string(h), KILN_OK;
+            }
             return *why = "name lists (names:...) come from the boot snapshot, which a kiln-backend start does not read; read a record by "
                           "item:<name>, template:<name> or resource:<GUID>/<type hash>/<part>",
                    KILN_ERR_UNAVAILABLE;
+        }
         if (form == "skill") return *q = "skill:" + boot_gd::lowered(arg), KILN_OK;
         if (form == "resource") {
             const size_t a = arg.find('/'), b = arg.rfind('/');
@@ -668,6 +681,50 @@ class CommittedView final : public BaseView {
         }
         if (got != req) return *why = "kiln-eml's reply changed size between two reads", KILN_ERR_UNAVAILABLE;
         *reply = std::move(buf);
+        return KILN_OK;
+    }
+
+    // A list reply of kiln-eml's (names.schema.json: "typeHash", "names", and for a type "resources" as {resourceId, part,
+    // name}) as the snapshot answers the same query (boot_gd::Reader::read): the resource id nil, the type's hash, the list
+    // as the value, in kiln-eml's order (sorted there, as the snapshot sorts) and with the snapshot's limits.
+    static KilnResult translate_names(const nlohmann::json& j, bool resources, size_t capacity, size_t result_max, uint64_t budget_left,
+                                      std::string* json, size_t* required, size_t* value_bytes, std::string* why) {
+        const auto type = j.find("typeHash"), names = j.find("names"), rows = j.find("resources");
+        const auto bad = [&](const char* what) { return *why = std::string("kiln-eml's list reply ") + what, KILN_ERR_UNAVAILABLE; };
+        if (type == j.end() || !type->is_number_unsigned() || type->get<uint64_t>() > 0xFFFFFFFFu) return bad("names no type");
+        if (names == j.end() || !names->is_array()) return bad("has no names");
+        nlohmann::ordered_json texts = nlohmann::ordered_json::array();
+        for (const auto& n : *names) {
+            if (!n.is_string()) return bad("has a name that is no text");
+            texts.push_back(n.get<std::string>());
+        }
+        if (resources != (rows != j.end())) return bad(resources ? "has no resources" : "has resources of a name list");
+        nlohmann::ordered_json value = {{"names", std::move(texts)}};
+        if (resources) {
+            if (!rows->is_array()) return bad("has no resources");
+            nlohmann::ordered_json list = nlohmann::ordered_json::array();
+            for (const auto& r : *rows) {
+                const auto id = r.is_object() ? r.find("resourceId") : r.end(), part = r.is_object() ? r.find("part") : r.end(),
+                           name = r.is_object() ? r.find("name") : r.end();
+                if (id == r.end() || !id->is_string() || part == r.end() || !part->is_number_unsigned() || part->get<uint64_t>() > 0xFFFFFFFFu ||
+                    name == r.end() || !name->is_string())
+                    return bad("has a resource without its id, part and name");
+                list.push_back(nlohmann::ordered_json{{"resourceId", id->get<std::string>()}, {"part", part->get<uint32_t>()}, {"name", name->get<std::string>()}});
+            }
+            value["resources"] = std::move(list);
+        }
+        const std::string text = value.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace);
+        char hash[9];
+        std::snprintf(hash, sizeof hash, "%08x", static_cast<unsigned>(type->get<uint64_t>()));
+        const std::string head = "{\"resourceId\":\"00000000-0000-0000-0000-000000000000\",\"typeHash\":\"" + std::string(hash) + "\",\"part\":0,\"value\":";
+        if (text.size() > result_max || head.size() + text.size() + 2 > result_max)
+            return *why = resources ? "the list of resources is larger than one result may be" : "the list of names is larger than one result may be",
+                   KILN_ERR_UNAVAILABLE;
+        if (text.size() > budget_left) return *why = "the mod's game-data budget is spent", KILN_ERR_UNAVAILABLE;
+        const size_t need = head.size() + text.size() + 2;
+        if (capacity < need) return *required = need, KILN_ERR_BUFFER_TOO_SMALL;
+        *json = head + text + "}";
+        *value_bytes = text.size();
         return KILN_OK;
     }
 

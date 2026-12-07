@@ -393,6 +393,14 @@ std::string reply_for(const KilnEmlArchiveIdentityV1& id, const std::string& gui
         .dump();
 }
 
+// kiln-eml's list reply (schema/sfi/eml-archive/names.schema.json): the type's hash (0 for a kind's list), the names, and for
+// a type the resources too.
+std::string list_for(const KilnEmlArchiveIdentityV1& id, uint32_t type, const json& names, const json& resources = nullptr) {
+    json j = {{"schema_version", 1}, {"pin", kiln::boot_view::pin_of(id)}, {"typeHash", type}, {"names", names}};
+    if (!resources.is_null()) j["resources"] = resources;
+    return j.dump();
+}
+
 // The identity source: what kiln-eml hands (the test sets it).
 KilnEmlArchiveIdentityV1 t_handed{};
 KilnResult t_handed_rc = KILN_OK;
@@ -569,14 +577,61 @@ void reads_case() {
     CHECK(byname.rc == KILN_OK && json::parse(byname.json)["value"] == json::parse(R"({"a":1,"b":2})"));
     CHECK(json::parse(byname.json)["typeHash"] == named && json::parse(byname.json)["part"] == 2);
     CHECK(tree_of(v, "skill:0x8EFCC472").rc == KILN_OK && f.queries.back() == "skill:0x8efcc472");
-    // names:... are the snapshot's: unavailable, nothing asked
+    // names:skills and names:materials have no list here: unavailable, nothing asked, and the answer says what to read
     const size_t asked = f.queries.size();
-    for (const char* q : {"names:items", "names:templates/MiningNode", "names:resources/keen::SceneResource"}) {
+    for (const char* q : {"names:skills", "names:materials"}) {
         Read n = tree_of(v, q);
         CHECK(n.rc == KILN_ERR_UNAVAILABLE && n.why.find("boot snapshot") != std::string::npos);
         CHECK(n.why.find("item:<name>, template:<name> or resource:<GUID>/<type hash>/<part>") != std::string::npos);  // what to do instead (kiln#200)
     }
     CHECK(f.queries.size() == asked && tree_of(v, "bogus").rc == KILN_ERR_INVALID_ARGUMENT);
+    // the lists kiln-eml makes, in the snapshot's form (boot_gd::Reader::read): the nil resource, the type's hash (0 for a
+    // kind), the list as the value; a type goes to kiln-eml by its hash
+    const std::string nil = "00000000-0000-0000-0000-000000000000";
+    const std::string quoted = R"(odd "name" \ here)";
+    f.replies["names:items"] = list_for(f.granted, 0, json::array({"Material_T1_Wood_Logs", quoted, "Test_Item_Logs"}));
+    Read names = tree_of(v, "names:items");
+    const json want_names = json::array({"Material_T1_Wood_Logs", quoted, "Test_Item_Logs"});
+    const std::string want_text = json{{"names", want_names}}.dump();
+    CHECK(names.rc == KILN_OK);
+    CHECK(names.json == R"({"resourceId":")" + nil + R"(","typeHash":"00000000","part":0,"value":)" + want_text + "}");
+    CHECK(names.value == want_text.size() && f.queries.back() == "names:items");
+    f.replies["names:templates"] = list_for(f.granted, 0, json::array());
+    f.replies["names:templates/MiningNode"] = list_for(f.granted, 0, json::array({"Rock_A", "Rock_B"}));
+    CHECK(json::parse(tree_of(v, "names:templates").json)["value"] == json::parse(R"({"names":[]})"));
+    CHECK(json::parse(tree_of(v, "names:templates/MiningNode").json)["value"] == json::parse(R"({"names":["Rock_A","Rock_B"]})") &&
+          f.queries.back() == "names:templates/MiningNode");
+    char scene[9];
+    std::snprintf(scene, sizeof scene, "%08x", boot_gd::fnv1a32("keen::SceneResource"));
+    const json rows = json::array({json{{"resourceId", kGuidItem}, {"part", 0}, {"name", ""}}, json{{"resourceId", kGuidItem}, {"part", 2}, {"name", "Camp"}}});
+    f.replies[std::string("names:resources/") + scene] = list_for(f.granted, boot_gd::fnv1a32("keen::SceneResource"), json::array({kGuidItem, "Camp"}), rows);
+    Read typed = tree_of(v, "names:resources/keen::SceneResource");
+    CHECK(typed.rc == KILN_OK && f.queries.back() == std::string("names:resources/") + scene);
+    CHECK(typed.json == R"({"resourceId":")" + nil + R"(","typeHash":")" + scene + R"(","part":0,"value":{"names":[")" + kGuidItem + R"(","Camp"],"resources":[{"resourceId":")" +
+                            kGuidItem + R"(","part":0,"name":""},{"resourceId":")" + kGuidItem + R"(","part":2,"name":"Camp"}]}})");
+    // the limits of the snapshot's lists: a short buffer sets required, a list over the result or the budget is unavailable
+    Read short_list = tree_of(v, "names:resources/keen::SceneResource", 10);
+    CHECK(short_list.rc == KILN_ERR_BUFFER_TOO_SMALL && short_list.required == typed.json.size() + 1);
+    Read big = tree_of(v, "names:resources/keen::SceneResource", 1 << 20, typed.json.size() - 1);
+    CHECK(big.rc == KILN_ERR_UNAVAILABLE && big.why.find("list of resources is larger") != std::string::npos);
+    CHECK(tree_of(v, "names:items", 1 << 20, 40).rc == KILN_ERR_UNAVAILABLE);
+    Read poor = tree_of(v, "names:items", 1 << 20, 4u << 20, 5);
+    CHECK(poor.rc == KILN_ERR_UNAVAILABLE && poor.why.find("budget") != std::string::npos);
+    // a refused list: not found is the snapshot's answer for a type of no resource; a reply that is no list, one of another generation
+    CHECK(tree_of(v, "names:resources/keen::Nothing").rc == KILN_ERR_NOT_FOUND);
+    f.replies["names:templates/Odd1"] = json{{"schema_version", 1}, {"pin", kiln::boot_view::pin_of(f.granted)}, {"typeHash", 0}, {"names", 5}}.dump();
+    f.replies["names:templates/Odd2"] = json{{"schema_version", 1}, {"pin", kiln::boot_view::pin_of(f.granted)}, {"typeHash", 0}, {"names", json::array({1})}}.dump();
+    f.replies["names:templates/Odd3"] = list_for(f.granted, 0, json::array({"a"}), json::array());
+    f.replies[std::string("names:resources/") + scene] = list_for(f.granted, boot_gd::fnv1a32("keen::SceneResource"), json::array());
+    for (const char* q : {"names:templates/Odd1", "names:templates/Odd2", "names:templates/Odd3", "names:resources/keen::SceneResource"}) {
+        Read odd = tree_of(v, q);
+        CHECK(odd.rc == KILN_ERR_UNAVAILABLE && odd.why.find("list reply") != std::string::npos);
+    }
+    KilnEmlArchiveIdentityV1 other = f.granted;
+    other.generation += 1;
+    f.replies["names:templates/Other"] = list_for(other, 0, json::array({"a"}));
+    Read foreign = tree_of(v, "names:templates/Other");
+    CHECK(foreign.rc == KILN_ERR_UNAVAILABLE && foreign.why.find("another archive generation") != std::string::npos);
     // the provider's refusals: never another generation's answer
     CHECK(tree_of(v, "item:Missing").rc == KILN_ERR_NOT_FOUND);
     f.fails["template:Named"] = {KILN_ERR_UNAVAILABLE, ""};
@@ -972,6 +1027,8 @@ void committed_not_snapshot_case() {
     KilnOwner a = deferred_author();
     const std::string hosted = author_read(a, "item:Test_Item_Logs", &rc);
     CHECK(rc == KILN_OK && json::parse(hosted)["value"]["stackSize"] == 50);
+    const std::string names_hosted = author_read(a, "names:items", &rc);
+    CHECK(rc == KILN_OK);
     CHECK(f.acquires == 0 && t_identity_calls == 0);
     // kiln backend: decided pending, bound at bound(), read from the committed generation; the snapshot is never opened
     t_kiln = true;
@@ -990,8 +1047,10 @@ void committed_not_snapshot_case() {
     k["value"]["stackSize"] = 50;
     CHECK(k == h);  // the same result in every other field: GUID text, type, part, the value's form
     CHECK(g_owners["a"].read_bytes == json::parse(kiln_mode)["value"].dump().size());
-    // names: lists are the snapshot's: unavailable in a kiln-backend start, never the snapshot's answer
-    CHECK(author_read(a, "names:items", &rc).empty() && rc == KILN_ERR_UNAVAILABLE);
+    // names: lists: kiln-eml's, in the form the snapshot answers them in (the hosted start's answer for the same names)
+    f.replies["names:items"] = list_for(f.granted, 0, json::array({"Test_Item_Logs"}));
+    CHECK(author_read(a, "names:items", &rc) == names_hosted && rc == KILN_OK && names_hosted.find(R"("names":["Test_Item_Logs"])") != std::string::npos);
+    CHECK(author_read(a, "names:skills", &rc).empty() && rc == KILN_ERR_UNAVAILABLE);
     // the commit releases the view; no read reaches the provider after it
     B.finish_owner(a, 1, KILN_BOOT_FINISH_ACCEPT);
     CHECK(commit_now().status == KILN_BOOT_STATUS_PUBLISHED);
