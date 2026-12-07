@@ -1779,11 +1779,12 @@ fn stood_aside(state: &serde_json::Value) -> bool {
 }
 
 /// When the last start began (Unix ms): boot.json's `bootStarted`, else `started`, else `written` less `bootMs` (an older
-/// Kiln's, which wrote neither).
+/// Kiln's, which wrote neither). None without any of them: `written` alone is not the start, as the engine plugins write
+/// their files before boot.json (`start_failures::Run`), and taking it would call those files an earlier start's.
 fn boot_start_ms(b: &crate::state::BootJson) -> Option<i64> {
     let secs = |t: &Option<String>| t.as_deref().and_then(crate::util::parse_rfc3339).map(|s| s.saturating_mul(1000));
     secs(&b.boot_started).or_else(|| secs(&b.started)).or_else(|| {
-        let ms = b.boot_ms.filter(|m| m.is_finite() && *m >= 0.0).unwrap_or(0.0) as i64;
+        let ms = b.boot_ms.filter(|m| m.is_finite() && *m >= 0.0)? as i64;
         crate::util::parse_rfc3339(&b.written).map(|w| w.saturating_mul(1000).saturating_sub(ms))
     })
 }

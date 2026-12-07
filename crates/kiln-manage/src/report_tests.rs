@@ -1354,6 +1354,13 @@ fn an_engine_state_file_from_an_earlier_start_is_not_the_last_starts() {
     assert!(!ids(&build(&f.input())).contains(&"mod-failed"));
     f.w("kiln/state/greeneye.json", failed("").as_bytes());
     assert!(ids(&build(&f.input())).contains(&"mod-failed"));
+    // a boot.json with no start time and no `bootMs`: `written` alone is not when the start began (the plugins write before
+    // it), so a file 3 s older is not taken as an earlier start's
+    f.w("kiln/state/greeneye.json", b"{}");
+    boot(serde_json::json!({"bootMs": null}));
+    f.w("kiln/state/shroudtopia.json", aside(during - 3000).as_bytes());
+    let r = build(&f.input());
+    assert!(ids(&r).contains(&"own-loader") && !ids(&r).contains(&"engine-state-old"), "{:#?}", r.findings);
 }
 
 /// A player's report of 13 Nov 2026 (Steam Deck): Kiln hosted ShroudForge, kiln-eml stood aside for it as designed, and
