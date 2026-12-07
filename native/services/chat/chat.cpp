@@ -10,8 +10,9 @@
 //    the line's mask is clear.
 //  - Kiln hooks ChatLogAdd (a kiln.hooks v2 raw link) and recognises the receive loop's call by the return address of
 //    the game call that entered it, from caller(): other links on the same function (kiln-emf's, an EMF mod's)
-//    cannot disturb it. While someone subscribed, such a line is held back (the hook reports success without adding
-//    it) and delivered in the next Pre, which runs in the same server frame before the send step. Unless a subscriber
+//    cannot disturb it, and a module's own inline hook over the entry that calls its trampoline (Radiance's) is
+//    looked behind on the stack (from_receive_loop). While someone subscribed, such a line is held back (the hook
+//    reports success without adding it) and delivered in the next Pre, which runs in the same server frame before the send step. Unless a subscriber
 //    consumes it, Kiln then adds it with the original arguments, the time included (through the rest of the chain and
 //    then the game's function), so it reaches everyone exactly as it would have. This is also how a slash line naming no
 //    Kiln command goes on (Kiln.Chat's default since 0.2.0-dev.29.17): Kiln.Chat does not consume it, so the game and
@@ -42,6 +43,7 @@
 #include "../../core/src/gate_actions.h"
 
 #include "kiln_api.h"
+#include "kiln_call_site.hpp"
 #include "kiln_hook.hpp"
 #include "services/kiln_chat.h"
 #include "../owner_retire.h"
@@ -83,6 +85,7 @@ struct PlayerOffsets {
 kiln::RawHook g_add_hook, g_recv_hook;  // links of the kiln.hooks v2 chains on ChatLogAdd and ChatReceive
 MarkSentFn g_mark_sent = nullptr;
 uintptr_t g_receive_ret = 0;  // return address of the receive loop's ChatLogAdd call
+uintptr_t g_add_target = 0;   // ChatLogAdd itself: the game's call is the E8 that targets it
 bool g_can_receive = false, g_can_send = false, g_can_players = false;
 std::atomic<uint8_t*> g_gs{nullptr};
 bool g_logged_ready = false;
@@ -299,12 +302,40 @@ bool enqueue(uint8_t type, const char* text, size_t len, uint32_t tag1, uint32_t
     return true;
 }
 
-// The game's return address, not this detour's: caller() is right whatever other link runs before this one (kiln-emf's
-// hook on this function sits in the same chain). Read it before calling the original or any other hooked function.
+// Is this ChatLogAdd call the receive loop's? caller() is the return address of the call that entered the function, right
+// whatever Kiln link runs before this one (kiln-emf's, an EMF mod's). Another module's detour over the function's entry
+// that CALLS its trampoline (Radiance's hook on ChatLogAdd, in a player's state/hooks.json) makes it that module's address:
+// then the game's call is looked for behind that code on this thread's stack (kiln_call_site.hpp: unwind data on every
+// frame in between, and the exe file's bytes there a direct call of ChatLogAdd), never guessed. Read it before calling the
+// original or any other hooked function. Each such caller is named in kiln.log once (FirstCallers: no lock, allocation or
+// module lookup on a chat line once it was named).
+bool from_receive_loop() {
+    const uintptr_t ret = g_add_hook.caller();
+    if (ret == g_receive_ret) return true;
+    const auto* h = kiln::hooks_v2(g_api);
+    const bool readable = h && h->header.size >= offsetof(KilnHooksApi, read_original) + sizeof(h->read_original) && h->read_original;
+    const uintptr_t site = kiln::game_call_of(ret, g_add_target, [&](uintptr_t at, void* out, size_t n) {
+        return readable && h->read_original(at, out, n) == KILN_OK;
+    });
+    if (site == ret) return false;  // the game's own call (or no record): not the receive loop's
+    static kiln::FirstCallers<8> noted;
+    if (noted.first(ret, site != 0)) {
+        char name[64];
+        kiln::module_name(ret, name, sizeof name);
+        if (site)
+            logf(KILN_LOG_INFO, "chat: ChatLogAdd is entered through another module's code (%s): the game's call at rva 0x%llx "
+                 "is found behind it on the stack", name, static_cast<unsigned long long>(site - g_base));
+        else
+            logf(KILN_LOG_INFO, "chat: ChatLogAdd is called from %s, and the game's call behind it could not be traced: a line "
+                 "that arrives this way is not held back for Kiln.Chat", name);
+    }
+    return site == g_receive_ret;
+}
+
 ChatResult* __fastcall hk_chat_log_add(ChatResult* out, uint8_t* sys, uint8_t type, const StrView* text, uint32_t tag1,
                                        uint32_t tag2, uint32_t handle, uint64_t account, const OptTime* time) {
     if (g_receive_ret && type == 0 && g_sub_count.load(std::memory_order_relaxed) > 0 && text && text->data &&
-        text->size > 0 && text->size <= static_cast<uint64_t>(C.max_text) && g_add_hook.caller() == g_receive_ret) {
+        text->size > 0 && text->size <= static_cast<uint64_t>(C.max_text) && from_receive_loop()) {
         if (enqueue(type, text->data, static_cast<size_t>(text->size), tag1, tag2, handle, account, false, time)) {
             out->code = 0;  // what ChatLogAdd returns on success; the caller does not look at it anyway
             out->value = 0;
@@ -791,6 +822,7 @@ extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api,
                     cst("chat/player.account", &P.account) && cst("chat/player.state", &P.state);
     const bool receive_ok = feat("chat.receive") && sym("chat/ReceiveAddLine", &receive_call);
     g_receive_ret = receive_ok ? receive_call + 5 : 0;  // return address after the E8 rel32 call
+    g_add_target = add;
 
     if (!hook(g_recv_hook, receive, reinterpret_cast<void*>(&hk_chat_receive), "ChatReceive", "chat/ChatReceive"))
         return KILN_ERR_UNAVAILABLE;

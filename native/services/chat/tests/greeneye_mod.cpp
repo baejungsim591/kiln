@@ -27,7 +27,7 @@ void* detour(void* out, void* sys, uint8_t type, const void* text, uint32_t tag1
 
 bool start(const KilnHooksApi* hooks, uint8_t* target) {
     hot::Init(kGreeneyeClient, L"", false, nullptr, 0);
-    gh::g_owners["gtest"] = 4;
+    gh::g_owners["gtest"] = 5;  // 4 is kiln.ui's (chat_layers_test.cpp g_owner_names)
     gh::wire(hooks);
     static gh::Mod mod("gtest");
     g_target = target;

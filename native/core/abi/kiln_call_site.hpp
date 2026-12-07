@@ -17,6 +17,7 @@
 #ifndef KILN_CALL_SITE_HPP
 #define KILN_CALL_SITE_HPP
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -43,6 +44,27 @@ uintptr_t game_call_through_foreign(const uintptr_t* frames, size_t n, uintptr_t
     }
     return 0;  // the walk ended (code without unwind data, or the stack's end) before the game's code
 }
+
+// Which callers a hook already named in kiln.log, for a hook that runs on every call of a game function (kiln.chat's and
+// kiln.ui's on ChatLogAdd): first(ret, traced) is true once per recorded return address and outcome, for at most N of
+// each, then never again. No lock, no allocation and no module lookup on the call: the caller resolves the module's name
+// (module_name) only when first() said yes.
+template <size_t N>
+class FirstCallers {
+public:
+    bool first(uintptr_t ret, bool traced) noexcept {
+        if (!ret) return false;
+        for (auto& slot : seen_[traced ? 1 : 0]) {
+            uintptr_t v = slot.load(std::memory_order_acquire);
+            if (v == 0 && slot.compare_exchange_strong(v, ret, std::memory_order_acq_rel)) return true;
+            if (v == ret) return false;  // named already (by this thread or the one that won the slot)
+        }
+        return false;  // N callers of this outcome named: enough for the log
+    }
+
+private:
+    std::atomic<uintptr_t> seen_[2][N] = {};
+};
 
 // The target of a direct call (E8 rel32) whose 5 bytes are `call` and which returns to ret; 0 when it is not one.
 inline uintptr_t call_target(const uint8_t call[5], uintptr_t ret) {
