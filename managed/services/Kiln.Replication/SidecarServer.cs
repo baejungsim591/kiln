@@ -309,14 +309,15 @@ internal sealed class SidecarServerCore(ISidecarHost host, bool settled)
         var now = new Dictionary<uint, uint>(map.Length);
         foreach (var (entity, ct) in map)
         {
-            // The same key under another generation (destroyed and created again inside the gap) or back after a destroy whose
-            // CLEAR has not gone out: a new entity to the client, which dropped the old one's values when it created it. What
-            // it was sent is forgotten, so the next send is a full UPDATE (as for a create event of another generation).
+            // A create this core did not see: the same key under another generation (destroyed and created again inside the
+            // gap), or one it does not track (new to it, or back after a destroy whose CLEAR may not have gone out). The client
+            // dropped the old one's values when it created it. As for a create event: what it was sent is forgotten, so the
+            // next send is a full UPDATE, and its component test is made again (the id's new generation may differ).
             var known = p.Tracked.TryGetValue(entity, out var old);
             if (!known || ct != 0 && old != ct)
             {
                 Forget(p, entity, clear: false);
-                if (known) ForgetMatch(entity);  // its components may differ
+                ForgetMatch(entity);
             }
             now[entity] = ct != 0 ? ct : old;  // createTick 0: the tracking does not know it, so the one we had stays
         }

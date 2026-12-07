@@ -422,6 +422,34 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
+    public void A_gap_that_hides_only_the_create_after_a_destroy_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });  // would give a value whatever the entity has
+        var h = new Host();
+        h.WithFuel.UnionWith([60, 61]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 60, 10), Ev(p, ReplNetNative.TrackCreated, 61, 11)]);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // the destroys came (their CLEARs wait for the step), the creates were in the records the gap dropped: the map has
+        // both under createTick 0 (the destroy took them out of the tracking's generations). 61's new generation has no FakeFuel.
+        h.WithFuel.Remove(61);
+        h.Maps[p] = [(60, 0), (61, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 60, 20), Ev(p, ReplNetNative.TrackDestroyed, 61, 20), Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped both on the destroy: 60 gets its value back
+        Assert.Equal((60u, 0u, 60u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal([(60u, ext.Id)], core.PeerStates[p].Sent.Keys.ToList());  // 61's component test was made again: nothing
+        h.Sent.Clear();
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);  // and once only
+    }
+
+    [Fact]
     public void An_announcement_moves_a_peer_in_and_out()
     {
         var ext = Register(_ => new Water { Charges = 1, Max = 2 });

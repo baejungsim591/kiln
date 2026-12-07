@@ -394,6 +394,7 @@ public sealed class SettledSidecarTests : IDisposable
             r.Remote(A, [(1u, 0u)]);
             r.Remote(B, [(1u, 0u)]);
             r.Host.WithFuel.Clear();
+            r.Tick(); // the first reseeds: B's makes the component test of 1 (a create it did not see) again
             r.Tick(); // record a negative match on the reference path
             r.Host.WithFuel.Add(1);
             using var another = ext.On<FakeFuel>((EntityId _, ref Water value) => true);
