@@ -2991,6 +2991,7 @@ void menu_group_missing(const DefPtr& def, uint32_t wid, bool layout) {
     }
     const std::string text = "menuGroup " + def->group_text + ": " + why + "; listed where Kiln's own rules put it";
     {
+        const codefront::Look look;  // review-gate-loops (F5): the menu hook's (menu_sync) lock lands no Gate write
         std::lock_guard lock(store_mutex());
         if (std::find(def->warnings.begin(), def->warnings.end(), text) != def->warnings.end()) return;
         def->warnings.push_back(text);
@@ -3075,9 +3076,9 @@ void menu_sync(const WorldState& ws) {
         const uint32_t my_item = output_item(info);
         uint32_t like_id = 0;
         {
+            const codefront::Look look;  // gate-writes-loops (F5); review-gate-loops: resolve_item's store lock as well
             std::string like;
             {
-                const codefront::Look look;  // gate-writes-loops (F5)
                 std::lock_guard lock(store_mutex());
                 for (const DefPtr& d : g_defs)
                     if (d->kind == KILN_CONTENT_ITEMS && d->id == my_item) like = d->base;
