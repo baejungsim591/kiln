@@ -59,7 +59,10 @@
 //!   under 4 GiB; 8 MiB as EML writes them). ShroudForge keeps the same cache, but closes its reader after the startup
 //!   publication; a runtime (PUBLISHED) generation here keeps it as long as the generation lives;
 //! - every resource_json reply materialized for it (failures included), each up to tens of times its resource's bytes
-//!   (an array of bytes becomes one tagged node per element).
+//!   (an array of bytes becomes one tagged node per element);
+//! - the `item:` and `template:` names it scanned (`ArchiveBacking::names`): a name and a resource id per resource of
+//!   the kind (about 2 MB for the game's 4,400 items and 12,500 templates). The scan's own reader, with what it
+//!   decompressed (about 70 MB for those two kinds), goes when the scan ends.
 //!
 //! The startup controller that authorizes generations with an archive bounds this by their lifetime: retire a
 //! generation, or authorize the next one with a fresh `ArchiveBacking`, when its reads are done.
@@ -91,7 +94,7 @@ use std::{
 };
 
 use kfc::{
-    container::{KFCFile, KFCReader, KFCReaderOptions},
+    container::{KFCCursor, KFCFile, KFCReader, KFCReaderOptions},
     guid::{ContentHash, Guid, ResourceId},
     reflection::{LookupKey, PrimitiveType, TypeHandle, TypeMetadata, TypeRegistry},
     resource::mapped::{MappedStruct, MappedValue},
@@ -147,8 +150,10 @@ pub struct ArchiveBacking {
     live: Option<Live>,
     named: BTreeMap<(NamedIndex, String), ResourceId>,
     indexed: Vec<NamedIndex>,
-    /// The names `item:`/`template:` read when no index was given for them: built by the first such query (`names`).
-    scanned: Mutex<BTreeMap<NamedIndex, Arc<BTreeMap<String, ResourceId>>>>,
+    /// The names `item:` ([0]) and `template:` ([1]) read when no index was given for them, built by the first such
+    /// query (`names`). A lock per kind: one kind's scan does not hold up the other kind's reads. A failed scan is not
+    /// kept.
+    scanned: [Mutex<Option<BTreeMap<String, ResourceId>>>; 2],
     /// Per resource chunk: checked once against its file and its zstd frames, before the reader decompresses it.
     checked: Vec<OnceLock<()>>,
 }
@@ -270,7 +275,7 @@ impl ArchiveBacking {
             live: None,
             named: BTreeMap::new(),
             indexed: Vec::new(),
-            scanned: Mutex::new(BTreeMap::new()),
+            scanned: Default::default(),
             checked,
         })
     }
@@ -379,6 +384,19 @@ impl ArchiveBacking {
         id: &ResourceId,
         size: u64,
     ) -> Result<Vec<u8>, String> {
+        self.read_with(index, checked, &mut None, id, size)
+    }
+
+    /// `read_file` through `cursor`, a cursor of `index` opened by the first read and kept for the next (a name scan
+    /// reads thousands of resources: one open file, not one per resource). A failed read drops it.
+    fn read_with<'a>(
+        &self,
+        index: &'a KFCReader,
+        checked: &[OnceLock<()>],
+        cursor: &mut Option<KFCCursor<&'a KFCReader>>,
+        id: &ResourceId,
+        size: u64,
+    ) -> Result<Vec<u8>, String> {
         let what = || format!("resource {}", key_text(id));
         let file = index.file();
         let entry = file
@@ -410,13 +428,20 @@ impl ArchiveBacking {
         data.try_reserve_exact(usize::try_from(size).map_err(|_| format!("{}: too large", what()))?)
             .map_err(|e| format!("{}: {e}", what()))?;
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<bool, String> {
-            let mut cursor = index
-                .new_cursor()
-                .map_err(|e| format!("could not open {}.kfc_resources: {e}", self.stem))?;
+            let open = match cursor.take() {
+                Some(open) => open,
+                None => index
+                    .new_cursor()
+                    .map_err(|e| format!("could not open {}.kfc_resources: {e}", self.stem))?,
+            };
             cursor
+                .insert(open)
                 .read_resource_into(id, &mut data)
                 .map_err(|e| format!("reading {}: {e}", what()))
         }));
+        if !matches!(read, Ok(Ok(true))) {
+            *cursor = None;
+        }
         match read {
             Ok(Ok(true)) if data.len() as u64 == size => Ok(data),
             Ok(Ok(true)) => Err(format!("{}: read {} of its {size} bytes", what(), data.len())),
@@ -525,17 +550,22 @@ impl ArchiveBacking {
         if self.indexed.contains(&kind) {
             return Ok(self.named.get(&(kind, name.to_owned())).copied());
         }
-        let mut scanned = self.scanned.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let std::collections::btree_map::Entry::Vacant(slot) = scanned.entry(kind) {
-            slot.insert(Arc::new(self.names(kind, registry)?));
+        let slot = match kind {
+            NamedIndex::Item => &self.scanned[0],
+            NamedIndex::Template => &self.scanned[1],
+            NamedIndex::Skill | NamedIndex::Material => return Err(None),
+        };
+        let mut names = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if names.is_none() {
+            *names = Some(self.names(kind, registry)?);
         }
-        Ok(scanned[&kind].get(name).copied())
+        Ok(names.as_ref().and_then(|names| names.get(name)).copied())
     }
 
     /// Every `kind` resource this generation sees, by name: the reference's in its type bundle's order (the order
     /// kiln-bootsnap's kinds read them in, so of two resources with one name the snapshot's is the one kept), then the
-    /// live index's own and the staged ones; the first wins a name twice. Read through a reader of its own: the chunks
-    /// it decompresses are not kept for the generation's life.
+    /// live index's own and the staged ones, as `find` reads them; the first wins a name twice. Read through readers of
+    /// its own (`scratch`), one open file each: the chunks it decompresses are not kept for the generation's life.
     fn names(&self, kind: NamedIndex, registry: &TypeRegistry) -> Result<BTreeMap<String, ResourceId>, Option<String>> {
         let (type_name, member, guid_when_empty) = match kind {
             NamedIndex::Item => ("keen::ItemInfo", "debugName", false),
@@ -544,31 +574,46 @@ impl ArchiveBacking {
         };
         let root = registry.get_by_name(LookupKey::Qualified(type_name)).ok_or(None)?;
         let at = blob_string_member(registry, root, member).ok_or(None)?;
-        let reading = |e: anyhow::Error| Some(format!("reading the names of {type_name}: {e:#}"));
-        let mut scratch = match self.live {
-            Some(_) => Self::open_live(&self.dir, &self.stem),
-            None => Self::open(&self.dir, &self.stem, std::iter::empty()),
+        let reading = |e: String| Some(format!("reading the names of {type_name}: {e}"));
+        let of_type = |id: &&ResourceId| id.type_hash() == root.qualified_hash;
+        let (reference, reference_checked) = self.scratch("kfc.bak").map_err(reading)?;
+        if !reference.file().bundles_in_range() {
+            return Err(reading(format!("{}.kfc.bak: a type bundle lies outside its index", self.stem)));
         }
-        .map_err(reading)?;
-        scratch.transaction = self.transaction.clone();
-        if !scratch.reference.file().bundles_in_range() {
-            return Err(Some(format!(
-                "reading the names of {type_name}: {}.kfc.bak: a type bundle lies outside its index",
-                self.stem
-            )));
-        }
-        let mut ids: Vec<ResourceId> =
-            scratch.reference.file().resources_by_type(root.qualified_hash).copied().collect();
-        ids.extend(self.live.iter().flat_map(|live| live.keys.iter().copied()));
-        ids.extend(self.transaction.keys().copied());
+        let live_keys: BTreeSet<ResourceId> = self
+            .live
+            .iter()
+            .flat_map(|live| live.keys.iter().filter(of_type))
+            .copied()
+            .collect();
+        let live = match live_keys.is_empty() {
+            true => None,
+            false => Some(self.scratch("kfc").map_err(reading)?),
+        };
+        let mut ids: Vec<ResourceId> = reference.file().resources_by_type(root.qualified_hash).copied().collect();
+        ids.extend(live_keys.iter().copied());
+        ids.extend(self.transaction.keys().filter(of_type).copied());
+        let (mut reference_cursor, mut live_cursor) = (None, None);
         let mut seen = BTreeSet::new();
         let mut names = BTreeMap::new();
-        for id in ids.into_iter().filter(|id| id.type_hash() == root.qualified_hash && seen.insert(*id)) {
-            let Some(found) = scratch.find(&id) else { continue };
-            let bytes = scratch
-                .bytes(&id, &found)
-                .map_err(|e| Some(format!("reading the names of {type_name}: {e}")))?;
-            let mut name = blob_string(&bytes, at);
+        for id in ids.into_iter().filter(|id| seen.insert(*id)) {
+            let read;
+            let bytes: &[u8] = match (self.transaction.get(&id), &live) {
+                (Some(staged), _) => staged,
+                (None, Some((index, checked))) if live_keys.contains(&id) => {
+                    let Some(size) = index.resource_size(&id) else { continue };
+                    read = self.read_with(index, checked, &mut live_cursor, &id, size).map_err(reading)?;
+                    &read
+                }
+                _ => {
+                    let Some(size) = reference.resource_size(&id) else { continue };
+                    read = self
+                        .read_with(&reference, &reference_checked, &mut reference_cursor, &id, size)
+                        .map_err(reading)?;
+                    &read
+                }
+            };
+            let mut name = blob_string(bytes, at);
             if name.is_empty() && guid_when_empty {
                 name = id.guid().to_string().to_ascii_lowercase();
             }
@@ -578,10 +623,36 @@ impl ArchiveBacking {
         }
         Ok(names)
     }
+
+    /// A reader of its own over this generation's reference (`kfc.bak`) or live (`kfc`) index, with its own chunk
+    /// checks: what a scan decompresses through it goes when it does. Refused as `open` and `open_live` refuse an
+    /// index.
+    fn scratch(&self, extension: &str) -> Result<(KFCReader, Vec<OnceLock<()>>), String> {
+        let reader = KFCReader::new_with_options(
+            &self.dir,
+            &self.stem,
+            KFCReaderOptions {
+                kfc_extension: extension,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| format!("could not read {}.{extension}: {e}", self.stem))?;
+        if !chunks_fit(&reader) {
+            return Err(format!("{}.{extension}: a resource chunk's range overflows", self.stem));
+        }
+        if reader.file().game_version() != self.game_version() {
+            return Err(format!("{}.{extension} is of another game version now", self.stem));
+        }
+        let checked = (0..reader.file().resource_chunks().len())
+            .map(|_| OnceLock::new())
+            .collect();
+        Ok((reader, checked))
+    }
 }
 
 /// The offset of a root struct's BlobString member, its base chain's fields included (at most 16 bases, as the live
-/// reader's reflection reads them). The member's type may be a typedef of it (`TemplateResource.name` is a `keen::string`).
+/// reader's reflection reads them). The member's type may be a typedef of it (`TemplateResource.name` is a
+/// `keen::string`).
 fn blob_string_member(registry: &TypeRegistry, root: &TypeMetadata, member: &str) -> Option<usize> {
     let mut at = Some(root);
     for _ in 0..16 {

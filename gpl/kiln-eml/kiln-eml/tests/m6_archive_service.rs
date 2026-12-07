@@ -458,6 +458,21 @@ const NEW_ROOT: &str = r##"{child = {base = 1, extra = 2}, fixed = {3, 4}, child
 /// A real the asset session SF-dialect pass over the fixture: part 3's data replaced and a new resource created, serialized into the
 /// one stage and prepared. Returns the generation's transaction as the prepared stage holds it, then publishes it.
 fn commit_pass(f: &ArchiveFixture) -> Vec<(ResourceId, Vec<u8>)> {
+    let code = format!(
+        r##"
+        local a = game.assets
+        a.get_resource("{guid}", "m6.Root", 3).data = {NEW_ROOT}
+        a.create_resource({NEW_ROOT}, "m6.Root", "{created}", 0)
+        "##,
+        guid = archive::RESOURCE_GUID,
+        created = archive::CREATED_GUID,
+    );
+    pass(f, &code, &[archive::resource_id(3), created_id()])
+}
+
+/// A real asset-session pass running `code` over the fixture's baseline, which changes exactly `staged`: their
+/// prepared bytes (the generation's transaction), read before the pass is published.
+fn pass(f: &ArchiveFixture, code: &str, staged: &[ResourceId]) -> Vec<(ResourceId, Vec<u8>)> {
     let base = Rc::new(KFCFile::from_path(f.game.join(format!("{STEM}.kfc.bak")), false).unwrap());
     let guard = guard(f);
     let mut host = StartupHost::open(f.game.as_std_path(), STEM, f.types.clone(), base.clone(), &guard).unwrap();
@@ -468,22 +483,12 @@ fn commit_pass(f: &ArchiveFixture) -> Vec<(ResourceId, Vec<u8>)> {
     let table = game::create(&lua, &types).unwrap();
     game::install_assets(&lua, &table, &assets).unwrap();
     lua.globals().set("game", table).unwrap();
-    lua.load(format!(
-        r##"
-        local a = game.assets
-        a.get_resource("{guid}", "m6.Root", 3).data = {NEW_ROOT}
-        a.create_resource({NEW_ROOT}, "m6.Root", "{created}", 0)
-        "##,
-        guid = archive::RESOURCE_GUID,
-        created = archive::CREATED_GUID,
-    ))
-    .exec()
-    .unwrap();
+    lua.load(code).exec().unwrap();
     let (prepared, applied) = assets.prepare(lent).unwrap();
-    assert_eq!(applied, 2);
-    let transaction: Vec<(ResourceId, Vec<u8>)> = [archive::resource_id(3), created_id()]
-        .into_iter()
-        .map(|id| (id, prepared.read_resource(&id).unwrap().unwrap()))
+    assert_eq!(applied, staged.len());
+    let transaction: Vec<(ResourceId, Vec<u8>)> = staged
+        .iter()
+        .map(|id| (*id, prepared.read_resource(id).unwrap().unwrap()))
         .collect();
     drop(lua);
     prepared.publish().unwrap();
@@ -1597,6 +1602,56 @@ fn a_name_two_templates_share_reads_the_first_in_the_archives_type_order() {
     assert_eq!(json(view, "template:Shared").unwrap(), json(view, &resource_query(&shared(&ordered))).unwrap());
     assert_eq!(json(view, "template:Single").unwrap(), json(view, &resource_query(&resources[1].0)).unwrap());
     release(view);
+}
+
+// kiln#200 review: a LIVE generation (a cached start reads the published index as it is on disk) names what it reads:
+// an item the published pass renamed answers under its new name only, one it created answers, the reference's others
+// answer. A scan that fails (the resources file cut short) answers INTERNAL with its cause and is not kept: once the
+// file is whole again, the same generation answers.
+#[test]
+fn a_live_generation_names_what_it_reads_and_a_failed_scan_is_not_kept() {
+    use kfc::resource::value::Value;
+    let registry = Rc::new(named_types());
+    let item = |n: u8, name: &str| {
+        let guid = Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap();
+        let by = registry.get_by_name(kfc::reflection::LookupKey::Qualified("keen::ItemInfo")).unwrap();
+        let fields = vec![("weight", Value::UInt(n.into())), ("debugName", Value::String(name.into()))];
+        (ResourceId::new(guid, fnv("keen::ItemInfo"), 0), types::structure(fields).to_bytes(&registry, by).unwrap())
+    };
+    let resources = vec![item(1, "Sword_01"), item(2, "Material_T1_Wood_Logs")];
+    let f = ArchiveFixture::with_contents("kiln200-live", registry.clone(), &resources, &BLOBS_NONE);
+    let _ = baseline(&f);
+    let (sword, wood, created) = (resources[0].0, resources[1].0, item(7, "Created_Live").0);
+    let code = format!(
+        r##"
+        local a = game.assets
+        a.get_resource("{sword}", "keen::ItemInfo", 0).data = {{weight = 3, debugName = "Sword_Live"}}
+        a.create_resource({{weight = 7, debugName = "Created_Live"}}, "keen::ItemInfo", "{created}", 0)
+        "##,
+        sword = sword.guid().to_string().to_lowercase(),
+        created = created.guid().to_string().to_lowercase(),
+    );
+    pass(&f, &code, &[sword, created]);
+    let backing = ArchiveBacking::open_live(f.game.as_std_path(), STEM).unwrap();
+    let reg = Arc::new(named_types());
+    let snapshot = RegistrySnapshot::new(&reg, backing.game_version());
+    let pins = archive_service::authorize_with_archive(grant(Phase::Published, &[]), snapshot, reg, Arc::new(backing))
+        .unwrap();
+    let live = acquire(OWNER, &pins);
+    let path = f.game.join(format!("{STEM}.kfc_resources"));
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, b"").unwrap();
+    let (rc, text) = json(live, "item:Sword_Live").refused().cause(OWNER);
+    assert_eq!(rc, KILN_ERR_INTERNAL);
+    assert!(text.contains("reading the names of keen::ItemInfo") && text.contains("truncated"), "{text}");
+    fs::write(&path, &whole).unwrap();
+    let value = |q: &str| json(live, q).unwrap();
+    assert_eq!(value("item:Sword_Live"), value(&resource_query(&sword)));
+    assert_eq!(value("item:Created_Live"), value(&resource_query(&created)));
+    assert_eq!(value("item:Material_T1_Wood_Logs"), value(&resource_query(&wood)));
+    assert_eq!(json(live, "item:Sword_01").refused().plain(), KILN_ERR_NOT_FOUND);
+    assert_eq!(find(OWNER, live, &sword).unwrap().source, KILN_ARCHIVE_SOURCE_TRANSACTION as u32);
+    release(live);
 }
 
 // The reply is materialized once per resource for the generation: the probe and the copy answer the same bytes even
