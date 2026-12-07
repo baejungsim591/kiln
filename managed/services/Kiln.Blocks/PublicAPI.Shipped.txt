@@ -2265,6 +2265,8 @@ Kiln.LightBlock.FadeOut.get -> float?
 Kiln.LightBlock.FadeOut.init -> void
 Kiln.LightBlock.Flicker.get -> float?
 Kiln.LightBlock.Flicker.init -> void
+Kiln.LightBlock.Fog.get -> float?
+Kiln.LightBlock.Fog.init -> void
 Kiln.LightBlock.Lifetime.get -> float?
 Kiln.LightBlock.Lifetime.init -> void
 Kiln.LightBlock.LightBlock() -> void

@@ -971,6 +971,17 @@ Kiln.Mod.Mod() -> void
 Kiln.Mod.Text(string! key, params object?[]! args) -> string!
 Kiln.Mod.TextIn(string! language, string! key, params object?[]! args) -> string!
 Kiln.Mod.WorldConfig<T>(string? name = null) -> Kiln.WorldConfig<T!>!
+Kiln.ModChangelogEntry
+Kiln.ModChangelogEntry.<Clone>$() -> Kiln.ModChangelogEntry!
+Kiln.ModChangelogEntry.Date.get -> string?
+Kiln.ModChangelogEntry.Date.init -> void
+Kiln.ModChangelogEntry.Deconstruct(out string! Version, out string? Date, out System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void
+Kiln.ModChangelogEntry.Equals(Kiln.ModChangelogEntry? other) -> bool
+Kiln.ModChangelogEntry.ModChangelogEntry(string! Version, string? Date, System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void
+Kiln.ModChangelogEntry.Notes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kiln.ModChangelogEntry.Notes.init -> void
+Kiln.ModChangelogEntry.Version.get -> string!
+Kiln.ModChangelogEntry.Version.init -> void
 Kiln.ModConfig<T>
 Kiln.ModConfig<T>.Value.get -> T!
 Kiln.ModContext
@@ -1027,6 +1038,8 @@ Kiln.ModInfo.ApiVersion.get -> string!
 Kiln.ModInfo.ApiVersion.init -> void
 Kiln.ModInfo.Authors.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kiln.ModInfo.Authors.init -> void
+Kiln.ModInfo.Changelog.get -> System.Collections.Generic.IReadOnlyList<Kiln.ModChangelogEntry!>!
+Kiln.ModInfo.Changelog.init -> void
 Kiln.ModInfo.Deconstruct(out string! Id, out string! Name, out string! Version, out string! Directory) -> void
 Kiln.ModInfo.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Kiln.ModDependency!>!
 Kiln.ModInfo.Dependencies.init -> void
@@ -1540,6 +1553,9 @@ override Kiln.KilnHopBudget.GetHashCode() -> int
 override Kiln.KilnHopBudget.ToString() -> string!
 override Kiln.KilnTaskOptions.GetHashCode() -> int
 override Kiln.LoopWait.GetHashCode() -> int
+override Kiln.ModChangelogEntry.Equals(object? obj) -> bool
+override Kiln.ModChangelogEntry.GetHashCode() -> int
+override Kiln.ModChangelogEntry.ToString() -> string!
 override Kiln.ModDependency.Equals(object? obj) -> bool
 override Kiln.ModDependency.GetHashCode() -> int
 override Kiln.ModDependency.ToString() -> string!
@@ -1716,6 +1732,8 @@ static Kiln.Lifecycle.Phase.get -> Kiln.ServerPhase
 static Kiln.Lifecycle.StartedAtStep.get -> ulong
 static Kiln.LoopWait.operator !=(Kiln.LoopWait left, Kiln.LoopWait right) -> bool
 static Kiln.LoopWait.operator ==(Kiln.LoopWait left, Kiln.LoopWait right) -> bool
+static Kiln.ModChangelogEntry.operator !=(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool
+static Kiln.ModChangelogEntry.operator ==(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool
 static Kiln.ModDependency.operator !=(Kiln.ModDependency? left, Kiln.ModDependency? right) -> bool
 static Kiln.ModDependency.operator ==(Kiln.ModDependency? left, Kiln.ModDependency? right) -> bool
 static Kiln.ModInfo.operator !=(Kiln.ModInfo? left, Kiln.ModInfo? right) -> bool

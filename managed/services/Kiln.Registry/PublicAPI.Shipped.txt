@@ -315,6 +315,7 @@
 [KILNX031]Kiln.Registry.CreatureLoot.Disabled.get -> bool
 [KILNX031]Kiln.Registry.CreatureLoot.Disabled.set -> void
 [KILNX031]Kiln.Registry.CreatureLoot.Slots.get -> Kiln.Registry.CreatureLootSlots!
+[KILNX031]Kiln.Registry.CreatureLoot.SlotsCap.get -> int
 [KILNX031]Kiln.Registry.CreatureLootSlots
 [KILNX031]Kiln.Registry.CreatureLootSlots.Max.get -> int
 [KILNX031]Kiln.Registry.CreatureLootSlots.Max.set -> void
@@ -1885,9 +1886,18 @@
 [KILNX031]Kiln.Registry.StorageEntry.DisplayName.get -> string!
 [KILNX031]Kiln.Registry.StorageEntry.DisplayNameSource.get -> Kiln.DisplayNameSource
 [KILNX031]Kiln.Registry.StorageEntry.Id.get -> Kiln.Registry.RegistryId
+[KILNX031]Kiln.Registry.StorageEntry.Loot.get -> Kiln.Registry.StorageLoot!
 [KILNX031]Kiln.Registry.StorageEntry.Registry.get -> string!
 [KILNX031]Kiln.Registry.StorageEntry.Template.get -> Kiln.Registry.RegistryViewEntry!
 [KILNX031]Kiln.Registry.StorageEntry.Water.get -> bool
+[KILNX031]Kiln.Registry.StorageLoot
+[KILNX031]Kiln.Registry.StorageLoot.Slots.get -> Kiln.Registry.StorageLootSlots!
+[KILNX031]Kiln.Registry.StorageLoot.SlotsCap.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots
+[KILNX031]Kiln.Registry.StorageLootSlots.Max.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots.Max.set -> void
+[KILNX031]Kiln.Registry.StorageLootSlots.Min.get -> int
+[KILNX031]Kiln.Registry.StorageLootSlots.Min.set -> void
 [KILNX031]Kiln.Registry.TerrainMaterialEntry
 [KILNX031]Kiln.Registry.TerrainMaterialEntry.BlocksPerLoot.get -> int
 [KILNX031]Kiln.Registry.TerrainMaterialEntry.BlocksPerLoot.set -> void

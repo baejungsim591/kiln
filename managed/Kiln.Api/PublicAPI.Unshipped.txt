@@ -1,19 +1,1 @@
 #nullable enable
-Kiln.ModChangelogEntry
-Kiln.ModChangelogEntry.<Clone>$() -> Kiln.ModChangelogEntry!
-Kiln.ModChangelogEntry.Date.get -> string?
-Kiln.ModChangelogEntry.Date.init -> void
-Kiln.ModChangelogEntry.Deconstruct(out string! Version, out string? Date, out System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void
-Kiln.ModChangelogEntry.Equals(Kiln.ModChangelogEntry? other) -> bool
-Kiln.ModChangelogEntry.ModChangelogEntry(string! Version, string? Date, System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void
-Kiln.ModChangelogEntry.Notes.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Kiln.ModChangelogEntry.Notes.init -> void
-Kiln.ModChangelogEntry.Version.get -> string!
-Kiln.ModChangelogEntry.Version.init -> void
-Kiln.ModInfo.Changelog.get -> System.Collections.Generic.IReadOnlyList<Kiln.ModChangelogEntry!>!
-Kiln.ModInfo.Changelog.init -> void
-override Kiln.ModChangelogEntry.Equals(object? obj) -> bool
-override Kiln.ModChangelogEntry.GetHashCode() -> int
-override Kiln.ModChangelogEntry.ToString() -> string!
-static Kiln.ModChangelogEntry.operator !=(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool
-static Kiln.ModChangelogEntry.operator ==(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool

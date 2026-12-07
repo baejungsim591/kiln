@@ -1,4 +1,63 @@
 #nullable enable
+Kiln.CropPart
+Kiln.CropPart.Crop = 3 -> Kiln.CropPart
+Kiln.CropPart.None = 1 -> Kiln.CropPart
+Kiln.CropPart.Stage = 2 -> Kiln.CropPart
+Kiln.CropPart.Unknown = 0 -> Kiln.CropPart
+Kiln.CropResult
+Kiln.CropResult.<Clone>$() -> Kiln.CropResult!
+Kiln.CropResult.Crop.get -> Kiln.EntityId
+Kiln.CropResult.Crop.init -> void
+Kiln.CropResult.CropResult(Kiln.EntityId Entity, Kiln.CropPart Part, string? Reason) -> void
+Kiln.CropResult.CropTemplate.get -> System.Guid?
+Kiln.CropResult.CropTemplate.init -> void
+Kiln.CropResult.CropTemplateName.get -> string?
+Kiln.CropResult.CropTemplateName.init -> void
+Kiln.CropResult.Deconstruct(out Kiln.EntityId Entity, out Kiln.CropPart Part, out string? Reason) -> void
+Kiln.CropResult.DisplayName.get -> string!
+Kiln.CropResult.DisplayName.init -> void
+Kiln.CropResult.DisplayNameSource.get -> Kiln.DisplayNameSource
+Kiln.CropResult.DisplayNameSource.init -> void
+Kiln.CropResult.Entity.get -> Kiln.EntityId
+Kiln.CropResult.Entity.init -> void
+Kiln.CropResult.Equals(Kiln.CropResult? other) -> bool
+Kiln.CropResult.IsLastStage.get -> bool
+Kiln.CropResult.IsPlanted.get -> bool
+Kiln.CropResult.Ok.get -> bool
+Kiln.CropResult.Part.get -> Kiln.CropPart
+Kiln.CropResult.Part.init -> void
+Kiln.CropResult.Reason.get -> string?
+Kiln.CropResult.Reason.init -> void
+Kiln.CropResult.Stage.get -> Kiln.EntityId
+Kiln.CropResult.Stage.init -> void
+Kiln.CropResult.StageCount.get -> int
+Kiln.CropResult.StageCount.init -> void
+Kiln.CropResult.StageIndex.get -> int
+Kiln.CropResult.StageIndex.init -> void
+Kiln.CropResult.StageLevel.get -> int
+Kiln.CropResult.StageLevel.init -> void
+Kiln.CropResult.StageTemplate.get -> System.Guid?
+Kiln.CropResult.StageTemplate.init -> void
+Kiln.CropResult.StageTemplateName.get -> string?
+Kiln.CropResult.StageTemplateName.init -> void
+Kiln.CropStageCause
+Kiln.CropStageCause.Appeared = 1 -> Kiln.CropStageCause
+Kiln.CropStageCause.Grew = 2 -> Kiln.CropStageCause
+Kiln.CropStageCause.Respawned = 3 -> Kiln.CropStageCause
+Kiln.CropStageEvent
+Kiln.CropStageEvent.Cause.get -> Kiln.CropStageCause
+Kiln.CropStageEvent.Crop.get -> Kiln.EntityId
+Kiln.CropStageEvent.CropStageEvent(Kiln.CropResult! stage, Kiln.CropStageCause cause) -> void
+Kiln.CropStageEvent.DisplayName.get -> string!
+Kiln.CropStageEvent.DisplayNameSource.get -> Kiln.DisplayNameSource
+Kiln.CropStageEvent.Info.get -> Kiln.CropResult!
+Kiln.CropStageEvent.Involves(Kiln.EntityId entity) -> bool
+Kiln.CropStageEvent.IsLastStage.get -> bool
+Kiln.CropStageEvent.Stage.get -> Kiln.EntityId
+Kiln.CropStageEvent.StageCount.get -> int
+Kiln.CropStageEvent.StageIndex.get -> int
+Kiln.CropStageEvent.StageLevel.get -> int
+Kiln.Crops
 Kiln.DoorOpenState
 Kiln.DoorOpenState.Closed = 1 -> Kiln.DoorOpenState
 Kiln.DoorOpenState.Open = 2 -> Kiln.DoorOpenState
@@ -262,11 +321,16 @@ Kiln.WaterReading.SurfaceFound.init -> void
 Kiln.WaterReading.WaterReading(bool Ok, string? Reason, Kiln.WorldPosition At, bool Wet, bool SurfaceFound, double Depth) -> void
 Kiln.WaterReading.Wet.get -> bool
 Kiln.WaterReading.Wet.init -> void
+const Kiln.Crops.Capability = "queries.crops" -> string!
 const Kiln.Queries.MaxEntities = 4096 -> int
 const Kiln.Queries.MaxPathDistance = 200 -> double
 const Kiln.Queries.MaxRayLength = 256 -> double
 const Kiln.Queries.MaxWaterPoints = 1024 -> int
 const Kiln.Queries.MaxWaterRise = 16 -> double
+override Kiln.CropResult.Equals(object? obj) -> bool
+override Kiln.CropResult.GetHashCode() -> int
+override Kiln.CropResult.ToString() -> string!
+override Kiln.CropStageEvent.ToString() -> string!
 override Kiln.DoorStateResult.Equals(object? obj) -> bool
 override Kiln.DoorStateResult.GetHashCode() -> int
 override Kiln.DoorStateResult.ToString() -> string!
@@ -309,6 +373,11 @@ override Kiln.WaterAreaReading.ToString() -> string!
 override Kiln.WaterReading.Equals(object? obj) -> bool
 override Kiln.WaterReading.GetHashCode() -> int
 override Kiln.WaterReading.ToString() -> string!
+static Kiln.CropResult.operator !=(Kiln.CropResult? left, Kiln.CropResult? right) -> bool
+static Kiln.CropResult.operator ==(Kiln.CropResult? left, Kiln.CropResult? right) -> bool
+static Kiln.Crops.All(Kiln.WorldPosition? near = null, double radius = 0) -> System.Collections.Generic.IReadOnlyList<Kiln.CropResult!>!
+static Kiln.Crops.IsPlanted(Kiln.EntityId entity) -> bool?
+static Kiln.Crops.Of(Kiln.EntityId entity) -> Kiln.CropResult!
 static Kiln.DoorStateResult.operator !=(Kiln.DoorStateResult? left, Kiln.DoorStateResult? right) -> bool
 static Kiln.DoorStateResult.operator ==(Kiln.DoorStateResult? left, Kiln.DoorStateResult? right) -> bool
 static Kiln.Doors.State(Kiln.EntityId door) -> Kiln.DoorStateResult!

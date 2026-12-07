@@ -2561,6 +2561,17 @@ managed	Kiln.Api	Kiln.Mod.Mod() -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.Mod.Text(string! key, params object?[]! args) -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.Mod.TextIn(string! language, string! key, params object?[]! args) -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.Mod.WorldConfig<T>(string? name = null) -> Kiln.WorldConfig<T!>!	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	Kiln.ModChangelogEntry	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.<Clone>$() -> Kiln.ModChangelogEntry!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Date.get -> string?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Date.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Deconstruct(out string! Version, out string? Date, out System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Equals(Kiln.ModChangelogEntry? other) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.ModChangelogEntry(string! Version, string? Date, System.Collections.Generic.IReadOnlyList<string!>! Notes) -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Notes.get -> System.Collections.Generic.IReadOnlyList<string!>!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Notes.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Version.get -> string!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModChangelogEntry.Version.init -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Api	Kiln.ModConfig<T>	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModConfig<T>.Value.get -> T!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModContext	<=0.2.0-dev.26	<=0.2.1
@@ -2617,6 +2628,8 @@ managed	Kiln.Api	Kiln.ModInfo.ApiVersion.get -> string!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.ApiVersion.init -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.Authors.get -> System.Collections.Generic.IReadOnlyList<string!>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.Authors.init -> void	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	Kiln.ModInfo.Changelog.get -> System.Collections.Generic.IReadOnlyList<Kiln.ModChangelogEntry!>!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	Kiln.ModInfo.Changelog.init -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Api	Kiln.ModInfo.Deconstruct(out string! Id, out string! Name, out string! Version, out string! Directory) -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Kiln.ModDependency!>!	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	Kiln.ModInfo.Dependencies.init -> void	<=0.2.0-dev.26	<=0.2.1
@@ -3283,6 +3296,9 @@ managed	Kiln.Api	override Kiln.KilnHopBudget.GetHashCode() -> int	0.2.0-dev.32.1
 managed	Kiln.Api	override Kiln.KilnHopBudget.ToString() -> string!	0.2.0-dev.32.18	0.2.46
 managed	Kiln.Api	override Kiln.KilnTaskOptions.GetHashCode() -> int	0.2.0-dev.29.18	0.2.10
 managed	Kiln.Api	override Kiln.LoopWait.GetHashCode() -> int	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	override Kiln.ModChangelogEntry.Equals(object? obj) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	override Kiln.ModChangelogEntry.GetHashCode() -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	override Kiln.ModChangelogEntry.ToString() -> string!	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Api	override Kiln.ModDependency.Equals(object? obj) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	override Kiln.ModDependency.GetHashCode() -> int	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	override Kiln.ModDependency.ToString() -> string!	<=0.2.0-dev.26	<=0.2.1
@@ -3459,6 +3475,8 @@ managed	Kiln.Api	static Kiln.Lifecycle.Phase.get -> Kiln.ServerPhase	<=0.2.0-dev
 managed	Kiln.Api	static Kiln.Lifecycle.StartedAtStep.get -> ulong	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	static Kiln.LoopWait.operator !=(Kiln.LoopWait left, Kiln.LoopWait right) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	static Kiln.LoopWait.operator ==(Kiln.LoopWait left, Kiln.LoopWait right) -> bool	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Api	static Kiln.ModChangelogEntry.operator !=(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Api	static Kiln.ModChangelogEntry.operator ==(Kiln.ModChangelogEntry? left, Kiln.ModChangelogEntry? right) -> bool	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Api	static Kiln.ModDependency.operator !=(Kiln.ModDependency? left, Kiln.ModDependency? right) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	static Kiln.ModDependency.operator ==(Kiln.ModDependency? left, Kiln.ModDependency? right) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Api	static Kiln.ModInfo.operator !=(Kiln.ModInfo? left, Kiln.ModInfo? right) -> bool	<=0.2.0-dev.26	<=0.2.1
@@ -6328,6 +6346,8 @@ managed	Kiln.Blocks	Kiln.LightBlock.FadeOut.get -> float?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Blocks	Kiln.LightBlock.FadeOut.init -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Blocks	Kiln.LightBlock.Flicker.get -> float?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Blocks	Kiln.LightBlock.Flicker.init -> void	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Blocks	Kiln.LightBlock.Fog.get -> float?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Blocks	Kiln.LightBlock.Fog.init -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Blocks	Kiln.LightBlock.Lifetime.get -> float?	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Blocks	Kiln.LightBlock.Lifetime.init -> void	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Blocks	Kiln.LightBlock.LightBlock() -> void	<=0.2.0-dev.26	<=0.2.1
@@ -16603,11 +16623,13 @@ managed	Kiln.Content	Kiln.ItemTexts.TertiaryAction.init -> void	<=0.2.0-dev.26	<
 managed	Kiln.Content	Kiln.LootRoll	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.BaseLevel.get -> float	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.BaseLevel.set -> void	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Content	Kiln.LootRoll.HasSlots.get -> bool	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Content	Kiln.LootRoll.Kind.get -> Kiln.LootRollKind	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.LevelOffset.get -> float	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.LevelOffset.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.LootRoll() -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.Opener.get -> Kiln.EntityId	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Content	Kiln.LootRoll.Players.get -> byte	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Content	Kiln.LootRoll.RangeMax.get -> float	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.RangeMax.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.RangeMin.get -> float	0.2.0-dev.32.2	0.2.35
@@ -16615,6 +16637,11 @@ managed	Kiln.Content	Kiln.LootRoll.RangeMin.set -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.SceneNode.get -> uint	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.SetExactLevel(float level) -> void	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRoll.SetFloor(float level) -> void	0.2.0-dev.32.2	0.2.35
+managed	Kiln.Content	Kiln.LootRoll.SlotsCap.get -> byte	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Content	Kiln.LootRoll.SlotsMax.get -> byte	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Content	Kiln.LootRoll.SlotsMax.set -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Content	Kiln.LootRoll.SlotsMin.get -> byte	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Content	Kiln.LootRoll.SlotsMin.set -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Content	Kiln.LootRoll.Source.get -> Kiln.EntityId	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRollHandler	0.2.0-dev.32.2	0.2.35
 managed	Kiln.Content	Kiln.LootRollKind	0.2.0-dev.32.2	0.2.35
@@ -22653,6 +22680,8 @@ managed	Kiln.Map	Kiln.MapActionRequest.PlayerName.get -> string!	0.2.0-dev.32	0.
 managed	Kiln.Map	Kiln.MapActionRequest.PlayerName.init -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapActionRequest.Position.get -> Kiln.WorldPosition	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapActionRequest.Position.init -> void	0.2.0-dev.32	0.2.33
+managed	Kiln.Map	Kiln.MapActionRequest.SteamId.get -> ulong	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Map	Kiln.MapActionRequest.SteamId.init -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Map	Kiln.MapActionRequest.TimeLeft.get -> System.TimeSpan	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapActionResult	0.2.0-dev.32	0.2.33
 managed	Kiln.Map	Kiln.MapActionResult.<Clone>$() -> Kiln.MapActionResult!	0.2.0-dev.32	0.2.33
@@ -27170,6 +27199,65 @@ managed	Kiln.Players	~override Kiln.SkillBuildNode.ToString() -> string	0.2.0-de
 managed	Kiln.Players	~override Kiln.SkillNode.Equals(object obj) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	~override Kiln.UnlockedSkillNode.Equals(object obj) -> bool	<=0.2.0-dev.26	<=0.2.1
 managed	Kiln.Players	~override Kiln.UnlockedSkillNode.ToString() -> string	<=0.2.0-dev.26	<=0.2.1
+managed	Kiln.Queries	Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropPart.Crop = 3 -> Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropPart.None = 1 -> Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropPart.Stage = 2 -> Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropPart.Unknown = 0 -> Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.<Clone>$() -> Kiln.CropResult!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Crop.get -> Kiln.EntityId	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Crop.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.CropResult(Kiln.EntityId Entity, Kiln.CropPart Part, string? Reason) -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.CropTemplate.get -> System.Guid?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.CropTemplate.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.CropTemplateName.get -> string?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.CropTemplateName.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Deconstruct(out Kiln.EntityId Entity, out Kiln.CropPart Part, out string? Reason) -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.DisplayName.get -> string!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.DisplayName.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.DisplayNameSource.get -> Kiln.DisplayNameSource	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.DisplayNameSource.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Entity.get -> Kiln.EntityId	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Entity.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Equals(Kiln.CropResult? other) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.IsLastStage.get -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.IsPlanted.get -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Ok.get -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Part.get -> Kiln.CropPart	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Part.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Reason.get -> string?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Reason.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Stage.get -> Kiln.EntityId	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.Stage.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageCount.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageCount.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageIndex.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageIndex.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageLevel.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageLevel.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageTemplate.get -> System.Guid?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageTemplate.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageTemplateName.get -> string?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropResult.StageTemplateName.init -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageCause	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageCause.Appeared = 1 -> Kiln.CropStageCause	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageCause.Grew = 2 -> Kiln.CropStageCause	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageCause.Respawned = 3 -> Kiln.CropStageCause	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.Cause.get -> Kiln.CropStageCause	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.Crop.get -> Kiln.EntityId	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.CropStageEvent(Kiln.CropResult! stage, Kiln.CropStageCause cause) -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.DisplayName.get -> string!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.DisplayNameSource.get -> Kiln.DisplayNameSource	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.Info.get -> Kiln.CropResult!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.Involves(Kiln.EntityId entity) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.IsLastStage.get -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.Stage.get -> Kiln.EntityId	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.StageCount.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.StageIndex.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.CropStageEvent.StageLevel.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	Kiln.Crops	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Queries	Kiln.DoorOpenState	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	Kiln.DoorOpenState.Closed = 1 -> Kiln.DoorOpenState	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	Kiln.DoorOpenState.Open = 2 -> Kiln.DoorOpenState	0.2.0-dev.32.12	0.2.40
@@ -27433,11 +27521,16 @@ managed	Kiln.Queries	Kiln.WaterReading.SurfaceFound.init -> void	0.2.0-dev.32.14
 managed	Kiln.Queries	Kiln.WaterReading.WaterReading(bool Ok, string? Reason, Kiln.WorldPosition At, bool Wet, bool SurfaceFound, double Depth) -> void	0.2.0-dev.32.14	0.2.42
 managed	Kiln.Queries	Kiln.WaterReading.Wet.get -> bool	0.2.0-dev.32.14	0.2.42
 managed	Kiln.Queries	Kiln.WaterReading.Wet.init -> void	0.2.0-dev.32.14	0.2.42
+managed	Kiln.Queries	const Kiln.Crops.Capability = "queries.crops" -> string!	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Queries	const Kiln.Queries.MaxEntities = 4096 -> int	0.2.0-dev.28	0.2.3
 managed	Kiln.Queries	const Kiln.Queries.MaxPathDistance = 200 -> double	0.2.0-dev.28	0.2.3
 managed	Kiln.Queries	const Kiln.Queries.MaxRayLength = 256 -> double	0.2.0-dev.28	0.2.3
 managed	Kiln.Queries	const Kiln.Queries.MaxWaterPoints = 1024 -> int	0.2.0-dev.32.14	0.2.42
 managed	Kiln.Queries	const Kiln.Queries.MaxWaterRise = 16 -> double	0.2.0-dev.32.14	0.2.42
+managed	Kiln.Queries	override Kiln.CropResult.Equals(object? obj) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	override Kiln.CropResult.GetHashCode() -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	override Kiln.CropResult.ToString() -> string!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	override Kiln.CropStageEvent.ToString() -> string!	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Queries	override Kiln.DoorStateResult.Equals(object? obj) -> bool	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	override Kiln.DoorStateResult.GetHashCode() -> int	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	override Kiln.DoorStateResult.ToString() -> string!	0.2.0-dev.32.12	0.2.40
@@ -27480,6 +27573,11 @@ managed	Kiln.Queries	override Kiln.WaterAreaReading.ToString() -> string!	0.2.0-
 managed	Kiln.Queries	override Kiln.WaterReading.Equals(object? obj) -> bool	0.2.0-dev.32.14	0.2.42
 managed	Kiln.Queries	override Kiln.WaterReading.GetHashCode() -> int	0.2.0-dev.32.14	0.2.42
 managed	Kiln.Queries	override Kiln.WaterReading.ToString() -> string!	0.2.0-dev.32.14	0.2.42
+managed	Kiln.Queries	static Kiln.CropResult.operator !=(Kiln.CropResult? left, Kiln.CropResult? right) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	static Kiln.CropResult.operator ==(Kiln.CropResult? left, Kiln.CropResult? right) -> bool	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	static Kiln.Crops.All(Kiln.WorldPosition? near = null, double radius = 0) -> System.Collections.Generic.IReadOnlyList<Kiln.CropResult!>!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	static Kiln.Crops.IsPlanted(Kiln.EntityId entity) -> bool?	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Queries	static Kiln.Crops.Of(Kiln.EntityId entity) -> Kiln.CropResult!	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Queries	static Kiln.DoorStateResult.operator !=(Kiln.DoorStateResult? left, Kiln.DoorStateResult? right) -> bool	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	static Kiln.DoorStateResult.operator ==(Kiln.DoorStateResult? left, Kiln.DoorStateResult? right) -> bool	0.2.0-dev.32.12	0.2.40
 managed	Kiln.Queries	static Kiln.Doors.State(Kiln.EntityId door) -> Kiln.DoorStateResult!	0.2.0-dev.32.12	0.2.40
@@ -30296,6 +30394,7 @@ managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLoot	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLoot.Disabled.get -> bool	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLoot.Disabled.set -> void	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLoot.Slots.get -> Kiln.Registry.CreatureLootSlots!	0.2.0-dev.32	0.2.33
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLoot.SlotsCap.get -> int	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLootSlots	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLootSlots.Max.get -> int	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.CreatureLootSlots.Max.set -> void	0.2.0-dev.32	0.2.33
@@ -31866,9 +31965,18 @@ managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.CraftingStock.set -> 
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.DisplayName.get -> string!	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.DisplayNameSource.get -> Kiln.DisplayNameSource	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.Id.get -> Kiln.Registry.RegistryId	0.2.0-dev.32	0.2.33
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.Loot.get -> Kiln.Registry.StorageLoot!	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.Registry.get -> string!	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.Template.get -> Kiln.Registry.RegistryViewEntry!	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageEntry.Water.get -> bool	0.2.0-dev.32	0.2.33
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLoot	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLoot.Slots.get -> Kiln.Registry.StorageLootSlots!	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLoot.SlotsCap.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLootSlots	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLootSlots.Max.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLootSlots.Max.set -> void	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLootSlots.Min.get -> int	0.2.0-dev.32.28	0.2.50
+managed	Kiln.Registry	[KILNX031]Kiln.Registry.StorageLootSlots.Min.set -> void	0.2.0-dev.32.28	0.2.50
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.TerrainMaterialEntry	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.TerrainMaterialEntry.BlocksPerLoot.get -> int	0.2.0-dev.32	0.2.33
 managed	Kiln.Registry	[KILNX031]Kiln.Registry.TerrainMaterialEntry.BlocksPerLoot.set -> void	0.2.0-dev.32	0.2.33
@@ -44921,6 +45029,7 @@ native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:input_multiline	<=0.2.0-d
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:input_text	<=0.2.0-dev.10	<=0.2.0
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:is_item_clicked	0.2.0-dev.20	0.2.0
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:is_item_hovered	<=0.2.0-dev.10	<=0.2.0
+native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:is_window_hovered	0.2.0-dev.32.28	0.2.50
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:item	0.2.0-dev.22	0.2.0
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:key_mods	0.2.0-dev.22	0.2.0
 native	services/kiln_ui.h	services/kiln_ui.h:KilnUiApi:key_name	<=0.2.0-dev.10	<=0.2.0

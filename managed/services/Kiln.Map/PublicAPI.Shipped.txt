@@ -29,6 +29,8 @@ Kiln.MapActionRequest.PlayerName.get -> string!
 Kiln.MapActionRequest.PlayerName.init -> void
 Kiln.MapActionRequest.Position.get -> Kiln.WorldPosition
 Kiln.MapActionRequest.Position.init -> void
+Kiln.MapActionRequest.SteamId.get -> ulong
+Kiln.MapActionRequest.SteamId.init -> void
 Kiln.MapActionRequest.TimeLeft.get -> System.TimeSpan
 Kiln.MapActionResult
 Kiln.MapActionResult.<Clone>$() -> Kiln.MapActionResult!

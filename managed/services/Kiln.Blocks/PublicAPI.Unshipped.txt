@@ -1,3 +1,1 @@
 #nullable enable
-Kiln.LightBlock.Fog.get -> float?
-Kiln.LightBlock.Fog.init -> void
