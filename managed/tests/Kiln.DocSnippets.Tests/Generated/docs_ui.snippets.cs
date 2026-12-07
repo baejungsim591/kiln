@@ -49,7 +49,7 @@ namespace DocSnippets.docs_ui_31
     {
         public async Task Run()
         {
-#line 2591 "docs/kiln/ui.md"
+#line 2595 "docs/kiln/ui.md"
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 try
 {
@@ -81,7 +81,7 @@ namespace DocSnippets.docs_ui_32
     {
         public async Task Run()
         {
-#line 2664 "docs/kiln/ui.md"
+#line 2668 "docs/kiln/ui.md"
 try
 {
     var result = await Ui.OpenEntityScreen(villager, EntityScreenKind.NpcCrafting);
@@ -110,7 +110,7 @@ namespace DocSnippets.docs_ui_33
     {
         public async Task Run()
         {
-#line 2900 "docs/kiln/ui.md"
+#line 2904 "docs/kiln/ui.md"
 // One entry per survivor; picking one shows that survivor's crafting screen, in the same session.
 EntityId[] survivors = CraftingSurvivors();   // the mod's own list: 1 to 10
 var entries = survivors.Select(s => new EntityScreenNavEntry(SurvivorName(s))).ToArray();  // a string or a UiText.Of(...)

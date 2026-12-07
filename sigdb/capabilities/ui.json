@@ -392,11 +392,11 @@
       "writes": [
         {
           "what": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook",
-          "at": "native/core/abi/services/kiln_ui.h:1647"
+          "at": "native/core/abi/services/kiln_ui.h:1660"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1647"
+        "native/core/abi/services/kiln_ui.h:1660"
       ],
       "confidence": "guess",
       "note": "kiln.ui's crafting-menu extension point (tabs, subcategories): content.recipe_menu's hook"
@@ -417,11 +417,11 @@
       "writes": [
         {
           "what": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives",
-          "at": "native/core/abi/services/kiln_ui.h:55"
+          "at": "native/core/abi/services/kiln_ui.h:56"
         }
       ],
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:55"
+        "native/core/abi/services/kiln_ui.h:56"
       ],
       "confidence": "guess",
       "note": "Kiln's overlay and its game-UI integration (menu entries, screens, popups); highest class of the game UI it drives. Not split from its game-UI hooks (12-01): those are rows already (ui.main_menu, ui.screens, ui.popups, ui.menu_page, ui.crafting, ...; each checks its own feature in native/services/ui/game.cpp:589-617), but the overlay left over still steers the game's input from hooks sigdb does not name (the window procedure kept from the game while Kiln captures, the SetCursorPos/ClipCursor import slots, SendInput: native/services/ui/input.cpp:5-30) beside the Vulkan present hook, so an overlay row of its own would be class 3 with site hooks, which a port never proves, and the rows reading through it would stay off"
@@ -843,7 +843,7 @@
         ]
       },
       "evidence": [
-        "native/core/abi/services/kiln_ui.h:1616"
+        "native/core/abi/services/kiln_ui.h:1629"
       ],
       "confidence": "guess",
       "note": "kiln.ui's UI tick after the game's UI frame (a callback point, no game writes of its own)"
