@@ -4,10 +4,10 @@
   "comment": "Written by tools/capdeps/capdeps.py --anchor. Each citation of sigdb/capabilities/queries.json -> a snippet of the code it cites (on its first line; with an offset: that many lines below it). sigdb/capabilities/README.md, Anchors.",
   "anchors": {
     "managed/services/Kiln.Blocks/Npc/NpcPerception.cs:61": "internal const string",
-    "managed/services/Kiln.Queries/CropEvents.cs:163-212": "private static void Poll",
+    "managed/services/Kiln.Queries/CropEvents.cs:167-225": "private static void Poll",
     "managed/services/Kiln.Queries/CropReads.cs:127-151": "internal static CropResult Of",
-    "managed/services/Kiln.Queries/CropWorld.cs:60-71": "private static (CropLayout",
-    "managed/services/Kiln.Queries/CropWorld.cs:103-115": "public CropsOff? Unavailable",
+    "managed/services/Kiln.Queries/CropWorld.cs:55-70": "private static (CropLayout",
+    "managed/services/Kiln.Queries/CropWorld.cs:102-114": "public CropsOff? Unavailable",
     "managed/services/Kiln.Queries/DoorSight.cs:71-184": "internal static Answer",
     "managed/services/Kiln.Queries/Doors.cs:125-138": "private static (DoorLayout",
     "managed/services/Kiln.Queries/Doors.cs:161-181": "internal static string?",
