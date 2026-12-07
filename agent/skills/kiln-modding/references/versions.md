@@ -6,7 +6,7 @@ runtime only" keeps the SDK of the patch before it. The release notes are in the
 `docs/kiln/release-notes/`; the dated wiki page https://frostdev.io/kiln/wiki/status is the source for what has
 been seen in a game.
 
-**Current:** Kiln 0.2.0-dev.32.27, mod API 0.2.49, MDK packs 0.2.0-dev.32.27.
+**Current:** Kiln 0.2.0-dev.32.28, mod API 0.2.50, MDK packs 0.2.0-dev.32.28.
 The native checks are measured on client builds 27063612 and 27054636 and dedicated-server builds 27054986 and 26430253.
 Availability still depends on the capability row for the API you use.
 
@@ -99,6 +99,7 @@ Availability still depends on the capability row for the API you use.
 | dev.32.25 | 0.2.49 | dev.32.25 | Map layers for mods (`Map.AddLayer`, `MapLayerOptions`, `MapLayer`, `MapLayerDrawHandler`, `Map.LayersAvailable`; native `kiln.map` v4 layer functions); drops added like an existing entry, experimental `KILNX031` (`RegistryEntryOperations.AddLike` for `DropTableEntry`, capability `registry.drops.add`); spell combat preview details, experimental `KILNX034` (`SpellCombatPreview` hit/DPS/timing fields, `SpellAppliedEffect`); gated mods' per-entry Content writes coalesce to one registry turn per flush |
 | dev.32.26 | 0.2.49 | dev.32.26 | no API change (fix: a Gate mod's `GameDataEntry.Set` writes land in one registry turn per flush) |
 | dev.32.27 | 0.2.49 | dev.32.27 | no API change (a server item from a mod the client lacks shows as "Missing mod item"; a mod's manifest can say it changes characters or the world on join; map layers get a draw step; `.kiln` deploy on Windows replaces a loaded file) |
+| dev.32.28 | 0.2.50 | dev.32.28 | A mod's changelog in its manifest (`ModInfo.Changelog`, `ModChangelogEntry`); crops (`Kiln.Queries` `Crops`, `CropResult`, `CropPart`, `CropStageEvent`, `CropStageCause`); loot roll slots (`LootRoll.SlotsMin`/`SlotsMax`/`SlotsCap`/`Players`/`HasSlots`; registry `StorageLoot`, `StorageLootSlots`, `StorageEntry.Loot`, `CreatureLoot.SlotsCap`); `LightBlock.Fog`; `MapActionRequest.SteamId` |
 | dev.32.10 | 0.2.38 | dev.32.10 | Skill-point rewards for Shroud Roots, Elixir Wells and level-ups, by data pack; `RegistryStage.Knowledge`, `KnowledgeRewardEntry` and `BalanceEntry.SkillPoints` are experimental registry APIs. Also: generator links open a launcher review, spell/ammo hooks on the updated client, and `MapActionRequest.FindGround` returns a real surface crossing. |
 
 Every API bump since dev.27 was additive: no public member was removed or changed.
