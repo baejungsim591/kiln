@@ -134,16 +134,16 @@ test("a failed update says why in the banner and tries again from the failed ste
   await expect(row(page, "Hollow Lab")).toContainText("0.2.0-dev.30.4");
 });
 
-test("the ··· menu: Restart, Open the console, Back up now, Reinstall or Update Kiln, Remove from the launcher", async ({ page }) => {
+test("the ··· menu: Restart, Open the console, Open folder, Back up now, Reinstall or Update Kiln, Remove from the launcher", async ({ page }) => {
   await open(page);
   await row(page, "Ember Isles").getByRole("button", { name: "More actions for Ember Isles" }).click();
   const items = page.getByRole("menu").getByRole("menuitem");
-  await expect(items).toHaveText(["Restart", "Open the console", "Back up now", "Reinstall Kiln0.2.0-dev.30.4", "Remove from the launcher"]);
+  await expect(items).toHaveText(["Restart", "Open the console", "Open folder", "Back up now", "Reinstall Kiln0.2.0-dev.30.4", "Remove from the launcher"]);
   await expect(page.getByRole("menu").getByRole("separator")).toHaveCount(2);
   // Ember Isles has the newest Kiln and runs: Reinstall puts the same version back (since 0.2.0-dev.32.17, win-deploy;
   // before, a greyed-out Update Kiln), no remove
-  await expect(items.nth(3)).toBeEnabled();
-  await expect(items.nth(4)).toBeDisabled();
+  await expect(items.nth(4)).toBeEnabled();
+  await expect(items.nth(5)).toBeDisabled();
   await page.getByRole("menu").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await shot(page, "6-menu");
   await mock(page, "holdTasks", "server_backup_create", { gate: "bk" });
@@ -157,8 +157,12 @@ test("the ··· menu: Restart, Open the console, Back up now, Reinstall or Upda
 
   // Hollow Lab: the update with its version, and Remove (typed)
   await row(page, "Hollow Lab").getByRole("button", { name: "More actions for Hollow Lab" }).click();
-  await expect(items.nth(3)).toHaveText("Update Kiln0.2.0-dev.30.4");
-  await expect(items.nth(3)).toBeEnabled();
+  await expect(items.nth(4)).toHaveText("Update Kiln0.2.0-dev.30.4");
+  await expect(items.nth(4)).toBeEnabled();
+  // (0.2.0-dev.32.26) Open folder opens the server's folder on this PC
+  await items.filter({ hasText: "Open folder" }).click();
+  await expect.poll(() => mock(page, "openedPaths")).toContain("/home/player/srv/enshrouded/hollow-lab");
+  await row(page, "Hollow Lab").getByRole("button", { name: "More actions for Hollow Lab" }).click();
   await items.filter({ hasText: "Remove from the launcher" }).click();
   const dlg = page.getByRole("dialog", { name: "Remove this server?" });
   await dlg.getByRole("textbox").fill("hollow-lab");
@@ -167,7 +171,7 @@ test("the ··· menu: Restart, Open the console, Back up now, Reinstall or Upda
   await expect(say(page)).toHaveText("2 servers. Ember Isles is running with 3 players.");
   await expect(recent(page).first()).toContainText("Hollow LabRemoved from the launcher. Its files stay on disk.");
 
-  // a right click on a row opens its menu; a remote server has no Update Kiln
+  // a right click on a row opens its menu; a remote server has no Update Kiln and no folder here
   await row(page, "Frostwood").click({ button: "right" });
   await expect(items).toHaveText(["Restart", "Open the console", "Back up now", "Remove from the launcher"]);
   await items.filter({ hasText: "Open the console" }).click();
