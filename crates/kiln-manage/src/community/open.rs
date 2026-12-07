@@ -1,6 +1,7 @@
 //! Opening a Discord link in the Discord app when this PC has it, else in the browser (the launcher's "Open in Discord"
 //! buttons: a support post, the build's post in #testing, the server). The Discord app registers the `discord:` URL
-//! scheme on Windows, macOS and Linux; `discord://-/channels/<guild>/<channel>[/<message>]` opens that place in it.
+//! scheme on Windows, macOS and Linux; `discord://-/channels/<guild>/<channel>[/<message>]` opens that place in it and
+//! `discord://-/invite/<code>` the server's invite (the Send dialog's Join, the Community page's Join).
 //!
 //! Whether the scheme is registered is asked before it is used (the launcher's glue, commands/app.rs), because opening
 //! an unregistered scheme does not fail where it can be seen: Windows' `explorer` shows "Get an app to open this link"
@@ -9,12 +10,67 @@
 //! and falls back to the web link when the app link can't be used or opening it fails.
 
 /// The app link for a Discord web link: `https://discord.com/channels/<id>[/<id>[/<id>]]` (ids are digits) becomes
-/// `discord://-/channels/...`. Anything else has no app link.
+/// `discord://-/channels/...`, and an invite (`https://discord.gg/<code>`, `https://discord.com/invite/<code>`)
+/// `discord://-/invite/<code>`. Anything else has no app link.
 pub fn app_link(web: &str) -> Option<String> {
-    let rest = web.strip_prefix("https://discord.com/channels/")?;
-    let parts: Vec<&str> = rest.split('/').collect();
-    let ok = (1..=3).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.len() <= 24 && p.bytes().all(|b| b.is_ascii_digit()));
-    ok.then(|| format!("discord://-/channels/{rest}"))
+    if let Some(rest) = web.strip_prefix("https://discord.com/channels/") {
+        let parts: Vec<&str> = rest.split('/').collect();
+        let ok = (1..=3).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.len() <= 24 && p.bytes().all(|b| b.is_ascii_digit()));
+        return ok.then(|| format!("discord://-/channels/{rest}"));
+    }
+    let code = web.strip_prefix("https://discord.gg/").or_else(|| web.strip_prefix("https://discord.com/invite/"))?;
+    let ok = (2..=32).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    ok.then(|| format!("discord://-/invite/{code}"))
+}
+
+/// Is this a link to Discord (the server's invite, a post, an event)? Those open through [`route`], whichever button or
+/// notice asked.
+pub fn is_discord_link(url: &str) -> bool {
+    url.starts_with("https://discord.gg/") || url.starts_with("https://discord.com/")
+}
+
+/// Why a Discord link opens in the browser and not in the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// This kind of link (an event, a page) has no app link.
+    NoAppLink,
+    /// Game Mode: an app opening over the game is no help.
+    GameMode,
+    /// The `discord:` scheme is not registered to a program that is there (no Discord app on this PC).
+    NoScheme,
+}
+
+/// Where a Discord link should open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    App,
+    Web(Why),
+}
+
+/// The decision, in the order that costs least: no app link, Game Mode, then `scheme_registered` (a registry or xdg-mime
+/// probe, asked each time because the app may have been installed or removed since, and only when the answer needs it).
+pub fn route(link: &str, game_mode: bool, scheme_registered: impl FnOnce() -> bool) -> Route {
+    if app_link(link).is_none() {
+        Route::Web(Why::NoAppLink)
+    } else if game_mode {
+        Route::Web(Why::GameMode)
+    } else if !scheme_registered() {
+        Route::Web(Why::NoScheme)
+    } else {
+        Route::App
+    }
+}
+
+/// The launcher.log line for one open (one per open, with where and why; never the link's ids).
+pub fn log_line(link: &str, route: Route, opened: Opened) -> String {
+    let what = if link.starts_with("https://discord.gg/") || link.starts_with("https://discord.com/invite/") { "invite" } else if link.contains("/channels/") { "post or channel link" } else { "link" };
+    match (opened, route) {
+        (Opened::App, _) => format!("opened a Discord {what} in the Discord app (the discord: scheme is registered)"),
+        (Opened::Web, Route::App) => format!("opened a Discord {what} in the browser (the Discord app did not take it)"),
+        (Opened::Web, Route::Web(Why::NoAppLink)) => format!("opened a Discord {what} in the browser (this kind of link has no app link)"),
+        (Opened::Web, Route::Web(Why::GameMode)) => format!("opened a Discord {what} in the browser (Game Mode)"),
+        (Opened::Web, Route::Web(Why::NoScheme)) => format!("opened a Discord {what} in the browser (no program is registered for discord: links on this PC)"),
+    }
 }
 
 /// Where a link was opened.
@@ -90,7 +146,11 @@ mod tests {
         assert_eq!(app_link(POST).as_deref(), Some("discord://-/channels/1568454645683195976/1573130884210000003"));
         assert_eq!(app_link(&format!("{POST}/1573130884210000099")).as_deref(), Some("discord://-/channels/1568454645683195976/1573130884210000003/1573130884210000099"));
         assert_eq!(app_link("https://discord.com/channels/1568454645683195976").as_deref(), Some("discord://-/channels/1568454645683195976"));
-        for bad in ["https://discord.gg/7pjr8SMTfU", "http://discord.com/channels/1/2", "https://discord.com.evil.io/channels/1/2", "https://discord.com/channels/",
+        // an invite (the Send dialog's Join button, the Community page's Join) opens the invite in the app
+        assert_eq!(app_link("https://discord.gg/7pjr8SMTfU").as_deref(), Some("discord://-/invite/7pjr8SMTfU"));
+        assert_eq!(app_link("https://discord.com/invite/kiln-mods").as_deref(), Some("discord://-/invite/kiln-mods"));
+        for bad in ["https://discord.gg/", "https://discord.gg/a", "https://discord.gg/ab/cd", "https://discord.gg/ab?x=1", "http://discord.gg/abcd", "https://discord.gg.evil.io/abcd",
+                    "https://discord.com/invite/", "https://discord.gg/ab cd", "https://discord.com/events/1/2", "http://discord.com/channels/1/2", "https://discord.com.evil.io/channels/1/2", "https://discord.com/channels/",
                     "https://discord.com/channels/1/2/3/4", "https://discord.com/channels/a/2", "https://discord.com/channels//2", "https://discord.com/channels/1/2?x=1",
                     "https://frostdev.io/kiln", "javascript:alert(1)"] {
             assert_eq!(app_link(bad), None, "{bad}");
@@ -118,10 +178,49 @@ mod tests {
         let guild = "https://discord.com/channels/1568454645683195976";
         assert_eq!(run(false, true, Some("https://discord.gg/7pjr8SMTfU"), guild), (Ok(Opened::Web), vec!["https://discord.gg/7pjr8SMTfU".to_string()]));
         assert_eq!(run(true, false, Some("https://discord.gg/7pjr8SMTfU"), guild).1, vec!["discord://-/channels/1568454645683195976".to_string(), "https://discord.gg/7pjr8SMTfU".to_string()]);
+        // an invite opens in the app too, and falls back to itself
+        assert_eq!(run(true, true, None, "https://discord.gg/7pjr8SMTfU"), (Ok(Opened::App), vec!["discord://-/invite/7pjr8SMTfU".to_string()]));
+        assert_eq!(run(true, false, None, "https://discord.gg/7pjr8SMTfU").1, vec!["discord://-/invite/7pjr8SMTfU".to_string(), "https://discord.gg/7pjr8SMTfU".to_string()]);
         // a link with no app link goes to the browser as it is
-        assert_eq!(run(true, true, None, "https://discord.gg/7pjr8SMTfU"), (Ok(Opened::Web), vec!["https://discord.gg/7pjr8SMTfU".to_string()]));
+        assert_eq!(run(true, true, None, "https://discord.com/events/1/2"), (Ok(Opened::Web), vec!["https://discord.com/events/1/2".to_string()]));
         // the web link failing too is the error
         assert_eq!(open_with(POST, None, true, |_: &str| Err::<(), _>("no opener")), Err("no opener"));
+    }
+
+    #[test]
+    fn the_route_follows_the_link_game_mode_and_the_scheme() {
+        let invite = "https://discord.gg/7pjr8SMTfU";
+        assert_eq!(route(POST, false, || true), Route::App);
+        assert_eq!(route(invite, false, || true), Route::App);
+        assert_eq!(route(POST, false, || false), Route::Web(Why::NoScheme));
+        assert_eq!(route(invite, false, || false), Route::Web(Why::NoScheme));
+        assert_eq!(route(POST, true, || true), Route::Web(Why::GameMode));
+        assert_eq!(route("https://discord.com/events/1/2", false, || true), Route::Web(Why::NoAppLink));
+        // the scheme is asked only when the answer needs it
+        assert_eq!(route("https://discord.com/events/1/2", false, || panic!("asked")), Route::Web(Why::NoAppLink));
+        assert_eq!(route(POST, true, || panic!("asked")), Route::Web(Why::GameMode));
+    }
+
+    #[test]
+    fn discord_links_are_told_from_the_rest() {
+        for yes in [POST, "https://discord.gg/7pjr8SMTfU", "https://discord.com/invite/x1", "https://discord.com/events/1/2"] {
+            assert!(is_discord_link(yes), "{yes}");
+        }
+        for no in ["https://discord.com.evil.io/channels/1/2", "https://discord.gg.evil.io/abc", "http://discord.gg/abc", "https://frostdev.io/kiln", "discord://-/channels/1"] {
+            assert!(!is_discord_link(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn each_open_has_one_log_line_saying_where_and_why() {
+        let invite = "https://discord.gg/7pjr8SMTfU";
+        assert_eq!(log_line(invite, Route::App, Opened::App), "opened a Discord invite in the Discord app (the discord: scheme is registered)");
+        assert_eq!(log_line(POST, Route::Web(Why::NoScheme), Opened::Web), "opened a Discord post or channel link in the browser (no program is registered for discord: links on this PC)");
+        assert_eq!(log_line(invite, Route::App, Opened::Web), "opened a Discord invite in the browser (the Discord app did not take it)");
+        assert_eq!(log_line(POST, Route::Web(Why::GameMode), Opened::Web), "opened a Discord post or channel link in the browser (Game Mode)");
+        assert_eq!(log_line("https://discord.com/events/1/2", Route::Web(Why::NoAppLink), Opened::Web), "opened a Discord link in the browser (this kind of link has no app link)");
+        // no ids in the line
+        assert!(!log_line(POST, Route::App, Opened::App).contains("1573130884210000003"));
     }
 
     #[test]
