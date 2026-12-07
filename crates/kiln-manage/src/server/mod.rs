@@ -12,9 +12,15 @@ pub mod backup;
 /// The Console view's source: the capture file of a windowless start, levels, following.
 pub mod console;
 pub mod control;
+/// (0.2.0-dev.32.26) What a mod does to players' characters that a change of a server's mods says first (skill costs,
+/// characters changed at join).
+pub mod effects;
 /// enshrouded_server.json, the game log, the savegame folder (kilnctl's server.rs).
 pub mod game;
 pub mod instance;
+/// (0.2.0-dev.32.26) The server Mods page's own changes: removals into the launcher's backups with an Undo, copies put
+/// there by hand replaced on the player's yes, and the plan that makes a server's mods match a profile.
+pub mod manage;
 /// /proc lookups of server processes, UDP ports, signals (kilnctl's procs.rs).
 pub mod procs;
 /// Steam installs started without Steam: the Proton build, prefix and launch options Steam would use.
@@ -144,6 +150,22 @@ pub struct ServerMod {
     /// over Steam peer messages. Written only when true, so older launchers read the list as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steam_messages: bool,
+    /// (since 0.2.0-dev.32.26) The mod's display name from its manifest (Kiln, native, `.kiln`, an engine mod's
+    /// mod.json); absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// (since 0.2.0-dev.32.26) Where it loads, from its manifest (an engine mod: its mod.json or its kind's default);
+    /// absent when the manifest can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<crate::manifest::Side>,
+    /// (since 0.2.0-dev.32.26) It changes skill costs, or changes characters when players join (effects.rs): removing or
+    /// switching it off (skill costs), adding or switching it on (characters) asks first. Absent when neither.
+    #[serde(default, skip_serializing_if = "effects::ModEffects::is_empty")]
+    pub effects: effects::ModEffects,
+    /// (since 0.2.0-dev.32.26) Where it is, relative to the server folder (`kiln/mods/night-owl`,
+    /// `kiln/disabled/kiln/night-owl.kiln`): the Mods page's Show in files and Copy path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// Kiln.Network's `kiln/config/network.json` keys the modpack flow adds (existing keys

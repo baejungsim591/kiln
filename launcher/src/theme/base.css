@@ -358,6 +358,61 @@ button.k-mod-switch:hover:not(:disabled) { background: rgba(255, 150, 80, .1); }
   background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .06); animation: k-veil .22s ease-out backwards; }
 .k-srv-pack-mod .k-mod-icon { width: 24px; height: 24px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .k-srv-pack-mod { animation: none; } }
+/* (0.2.0-dev.32.26) the Mods page's two panes (pages/servers/ServerModsPanes.tsx): the server's mods on the left, the
+   Library on the right; a drag from one onto the other shows what a drop there does, a chip follows the pointer */
+.k-srv-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 22px; }
+.k-srv-pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.k-srv-pane-body { position: relative; flex: 1; min-height: 140px; display: flex; flex-direction: column; }
+.k-srv-detail { position: relative; flex: none; max-height: 38%; overflow: auto; padding: 14px 16px; border-radius: var(--k-radius-m);
+  background: rgba(255, 255, 255, .025); box-shadow: inset 0 0 0 1px var(--k-line); }
+.k-srv-detail-close { position: absolute; top: 8px; right: 8px; }
+.k-srv-lib { padding: 12px 12px 0; border-radius: var(--k-radius-m); background: linear-gradient(var(--k-bg-2), var(--k-bg-1)); box-shadow: inset 0 0 0 1px var(--k-line); }
+.k-srv-pane-head { display: flex; flex-direction: column; gap: 2px; }
+.k-lib-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -4px; padding: 0; list-style: none; }
+.k-lib-row { gap: 8px; }
+.k-lib-row.selected, .k-rented-mods li.picked, .k-table-row.picked { background: var(--k-warm-2); }
+.k-lib-row .k-mod-icon { width: 28px; height: 28px; flex: none; }
+.k-lib-row[data-state="notNeeded"] .k-lib-name { opacity: .6; }
+.k-lib-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-lib-name .k-mono { font-size: 13.5px; }
+[data-drag-source] { cursor: grab; user-select: none; }
+.k-drag-grip { display: inline-flex; flex: none; color: var(--k-text-3); }
+[data-drag-source]:hover .k-drag-grip { color: var(--k-ember-300); }
+.k-srv-mod-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.k-srv-mod-name .k-name-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the name keeps its width in the row (ui.css caps it at 70% of a box that is as wide as its text) */
+.k-srv-mod-name .k-name-id > :first-child { max-width: none; flex: 0 1 auto; min-width: 3em; }
+.k-srv-mod-ver { font-size: 13.5px; flex: none; }
+.k-srv-mod-name .k-badge { flex: none; }
+.k-effect { display: inline-flex; align-items: center; gap: 4px; }
+.k-pane-drop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; border-radius: var(--k-radius-m);
+  border: 2px dashed var(--k-line-strong); background: rgba(17, 12, 9, .72); color: var(--k-text-1); font-size: 17px; text-align: center; padding: 20px;
+  transition: border-color .12s, background .12s; }
+.k-pane-drop.hot { border-color: var(--k-ember-400); background: rgba(58, 24, 8, .82); color: var(--k-text-0); }
+.k-mods-chip { position: fixed; z-index: 90; pointer-events: none; padding: 6px 12px; border-radius: 999px; font-weight: 600;
+  background: var(--k-ember-500); color: var(--k-text-on-ember); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); white-space: nowrap; }
+.k-mods-chip[data-over=""] { background: var(--k-bg-3); color: var(--k-text-1); }
+.k-srv-pickbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--k-radius-m); background: var(--k-warm-1); flex-wrap: wrap; }
+.k-version-cards, .k-profile-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.k-version-card, .k-profile-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; text-align: start; cursor: pointer;
+  border-radius: var(--k-radius-m); border: 1px solid var(--k-line); background: rgba(255, 255, 255, .03); color: var(--k-text-1); font: inherit; }
+.k-version-card:hover, .k-profile-card:hover { border-color: var(--k-line-hot); }
+.k-version-card.on { border-color: var(--k-ember-400); background: rgba(255, 106, 26, .1); }
+.k-version-card:focus-visible, .k-profile-card:focus-visible { outline: 2px solid var(--k-gold-400); outline-offset: 2px; }
+.k-version-num { font-size: 19px; color: var(--k-text-0); }
+.k-profile-card b { font-size: 17px; color: var(--k-text-0); }
+.k-match-list { margin: 0; padding: 0; list-style: none; }
+.k-match-row { align-items: flex-start; padding-block: 8px; }
+.k-match-warn { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: var(--k-radius-s); color: var(--k-warn); background: rgba(249, 199, 79, .08); }
+.k-match-warn svg { flex: none; margin-top: 3px; }
+/* where the server's files are (ServerFolder.tsx): head, Overview */
+.k-srv-folder { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; color: var(--k-text-2); font-size: 14.5px; }
+.k-srv-folder .k-path { max-width: min(560px, 60vw); }
+.k-sov-folder { display: flex; min-width: 0; }
+.k-rented-panes { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); min-height: 320px; }
+.k-rented-panes .k-srv-lib { max-height: 520px; }
+.k-check-gap { width: 17px; flex: none; }
+@media (max-width: 1100px) { .k-srv-panes { grid-template-columns: minmax(0, 1fr); } .k-srv-lib { max-height: 420px; } }
 
 /* ---------------------------------------------------------------- the sheet */
 .k-sheet { position: absolute; left: 24px; right: 24px; top: 76px; bottom: 0; z-index: 3; display: flex; overflow: hidden;

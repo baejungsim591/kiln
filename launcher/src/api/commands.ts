@@ -1472,10 +1472,114 @@ export interface ServerMod {
   source: LibraryRef | null;
   clients: Clients | null;
   state: ModState | "unloaded" | null;
-  kind?: "kiln" | "native" | null;
+  /** kiln, native, or (dev.32.26 listed) an engine kind whose server folder holds it; null reads as kiln. */
+  kind?: ModKind | null;
   /** (dev.30.3) A Kiln mod whose kiln.mod.json says "steamMessages": true: it talks to other players over Steam peer
    *  messages. Absent: it does not (or an older backend). */
   steamMessages?: boolean;
+  /** (dev.32.26) Its manifest's display name; absent when it has none. */
+  name?: string | null;
+  /** (dev.32.26) Where it loads, from its manifest. */
+  side?: Side | null;
+  /** (dev.32.26) What it does to players' characters (kiln_manage::server::effects): asks before it comes off or goes in. */
+  effects?: ModEffects;
+  /** (dev.32.26) Where it is, relative to the server folder ("kiln/mods/night-owl", "kiln/disabled/kiln/night-owl.kiln"). */
+  path?: string | null;
+}
+/** (dev.32.26) kiln_manage::server::effects::ModEffects: skill costs it changes (where: "content/x.json",
+ *  "Mod.dll (PlayerRules.SkillCost)"), and what it does to characters when players join (the known list: Kindred Flame). */
+export interface ModEffects {
+  skillCosts?: string[];
+  changesCharacters?: string | null;
+}
+/** (dev.32.26) One mod of a server, as the Mods page names it: its kind (null reads as kiln) and folder or file name. */
+export interface ServerModTarget {
+  kind: ModKind | null;
+  folder: string;
+}
+/** (dev.32.26) What the player said yes to: replacing copies put there by hand, adding mods that change characters. */
+export interface ServerAddOptions {
+  replaceByHand?: boolean;
+  changesCharacters?: boolean;
+}
+/** (dev.32.26) What the player said yes to for a removal: copies put there by hand, mods that change skill costs. */
+export interface ServerRemoveOptions {
+  byHand?: boolean;
+  skillCosts?: boolean;
+}
+/** (dev.32.26) What the player said yes to for a switch (server_mod_enable): off for a mod that changes skill costs, on
+ *  for one that changes characters when players join. Without it those refuse with `consent_required`. */
+export interface ServerSwitchOptions {
+  skillCosts?: boolean;
+  changesCharacters?: boolean;
+}
+/** (dev.32.26) A mod the launcher took off the server, as its backup holds it. */
+export interface RemovedMod {
+  path: string;
+  kind: ModKind;
+  folder: string;
+  id: string;
+  name?: string | null;
+  version?: string | null;
+  enabled: boolean;
+  byHand: boolean;
+}
+/** (dev.32.26) A removal Kiln.Admin staged for the next start. */
+export interface StagedRemoval {
+  unit: string;
+  folder: string;
+  id: string;
+  name?: string | null;
+}
+/** (dev.32.26) server_mods_remove's result: `backup` is what server_mods_undo puts back. */
+export interface ServerRemoveResult {
+  backup: string | null;
+  backupDir: string | null;
+  removed: RemovedMod[];
+  unloaded: string[];
+  nextStart: StagedRemoval[];
+  notes: string[];
+  mods: ServerMod[];
+}
+export interface ServerUndoResult {
+  restored: RemovedMod[];
+  canceled: string[];
+  loaded: string[];
+  notes: string[];
+  mods: ServerMod[];
+}
+/** (dev.32.26) A server's backup of removed (`what` "remove") or replaced ("replace") mods. */
+export interface ServerModsBackup {
+  name: string;
+  created: string;
+  what: "remove" | "replace" | (string & {});
+  mods: RemovedMod[];
+  dir: string;
+}
+/** (dev.32.26) A server mod "Match a profile" takes off. */
+export interface MatchRemoval {
+  kind: ModKind;
+  folder: string;
+  id: string;
+  name?: string | null;
+  version?: string | null;
+  byHand: boolean;
+  /** Side "server" in its manifest: a player's profile rarely has it, so the preview leaves it unless ticked. */
+  serverOnly: boolean;
+  /** The profile has it, switched off. */
+  offInProfile: boolean;
+  effects?: ModEffects;
+}
+/** (dev.32.26) server_mods_match: what makes the server's mods the profile's. Nothing changes until it is applied. */
+export interface MatchPlan {
+  profileId: ProfileId;
+  profile: string;
+  add: ServerAddItem[];
+  same: ServerAddItem[];
+  remove: MatchRemoval[];
+  notNeeded: ServerAddItem[];
+  refused: ServerAddItem[];
+  running: boolean;
 }
 /** A drop on a server's Mods page (kiln_manage::server::add): what happens to one mod. */
 export type ServerAddAction = "new" | "update" | "same" | "refused";
@@ -1501,6 +1605,12 @@ export interface ServerAddItem {
   profileEntry?: LibraryRef | null;
   /** (dev.32.3) The name of the dropped modpack this mod comes from. */
   pack?: string | null;
+  /** (dev.32.26) What it replaces was put on the server by hand: the install asks first (ServerAddOptions.replaceByHand). */
+  byHand?: boolean;
+  /** (dev.32.26) Other copies of the same Kiln mod the install replaces (a folder beside a .kiln of its id). */
+  alsoReplaces?: string[];
+  /** (dev.32.26) What it does to players' characters. */
+  effects?: ModEffects;
 }
 /** (dev.32.3) Why a mod of a dropped modpack stays off the server: client = the pack says servers do not run it (players
  *  install it with the pack); off = optional and off in the pack; absent = not in this pack file (made for players);
@@ -1541,6 +1651,8 @@ export interface ServerAddResult {
   mods: ServerMod[];
   /** Kiln.Admin answered: the "hot" Kiln mods are loaded now. */
   live: boolean;
+  /** (dev.32.26) The backup holding the copies put there by hand (and other copies) the install replaced. */
+  backup?: string | null;
 }
 export interface ServerBackup {
   name: string;
@@ -2653,9 +2765,20 @@ export const serverModsSync = (serverId: ServerId, mods: LibraryRef[]) => call<T
 /** A drop on the server's Mods page, step 1: imports the files and plans where each mod goes. Task result: ServerAddPlan. */
 export const serverModsPlan = (serverId: ServerId, paths: string[]) => call<TaskId>("server_mods_plan", { serverId, paths });
 /** Step 2: installs the confirmed Library entries into the server folder. Task result: ServerAddResult. */
-export const serverModsAdd = (serverId: ServerId, entries: LibraryRef[]) => call<TaskId>("server_mods_add", { serverId, entries });
-export const serverModEnable = (serverId: ServerId, folder: string, enabled: boolean) =>
-  call<null>("server_mod_enable", { serverId, folder, enabled });
+export const serverModsAdd = (serverId: ServerId, entries: LibraryRef[], options?: ServerAddOptions) =>
+  call<TaskId>("server_mods_add", options ? { serverId, entries, options } : { serverId, entries });
+/** (dev.32.26) The Mods page's check of Library entries before they go on the server: per entry what happens. */
+export const serverModsCheck = (serverId: ServerId, entries: LibraryRef[]) => call<ServerAddItem[]>("server_mods_check", { serverId, entries });
+/** (dev.32.26) Mods off the server into the launcher's backups (a task: ServerRemoveResult). */
+export const serverModsRemove = (serverId: ServerId, mods: ServerModTarget[], options?: ServerRemoveOptions) =>
+  call<TaskId>("server_mods_remove", options ? { serverId, mods, options } : { serverId, mods });
+/** (dev.32.26) Undo of a removal (a task: ServerUndoResult). */
+export const serverModsUndo = (serverId: ServerId, backup: string) => call<TaskId>("server_mods_undo", { serverId, backup });
+export const serverModsBackups = (serverId: ServerId) => call<ServerModsBackup[]>("server_mods_backups", { serverId });
+/** (dev.32.26) "Match a profile…": the plan (nothing changes). */
+export const serverModsMatch = (serverId: ServerId, profileId: ProfileId) => call<MatchPlan>("server_mods_match", { serverId, profileId });
+export const serverModEnable = (serverId: ServerId, folder: string, enabled: boolean, options?: ServerSwitchOptions) =>
+  call<null>("server_mod_enable", options ? { serverId, folder, enabled, options } : { serverId, folder, enabled });
 export const serverBackups = (serverId: ServerId) => call<ServerBackup[]>("server_backups", { serverId });
 /** Task result: ServerBackup. */
 export const serverBackupCreate = (serverId: ServerId) => call<TaskId>("server_backup_create", { serverId });
@@ -2925,7 +3048,7 @@ export const COMMANDS = [
   "editor_storage_read", "editor_return_storage",
   "server_list", "server_get", "server_create", "server_import", "server_remove", "server_status", "server_start", "server_stop",
   "server_keep_running", "server_restart", "server_update", "server_deploy", "server_settings_get", "server_settings_set", "server_mods",
-  "server_mods_sync", "server_mods_plan", "server_mods_add", "server_mod_enable", "rented_test", "rented_add", "rented_update", "rented_get", "rented_secret", "rented_trust", "rented_status", "rented_plan", "rented_kiln_plan", "rented_drop_plan", "rented_apply", "rented_discard", "rented_backups", "server_backups", "server_backup_create", "server_backup_restore", "server_query",
+  "server_mods_sync", "server_mods_plan", "server_mods_add", "server_mods_check", "server_mods_remove", "server_mods_undo", "server_mods_backups", "server_mods_match", "server_mod_enable", "rented_test", "rented_add", "rented_update", "rented_get", "rented_secret", "rented_trust", "rented_status", "rented_plan", "rented_kiln_plan", "rented_drop_plan", "rented_apply", "rented_discard", "rented_backups", "server_backups", "server_backup_create", "server_backup_restore", "server_query",
   "server_modpack_status", "server_modpack_build", "server_modpack_publish",
   "admin_connect", "admin_open_web_panel", "admin_close_web_panel", "admin_web_panels", "admin_web_panel_settings", "admin_web_panel_settings_set", "admin_disconnect", "admin_sessions", "admin_call", "admin_subscribe", "admin_unsubscribe",
   "modpack_pending", "modpack_inspect", "modpack_install", "modpack_dismiss",

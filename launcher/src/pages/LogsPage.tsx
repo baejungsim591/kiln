@@ -34,12 +34,14 @@ export default function LogsPage() {
 }
 
 /** Logs of a game or a server. `embedded`: inside a layout with its own title (a server); `tabs`: which tabs show. */
-export function LogsFor({ target, folder, embedded, tabs: wanted = ["kiln", "game", "proxy", "launcher", "mods", "crash", "ticks", "engines"] }: { target: LogTarget; folder?: string; embedded?: boolean; tabs?: LogTab[] }) {
+/** `mod`: a mod's id whose log opens first (the server Mods page's "Open its log", 0.2.0-dev.32.26): the Mods tab, its
+ *  file (the first whose name has the id). */
+export function LogsFor({ target, folder, embedded, mod, tabs: wanted = ["kiln", "game", "proxy", "launcher", "mods", "crash", "ticks", "engines"] }: { target: LogTarget; folder?: string; embedded?: boolean; mod?: string; tabs?: LogTab[] }) {
   const t = useT();
   // Engines: the engine plugins' state files, a game's only (engine_status)
   const tabs = "game" in target ? wanted : wanted.filter((tb) => tb !== "engines");
   const files = useQuery({ queryKey: qk.logs(target), queryFn: () => api.logsList(target), refetchInterval: usePoll(10000) });
-  const [tab, setTab] = useState<LogTab>(tabs[0]);
+  const [tab, setTab] = useState<LogTab>(mod && tabs.includes("mods") ? "mods" : tabs[0]);
   const [chosen, setChosen] = useState<Partial<Record<LogTab, string>>>({});
   const [filter, setFilter] = useState("");
   const [paused, setPaused] = useState(false);
@@ -51,7 +53,8 @@ export function LogsFor({ target, folder, embedded, tabs: wanted = ["kiln", "gam
     .sort((a, b) => Number(MAIN[tb]?.test(b.name) ?? 0) - Number(MAIN[tb]?.test(a.name) ?? 0) || b.modified.localeCompare(a.modified));
   const tabFiles = ofTab(tab);
   const mods = ofTab("mods");
-  const file = tabFiles.find((f) => f.name === chosen[tab]) ?? tabFiles[0];
+  const ofMod = mod && tab === "mods" && !chosen.mods ? tabFiles.find((f) => (f.name.split("/").pop() ?? "").toLowerCase().includes(mod.toLowerCase())) : undefined;
+  const file = tabFiles.find((f) => f.name === chosen[tab]) ?? ofMod ?? tabFiles[0];
   const isFile = tab !== "crash" && tab !== "ticks" && tab !== "engines";
   const say = files.error ? errorText(files.error) : !isFile ? (tab === "ticks" ? t("logs.say.ticks") : tab === "engines" ? t("logs.say.engines")
     : t("logs.say.crash"))

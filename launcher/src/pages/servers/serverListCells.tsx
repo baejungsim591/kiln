@@ -5,6 +5,7 @@ import { MoreHorizontal } from "lucide-react";
 import type { ServerStatus } from "../../api/commands";
 import { Badge, Button, Cones, Menu, Sparkline, type MenuItem, type Tone } from "../../ui";
 import { useT, type TFunction } from "../../i18n";
+import { openServerPath } from "./ServerFolder";
 import { runnerLabel, type ServerInstanceX } from "./serverApi";
 import { elapsed, type Flow, type FlowStep } from "./serverActions";
 import { fmtClock, fmtDuration } from "./activityLog";
@@ -194,6 +195,8 @@ export function ActionsCell({ row, act, target }: { row: ServerRow; act: RowActi
   const items: MenuItem[] = [
     { label: t("servers.head.restart"), disabled: !!busy || state !== "running", onSelect: () => act.restart(row) },
     { label: t("servers.activity.console"), onSelect: () => act.console(row) },
+    // (0.2.0-dev.32.26) where its files are
+    ...(srv.dir && !row.remote ? [{ label: t("servers.folder.open"), onSelect: () => openServerPath(srv.dir!) }] : []),
     { label: t("servers.backups.now"), disabled: !!busy || moving, onSelect: () => act.backup(row) },
     ...(!row.remote ? [{
       label: <>{item.kind === "reinstall" ? t("servers.list.reinstallKiln") : item.kind === "update" ? t("servers.head.updateKiln") : t("servers.head.installKiln")}

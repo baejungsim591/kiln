@@ -19,6 +19,7 @@ import { ServerConsole } from "./ServerConsole";
 import { elapsed, useServerFlow, useServerFlows, type Flow } from "./serverActions";
 import { startStep, startTrack, startView } from "./startProgress";
 import { hasKiln, runnerLabel, sk, useDeployDialog, useServer, useServerStatus, type ServerModX } from "./serverApi";
+import { ServerFolder } from "./ServerFolder";
 import { kilnUpdateFor, shortKiln } from "./kilnUpdate";
 import { alwaysLocal, offerHere, webPanelLines, webPanelOf } from "./webPanel";
 import { useT } from "../../i18n";
@@ -197,6 +198,8 @@ function Steady({ id, panel }: { id: string; panel: ReactNode }) {
           <p>{update ? <span className="k-tone-warn">{t("servers.overview.stat.isOut", { latest: update.latest })}</span> : null}{query.data?.version ? ` ${t("servers.overview.stat.game", { version: query.data.version })}` : ""}</p>
         </div>
       </dl>
+      {/* (0.2.0-dev.32.26) where the server's files are */}
+      <div className="k-sov-folder"><ServerFolder server={s} /></div>
       <nav className="k-slinks" aria-label={t("servers.overview.sections")}>
         <NavLink className="k-slink" to={`${base}/console`}><b>{t("shell.serverNav.console")}</b><span>{running ? t("servers.overview.link.consoleLive") : t("servers.overview.link.consoleLast")}</span></NavLink>
         <NavLink className="k-slink" to={`${base}/admin/players`}><b>{t("shell.serverNav.players")}</b><span>{players != null ? t("servers.head.online", { count: players }) : t("servers.overview.link.playersOff")}</span></NavLink>

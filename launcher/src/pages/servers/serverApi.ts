@@ -53,9 +53,7 @@ export interface ServerSettingsX extends ServerSettings {
   legacyRights?: { groups: number; affected: number; only: number; both: number; rights: string[] };
 }
 
-export interface ServerModX extends ServerMod {
-  kind?: "kiln" | "native" | null;
-}
+export type ServerModX = ServerMod;
 
 export const sk = {
   list: ["server_list"] as const,

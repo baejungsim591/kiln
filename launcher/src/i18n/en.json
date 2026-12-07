@@ -3229,7 +3229,6 @@
       "httpHint": "Players' launchers refuse http:// unless they allow it in Settings."
     },
     "mods": {
-      "selfOff": "Kiln.Admin serves the live pages; switching it off would cut them.",
       "litName": "Lit: {name}",
       "putOutName": "Put out: {name}",
       "restartToApply": "Restart the server to apply.",
@@ -3241,15 +3240,13 @@
       "out": "Out",
       "msTick": "ms/tick",
       "title": "Mods",
-      "syncTitle": "Sync from the library",
       "files": "Files",
       "filter": "Filter mods",
       "shownOf": "{shown} of {total}",
       "serverMods": "Server mods",
       "reading": "Reading kiln/mods.",
-      "empty": "No mods in kiln/mods. Sync some from the library.",
+      "empty": "No mods on this server yet. Drag some from the Library.",
       "selected": "Selected mod",
-      "pick": "Pick a mod.",
       "startToAct": "Start the server to reload, unload or test it.",
       "failed": "Failed",
       "note": "Note",
@@ -3291,12 +3288,168 @@
       "passing": "Passing",
       "skipped": "Skipped",
       "testSummary": "{passed} passed, {failed} failed, {skipped} skipped in {sec} s, {ago}.",
-      "synced": "Mods synced",
-      "sync": "Sync",
-      "syncHint": "The server gets exactly the checked versions. Mods put there by hand stay.",
-      "libraryEmpty": "The library is empty: drop mods on the launcher window; they show in the list on Play.",
-      "handPlaced": "A folder put there by hand has this id.",
-      "versionOf": "Version of {name}"
+      "skillCosts": "Skill costs",
+      "skillCostsWhere": "Changes skill costs in {where}",
+      "changesCharacters": "Changes characters",
+      "dragMany": {
+        "one": "{count} mod",
+        "other": "{count} mods"
+      },
+      "pickedCount": {
+        "one": "{count} picked",
+        "other": "{count} picked"
+      },
+      "clearPicked": "Clear",
+      "picked": "Picked server mods",
+      "pickNamed": "Pick {name}",
+      "pickColumn": "Pick",
+      "update": "Update",
+      "add": "Add",
+      "moreFor": "More for {name}",
+      "actions": "Actions",
+      "dropRemove": "Drop here to take it off {server}",
+      "dropAdd": "Drop here to put it on {server}",
+      "onServer": "On {server}",
+      "removePicked": {
+        "one": "Remove {count}",
+        "other": "Remove {count}"
+      },
+      "clientOnly": "Client only",
+      "cantGo": "Can't go on {server}",
+      "alreadyThere": "Already on {server}",
+      "adminStays": "Kiln.Admin stays",
+      "adminWhy": "Kiln.Admin is part of Kiln: it runs the launcher's live pages (players, console, configs) and Kiln's updates on this server, and it comes and goes with Kiln.",
+      "stopFirst": "Stop the server first",
+      "removeFailed": "Could not remove the mods",
+      "removed": "Took {names} off {server}",
+      "removedUnloaded": "Unloaded from the running server.",
+      "settingsStay": "Settings and data stay on the server; the mod's files are in the launcher's backups.",
+      "undo": "Undo",
+      "undone": "Put back: {names}",
+      "undoFailed": "Could not put the mods back",
+      "conflictTitle": "{id} is there twice",
+      "conflictText": "The folder {folder} and the package {pkg} have the same id. Kiln loads the folder, not the package.",
+      "conflictFix": "Remove the package",
+      "lib": {
+        "title": "Library",
+        "hint": "Drag a mod onto {server}, or drag one of its mods here to take it off.",
+        "search": "Search the Library",
+        "picked": "Picked Library mods",
+        "addPicked": {
+          "one": "Add {count}",
+          "other": "Add {count}"
+        },
+        "noMatch": "No Library mod matches.",
+        "empty": "The Library is empty",
+        "emptyHint": "Drop mods on the launcher window to bring them into the Library.",
+        "list": "Library mods",
+        "updateTo": "Update to {version}",
+        "addTo": "Add to {server}",
+        "anotherVersion": "Add another version…",
+        "show": "Show in Library",
+        "updateNamed": "Update {name} to {version}",
+        "addNamed": "Add {name} to {server}",
+        "onServer": "On the server",
+        "otherVersion": "On the server: {version}",
+        "notNeeded": "Not needed on a server"
+      },
+      "menu": {
+        "on": "Switch on",
+        "off": "Switch off",
+        "updateTo": "Update to…",
+        "remove": "Remove",
+        "removeHint": "Takes it off the server into the launcher's backups (Undo puts it back)",
+        "show": "Show in files",
+        "copyPath": "Copy path",
+        "copyRemote": "Copy its path on the server",
+        "pathCopied": "Path copied",
+        "copyId": "Copy id",
+        "idCopied": "Id copied",
+        "settings": "Open its settings",
+        "log": "Open its log"
+      },
+      "version": {
+        "title": "Update {name} to…",
+        "addTitle": "Add a version of {name} to {server}",
+        "use": "Use {version}",
+        "pick": "Pick a version",
+        "none": "{name} has no versions in the Library",
+        "label": "Versions of {name}",
+        "imported": "Imported {ago}",
+        "current": "On the server",
+        "kept": "Kept"
+      },
+      "side": {
+        "client": "client",
+        "server": "server",
+        "both": "client and server"
+      },
+      "match": {
+        "button": "Match a profile…",
+        "title": "Match a profile on {server}",
+        "titleOf": "Match {profile} on {server}",
+        "back": "Back",
+        "apply": {
+          "one": "Apply {count} change",
+          "other": "Apply {count} changes"
+        },
+        "intro": "Pick a profile: {server} gets its server-side mods and loses the ones it doesn't have. You see every change first.",
+        "noProfiles": "No profiles yet",
+        "profiles": "Profiles",
+        "modCount": {
+          "one": "{count} mod",
+          "other": "{count} mods"
+        },
+        "bound": "Made for a server",
+        "reading": "Comparing the profile with the server…",
+        "failed": "Could not compare",
+        "same": "The server already has this profile's server-side mods.",
+        "goesOn": "Goes on the server ({count})",
+        "comesOff": "Comes off the server ({count})",
+        "already": "Already there ({count}): {names}",
+        "notNeeded": "Not needed on a server (players only): {names}",
+        "refused": "Can't go on a server",
+        "removeNote": "Mods that come off go into the launcher's backups; their settings and data stay.",
+        "running": "The server is running: Kiln mods change at once. A change that needs the server stopped asks first, then stops it and starts it again.",
+        "stopText": "Applying stops the server, makes the changes and starts it again: players on it are disconnected until it is back.",
+        "stopApply": "Stop, apply, start again",
+        "update": "Update {name} {from} to {to}",
+        "add": "Add {name} {version}",
+        "remove": "Remove {name} {version}",
+        "byHandAdd": "Replaces a copy put there by hand (it goes into the launcher's backups).",
+        "byHandRemove": "Put there by hand.",
+        "offInProfile": "Off in the profile.",
+        "serverOnly": "A server-only mod: profiles for players rarely have it.",
+        "notInProfile": "Not in the profile."
+      },
+      "ask": {
+        "addTitle": "Add to {server}?",
+        "onTitle": "Switch on for {server}?",
+        "offTitle": "Switch off for {server}?",
+        "removeTitle": "Remove from {server}?",
+        "add": "Add",
+        "on": "Switch on",
+        "off": "Switch off",
+        "remove": "Remove",
+        "offAnyway": "Switch off anyway",
+        "removeAnyway": "Remove anyway",
+        "keep": "Keep the mod",
+        "keepOn": "Keep it on",
+        "keepThose": "Keep {names}, remove the rest",
+        "addOthers": "Add only the others",
+        "costsTitle": "{name} changes skill costs",
+        "costsText": "Players whose talent trees rely on this mod's cheaper skills will have their whole tree reset by the game when they next join.",
+        "charsTitle": "{name} changes characters when players join",
+        "charsText": "It does this to each player's character when they next join this server.",
+        "byHandAdd": "Replaces the copy put there by hand ({names}): it goes into the launcher's backups, nothing is deleted.",
+        "byHandRemove": "Put there by hand: {names}. It goes into the launcher's backups, nothing is deleted.",
+        "removeNote": "Settings and data stay on the server. Undo puts the mod back."
+      },
+      "flow": {
+        "title": "Changing the mods of {name}",
+        "stepRemove": "Taking mods off",
+        "stopRemove": "Stop, remove and start"
+      }
     },
     "console": {
       "copied": {
@@ -3580,7 +3733,11 @@
       "packSkipClient": "Client-side mods: players install these with the pack",
       "packSkipRefused": "Can't go on a server",
       "packSkipAbsent": "Not in this pack file",
-      "packSkipOff": "Optional, off in the pack"
+      "packSkipOff": "Optional, off in the pack",
+      "byHand": "Replaces a copy put there by hand: it goes into the launcher's backups.",
+      "alsoReplaces": "Also replaces {list} (into the launcher's backups).",
+      "charsTitle": "Changes characters when players join",
+      "charsText": "{names}: changes every player's character at their next join (what it does is under its name above). Install only if your players agree."
     },
     "rented": {
       "link": {
@@ -3733,7 +3890,18 @@
         "sub": "What each change replaced or removed, kept on this PC",
         "none": "None yet: each change keeps one.",
         "putBack": "Put back"
-      }
+      },
+      "copyFolder": "Copy the server's folder (host and path)"
+    },
+    "folder": {
+      "label": "Server folder",
+      "remote": "Remote folder",
+      "open": "Open folder",
+      "copy": "Copy path",
+      "copied": "Path copied",
+      "noClipboard": "No clipboard is available here.",
+      "copyFailed": "Could not copy",
+      "openFailed": "Could not open the folder"
     }
   },
   "play": {

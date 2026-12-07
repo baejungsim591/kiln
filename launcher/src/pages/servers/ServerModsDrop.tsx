@@ -8,10 +8,13 @@
 // Kilnwarden's web panel. A modpack file in the drop (0.2.0-dev.32.3): its server-side mods join the plan; the dialog
 // lists, per pack, what stays off the server and why (client-side mods first), warns when the file was made for players
 // (server-only mods are not in it) and says what of the pack a drop does not apply. Pure parts: ./serverAddMods.ts.
+// (0.2.0-dev.32.26) A mod whose copy on the server was put there by hand is replaced (the copy goes into the launcher's
+// backups), and a mod that changes characters when players join says so: the plan's rows and a warning say both, and
+// Install is the player's yes.
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import * as api from "../../api/commands";
-import type { PackExtra, PackSkip, ServerAddItem, ServerAddPlan, ServerAddResult } from "../../api/commands";
+import type { PackExtra, PackSkip, ServerAddItem, ServerAddOptions, ServerAddPlan, ServerAddResult } from "../../api/commands";
 import { qk, useActiveProfile, useGame, useProfiles } from "../../api/hooks";
 import { Banner, Button, Modal, Skeleton, Toggle, errorText, pickPaths, runTask, toast } from "../../ui";
 import { t as tr, useT } from "../../i18n";
@@ -21,6 +24,7 @@ import { sk } from "./serverApi";
 import { entryKey, installEntries, liveNeed, needStop, offerDefault, packSections, planGroups, profileOffers, type ProfileOffer } from "./serverAddMods";
 import { SERVER_MOD_FILE_FILTERS } from "../../shell/modFiles";
 import { ModIcon } from "../../shell/modIcons";
+import { addAsk, askEmpty } from "./serverModsModel";
 
 const modalOpen = () => typeof document !== "undefined" && !!document.querySelector('[role="dialog"][aria-modal="true"]');
 
@@ -149,9 +153,12 @@ export function PlanRow({ item }: { item: ServerAddItem }) {
   const t = useT();
   const lines = [
     item.replaces ? t("servers.addMods.replaces", { version: item.replaces }) : null,
+    // (dev.32.26) a copy put there by hand (or another copy of the id) is replaced: it goes into the launcher's backups
+    item.byHand ? t("servers.addMods.byHand") : item.alsoReplaces?.length ? t("servers.addMods.alsoReplaces", { list: item.alsoReplaces.join(", ") }) : null,
     item.staysOff ? t("servers.addMods.staysOff") : null,
     liveWord(item, t),
   ].filter(Boolean);
+  const chars = item.action !== "refused" && item.action !== "same" ? item.effects?.changesCharacters : null;
   return (
     <li className="k-list-item k-srv-add-row" data-action={item.action}>
       <span className={`k-badge k-tone-${ACTION_TONE[item.action]}`}>{actionWord(item, t)}</span>
@@ -160,6 +167,7 @@ export function PlanRow({ item }: { item: ServerAddItem }) {
         {item.to && <span className="k-mono k-srv-add-to">{"→ "}{item.to}</span>}
         {item.reason && <span className="k-hint k-tone-err">{item.reason}</span>}
         {lines.length > 0 && <span className="k-hint">{lines.join(" ")}</span>}
+        {chars && <span className="k-hint k-tone-warn" data-warn="characters"><b>{t("servers.mods.ask.charsTitle", { name: item.name })}</b> {chars} {t("servers.mods.ask.charsText")}</span>}
       </div>
     </li>
   );
@@ -245,6 +253,10 @@ export function ServerAddDialog({ id, name, paths, onClose }: { id: string; name
   const entries = installEntries(plan ?? undefined);
   const packs = packSections(plan ?? undefined);
   const picks = offers.filter((o) => chosen.has(entryKey(o.entry)) && !!profileId && !!game);
+  // (dev.32.26) the plan's rows say what replaces a copy put there by hand and which mod changes characters when
+  // players join: Install is the player's yes to both
+  const asks = addAsk(plan?.items ?? []);
+  const options: ServerAddOptions | undefined = askEmpty(asks) ? undefined : { replaceByHand: asks.byHand.length > 0, changesCharacters: asks.changesCharacters.length > 0 };
   const refresh = () => qc.invalidateQueries({ queryKey: sk.mods(id) });
 
   const toProfile = async (list: ProfileOffer[]) => {
@@ -265,14 +277,14 @@ export function ServerAddDialog({ id, name, paths, onClose }: { id: string; name
     if (need === "stop") {
       // a stop, the install and a start, as one flow the server's head and activity show
       onClose();
-      const ok = await runFlow(qc, id, modsFlow(id, name, entries));
+      const ok = await runFlow(qc, id, modsFlow(id, name, entries, options));
       refresh();
       if (ok) await toProfile(list);
       return;
     }
     setBusy(true);
     try {
-      const r = await runTask<ServerAddResult>(() => api.serverModsAdd(id, entries), { failed: t("servers.addMods.failed") });
+      const r = await runTask<ServerAddResult>(() => api.serverModsAdd(id, entries, options), { failed: t("servers.addMods.failed") });
       const mods = groups.install.map((i) => i.name).join(", ");
       const restart = need === "restart" || (need === "hot" && !r.live);
       toast.ok(t("servers.addMods.added", { name, mods }),
@@ -309,6 +321,8 @@ export function ServerAddDialog({ id, name, paths, onClose }: { id: string; name
             )}
             {plan.items.length > 0 && !entries.length && <span className="k-hint">{t("servers.addMods.nothing")}</span>}
             {packs.map((p) => <PackSection key={p.pack.file + p.pack.name} section={p} />)}
+            {asks.changesCharacters.length > 0 && <Banner tone="warn" title={t("servers.addMods.charsTitle")}>{t("servers.addMods.charsText", { names: asks.changesCharacters.map((c) => c.name).join(", ") })}</Banner>}
+            {asks.byHand.length > 0 && <span className="k-hint">{t("servers.mods.ask.byHandAdd", { names: asks.byHand.join(", ") })}</span>}
             {need === "stop" && <Banner tone="warn" title={t("servers.addMods.stopTitle")}>{t("servers.addMods.stopText", { names: stopFor.map((i) => i.name).join(", ") })}</Banner>}
             {need === "restart" && <Banner tone="info" title={t("servers.addMods.runningTitle")}>{t("servers.addMods.restartText")}</Banner>}
             {need === "hot" && <Banner tone="info" title={t("servers.addMods.runningTitle")}>{t("servers.addMods.hotText")}</Banner>}
@@ -346,13 +360,13 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 
 /** Stop the server, install the mods, start it again: what a drop with an engine mod (or a loaded native DLL's update)
  *  needs on a running server. */
-export function modsFlow(id: string, name: string, entries: api.LibraryRef[]): FlowSpec<ServerAddResult> {
+export function modsFlow(id: string, name: string, entries: api.LibraryRef[], options?: ServerAddOptions): FlowSpec<ServerAddResult> {
   return {
     kind: "mods",
     title: tr("servers.addMods.flowTitle", { name }),
     steps: [
       stepStop(id),
-      { key: "mods", label: tr("servers.addMods.stepMods"), run: () => api.serverModsAdd(id, entries), result: true, phase: "updating", cancel: "cancel" },
+      { key: "mods", label: tr("servers.addMods.stepMods"), run: () => api.serverModsAdd(id, entries, options), result: true, phase: "updating", cancel: "cancel" },
       stepStart(id, true),
     ],
     done: tr("servers.addMods.flowDone"),

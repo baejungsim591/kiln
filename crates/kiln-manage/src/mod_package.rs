@@ -128,6 +128,30 @@ pub(crate) fn manifest(path: &Path) -> Result<crate::manifest::KilnManifest> {
 #[cfg(not(feature = "zip"))]
 pub(crate) fn manifest(_: &Path) -> Result<crate::manifest::KilnManifest> { Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support")) }
 
+/// (0.2.0-dev.32.26) The files of a package whose names `want` takes, read without extracting anything (what a mod
+/// does to characters, server::effects).
+#[cfg(feature = "zip")]
+pub(crate) fn read_files(path: &Path, want: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
+    use std::io::Read;
+    let mut zip = archive(path)?;
+    let mut out = Vec::new();
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).map_err(zip_error)?;
+        let name = entry.name().map_err(zip_error)?.into_owned();
+        if entry.is_dir() || !want(&name) { continue; }
+        let size = entry.size();
+        let mut bytes = Vec::new();
+        entry.take(size.saturating_add(1)).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != size { return Err(Error::invalid(format!(".kiln entry size mismatch: {name}"))); }
+        out.push((name, bytes));
+    }
+    Ok(out)
+}
+#[cfg(not(feature = "zip"))]
+pub(crate) fn read_files(_: &Path, _: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
+    Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support"))
+}
+
 /// The runtime's logical kdh1: NFC paths sorted by UTF-8, dot components skipped, and a managed mod's
 /// assets/cooked omitted. ZIP order, compression, timestamps and mirrored Library metadata do not count.
 #[cfg(feature = "zip")]

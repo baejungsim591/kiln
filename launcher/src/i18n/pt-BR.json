@@ -2443,7 +2443,6 @@
       "httpHint": "Os launchers dos jogadores recusam http:// a não ser que eles permitam em Configurações."
     },
     "mods": {
-      "selfOff": "O Kiln.Admin serve as páginas ao vivo; desativá-lo as cortaria.",
       "litName": "Ativado: {name}",
       "putOutName": "Desativado: {name}",
       "restartToApply": "Reinicie o servidor para aplicar.",
@@ -2455,15 +2454,13 @@
       "out": "Desativado",
       "msTick": "ms/tick",
       "title": "Mods",
-      "syncTitle": "Sincronizar da Biblioteca",
       "files": "Arquivos",
       "filter": "Filtrar mods",
       "shownOf": "{shown} de {total}",
       "serverMods": "Mods do servidor",
       "reading": "Lendo kiln/mods.",
-      "empty": "Nenhum mod em kiln/mods. Sincronize alguns da Biblioteca.",
+      "empty": "Ainda não há mods neste servidor. Arraste alguns da Biblioteca.",
       "selected": "Mod selecionado",
-      "pick": "Escolha um mod.",
       "startToAct": "Inicie o servidor para recarregar, descarregar ou testar.",
       "failed": "Falhou",
       "note": "Nota",
@@ -2505,12 +2502,168 @@
       "passing": "Passando",
       "skipped": "Pulados",
       "testSummary": "{passed} passaram, {failed} falharam, {skipped} pulados em {sec} s, {ago}.",
-      "synced": "Mods sincronizados",
-      "sync": "Sincronizar",
-      "syncHint": "O servidor recebe exatamente as versões marcadas. Mods colocados à mão ficam.",
-      "libraryEmpty": "A Biblioteca está vazia: solte mods na janela do launcher; eles aparecem na lista em Jogar.",
-      "handPlaced": "Uma pasta colocada à mão tem este id.",
-      "versionOf": "Versão de {name}"
+      "skillCosts": "Custos de habilidades",
+      "skillCostsWhere": "Muda custos de habilidades em {where}",
+      "changesCharacters": "Muda personagens",
+      "dragMany": {
+        "one": "{count} mod",
+        "other": "{count} mods"
+      },
+      "pickedCount": {
+        "one": "{count} escolhido",
+        "other": "{count} escolhidos"
+      },
+      "clearPicked": "Limpar",
+      "picked": "Mods do servidor escolhidos",
+      "pickNamed": "Escolher {name}",
+      "pickColumn": "Escolher",
+      "update": "Atualizar",
+      "add": "Adicionar",
+      "moreFor": "Mais para {name}",
+      "actions": "Ações",
+      "dropRemove": "Solte aqui para tirá-lo de {server}",
+      "dropAdd": "Solte aqui para colocá-lo em {server}",
+      "onServer": "Em {server}",
+      "removePicked": {
+        "one": "Remover {count}",
+        "other": "Remover {count}"
+      },
+      "clientOnly": "Só cliente",
+      "cantGo": "Não pode ir para {server}",
+      "alreadyThere": "Já está em {server}",
+      "adminStays": "O Kiln.Admin fica",
+      "adminWhy": "O Kiln.Admin faz parte do Kiln: ele roda as páginas ao vivo do launcher (jogadores, console, configurações) e as atualizações do Kiln neste servidor, e vem e vai com o Kiln.",
+      "stopFirst": "Pare o servidor primeiro",
+      "removeFailed": "Não foi possível remover os mods",
+      "removed": "{names} tirado de {server}",
+      "removedUnloaded": "Descarregado do servidor em execução.",
+      "settingsStay": "Configurações e dados ficam no servidor; os arquivos do mod estão nos backups do launcher.",
+      "undo": "Desfazer",
+      "undone": "Devolvido: {names}",
+      "undoFailed": "Não foi possível devolver os mods",
+      "conflictTitle": "{id} está lá duas vezes",
+      "conflictText": "A pasta {folder} e o pacote {pkg} têm o mesmo id. O Kiln carrega a pasta, não o pacote.",
+      "conflictFix": "Remover o pacote",
+      "lib": {
+        "title": "Biblioteca",
+        "hint": "Arraste um mod para {server}, ou arraste um dos mods dele para cá para tirá-lo.",
+        "search": "Buscar na Biblioteca",
+        "picked": "Mods da Biblioteca escolhidos",
+        "addPicked": {
+          "one": "Adicionar {count}",
+          "other": "Adicionar {count}"
+        },
+        "noMatch": "Nenhum mod da Biblioteca corresponde.",
+        "empty": "A Biblioteca está vazia",
+        "emptyHint": "Solte mods na janela do launcher para trazê-los para a Biblioteca.",
+        "list": "Mods da Biblioteca",
+        "updateTo": "Atualizar para {version}",
+        "addTo": "Adicionar a {server}",
+        "anotherVersion": "Adicionar outra versão…",
+        "show": "Mostrar na Biblioteca",
+        "updateNamed": "Atualizar {name} para {version}",
+        "addNamed": "Adicionar {name} a {server}",
+        "onServer": "No servidor",
+        "otherVersion": "No servidor: {version}",
+        "notNeeded": "Não é necessário em um servidor"
+      },
+      "menu": {
+        "on": "Ativar",
+        "off": "Desativar",
+        "updateTo": "Atualizar para…",
+        "remove": "Remover",
+        "removeHint": "Tira do servidor para os backups do launcher (Desfazer devolve)",
+        "show": "Mostrar nos arquivos",
+        "copyPath": "Copiar caminho",
+        "copyRemote": "Copiar o caminho no servidor",
+        "pathCopied": "Caminho copiado",
+        "copyId": "Copiar id",
+        "idCopied": "Id copiado",
+        "settings": "Abrir as configurações dele",
+        "log": "Abrir o log dele"
+      },
+      "version": {
+        "title": "Atualizar {name} para…",
+        "addTitle": "Adicionar uma versão de {name} a {server}",
+        "use": "Usar {version}",
+        "pick": "Escolha uma versão",
+        "none": "{name} não tem versões na Biblioteca",
+        "label": "Versões de {name}",
+        "imported": "Importada {ago}",
+        "current": "No servidor",
+        "kept": "Guardada"
+      },
+      "side": {
+        "client": "cliente",
+        "server": "servidor",
+        "both": "cliente e servidor"
+      },
+      "match": {
+        "button": "Igualar a um perfil…",
+        "title": "Igualar {server} a um perfil",
+        "titleOf": "Igualar {server} a {profile}",
+        "back": "Voltar",
+        "apply": {
+          "one": "Aplicar {count} mudança",
+          "other": "Aplicar {count} mudanças"
+        },
+        "intro": "Escolha um perfil: {server} recebe os mods de servidor dele e perde os que o perfil não tem. Você vê cada mudança antes.",
+        "noProfiles": "Ainda não há perfis",
+        "profiles": "Perfis",
+        "modCount": {
+          "one": "{count} mod",
+          "other": "{count} mods"
+        },
+        "bound": "Feito para um servidor",
+        "reading": "Comparando o perfil com o servidor…",
+        "failed": "Não foi possível comparar",
+        "same": "O servidor já tem os mods de servidor deste perfil.",
+        "goesOn": "Vai para o servidor ({count})",
+        "comesOff": "Sai do servidor ({count})",
+        "already": "Já estão lá ({count}): {names}",
+        "notNeeded": "Não são necessários em um servidor (só jogadores): {names}",
+        "refused": "Não podem ir para um servidor",
+        "removeNote": "Os mods que saem vão para os backups do launcher; as configurações e os dados deles ficam.",
+        "running": "O servidor está rodando: mods do Kiln mudam na hora. Uma mudança que precisa do servidor parado pergunta antes, depois o para e inicia de novo.",
+        "stopText": "Aplicar para o servidor, faz as mudanças e o inicia de novo: os jogadores conectados são desconectados até ele voltar.",
+        "stopApply": "Parar, aplicar, iniciar de novo",
+        "update": "Atualizar {name} de {from} para {to}",
+        "add": "Adicionar {name} {version}",
+        "remove": "Remover {name} {version}",
+        "byHandAdd": "Substitui uma cópia colocada à mão (ela vai para os backups do launcher).",
+        "byHandRemove": "Colocado à mão.",
+        "offInProfile": "Desativado no perfil.",
+        "serverOnly": "Um mod só de servidor: perfis de jogadores raramente o têm.",
+        "notInProfile": "Não está no perfil."
+      },
+      "ask": {
+        "addTitle": "Adicionar a {server}?",
+        "onTitle": "Ativar em {server}?",
+        "offTitle": "Desativar em {server}?",
+        "removeTitle": "Remover de {server}?",
+        "add": "Adicionar",
+        "on": "Ativar",
+        "off": "Desativar",
+        "remove": "Remover",
+        "offAnyway": "Desativar mesmo assim",
+        "removeAnyway": "Remover mesmo assim",
+        "keep": "Manter o mod",
+        "keepOn": "Deixar ativado",
+        "keepThose": "Manter {names}, remover o resto",
+        "addOthers": "Adicionar só os outros",
+        "costsTitle": "{name} muda os custos de habilidades",
+        "costsText": "Jogadores cujas árvores de talentos dependem das habilidades mais baratas deste mod terão a árvore inteira redefinida pelo jogo na próxima vez que entrarem.",
+        "charsTitle": "{name} muda personagens quando os jogadores entram",
+        "charsText": "Ele faz isso com o personagem de cada jogador na próxima vez que entrar neste servidor.",
+        "byHandAdd": "Substitui a cópia colocada à mão ({names}): ela vai para os backups do launcher, nada é apagado.",
+        "byHandRemove": "Colocado à mão: {names}. Vai para os backups do launcher, nada é apagado.",
+        "removeNote": "Configurações e dados ficam no servidor. Desfazer devolve o mod."
+      },
+      "flow": {
+        "title": "Mudando os mods de {name}",
+        "stepRemove": "Tirando mods",
+        "stopRemove": "Parar, remover e iniciar"
+      }
     },
     "console": {
       "copied": {
@@ -2617,7 +2770,11 @@
       "remoteNoKilnwarden": "O Kilnwarden 0.1.5 ou mais recente nesse servidor aceita mods soltos na página Mods do painel web dele; sem ele, copie-os você mesmo para a pasta kiln/mods dele.",
       "flowTitle": "Adicionando mods a {name}",
       "stepMods": "Instalar os mods",
-      "flowDone": "Mods adicionados, servidor rodando."
+      "flowDone": "Mods adicionados, servidor rodando.",
+      "byHand": "Substitui uma cópia colocada à mão: ela vai para os backups do launcher.",
+      "alsoReplaces": "Também substitui {list} (para os backups do launcher).",
+      "charsTitle": "Muda personagens quando os jogadores entram",
+      "charsText": "{names}: muda o personagem de cada jogador na próxima vez que entrar (o que faz está sob o nome dele, acima). Instale só se seus jogadores concordarem."
     },
     "rented": {
       "link": {
@@ -2770,7 +2927,8 @@
         "sub": "O que cada mudança substituiu ou removeu, guardado neste PC",
         "none": "Nenhum ainda: cada mudança guarda um.",
         "putBack": "Devolver"
-      }
+      },
+      "copyFolder": "Copiar a pasta do servidor (host e caminho)"
     },
     "still": {
       "title": "Ainda há um servidor rodando a partir desta pasta",
@@ -2782,6 +2940,16 @@
       "processStarted": "Processo {pid}, iniciado {time}.",
       "keep": "Deixar rodando",
       "keepFailed": "Não foi possível deixá-lo rodando"
+    },
+    "folder": {
+      "label": "Pasta do servidor",
+      "remote": "Pasta remota",
+      "open": "Abrir pasta",
+      "copy": "Copiar caminho",
+      "copied": "Caminho copiado",
+      "noClipboard": "Não há área de transferência aqui.",
+      "copyFailed": "Não foi possível copiar",
+      "openFailed": "Não foi possível abrir a pasta"
     }
   },
   "play": {

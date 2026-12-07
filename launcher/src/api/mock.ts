@@ -19,7 +19,7 @@ import { serverMockHandlers, webPanelMockHooks } from "../pages/servers/mockServ
 import { updateMockHandlers } from "./mockUpdate";
 import { deckMockHandlers } from "../deck/mockDeck";
 import { nexusMockHandlers, NEXUS_MOCK_ENABLED } from "./mockNexus";
-import { serverModsMockHooks, webPanelModMockHooks } from "../pages/servers/mockServers";
+import { MOCK_EFFECTS, serverModsMockHooks, webPanelModMockHooks } from "../pages/servers/mockServers";
 import type { ServerAddItem, ServerAddPlan, ServerAddResult } from "./commands";
 import { communityMockHandlers, communityMockHooks } from "./mockCommunity";
 import { mockReportContents } from "./mockReport";
@@ -1404,7 +1404,7 @@ const rentedNeed = (r: RentedMockServer) => { if (!r.secret) reject("auth_failed
 const rentedConn = (spec: Record<string, unknown>) => `${spec.protocol === "sftp" ? "sftp" : spec.protocol === "ftp" ? "ftp" : "ftps"}://${S(spec.user)}@${S(spec.host)}:${S(spec.port)}${S(spec.dir).startsWith("/") ? "" : "/"}${S(spec.dir)}`;
 const rentedStatusOf = (id: string, r: RentedMockServer) => ({
   id, connection: rentedConn(r.spec), kiln: r.kiln ? { version: r.kiln, components: ["core", "sigdb-server"], installer: "kiln-launcher (rented server)", updated: now() } : null,
-  loader: r.kiln ? "kiln" : "none", loaderVersion: r.kiln, mods: r.mods.map((m) => ({ ...m })), lastBoot: r.kiln ? `2026-11-29T08:00:00Z (Kiln ${r.kiln})` : null,
+  loader: r.kiln ? "kiln" : "none", loaderVersion: r.kiln, mods: r.mods.map((m) => ({ ...m, ...(MOCK_EFFECTS[S(m.id)] ? { effects: MOCK_EFFECTS[S(m.id)] } : {}) })), lastBoot: r.kiln ? `2026-11-29T08:00:00Z (Kiln ${r.kiln})` : null,
   kilnwarden: r.mods.some((m) => m.id === "kilnwarden") ? "0.1.5" : null, kilnwardenUrl: null,
   pulled: { files: r.mods.length * 3 + (r.kiln ? 40 : 0), fetched: 0, bytes: 0, removed: 0 }, leftovers: [],
 });
@@ -2346,6 +2346,29 @@ const handlers: Record<string, Handler> = {
           }
         });
       }
+      // (dev.32.26) the Mods page's change of several mods: removals, then adds, with the player's yes
+      if (q.kind === "change") {
+        const c = a.request as { add: LibraryRef[]; remove: { kind: string | null; folder: string }[]; replaceByHand?: boolean; changesCharacters?: boolean; removeOptions?: { byHand?: boolean; skillCosts?: boolean } };
+        const gone = c.remove.map((t) => r.mods.find((x) => x.folder === t.folder) ?? reject("not_found", `no mod folder ${t.folder}`));
+        const skill = c.removeOptions?.skillCosts ? [] : gone.filter((m) => MOCK_EFFECTS[S(m.id)]?.skillCosts).map((m) => ({ id: S(m.id), name: S(m.id), where: MOCK_EFFECTS[S(m.id)].skillCosts! }));
+        const handGone = c.removeOptions?.byHand ? [] : gone.filter((m) => !m.source).map((m) => S(m.id));
+        const handAdd = c.replaceByHand ? [] : c.add.filter((e) => r.mods.some((m) => m.folder === e.id && !m.source)).map((e) => e.id);
+        const chars = c.changesCharacters ? [] : c.add.filter((e) => MOCK_EFFECTS[e.id]?.changesCharacters).map((e) => ({ id: e.id, name: e.id, what: MOCK_EFFECTS[e.id].changesCharacters! }));
+        if (skill.length || handGone.length || handAdd.length || chars.length) reject("consent_required", "Confirm first.", { byHand: [...handGone, ...handAdd], skillCosts: skill, changesCharacters: chars });
+        const changes = [
+          ...gone.map((m) => ({ op: "remove", path: `kiln/mods/${S(m.folder)}`, files: 3 })),
+          ...c.add.map((e) => ({ op: r.mods.some((m) => m.folder === e.id) ? "replace" : "add", path: `kiln/mods/${e.id}`, files: 3, bytes: 24_576 })),
+        ];
+        const title = [gone.length ? `Remove ${gone.map((m) => S(m.folder)).join(", ")}` : "", c.add.length ? `Add ${c.add.map((e) => `${e.id} ${e.version}`).join(", ")}` : ""].filter(Boolean).join("; ");
+        return rentedPlanOf(id, r, c.add.length ? "change" : "remove", title, changes, () => {
+          r.mods = r.mods.filter((x) => !gone.includes(x));
+          for (const e of c.add) {
+            const row = { id: e.id, version: e.version, folder: e.id, enabled: true, source: e, clients: null, state: null, kind: "kiln" };
+            const i = r.mods.findIndex((m) => m.folder === e.id);
+            if (i >= 0) r.mods[i] = row; else r.mods.push(row);
+          }
+        });
+      }
       if (q.kind === "enable") {
         const m = r.mods.find((x) => x.folder === q.folder) ?? reject("not_found", `no mod folder ${S(q.folder)}`);
         const same = !!m.enabled === !!q.enabled;
@@ -2498,12 +2521,81 @@ const handlers: Record<string, Handler> = {
       if (refused.length) reject("refused", `${refused.length} mod(s) can't go on this server: ${refused.map((i) => `${i.name}: ${i.reason}`).join("; ")}`);
       const stop = items.filter((i) => i.live === "stop");
       if (stop.length) reject("game_running", `Stop the server first: ${stop.map((i) => i.name).join(", ")} can't change while it runs.`);
+      // (dev.32.26) what needs the player's yes (kiln_manage::server::add::checked_with)
+      const opts = (a.options ?? {}) as { replaceByHand?: boolean; changesCharacters?: boolean };
+      const go = items.filter((i) => i.action === "new" || i.action === "update");
+      const byHand = opts.replaceByHand ? [] : go.filter((i) => i.byHand).map((i) => i.name);
+      const chars = opts.changesCharacters ? [] : go.filter((i) => i.effects?.changesCharacters).map((i) => ({ id: i.entry.id, name: i.name, what: i.effects!.changesCharacters! }));
+      if (byHand.length || chars.length) reject("consent_required", `Confirm first. ${[...byHand, ...chars.map((c) => c.name)].join(", ")}`, { byHand, changesCharacters: chars });
+      const backup = go.some((i) => i.byHand) ? serverModsMockHooks.remove(go.filter((i) => i.byHand).map((i) => ({ kind: i.entry.kind, folder: i.entry.id })), "replace") : null;
       serverModsMockHooks.put(items.filter((i) => i.action === "new" || i.action === "update").map((i) => ({
         id: i.entry.id, version: i.entry.version, folder: i.entry.id, enabled: !i.staysOff, source: i.entry, clients: i.clients,
         state: i.live === "hot" ? "loaded" : null, kind: i.entry.kind,
       })));
-      return { items, mods: serverModsMockHooks.list() as unknown as ServerAddResult["mods"], live: running && items.some((i) => i.live === "hot") };
+      return { items, mods: serverModsMockHooks.list() as unknown as ServerAddResult["mods"], live: running && items.some((i) => i.live === "hot"), backup };
     }, 300);
+  },
+  // (0.2.0-dev.32.26) the two panes of the server's Mods page (kiln_manage::server::manage)
+  server_mods_check: (a) => {
+    const rec = srvOf(a);
+    const running = rec.status.state === "running";
+    return ((a.entries as LibraryRef[]) ?? []).map((r) => serverAddItem(r, running));
+  },
+  server_mods_remove: (a) => {
+    const rec = srvOf(a);
+    if (rec.inst.kind === "remote") reject("unsupported", `${rec.inst.id} is a remote server`);
+    const targets = (a.mods as { kind: string | null; folder: string }[]) ?? [];
+    if (!targets.length) reject("invalid_argument", "Nothing to remove.");
+    const opts = (a.options ?? {}) as { byHand?: boolean; skillCosts?: boolean };
+    const rows = serverModsMockHooks.list() as { id: string; name?: string | null; folder: string; kind?: string | null; source: unknown; effects?: { skillCosts?: string[] } }[];
+    const found = targets.map((t) => rows.find((m) => m.folder === t.folder && (m.kind ?? "kiln") === (t.kind ?? "kiln")) ?? reject("not_found", `No mod ${t.folder} on ${rec.inst.id}.`));
+    const admin = found.find((m) => m.id === "kiln-admin");
+    if (admin) reject("refused", "Kiln.Admin can't be removed: it is part of Kiln. It runs the launcher's live pages (players, console, configs) and Kiln's updates on this server, and it is installed and updated with Kiln.");
+    const running = rec.status.state === "running";
+    const native = found.find((m) => m.kind === "native");
+    if (running && native) reject("game_running", `Stop the server first: ${native.id} is a native mod, and its DLL stays loaded while the server runs.`);
+    const byHand = opts.byHand ? [] : found.filter((m) => !m.source).map((m) => m.name || m.id);
+    const skillCosts = opts.skillCosts ? [] : found.filter((m) => m.effects?.skillCosts?.length).map((m) => ({ id: m.id, name: m.name || m.id, where: m.effects!.skillCosts! }));
+    if (byHand.length || skillCosts.length) reject("consent_required", "Confirm first.", { byHand, skillCosts });
+    return startTask("server_mods_remove", `Removing ${targets.length} mod(s) from ${rec.inst.id}`, ["Checking", "Backing up", "Moving"], () => {
+      const backup = serverModsMockHooks.remove(targets);
+      const b = serverModsMockHooks.backups().find((x) => x.name === backup)!;
+      return { backup, backupDir: b.dir, removed: b.mods, unloaded: running ? found.filter((m) => (m.kind ?? "kiln") === "kiln").map((m) => m.id) : [], nextStart: [], notes: [], mods: serverModsMockHooks.list() };
+    }, 200);
+  },
+  server_mods_undo: (a) => {
+    const rec = srvOf(a);
+    const name = S(a.backup);
+    if (!serverModsMockHooks.backups().some((b) => b.name === name)) reject("not_found", `No backup ${name}.`);
+    return startTask("server_mods_undo", `Putting back mods on ${rec.inst.id}`, ["Checking", "Moving"], () => {
+      const b = serverModsMockHooks.undo(name)!;
+      return { restored: b.mods, canceled: [], loaded: [], notes: [], mods: serverModsMockHooks.list() };
+    }, 200);
+  },
+  server_mods_backups: () => serverModsMockHooks.backups(),
+  server_mods_match: (a) => {
+    const rec = srvOf(a);
+    const p = profiles.get(S(a.profileId)) ?? reject("not_found", `No profile ${S(a.profileId)}.`);
+    const running = rec.status.state === "running";
+    const add: ServerAddItem[] = [], same: ServerAddItem[] = [], notNeeded: ServerAddItem[] = [], refused: ServerAddItem[] = [];
+    const want = new Set<string>();
+    const off = new Set<string>();
+    for (const kind of MOD_KINDS) {
+      for (const m of p.mods[kind] ?? []) {
+        if (!m.enabled) { off.add(`${kind}:${m.id}`); continue; }
+        const i = serverAddItem({ kind, id: m.id, version: m.version, hash: m.hash }, running);
+        if (i.clientOnly) { notNeeded.push(i); continue; }
+        want.add(`${kind}:${m.id}`);
+        (i.action === "refused" ? refused : i.action === "same" ? same : add).push(i);
+      }
+    }
+    const rows = serverModsMockHooks.list() as { id: string; name?: string | null; version: string | null; folder: string; kind?: string | null; source: unknown; side?: string | null; effects?: unknown }[];
+    const remove = rows.filter((m) => m.id !== "kiln-admin" && !want.has(`${m.kind ?? "kiln"}:${m.id}`)).map((m) => {
+      const e = library.find((l) => l.kind === (m.kind ?? "kiln") && l.id === m.id);
+      return { kind: (m.kind ?? "kiln") as ModKind, folder: m.folder, id: m.id, name: m.name ?? e?.name ?? null, version: m.version, byHand: !m.source,
+        serverOnly: (m.side ?? e?.versions[0]?.side) === "server", offInProfile: off.has(`${m.kind ?? "kiln"}:${m.id}`), ...(m.effects ? { effects: m.effects } : {}) };
+    });
+    return { profileId: p.id, profile: p.name, add, same, remove, notNeeded, refused, running };
   },
   ...serverMockHandlers,
   // the server's own name and slots (?servers=3: each server's)
@@ -2842,12 +2934,15 @@ function serverAddItem(ref: LibraryRef, running: boolean): ServerAddItem {
   const to = `${root}/${ref.id}`;
   const cur = (serverModsMockHooks.list() as { id: string; folder: string; kind?: string | null; enabled: boolean; version: string | null; source: LibraryRef | null }[])
     .find((m) => m.folder === ref.id && (m.kind ?? "kiln") === ref.kind);
-  if (cur && !cur.source) return { ...item, to, reason: `A folder put there by hand has this name (${to}): remove or rename it first.` };
-  const action: ServerAddItem["action"] = !cur ? "new" : cur.source!.hash === ref.hash ? "same" : "update";
+  // (dev.32.26) a copy put there by hand is replaced on the player's yes (it goes into the launcher's backups)
+  const byHand = !!cur && !cur.source;
+  const action: ServerAddItem["action"] = !cur ? "new" : !byHand && cur.source!.hash === ref.hash ? "same" : "update";
   const staysOff = !!cur && !cur.enabled;
   const engine = !["kiln", "native", "plugin", "emf"].includes(ref.kind);
   const live: ServerAddItem["live"] = !running || action === "same" ? null : engine ? "stop" : staysOff ? null : ref.kind === "kiln" ? "hot" : action === "new" ? "restart" : "stop";
-  return { ...item, to, action, replaces: action === "update" ? cur!.version : null, staysOff, live, profileEntry: item.clients === "mod" ? ref : null };
+  const effects = MOCK_EFFECTS[ref.id];
+  return { ...item, to, action, replaces: action === "update" ? cur!.version : null, staysOff, live, profileEntry: item.clients === "mod" ? ref : null,
+    ...(byHand ? { byHand } : {}), ...(effects ? { effects } : {}) };
 }
 
 function importPaths(paths: string[]): ImportReport {
@@ -2876,6 +2971,9 @@ function importPaths(paths: string[]): ImportReport {
   }
   return report;
 }
+
+/** A Library ref of a mock manifest (the hash entryFor gives its version). */
+const refOfEntry = (kind: ModKind, m: MockManifest): LibraryRef => ({ kind, id: m.id, version: m.version, hash: kdh(kind + m.id + m.version) });
 
 // ---------------------------------------------------------------- state across reloads (tests)
 
@@ -3010,6 +3108,21 @@ if (typeof window !== "undefined") (window as unknown as { __kilnMock?: unknown 
   planActivation: (report: Pick<Activation, "retained" | "keptFiles" | "warnings">) => { activationPlan = report; },
   /** "Open web panel": Kilnwarden and/or Kiln Web Admin on the lab server (src/pages/servers/mockServers.ts). */
   webPanelMods: webPanelModMockHooks,
+  /** (dev.32.26) The lab server's mods (rows as server_mods answers them) and the launcher's backups of removed ones. */
+  serverMods: { put: serverModsMockHooks.put, list: serverModsMockHooks.list, backups: serverModsMockHooks.backups },
+  /** (dev.32.26) A mod in the Library (as an import puts it there); a rented server's mod row (`rentedMod`). */
+  addLibraryMod: (kind: ModKind, m: MockManifest) => {
+    const fresh = entryFor(kind, m, now());
+    const ex = library.find((l) => l.kind === kind && l.id === m.id);
+    if (ex) ex.versions.unshift(fresh.versions[0]); else library.push(fresh);
+    return refOfEntry(kind, m);
+  },
+  rentedMod: (serverId: string, row: Record<string, unknown>) => { const r = rentedMock.get(serverId); if (r) r.mods.push(row); },
+  /** (dev.32.26) A Library mod into a profile (tests: "Match a profile" with a mod that changes characters). */
+  profileMod: (profileId: string, ref: LibraryRef, enabled = true) => {
+    const p = profiles.get(profileId);
+    if (p) (p.mods[ref.kind] ??= []).push({ id: ref.id, version: ref.version, hash: ref.hash, enabled });
+  },
   planAddNotices: (lines: string[]) => { addNotices.push(...lines); },
   setSfOwnFolder: (id: string, own = true) => { if (own) sfOwn.add(id); else sfOwn.delete(id); },
   /** The live config file of `<kind>/<id>` (engine_mods::live_configs); null removes it. */

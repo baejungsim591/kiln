@@ -13,6 +13,7 @@ import { Button, ConfirmDanger, Field, Menu, Modal, Select, Skeleton, Toggle, to
 import { SERVER_SECTIONS, serverPlace } from "../../shell/serverNav";
 import { ConfirmHost } from "../../admin/ui";
 import { hasKiln, runnerLabel, sk, useDeployDialog, useServer, useServerEvents, useServers, useServerStatus } from "./serverApi";
+import { ServerFolder, openServerPath } from "./ServerFolder";
 import { flowPhase, runFlow, useServerFlow } from "./serverActions";
 import { flowWord } from "./serverListCells";
 import { kilnFlow, restartFlow, startFlow, stepStart, stepStop, stopServer } from "./serverFlows";
@@ -208,6 +209,7 @@ function ServerHead({ id, live }: { id: string; live: boolean }) {
     // SteamCMD updates a folder on this PC: not a Steam library install (Steam does), not a remote server
     ...(s?.runner !== "steam" && !remote ? [{ label: t("servers.head.updateGame"), disabled: !!busy || state === "starting" || state === "stopping", onSelect: updateGame }] : []),
     ...(!remote ? [{ label: kiln ? t("servers.head.updateKilnMenu") : t("servers.head.installKilnMenu"), disabled: !!busy || state === "starting" || state === "stopping", onSelect: () => setDeploy(true) }] : []),
+    ...(s?.dir && !remote ? [{ label: t("servers.folder.open"), onSelect: () => openServerPath(s.dir!) }] : []),
     ...(live ? transportItems(id) : []),
     { label: t("servers.head.removeMenu"), danger: true, disabled: !!st.data?.pid || !!busy, onSelect: () => setRemoving(true) },
   ];
@@ -224,6 +226,8 @@ function ServerHead({ id, live }: { id: string; live: boolean }) {
         {stateWord && <span className={`k-word k-tone-${stateWord.tone} k-server-word`}>{stateWord.word}</span>}
         {pick && <ServerPicker current={id} servers={servers.data ?? []} onClose={() => setPick(false)} onPick={(sid) => { setPick(false); nav(`/servers/${encodeURIComponent(sid)}/overview`); }} />}
         <p className="k-page-sub" style={{ marginTop: 1 }}>{say}</p>
+        {/* (0.2.0-dev.32.26) where the server's files are: the folder (Open, Copy), or a remote host's */}
+        <ServerFolder server={s} label={false} />
       </div>
       <div className="k-page-actions" style={{ paddingTop: 8 }}>
         {running ? (

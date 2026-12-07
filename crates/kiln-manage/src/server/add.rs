@@ -87,6 +87,32 @@ pub struct ServerAddItem {
     /// The name of the modpack of the drop this mod comes from (0.2.0-dev.32.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<String>,
+    /// (0.2.0-dev.32.26) What it replaces was put on the server by hand (no launcher marker or receipt): an `update`
+    /// that needs the player's yes ([`AddOptions::replace_by_hand`]); the old copy goes into the launcher's backups.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
+    /// (0.2.0-dev.32.26) Other copies of the same Kiln mod that go with the install, relative to the server folder (a
+    /// folder beside a `.kiln` package of the same id: Kiln loads only the folder): after it the id is on the server
+    /// once. They go into the launcher's backups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_replaces: Vec<String>,
+    /// (0.2.0-dev.32.26) What it does to players' characters (super::effects): one that changes characters when players
+    /// join goes in only on the player's yes ([`AddOptions::changes_characters`]).
+    #[serde(default, skip_serializing_if = "super::effects::ModEffects::is_empty")]
+    pub effects: super::effects::ModEffects,
+}
+
+/// (0.2.0-dev.32.26) What an install may do besides adding and updating the launcher's own copies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddOptions {
+    /// Replace copies put on the server by hand (`by_hand` items; the player said yes once): they go into the
+    /// launcher's backups first (a rented server's mirror: its change's own backup keeps them).
+    #[serde(default)]
+    pub replace_by_hand: bool,
+    /// Add mods that change characters when players join (`effects.changesCharacters`; the player said yes).
+    #[serde(default)]
+    pub changes_characters: bool,
 }
 
 /// Why a mod of a dropped modpack is not among the plan's items (0.2.0-dev.32.3).
@@ -176,6 +202,10 @@ pub struct ServerAddResult {
     pub mods: Vec<ServerMod>,
     /// Kiln.Admin answered: the Kiln mods marked `hot` are loaded now.
     pub live: bool,
+    /// (0.2.0-dev.32.26) The backup (`<data>/backups/server-mods/<name>`) holding the copies put there by hand and the
+    /// other copies the install replaced; None when it replaced none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
 }
 
 /// Imports `paths` into the Library and says where each mod would go on this server. Nothing in the server folder
@@ -364,6 +394,7 @@ pub fn plan_report(dirs: &DataDirs, server: &Path, report: &ImportReport, runnin
         let best = |side: RunSide| g.iter().max_by_key(|(_, rec)| library::side_fit(side, rec)).expect("a group has an entry");
         let (chosen, rec) = best(RunSide::Server);
         let mut item = plan_one(server, &copies, chosen, rec, running)?;
+        item.effects = super::effects::of_entry(dirs, chosen);
         if item.client_only || item.clients == Some(Clients::Mod) {
             let (game, game_rec) = best(RunSide::Client);
             if game_rec.side != Some(Side::Server) {
@@ -382,7 +413,11 @@ pub fn plan_report(dirs: &DataDirs, server: &Path, report: &ImportReport, runnin
 /// The plan for Library entries (what [`add`] checks again before it installs).
 pub fn plan_refs(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running: bool) -> Result<Vec<ServerAddItem>> {
     let copies = control::engine_copies(server)?;
-    refs.iter().map(|r| plan_one(server, &copies, r, &library::record(dirs, r)?, running)).collect()
+    refs.iter().map(|r| {
+        let mut item = plan_one(server, &copies, r, &library::record(dirs, r)?, running)?;
+        item.effects = super::effects::of_entry(dirs, r);
+        Ok(item)
+    }).collect()
 }
 
 /// `kiln/mods/night-owl` for a place in the server folder.
@@ -390,12 +425,23 @@ fn rel(server: &Path, p: &Path) -> String {
     p.strip_prefix(server).unwrap_or(p).components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
-fn plan_one(server: &Path, copies: &control::EngineCopies, r: &LibraryRef, rec: &library::ImportRecord, running: bool)
+/// (0.2.0-dev.32.26) A profile's entry the Library no longer has: refused with the reason ([`super::manage::match_plan`]).
+pub(super) fn missing_item(r: &LibraryRef) -> ServerAddItem {
+    ServerAddItem {
+        entry: r.clone(), name: r.id.clone(), action: AddAction::Refused, to: None, replaces: None,
+        reason: Some(format!("{} {} is not in your Library any more.", r.id, r.version)), client_only: false, side: None, clients: None,
+        stays_off: false, live: None, profile_entry: None, pack: None, by_hand: false, also_replaces: Vec::new(),
+        effects: super::effects::ModEffects { skill_costs: Vec::new(), changes_characters: super::effects::known(&r.id) },
+    }
+}
+
+pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &LibraryRef, rec: &library::ImportRecord, running: bool)
             -> Result<ServerAddItem> {
     let name = rec.name.clone().unwrap_or_else(|| r.id.clone());
     let mut item = ServerAddItem {
         entry: r.clone(), name, action: AddAction::Refused, to: None, replaces: None, reason: None, client_only: false,
         side: rec.side, clients: rec.clients, stays_off: false, live: None, profile_entry: None, pack: None,
+        by_hand: false, also_replaces: Vec::new(), effects: Default::default(),
     };
     let refuse = |mut item: ServerAddItem, why: String| { item.reason = Some(why); Ok(item) };
     if !control::server_kinds().any(|k| k == r.kind) {
@@ -448,10 +494,22 @@ fn plan_one(server: &Path, copies: &control::EngineCopies, r: &LibraryRef, rec: 
         }
     }
     item.to = Some(rel(server, &target));
+    // (0.2.0-dev.32.26 review) Kiln.Admin and the places Kiln's receipt lists are never replaced from the Library (a copy
+    // of one imported there): their copy put there "by hand" is Kiln's own
+    if let Some(why) = super::manage::kiln_owned(server, r.kind, &r.id, &target)? {
+        return refuse(item, why);
+    }
     if target.exists() {
         let marked = if package.is_some() { control::package_owner(copies, &target).cloned() }
             else { control::read_marker(&target).map(|m| m.library) };
         match marked {
+            // (0.2.0-dev.32.26) a copy of this very mod put there by hand (its manifest says this id): every mod in
+            // kiln/mods and kiln/native is the Mods page's to manage, so it is replaced once the player says yes
+            None if !engine && super::manage::hand_copy_of(r.kind, &target).is_some_and(|(id, _)| id == r.id) => {
+                item.action = AddAction::Update;
+                item.by_hand = true;
+                item.replaces = super::manage::hand_copy_of(r.kind, &target).and_then(|(_, v)| v);
+            }
             None => return refuse(item, format!("A folder put there by hand has this name ({}): remove or rename it first.", rel(server, &target))),
             Some(m) if m.kind != r.kind || m.id != r.id =>
                 return refuse(item, format!("Another mod has the folder {}.", rel(server, &target))),
@@ -468,6 +526,31 @@ fn plan_one(server: &Path, copies: &control::EngineCopies, r: &LibraryRef, rec: 
         }
     } else {
         item.action = AddAction::New;
+    }
+    // (0.2.0-dev.32.26) a Kiln mod's other copies (a folder and a .kiln package of one id; Kiln loads the folder): the
+    // install replaces them too, so the id is on the server once, switched on or off as Kiln has it now
+    if r.kind == ModKind::Kiln {
+        let all = super::manage::kiln_copies(server, &r.id, copies)?;
+        let others: Vec<&super::manage::KilnCopy> = all.iter().filter(|c| c.path != target).collect();
+        for c in &others {
+            if let Some(why) = super::manage::kiln_owned(server, r.kind, &r.id, &c.path)? {
+                return refuse(item, why);
+            }
+        }
+        if !others.is_empty() {
+            // on or off as Kiln loads the id now (a folder decides); a package at the target is put aside with the
+            // others (super::manage::set_aside), so the new copy goes where that says
+            item.stays_off = !super::manage::copies_on(&all);
+            item.by_hand |= others.iter().any(|c| !c.owned);
+            item.also_replaces = others.iter().map(|c| rel(server, &c.path)).collect();
+            if item.action == AddAction::Same {
+                item.action = AddAction::Update;
+                item.replaces = item.replaces.take().or_else(|| others.iter().find_map(|c| c.version.clone()));
+            } else if item.action == AddAction::New {
+                item.action = AddAction::Update;
+                item.replaces = others.iter().find_map(|c| c.version.clone());
+            }
+        }
     }
     if running && matches!(item.action, AddAction::New | AddAction::Update) {
         item.live = if engine {
@@ -489,20 +572,45 @@ fn plan_one(server: &Path, copies: &control::EngineCopies, r: &LibraryRef, rec: 
 /// whole when one of them can't go on this server, or must not change while it runs. Entries already there are left
 /// as they are; nothing else in the folder changes. Kiln mods go into a running server at once (Kiln.Admin).
 pub fn add(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], progress: &mut dyn Progress) -> Result<ServerAddResult> {
+    add_with(dirs, instance, refs, AddOptions::default(), progress)
+}
+
+/// [`add`], and (0.2.0-dev.32.26) with `opts.replace_by_hand` the copies put there by hand that the plan replaces
+/// (`by_hand`) and other copies of a Kiln mod's id (`also_replaces`) go into the launcher's backups first
+/// ([`super::manage::set_aside`]; the result names the backup). A copy that was off leaves the new one off.
+pub fn add_with(dirs: &DataDirs, instance: &ServerInstance, refs: &[LibraryRef], opts: AddOptions, progress: &mut dyn Progress) -> Result<ServerAddResult> {
     let server = instance.local_dir()?.to_path_buf();
     let running = super::run::pid(instance).is_some();
-    let items = checked(dirs, &server, refs, running)?;
+    let items = checked_with(dirs, &server, refs, running, opts)?;
     let todo: Vec<LibraryRef> = items.iter().filter(|i| matches!(i.action, AddAction::New | AddAction::Update)).map(|i| i.entry.clone()).collect();
     if todo.is_empty() {
         progress.report(Some(1.0), "every mod is on the server already");
-        return Ok(ServerAddResult { items, mods: control::mods(instance)?, live: false });
+        return Ok(ServerAddResult { items, mods: control::mods(instance)?, live: false, backup: None });
     }
-    let (mods, live) = control::sync_add(dirs, instance, &todo, progress)?;
-    Ok(ServerAddResult { items, mods, live: live && running })
+    let aside = super::manage::set_aside(dirs, instance, &items, progress)?;
+    match control::sync_add_with(dirs, instance, &todo, &aside.keep_off, progress) {
+        Ok((mods, live)) => Ok(ServerAddResult { items, mods, live: live && running, backup: aside.backup }),
+        Err(e) => {
+            // what was put aside goes back where it was: the server is as it was before the install
+            if let Some(b) = &aside.backup
+                && let Err(back) = super::manage::undo(dirs, instance, b, progress)
+            {
+                progress.report(None, &format!("putting back {b}: {}", back.message));
+            }
+            Err(e)
+        }
+    }
 }
 
 /// The plan of `refs` as it is now, refused when it can't be installed as a whole.
 pub fn checked(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running: bool) -> Result<Vec<ServerAddItem>> {
+    checked_with(dirs, server, refs, running, AddOptions::default())
+}
+
+/// [`checked`], with what the player said yes to (`opts`): replacing copies put there by hand, adding mods that change
+/// characters when players join. What the list needs and `opts` lacks refuses it with `consent_required`, its detail
+/// naming them (`byHand`: names; `changesCharacters`: `{id, name, what}`).
+pub fn checked_with(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running: bool, opts: AddOptions) -> Result<Vec<ServerAddItem>> {
     if refs.is_empty() {
         return Err(Error::invalid("Nothing to add."));
     }
@@ -520,6 +628,26 @@ pub fn checked(dirs: &DataDirs, server: &Path, refs: &[LibraryRef], running: boo
     let stop: Vec<&str> = items.iter().filter(|i| i.live == Some(LiveApply::Stop)).map(|i| i.name.as_str()).collect();
     if !stop.is_empty() {
         return Err(Error::new(ErrorCode::GameRunning, format!("Stop the server first: {} can't change while it runs.", stop.join(", "))));
+    }
+    let goes_in = |i: &&ServerAddItem| matches!(i.action, AddAction::New | AddAction::Update);
+    let by_hand: Vec<&str> = if opts.replace_by_hand { Vec::new() } else {
+        items.iter().filter(goes_in).filter(|i| i.by_hand).map(|i| i.name.as_str()).collect()
+    };
+    let characters: Vec<serde_json::Value> = if opts.changes_characters { Vec::new() } else {
+        items.iter().filter(goes_in).filter_map(|i| i.effects.changes_characters.as_ref().map(|what|
+            serde_json::json!({ "id": i.entry.id, "name": i.name, "what": what }))).collect()
+    };
+    if !by_hand.is_empty() || !characters.is_empty() {
+        let mut said = Vec::new();
+        if !by_hand.is_empty() {
+            said.push(format!("{} mod(s) replace a copy put on the server by hand: {} (the old copy goes to the launcher's backups)",
+                by_hand.len(), by_hand.join(", ")));
+        }
+        for c in &characters {
+            said.push(format!("{} changes characters when players join: {}", c["name"].as_str().unwrap_or(""), c["what"].as_str().unwrap_or("")));
+        }
+        return Err(Error::new(ErrorCode::ConsentRequired, format!("Confirm first. {}.", said.join(". ")))
+            .with_detail(serde_json::json!({ "byHand": by_hand, "changesCharacters": characters })));
     }
     Ok(items)
 }
