@@ -16,6 +16,8 @@
 //   chat_layers_test.exe emf-first          kiln-emf's link first (its `after kiln.chat` puts kiln.chat in front)
 //   chat_layers_test.exe front              an extra link (an EMF mod's hook) in front of both, installed first
 //   chat_layers_test.exe front-last         the same link added last, to a live chain (an EMF mod loads after both)
+//   chat_layers_test.exe foreign            another module's detour over the function's entry that CALLS its trampoline
+//                                           (Radiance, Map Teleport: player report ewabsgm-1207): caller() is its code
 #include <windows.h>
 
 #include <algorithm>
@@ -225,6 +227,12 @@ KilnResult KILN_CALL t_raw_detour(KilnOwner owner, uintptr_t target, const KilnH
 }
 uintptr_t KILN_CALL t_caller(KilnHandle h) { return chain::caller_of(h); }
 KilnResult KILN_CALL t_revoke(KilnHandle h) { return chain::revoke(h); }
+// kiln.hooks' read_original: the exe's own bytes (the stand-in game's call sites are never patched, only entries are)
+KilnResult KILN_CALL t_read_original(uintptr_t address, void* out, size_t size) {
+    if (!out || !size || address < g_image_lo || address + size > g_image_hi) return KILN_ERR_INVALID_ARGUMENT;
+    std::memcpy(out, reinterpret_cast<const void*>(address), size);
+    return KILN_OK;
+}
 KilnOwnerRetiringFn g_retiring = nullptr;  // kiln.chat's owner-retiring observer (bugs-1206)
 KilnResult KILN_CALL t_subscribe_owner_retiring(KilnOwner, KilnOwnerRetiringFn fn, void*, KilnHandle* out) {
     g_retiring = fn;
@@ -239,6 +247,7 @@ KilnHooksApi make_hooks() {
     t.caller = &t_caller;
     t.revoke = &t_revoke;
     t.subscribe_owner_retiring = &t_subscribe_owner_retiring;
+    t.read_original = &t_read_original;
     return t;
 }
 const KilnHooksApi g_hooks_table = make_hooks();
@@ -402,6 +411,58 @@ ChatResult* front_hook(ChatResult* out, uint8_t* sys, uint8_t type, const StrVie
                                                                                          handle, account, time);
 }
 
+// Another module's detour over `target`, as a DLL's hook of the game's function would be: its code lives outside the exe, has
+// unwind data, passes its nine arguments on and CALLS its trampoline (the trampoline jumps into whatever the entry held
+// before it: here Kiln's registry stub). The stub then records the detour's return address as caller(), not the game's.
+int* g_foreign_hits = nullptr;  // in the detour's page: how often it ran
+bool install_foreign(uintptr_t target) {
+    uint8_t* page = nullptr;
+    for (uintptr_t a = (g_image_hi + 0xFFFF) & ~uintptr_t{0xFFFF}; !page && a < g_image_hi + (256u << 20); a += 0x10000)
+        page = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    const auto* entry = reinterpret_cast<const uint8_t*>(target);
+    uint64_t stub = 0;  // where the entry (Kiln's patch: E9 rel32, or FF 25 abs64) goes
+    if (page && entry[0] == 0xE9) {
+        int32_t rel;
+        std::memcpy(&rel, entry + 1, 4);
+        stub = target + 5 + static_cast<intptr_t>(rel);
+    } else if (page && entry[0] == 0xFF && entry[1] == 0x25) {
+        std::memcpy(&stub, entry + 6, 8);
+    }
+    if (!stub) return false;
+    g_foreign_hits = reinterpret_cast<int*>(page + 0x340);
+    std::vector<uint8_t> c;
+    auto put = [&](std::initializer_list<int> b) { for (int x : b) c.push_back(static_cast<uint8_t>(x)); };
+    auto imm64 = [&](uint64_t v) { for (int i = 0; i < 8; ++i) c.push_back(static_cast<uint8_t>(v >> (8 * i))); };
+    put({0x48, 0x83, 0xEC, 0x48});                 // sub rsp,0x48: the unwind data's only prolog instruction
+    put({0x48, 0xB8}), imm64(reinterpret_cast<uint64_t>(g_foreign_hits));
+    put({0xF0, 0xFF, 0x00});                       // lock inc dword [rax]
+    for (int i = 0; i < 5; ++i) {                  // stack arguments 5..9: [rsp+0x70+8i] -> [rsp+0x20+8i]
+        put({0x48, 0x8B, 0x84, 0x24, 0x70 + 8 * i, 0, 0, 0});
+        put({0x48, 0x89, 0x84, 0x24, 0x20 + 8 * i, 0, 0, 0});
+    }
+    put({0x48, 0xB8}), imm64(reinterpret_cast<uint64_t>(page + 0x100));
+    put({0xFF, 0xD0});                             // call rax: the trampoline
+    put({0x48, 0x83, 0xC4, 0x48, 0xC3});           // add rsp,0x48; ret
+    std::memcpy(page, c.data(), c.size());
+    const uint8_t tramp[6] = {0xFF, 0x25, 0, 0, 0, 0};  // jmp [rip+0] -> stub
+    std::memcpy(page + 0x100, tramp, 6), std::memcpy(page + 0x106, &stub, 8);
+    const uint8_t unwind[8] = {0x01, 0x04, 0x01, 0x00, 0x04, 0x82, 0x00, 0x00};  // v1, prolog 4, one code: alloc 0x48 at 4
+    std::memcpy(page + 0x200, unwind, 8);
+    const uint32_t rf[3] = {0, static_cast<uint32_t>(c.size()), 0x200};
+    std::memcpy(page + 0x300, rf, 12);
+    if (!RtlAddFunctionTable(reinterpret_cast<PRUNTIME_FUNCTION>(page + 0x300), 1, reinterpret_cast<DWORD64>(page))) return false;
+    const intptr_t rel = reinterpret_cast<intptr_t>(page) - static_cast<intptr_t>(target + 5);
+    if (rel != static_cast<int32_t>(rel)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(const_cast<uint8_t*>(entry), 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const int32_t r32 = static_cast<int32_t>(rel);
+    const_cast<uint8_t*>(entry)[0] = 0xE9;
+    std::memcpy(const_cast<uint8_t*>(entry) + 1, &r32, 4);
+    VirtualProtect(const_cast<uint8_t*>(entry), 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), entry, 5);
+    return true;
+}
+
 std::string order_labels() {
     std::string s;
     for (KilnHandle h : chain::chain_of(reinterpret_cast<uintptr_t>(&game_chat_log_add))) {
@@ -485,10 +546,13 @@ int main(int argc, char** argv) {
     st.size = sizeof st;
     check(chat->status(&st) == KILN_OK && st.receive_hooked == 1 && st.subscribers == 1, "kiln.chat reports receive hooked");
     check(g_pre != nullptr, "kiln.chat subscribed to Pre");
+    if (mode == "foreign") check(install_foreign(add), "another module's detour goes over the function's entry, after Kiln's chain");
 
     // ---- 1. a player's line through the receive loop is held back, handed to the mod, then added ----
     const uintptr_t r1 = game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello there"), 0, 0x41);
     check(r1 == 1000, "the receive loop got its success result", std::to_string(r1));
+    if (mode == "foreign")
+        check(g_foreign_hits && *g_foreign_hits == 1, "the foreign detour ran for it (caller() is its code, not the game's)");
     check(inbox_size() == 0 && g_heard.empty(),
           "player line held back: kiln.chat saw the receive loop as the caller (caller(), not _ReturnAddress())",
           "inbox " + std::to_string(inbox_size()));
@@ -655,6 +719,12 @@ int main(int argc, char** argv) {
             if (l[0] == 'E') bad = true, std::printf("  unexpected kiln.log: %s\n", l.c_str());
         }
         check(on, "kiln.chat logged its hooks line");
+        if (mode == "foreign") {
+            int noted = 0;
+            for (const auto& l : g_kiln_log) noted += l.find("another module's code") != std::string::npos;
+            check(noted == 1, "kiln.chat says once that another module's code stands between it and the game's call",
+                  std::to_string(noted));
+        }
         check(!bad, "no error lines");
     }
     {
