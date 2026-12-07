@@ -464,7 +464,9 @@ load order above every older mod, each relative op on the value beneath.
   mod); any other path stays a Content code write, named once in kiln.log. A run of `ContentEntry.Set`
   writes waits and lands in one registry turn (before: one turn per write, over every edit so far), before anything reads or
   writes Content, the registry or kiln.gamedata, and by the end of the step at the latest; a write the registry refuses then
-  ends as a Content code write, as a refused write always did. `Content.Gear` (`GearStats`) is the items registry's typed fields: its levels, speed, block, damage shares, rarity, rolled and max stack are members one to one, and its `Power`,
+  ends as a Content code write, as a refused write always did. Any Content call between two writes lands them, a lookup too:
+  a loop that reads as it goes (`foreach` over `Content.Items`, `Get`, reading the value it changes) still costs one turn per
+  write, so look the entries up and read their values first, then write, or write one document with `Content.Apply`. `Content.Gear` (`GearStats`) is the items registry's typed fields: its levels, speed, block, damage shares, rarity, rolled and max stack are members one to one, and its `Power`,
   `SetArmor` and `Socket` hand over `items.power`, `items.armor.<kind>` and `items.socket` themselves (formulas the registry
   solves into the members); `Reset()` takes them off too. Such a mod counts as one whose code uses the registry API: the stage
   reads the game's base at resources-ready, never at its first write on the tick.
