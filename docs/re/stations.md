@@ -1190,9 +1190,15 @@ kiln.stations' adapter) sees it with the return address `build/ApplyMaterialsPai
 **What Kiln does.** A mid hook at `build/CursorStockRet` (on demand: a server once a link has `KILN_CRAFT_SOURCE_BUILDING`, a
 client once its server's building snapshot is on) adds the player's building links to `eax` when `eax + ebx < ebp`: a server
 world from the server's count of those links (cached on the tick thread every 30 steps and on a registration change, so the
-check never calls kiln.world), a client world from the snapshot (`set_build_stock`). Both leave out the links to the
-Magic chests of the base the player stands in (`player_base_chests`): `eax` holds those already, and the payment's base
-list pays them and keeps them out of the links. A RawHook on `ApplyMaterials` sets a
+check never calls kiln.world), a client world from the snapshot (`set_build_stock`). The links to the Magic chests of the
+base the player stands in (`player_base_chests`) count apart: a client world's `eax` is the published map of the player's
+base (the stock count's map branch reads no position), so the snapshot leaves them out; a server world's `eax` is the base
+at the cursor's position (the null-map branch: `BaseAtPosition` on the cursor, then that base's map at
+`sys + 0x1610 + index * 0x58`, filled by the server program `cache_building_stock`, C `0x4085d0` on 27093864, 40 chests at a
+time), which is 0 when the cursor is in no base and another base's count when it is in another one. Since GitHub #204
+(0.2.0-dev.32.28) the server's cache keeps those links apart and counts them for what `eax` does not hold
+(`max(eax, base links) + other links`), so a chest `eax` already holds is not counted twice. The payment's base list pays them
+and keeps them out of the links. A RawHook on `ApplyMaterials` sets a
 thread-local scope only for a take whose caller is `build/BlueprintApplyRet`; inside it, the craft adapter (§10.1, §10.7)
 accepts `build/ApplyMaterialsPaid` and pays with the building links only (no station outputs): the owner and the base list
 in the game's order first, then the links, all or nothing; any fault or remainder returns 4, `ApplyMaterials` answers false

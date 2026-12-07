@@ -4470,20 +4470,24 @@ void lock_counts(void* bases, uint32_t player, const std::vector<CraftSource>& s
 
 // GitHub #132: what one purpose's links (fills, building) hold, every container once per item, the filters applied, no
 // bag and no container in `skip`; sorted by item. Tick thread (kiln.world reads), as the payment's own checks.
+// GitHub #204: with `in_skip`, what the links to the containers in `skip` hold goes there instead (the same rules).
 std::vector<KilnStationStack> link_rows(void* bases, uint32_t player, const std::vector<CraftSource>& sources, bool CraftSource::*opt,
-                                        const std::unordered_set<uint32_t>& skip = {}) {
+                                        const std::unordered_set<uint32_t>& skip = {},
+                                        std::unordered_map<uint32_t, uint64_t>* in_skip = nullptr) {
     std::unordered_map<uint32_t, uint64_t> sum;
-    std::unordered_set<uint32_t> seen(skip.begin(), skip.end());
-    seen.insert(player);
+    std::unordered_set<uint32_t> seen{player};
     for (const auto& s : sources) {
-        if (!(s.*opt) || seen.count(s.container) || !source_access(bases, player, s.container)) continue;
+        if (!(s.*opt) || seen.count(s.container)) continue;
+        const bool skipped = skip.count(s.container) != 0;
+        if ((skipped && !in_skip) || !source_access(bases, player, s.container)) continue;
         seen.insert(s.container);
+        auto& into = skipped ? *in_skip : sum;
         std::unordered_map<uint32_t, uint64_t> held;
         count_items(s.container, &held);
         for (const auto& [item, n] : held) {
             bool allowed = false;
             for (const auto& t : sources) allowed = allowed || ((t.*opt) && t.container == s.container && t.allows(item));
-            if (allowed && n) sum[item] += n;
+            if (allowed && n) into[item] += n;
         }
     }
     std::vector<KilnStationStack> rows;
@@ -4497,7 +4501,10 @@ std::vector<KilnStationStack> link_rows(void* bases, uint32_t player, const std:
 // published map of the player's base), and the placement pays the base list first and leaves it out of the links
 // (merge_craft_sources skips the payment's order), so a link to one of these chests must not count again: a player who
 // links every chest (Streamlined Logistics) saw the cursor and the build menu count a base chest twice, and the placement
-// then came up short. Tick thread (kiln.world reads). Empty when the player stands in no base or nothing could be read.
+// then came up short. GitHub #204: the server's count is the base at the cursor, not the player's base, and can be 0 while
+// the player stands in it; the server's cache keeps these links apart (BuildHeld::base) and build_check counts them for
+// what that count does not hold. Tick thread (kiln.world reads). Empty when the player stands in no base or nothing could
+// be read.
 std::unordered_set<uint32_t> player_base_chests(uint32_t player) {
     std::unordered_set<uint32_t> out;
     RawBases rb{};
@@ -5173,12 +5180,16 @@ std::mutex g_build_install_mu;
 kiln::MidHook2 h_build_cursor;
 kiln::RawHook h_build_apply;
 std::mutex g_build_mu;  // the server's count of each player's building links (tick thread writes)
-std::unordered_map<uint32_t, std::unordered_map<uint32_t, uint64_t>> g_build_cache;
+// GitHub #204: per item, what the links outside the base the player stands in hold, and what its linked Magic chests hold
+struct BuildHeld {
+    uint64_t links = 0, base = 0;
+};
+std::unordered_map<uint32_t, std::unordered_map<uint32_t, BuildHeld>> g_build_cache;
 uint64_t g_build_step = 0;
 std::mutex g_build_snap_mu;  // a Kiln client's snapshot from its server
 std::unordered_map<uint32_t, uint64_t> g_build_have;
 std::atomic<bool> g_build_on{false};
-LogLimit g_log_build{16}, g_log_build_snap{4};
+LogLimit g_log_build{16}, g_log_build_snap{4}, g_log_build_base{8};
 // A fault in a building hook (a game worker or UI thread): its half stands down at once, its capability row on the next
 // Pre (build_fault_lower, as a lock hook's: lock_fault_lower). The cursor's: crafting.build_sources; the menu's rows:
 // crafting.build_ui.
@@ -5189,24 +5200,28 @@ void build_cache_refresh(uint64_t step) {
     if (!g_build_dirty.exchange(false) && step < g_build_step + 30 && step >= g_build_step) return;
     g_build_step = step;
     void* const bases = g_srv_bases.load(std::memory_order_acquire);
-    std::unordered_map<uint32_t, std::unordered_map<uint32_t, uint64_t>> next;
+    std::unordered_map<uint32_t, std::unordered_map<uint32_t, BuildHeld>> next;
     for (uint32_t player : g_registered.players()) {
         const auto sources = craft_sources_copy(player);  // this login's links
         if (std::none_of(sources.begin(), sources.end(), [](const CraftSource& s) { return s.building; })) continue;
         auto& counts = next[player];
-        for (const KilnStationStack& row : link_rows(bases, player, sources, &CraftSource::building, player_base_chests(player)))
-            counts[row.item] = row.count;
+        std::unordered_map<uint32_t, uint64_t> in_base;  // GitHub #204: the links to the base's Magic chests, apart
+        for (const KilnStationStack& row : link_rows(bases, player, sources, &CraftSource::building, player_base_chests(player), &in_base))
+            counts[row.item].links = row.count;
+        for (const auto& [item, n] : in_base) counts[item].base = n;
     }
     std::lock_guard lock(g_build_mu);
     g_build_cache = std::move(next);
 }
 // The server world's count for a placement (any thread): false when the player has no building link of this login.
-bool build_cached(uint32_t player, uint32_t item, uint64_t* held) {
+// `held_base`: what its links to the Magic chests of the base the player stands in hold (GitHub #204).
+bool build_cached(uint32_t player, uint32_t item, uint64_t* held, uint64_t* held_base) {
     std::lock_guard lock(g_build_mu);
     const auto it = g_build_cache.find(player);
     if (it == g_build_cache.end()) return false;
     const auto n = it->second.find(item);
-    *held = n == it->second.end() ? 0 : n->second;
+    *held = n == it->second.end() ? 0 : n->second.links;
+    *held_base = n == it->second.end() ? 0 : n->second.base;
     return true;
 }
 // A Kiln client's snapshot (any thread): false when its server sent none (a vanilla or older server, no building link).
@@ -5220,22 +5235,32 @@ bool build_snapshot(uint32_t item, uint64_t* held) {
 
 // The count the cursor's check should see: the game's (`base` + `bag`) when it covers `need` or nothing is linked, else
 // the base's count raised by what the links hold (capped so base + bag stays a u32). Logged per change.
+// GitHub #204: `linked_base`, the links to the Magic chests of the base the player stands in (the server world's only),
+// count for what the game's base count does not hold. The server's count is the base at the cursor, which can be 0 while
+// the player stands in the base; where it holds those chests they never count twice (review of 31.12).
 uint32_t build_check(uint8_t world, uint32_t player, uint32_t item, uint32_t base, uint32_t bag, uint32_t need, bool linked_known,
-                     uint64_t linked) {
+                     uint64_t linked, uint64_t linked_base = 0) {
     const uint64_t have = static_cast<uint64_t>(base) + bag;
     if (!need || have >= need || !linked_known) return base;
-    const bool covered = have + linked >= need;
+    const uint64_t extra = linked_base > base ? linked_base - base : 0;
+    const uint64_t counted = linked + extra;
+    const bool covered = have + counted >= need;
     const uint64_t key = (static_cast<uint64_t>(world) << 56) ^ (static_cast<uint64_t>(item) << 24) ^ (static_cast<uint64_t>(need) << 1) ^
                          (covered ? 1u : 0u);
-    if (g_build_last_line.exchange(key) != key)
-        if (const uint32_t n = g_log_build.take()) {
-            const char* where = world == 0 ? "server" : world == 2 ? "client" : "other";
+    if (g_build_last_line.exchange(key) != key) {
+        const char* where = world == 0 ? "server" : world == 2 ? "client" : "other";
+        if (const uint32_t n = g_log_build.take())
             LOGI("build: the %s world's material check of item 0x%08x (player %u) %s: bag %u + base %u + linked %llu, needs %u%s",
                  where, item, player, covered ? "counts the building links" : "refused: short count", bag, base,
-                 static_cast<unsigned long long>(linked), need, n > 1 ? " (more held back)" : "");
-        }
+                 static_cast<unsigned long long>(counted), need, n > 1 ? " (more held back)" : "");
+        if (extra)
+            if (const uint32_t n = g_log_build_base.take())
+                LOGI("build: the %s world's base count at the cursor for item 0x%08x (player %u) is %u, below the %llu held by the "
+                     "building links to the Magic chests of the base the player stands in: those links count for the difference%s",
+                     where, item, player, base, static_cast<unsigned long long>(linked_base), n > 1 ? " (more held back)" : "");
+    }
     if (!covered) return base;  // the game's own verdict (missing materials) and its count
-    return static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(base) + linked, 0xffffffffull - bag));
+    return static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(base) + counted, 0xffffffffull - bag));
 }
 
 // build/CursorStockRet: eax the base's stock count, ebx the bag's, ebp the blocks needed, rsi the cursor query (the
@@ -5250,18 +5275,18 @@ void build_cursor_impl(KilnRegisters& r) {
     void* const ctx = rd<void*>(reinterpret_cast<const void*>(r.rdi), 0);
     const uint8_t world = ctx_world(ctx);
     uint32_t player = 0;
-    uint64_t linked = 0;
+    uint64_t linked = 0, linked_base = 0;
     bool known = false;
     if (world == 0) {
         player = ctx_entity(ctx);
         if (!player || player > kMaxPlayerEntity) return;
-        known = build_cached(player, item, &linked);
+        known = build_cached(player, item, &linked, &linked_base);
     } else if (world == 2) {
         known = build_snapshot(item, &linked);
     } else {
         return;  // a prediction world's check stays the game's
     }
-    const uint32_t counted = build_check(world, player, item, base, bag, need, known, linked);
+    const uint32_t counted = build_check(world, player, item, base, bag, need, known, linked, linked_base);
     if (counted != base) r.rax = counted;
 }
 void hk_build_cursor(KilnRegisters& r) {
