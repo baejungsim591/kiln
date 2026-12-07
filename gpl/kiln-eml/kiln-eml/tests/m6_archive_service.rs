@@ -1868,7 +1868,15 @@ fn name_lists_are_what_the_boot_snapshot_lists() {
     ] {
         assert_eq!(json(plain, bad).refused().plain(), KILN_ERR_INVALID_ARGUMENT, "{bad}");
     }
-    for view in [plain, with_staged] {
+    // a component no type has is no template's, and nothing is read for it: a fresh view answers it with the resources
+    // file cut short (review-boot-names-lists)
+    let path = f.game.join(format!("{STEM}.kfc_resources"));
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, b"").unwrap();
+    let fresh = open(Vec::new());
+    assert_eq!(names(fresh, "names:templates/Missing_Type"), Vec::<String>::new());
+    fs::write(&path, &whole).unwrap();
+    for view in [plain, with_staged, fresh] {
         release(view);
     }
 }

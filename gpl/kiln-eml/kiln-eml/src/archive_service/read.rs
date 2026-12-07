@@ -761,12 +761,16 @@ impl ArchiveBacking {
                 .collect(),
             _ => HashSet::new(),
         };
+        if accepted.is_empty() {
+            // no type of that short name (a typo, another game build's component): no template has one, nothing is read
+            return Ok(list_body(0, std::iter::empty(), None));
+        }
         let stride = if element.size == 0 { 12 } else { element.size as usize };
         let winners: HashMap<ResourceId, String> = self.with_names(NamedIndex::Template, registry, |names| {
             names.iter().map(|(name, id)| (*id, name.clone())).collect()
         })?;
         let mut found = BTreeSet::new();
-        self.each_of_type(root.qualified_hash, !accepted.is_empty(), |id, bytes| {
+        self.each_of_type(root.qualified_hash, true, |id, bytes| {
             if let Some(name) = winners.get(id)
                 && has_component(bytes, field.data_offset as usize, stride, &accepted)
             {
