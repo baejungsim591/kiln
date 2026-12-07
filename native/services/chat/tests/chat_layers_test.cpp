@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// kiln.chat and kiln-emf on ONE function, in the real kiln.hooks v2 registry, under Wine, no game.
+// kiln.chat, kiln-emf and kiln.ui's chat log on ONE function, in the real kiln.hooks v2 registry, under Wine, no game.
 //
 // The dev.20 review found that kiln-emf's ChatLogAdd hook, layered in front of kiln.chat's safetyhook detour, made
 // kiln.chat's `_ReturnAddress() == receive call + 5` test see kiln-emf's detour instead of the game's receive loop: players'
@@ -7,15 +7,19 @@
 // caller(). This test builds the production code of both sides:
 //   - native/services/chat/chat.cpp (kiln_plugin_main, its hooks, Pre delivery, inject),
 //   - native/plugins/emf/src/api_net_client.cpp (net_client_install: ChatLogAdd after kiln.chat, ClientOutboxFlush),
+//   - native/services/ui/chat_log.cpp (kiln.ui's chat log: the last link, keeps the lines of the client's receive call),
 //   - the registry engine core/src/services/hooks_chain*.cpp (the C table below is the three entries this test needs),
 // against a stand-in game: a "receive loop" that adds a player's line to the chat inbox with ChatLogAdd from one call site,
-// and other call sites that add notices and EMF-marked lines.
+// the client's server-line handler that adds a line from another, and other call sites that add notices and EMF-marked lines.
 //
 //   native/services/chat/tests/run.sh       runs the modes below, one process each (chat.cpp keeps process-wide state)
 //   chat_layers_test.exe chat-first         kiln.chat links first, then kiln-emf's
 //   chat_layers_test.exe emf-first          kiln-emf's link first (its `after kiln.chat` puts kiln.chat in front)
 //   chat_layers_test.exe front              an extra link (an EMF mod's hook) in front of both, installed first
 //   chat_layers_test.exe front-last         the same link added last, to a live chain (an EMF mod loads after both)
+//   chat_layers_test.exe foreign            another module's detour over the function's entry that CALLS its trampoline
+//                                           (Radiance, Map Teleport: player report ewabsgm-1207): caller() is its code
+//   chat_layers_test.exe foreign-bare       the same without unwind data: the game's call cannot be traced, nothing is held
 #include <windows.h>
 
 #include <algorithm>
@@ -36,10 +40,15 @@
 #include "kiln_hook.hpp"
 #include "services/hooks_chain.h"
 #include "services/kiln_chat.h"
+#include "services/kiln_ui.h"
 
 namespace chain = kiln::hooks::chain;
 
 extern "C" KILN_EXPORT KilnResult KILN_CALL kiln_plugin_main(const KilnApi* api, KilnOwner owner, KilnPluginInfo* info);
+namespace kui {  // kiln.ui's chat log (chat_log.cpp, production); its ui.h helpers are stubbed below the KilnApi
+bool chat_log_install();
+KilnResult chat_log_io(KilnUiChatLines* io);
+}  // namespace kui
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Stubs for the rest of kiln-core (the registry engine needs only its log)
@@ -190,6 +199,16 @@ __declspec(noinline) uintptr_t game_chat_notice(uint8_t* sys, const char* text, 
     return r.code + 2000;
 }
 
+// The client's server-line handler: every line a server sends this client enters the client's chat from THIS call site
+// (chatui/ClientReceiveAddLine is its return point; kiln.ui's chat log keeps these lines).
+__declspec(noinline) uintptr_t game_client_receive(uint8_t* sys, const char* text) {
+    ChatResult r{};
+    StrView v{text, std::strlen(text)};
+    OptTime t{};
+    game_chat_log_add(&r, sys, 0, &v, 0, 0, 9, 777, &t);
+    return r.code + 3000;
+}
+
 __declspec(noinline) void game_client_flush(uint8_t* gc) {
     g_last_gc = gc;
     ++g_flushes;
@@ -225,6 +244,12 @@ KilnResult KILN_CALL t_raw_detour(KilnOwner owner, uintptr_t target, const KilnH
 }
 uintptr_t KILN_CALL t_caller(KilnHandle h) { return chain::caller_of(h); }
 KilnResult KILN_CALL t_revoke(KilnHandle h) { return chain::revoke(h); }
+// kiln.hooks' read_original: the exe's own bytes (the stand-in game's call sites are never patched, only entries are)
+KilnResult KILN_CALL t_read_original(uintptr_t address, void* out, size_t size) {
+    if (!out || !size || address < g_image_lo || address + size > g_image_hi) return KILN_ERR_INVALID_ARGUMENT;
+    std::memcpy(out, reinterpret_cast<const void*>(address), size);
+    return KILN_OK;
+}
 KilnOwnerRetiringFn g_retiring = nullptr;  // kiln.chat's owner-retiring observer (bugs-1206)
 KilnResult KILN_CALL t_subscribe_owner_retiring(KilnOwner, KilnOwnerRetiringFn fn, void*, KilnHandle* out) {
     g_retiring = fn;
@@ -239,12 +264,13 @@ KilnHooksApi make_hooks() {
     t.caller = &t_caller;
     t.revoke = &t_revoke;
     t.subscribe_owner_retiring = &t_subscribe_owner_retiring;
+    t.read_original = &t_read_original;
     return t;
 }
 const KilnHooksApi g_hooks_table = make_hooks();
 
 std::map<KilnOwner, std::string> g_owner_names = {{0, "kiln"}, {1, "service:kiln-chat.dll"}, {2, "plugin:kiln-emf.dll"},
-                                                  {3, "emf:frontmod"}};
+                                                  {3, "emf:frontmod"}, {4, "service:kiln-ui.dll"}};
 std::string owner_name(KilnOwner o) {
     auto it = g_owner_names.find(o);
     return it == g_owner_names.end() ? "(revoked)" : it->second;
@@ -274,7 +300,19 @@ KilnResult KILN_CALL a_build_info(KilnBuildInfo* out) {
 bool KILN_CALL a_feature(KilnStr name) {
     const std::string n(name.ptr, name.len);
     // qualified/emf.net_client: this image is one of emf.net_client's reviewed ones (sigdb client.d/emf-net.json)
-    return n == "chat.receive" || n == "chat.send" || n == "qualified/emf.net_client";
+    return n == "chat.receive" || n == "chat.send" || n == "qualified/emf.net_client" || n == "chat.ui.log";
+}
+// The first `call rel32` to ChatLogAdd inside fn (E8 + rel32; the return address is the call + 5), 0 when none.
+uintptr_t add_call_in(const void* fn) {
+    const auto* p = static_cast<const uint8_t*>(fn);
+    for (size_t i = 0; i + 5 < 256; ++i) {  // the first one: the function after it has a call of its own
+        int32_t rel;
+        std::memcpy(&rel, p + i + 1, 4);
+        if (p[i] == 0xE8 && reinterpret_cast<uintptr_t>(p + i + 5) + static_cast<intptr_t>(rel) ==
+                                 reinterpret_cast<uintptr_t>(&game_chat_log_add))
+            return reinterpret_cast<uintptr_t>(p + i);
+    }
+    return 0;
 }
 KilnResult KILN_CALL a_symbol(KilnStr name, uintptr_t* out) {
     const std::string n(name.ptr, name.len);
@@ -284,16 +322,10 @@ KilnResult KILN_CALL a_symbol(KilnStr name, uintptr_t* out) {
     else if (n == "chat/MarkSent") v = reinterpret_cast<uintptr_t>(&game_chat_notice);
     else if (n == "emf/ClientOutboxFlush") v = reinterpret_cast<uintptr_t>(&game_client_flush);
     else if (n == "emf/ChatClientSend") v = reinterpret_cast<uintptr_t>(&game_client_send);
-    else if (n == "chat/ReceiveAddLine") {
-        // the `call rel32` to ChatLogAdd inside the receive loop (E8 + rel32; the return address is the call + 5)
-        const auto* p = reinterpret_cast<const uint8_t*>(&game_chat_receive);
-        for (size_t i = 0; i + 5 < 256 && !v; ++i) {  // the first one: the function after it has a call of its own
-            int32_t rel;
-            std::memcpy(&rel, p + i + 1, 4);
-            if (p[i] == 0xE8 && reinterpret_cast<uintptr_t>(p + i + 5) + static_cast<intptr_t>(rel) ==
-                                     reinterpret_cast<uintptr_t>(&game_chat_log_add))
-                v = reinterpret_cast<uintptr_t>(p + i);
-        }
+    else if (n == "chat/ReceiveAddLine") v = add_call_in(reinterpret_cast<const void*>(&game_chat_receive));  // the call
+    else if (n == "chatui/ClientReceiveAddLine") {  // the return point of the client handler's call
+        const uintptr_t c = add_call_in(reinterpret_cast<const void*>(&game_client_receive));
+        v = c ? c + 5 : 0;
     }
     if (!v) return KILN_ERR_NOT_FOUND;
     *out = v;
@@ -352,6 +384,55 @@ KilnApi make_api() {
     return a;
 }
 KilnApi g_api = make_api();
+}  // namespace
+
+// kiln.ui's own helpers (ui.h) that chat_log.cpp uses: its log goes to the same kiln.log as kiln.chat's, as in the game
+namespace kui {
+const KilnApi* g_api = nullptr;
+KilnOwner g_owner = 0;
+void logf(int level, const char* fmt, ...) {
+    char buf[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = std::vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    a_log(4, level, KilnStr{buf, n < 0 ? 0 : std::min(static_cast<size_t>(n), sizeof buf - 1)});
+}
+uint64_t now_ms() { return GetTickCount64(); }
+int chat_env_switch(const char*) { return -1; }
+bool chat_kiln_json_option(const char*, bool fallback) { return fallback; }
+long long chat_kiln_json_number(const char*, long long fallback) { return fallback; }
+void chat_input_log_reset() {}
+}  // namespace kui
+
+namespace {
+// The texts kiln.ui's chat log keeps, oldest first (chat_lines op 6, as Kiln.Ui's ChatLogNative reads them).
+std::vector<std::string> chat_log_texts() {
+    static uint8_t page[64 * 1024];
+    KilnUiChatLines io{};
+    io.size = sizeof io;
+    io.operation = KILN_UI_CHAT_LINES_LOG_READ;
+    io.data = page;
+    io.data_len = sizeof page;
+    std::vector<std::string> texts;
+    if (kui::chat_log_io(&io) != KILN_OK) return {"<chat log off>"};
+    KilnUiChatLogPage head;
+    std::memcpy(&head, page, sizeof head);
+    size_t at = head.size;
+    for (uint32_t i = 0; i < head.count && at + sizeof(KilnUiChatLogRecord) <= sizeof page; ++i) {
+        KilnUiChatLogRecord r;
+        std::memcpy(&r, page + at, sizeof r);
+        texts.emplace_back(reinterpret_cast<const char*>(page + at + sizeof r), r.text_len);
+        at += (sizeof r + r.text_len + r.name_len + r.drawn_len + r.rich_len + 7) & ~size_t{7};
+    }
+    return texts;
+}
+size_t count_log(const char* prefix, const char* part) {
+    std::lock_guard lock(g_api_mutex);
+    size_t n = 0;
+    for (const auto& l : g_kiln_log) n += l.rfind(prefix, 0) == 0 && l.find(part) != std::string::npos;
+    return n;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 int g_fail = 0, g_pass = 0;
@@ -402,6 +483,60 @@ ChatResult* front_hook(ChatResult* out, uint8_t* sys, uint8_t type, const StrVie
                                                                                          handle, account, time);
 }
 
+// Another module's detour over `target`, as a DLL's hook of the game's function would be: its code lives outside the exe, has
+// unwind data, passes its nine arguments on and CALLS its trampoline (the trampoline jumps into whatever the entry held
+// before it: here Kiln's registry stub). The stub then records the detour's return address as caller(), not the game's.
+int* g_foreign_hits = nullptr;  // in the detour's page: how often it ran
+bool install_foreign(uintptr_t target, bool unwind_data) {
+    uint8_t* page = nullptr;
+    for (uintptr_t a = (g_image_hi + 0xFFFF) & ~uintptr_t{0xFFFF}; !page && a < g_image_hi + (256u << 20); a += 0x10000)
+        page = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    const auto* entry = reinterpret_cast<const uint8_t*>(target);
+    uint64_t stub = 0;  // where the entry (Kiln's patch: E9 rel32, or FF 25 abs64) goes
+    if (page && entry[0] == 0xE9) {
+        int32_t rel;
+        std::memcpy(&rel, entry + 1, 4);
+        stub = target + 5 + static_cast<intptr_t>(rel);
+    } else if (page && entry[0] == 0xFF && entry[1] == 0x25) {
+        std::memcpy(&stub, entry + 6, 8);
+    }
+    if (!stub) return false;
+    g_foreign_hits = reinterpret_cast<int*>(page + 0x340);
+    std::vector<uint8_t> c;
+    auto put = [&](std::initializer_list<int> b) { for (int x : b) c.push_back(static_cast<uint8_t>(x)); };
+    auto imm64 = [&](uint64_t v) { for (int i = 0; i < 8; ++i) c.push_back(static_cast<uint8_t>(v >> (8 * i))); };
+    put({0x48, 0x83, 0xEC, 0x48});                 // sub rsp,0x48: the unwind data's only prolog instruction
+    put({0x48, 0xB8}), imm64(reinterpret_cast<uint64_t>(g_foreign_hits));
+    put({0xF0, 0xFF, 0x00});                       // lock inc dword [rax]
+    for (int i = 0; i < 5; ++i) {                  // stack arguments 5..9: [rsp+0x70+8i] -> [rsp+0x20+8i]
+        put({0x48, 0x8B, 0x84, 0x24, 0x70 + 8 * i, 0, 0, 0});
+        put({0x48, 0x89, 0x84, 0x24, 0x20 + 8 * i, 0, 0, 0});
+    }
+    put({0x48, 0xB8}), imm64(reinterpret_cast<uint64_t>(page + 0x100));
+    put({0xFF, 0xD0});                             // call rax: the trampoline
+    put({0x48, 0x83, 0xC4, 0x48, 0xC3});           // add rsp,0x48; ret
+    std::memcpy(page, c.data(), c.size());
+    const uint8_t tramp[6] = {0xFF, 0x25, 0, 0, 0, 0};  // jmp [rip+0] -> stub
+    std::memcpy(page + 0x100, tramp, 6), std::memcpy(page + 0x106, &stub, 8);
+    const uint8_t unwind[8] = {0x01, 0x04, 0x01, 0x00, 0x04, 0x82, 0x00, 0x00};  // v1, prolog 4, one code: alloc 0x48 at 4
+    std::memcpy(page + 0x200, unwind, 8);
+    const uint32_t rf[3] = {0, static_cast<uint32_t>(c.size()), 0x200};
+    std::memcpy(page + 0x300, rf, 12);
+    if (unwind_data &&
+        !RtlAddFunctionTable(reinterpret_cast<PRUNTIME_FUNCTION>(page + 0x300), 1, reinterpret_cast<DWORD64>(page)))
+        return false;
+    const intptr_t rel = reinterpret_cast<intptr_t>(page) - static_cast<intptr_t>(target + 5);
+    if (rel != static_cast<int32_t>(rel)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(const_cast<uint8_t*>(entry), 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const int32_t r32 = static_cast<int32_t>(rel);
+    const_cast<uint8_t*>(entry)[0] = 0xE9;
+    std::memcpy(const_cast<uint8_t*>(entry) + 1, &r32, 4);
+    VirtualProtect(const_cast<uint8_t*>(entry), 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), entry, 5);
+    return true;
+}
+
 std::string order_labels() {
     std::string s;
     for (KilnHandle h : chain::chain_of(reinterpret_cast<uintptr_t>(&game_chat_log_add))) {
@@ -430,6 +565,8 @@ int main(int argc, char** argv) {
     }
     kemf::g_api = &g_api;
     kemf::g_owner = 2;
+    kui::g_api = &g_api;
+    kui::g_owner = 4;
     const uintptr_t add = reinterpret_cast<uintptr_t>(&game_chat_log_add);
     const uintptr_t receive_site = [] {
         uintptr_t v = 0;
@@ -471,12 +608,13 @@ int main(int argc, char** argv) {
         install_chat();
         install_emf();
     }
+    check(kui::chat_log_install(), "kiln.ui's chat log links ChatLogAdd (the last link, as in the game)");
     if (mode == "front-last") install_front();
     const bool front = mode == "front" || mode == "front-last";
-    const std::string want_order = front ? "emfmod/ChatLogAdd,chat/ChatLogAdd,emf/ChatLogAdd"
-                                                   : "chat/ChatLogAdd,emf/ChatLogAdd";
-    check(order_labels() == want_order, "chain on ChatLogAdd: kiln.chat's link, then kiln-emf's (after kiln.chat)",
-          order_labels());
+    const std::string want_order = std::string(front ? "emfmod/ChatLogAdd," : "") +
+                                   "chat/ChatLogAdd,emf/ChatLogAdd,kiln.ui/chat log (ChatLogAdd)";
+    check(order_labels() == want_order,
+          "chain on ChatLogAdd: kiln.chat's link, then kiln-emf's (after kiln.chat), then kiln.ui's chat log", order_labels());
 
     const auto* chat = static_cast<const KilnChatApi*>(g_chat_table);
     KilnHandle sub = 0;
@@ -485,10 +623,30 @@ int main(int argc, char** argv) {
     st.size = sizeof st;
     check(chat->status(&st) == KILN_OK && st.receive_hooked == 1 && st.subscribers == 1, "kiln.chat reports receive hooked");
     check(g_pre != nullptr, "kiln.chat subscribed to Pre");
+    const bool foreign = mode == "foreign" || mode == "foreign-bare";
+    if (foreign)
+        check(install_foreign(add, mode == "foreign"), "another module's detour goes over the function's entry, after Kiln's chain");
+    if (mode == "foreign-bare") {  // its code has no unwind data: the stack walk stops there, so the line is NOT held back
+        game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello there"), 0, 0x41);
+        game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello again"), 0, 0x41);
+        const size_t untraced = count_log("I chat: ", "could not be traced");
+        check(*g_foreign_hits == 2 && inbox_size() == 2 && g_heard.empty() && untraced == 1,
+              "no unwind data behind the foreign code: nothing is guessed, the lines go to the game as before; logged once",
+              "inbox " + std::to_string(inbox_size()) + ", logged " + std::to_string(untraced));
+        game_client_receive(g_sys, "from the server");
+        const auto kept = chat_log_texts();
+        check(*g_foreign_hits == 3 && inbox_size() == 3 && kept.empty() && count_log("I ui: chat log: ", "no game call") == 1,
+              "kiln.ui's chat log does not guess either: the client's line is not kept, one kiln.log line says why",
+              std::to_string(kept.size()) + " kept");
+        std::printf("%d passed, %d failed\n", g_pass, g_fail);
+        return g_fail ? 1 : 0;
+    }
 
     // ---- 1. a player's line through the receive loop is held back, handed to the mod, then added ----
     const uintptr_t r1 = game_chat_receive(g_gs_storage, reinterpret_cast<uintptr_t>("hello there"), 0, 0x41);
     check(r1 == 1000, "the receive loop got its success result", std::to_string(r1));
+    if (foreign)
+        check(g_foreign_hits && *g_foreign_hits == 1, "the foreign detour ran for it (caller() is its code, not the game's)");
     check(inbox_size() == 0 && g_heard.empty(),
           "player line held back: kiln.chat saw the receive loop as the caller (caller(), not _ReturnAddress())",
           "inbox " + std::to_string(inbox_size()));
@@ -546,6 +704,21 @@ int main(int argc, char** argv) {
         check(at_once && inbox_size() == inbox_before + 2 && g_heard.size() == heard_before,
               "a mod's own '/' lines from another call site reach the game at once, untouched, and no subscriber sees them",
               "inbox +" + std::to_string(inbox_size() - inbox_before) + ", heard +" + std::to_string(g_heard.size() - heard_before));
+    }
+
+    // ---- 5c. kiln.ui's chat log keeps the lines of the client's receive call, and only those ----
+    {
+        const size_t inbox_before = inbox_size(), heard_before = g_heard.size();
+        const uintptr_t rc = game_client_receive(g_sys, "Ann: from the server");
+        const auto kept = chat_log_texts();
+        std::string all;
+        for (const auto& t : kept) all += (all.empty() ? "" : " | ") + t;
+        check(rc == 3000 && inbox_size() == inbox_before + 1 && inbox_text(inbox_before) == "Ann: from the server" &&
+                  g_heard.size() == heard_before,
+              "the client's receive line reaches the game's chat at once (kiln.chat does not hold it back)");
+        check(kept.size() == 1 && kept[0] == "Ann: from the server",
+              "kiln.ui's chat log keeps the client's receive line, not the receive loop's or other call sites' lines",
+              all.empty() ? "nothing kept" : all);
     }
 
     // ---- 6. threads: caller() is per thread ----
@@ -655,6 +828,12 @@ int main(int argc, char** argv) {
             if (l[0] == 'E') bad = true, std::printf("  unexpected kiln.log: %s\n", l.c_str());
         }
         check(on, "kiln.chat logged its hooks line");
+        if (foreign) {
+            size_t noted = 0;
+            for (const auto& l : g_kiln_log) noted += l.rfind("I chat: ", 0) == 0 && l.find("another module's code") != std::string::npos;
+            check(noted == 1, "kiln.chat says once that another module's code stands between it and the game's call",
+                  std::to_string(noted));
+        }
         check(!bad, "no error lines");
     }
     {
