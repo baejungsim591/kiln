@@ -1078,7 +1078,7 @@ to a folder source only (a package source mapping, [mdk.md](mdk.md#package-sourc
 0.2.0-dev.32.28 have the right file; older projects need it added. `kiln build` prints the same warning (and never stops
 for it); the build itself runs as before.
 ```text
-MyMod.csproj:1:1: warning KL801: no nuget.config next to this project or in a folder above it, so NuGet may restore Kiln.Sdk, Kiln.Api or Kiln.TestKit from nuget.org instead of your MDK folder (Kiln's packages are not on nuget.org, and anyone can publish one under that name). Add a nuget.config with `<clear />` in `<packageSources>`, your MDK folder as a source, and a `<packageSourceMapping>` that sends `Kiln.*` to that folder only: https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/mdk.md#package-sources
+MyMod.csproj:1:1: warning KL801: no nuget.config next to this project or in a folder above it, so NuGet may restore Kiln.Sdk, Kiln.Api or Kiln.TestKit from nuget.org instead of your MDK folder (Kiln's packages are not on nuget.org, and anyone can publish one under that name). Add a nuget.config with `<clear />` in `<packageSources>`, your MDK folder as a source, and a `<packageSourceMapping>` that sends `Kiln.*` to that folder only: https://frostdev.io/kiln/api/modding/mdk.html#package-sources
 ```
 Fix: put the file from [mdk.md](mdk.md#package-sources) next to the project (or in a folder above it) and set `kiln-local`
 to your MDK folder. A project with no source that is not a folder (only local folders after `<clear />`) needs no mapping

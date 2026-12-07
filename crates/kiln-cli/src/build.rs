@@ -438,7 +438,7 @@ mod tests {
     fn build_warns_when_the_nuget_config_is_missing() {
         let (root, p) = nuget_case("missing", KILN_SDK_PROJECT);
         let w = nuget_warning_in(&p, Some(&root)).expect("a warning");
-        assert!(w.contains("no nuget.config") && w.contains("`<clear />`") && w.contains("`Kiln.*`") && w.contains("docs/kiln/modding/mdk.md#package-sources"), "{w}");
+        assert!(w.contains("no nuget.config") && w.contains("`<clear />`") && w.contains("`Kiln.*`") && w.contains("frostdev.io/kiln/api/modding/mdk.html#package-sources"), "{w}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

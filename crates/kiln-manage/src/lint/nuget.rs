@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 /// The packages the MDK feed ships (managed/Kiln.Sdk/pack.sh). Each must come from the feed only.
 pub const KILN_PACKAGES: &[&str] = &["Kiln.Sdk", "Kiln.Api", "Kiln.TestKit", "Kiln.Templates"];
 
-/// The page that explains the file and gives the snippet to copy (the heading `Package sources`).
-pub const DOCS_URL: &str = "https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/mdk.md#package-sources";
+/// The page that explains the file and gives the snippet to copy (docs/kiln/modding/mdk.md, the heading `Package sources`),
+/// as the modding site publishes it with each release.
+pub const DOCS_URL: &str = "https://frostdev.io/kiln/api/modding/mdk.html#package-sources";
 
 /// What is wrong with a project's NuGet setup.
 #[derive(Debug, Clone, PartialEq, Eq)]

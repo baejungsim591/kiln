@@ -849,7 +849,7 @@ fn kl801_follows_the_nearest_nuget_config() {
         let f = kl801(&dir, &opts());
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].1, Severity::Warning);
-        assert!(f[0].0.ends_with("MyMod.csproj") && f[0].2.contains("no nuget.config") && f[0].2.contains("mdk.md#package-sources"), "{f:?}");
+        assert!(f[0].0.ends_with("MyMod.csproj") && f[0].2.contains("no nuget.config") && f[0].2.contains("mdk.html#package-sources"), "{f:?}");
         let d = run(&[dir.clone()], &opts()).diagnostics.into_iter().find(|d| d.code == "KL801").unwrap();
         assert_eq!(d.rule, "nuget-source-mapping");
         assert_eq!(d.docs.as_deref(), Some("docs/kiln/modding/lint.md#kl801-nuget-source-mapping"));
