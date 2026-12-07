@@ -304,14 +304,17 @@ internal static class SpellPreviewNumbers
         if (hitWhy is null)
         {
             var lo = PreviewMath.Hit(raw, statScale, weaponScale, attack?.Min, damageMod, magic, magicMod, perType, critFactor);
-            var hi = attack is { Random: true } r ? PreviewMath.Hit(raw, statScale, weaponScale, r.Max, damageMod, magic, magicMod, perType, critFactor) : lo;
+            // a random factor whose two ends are the same value is that value for every random number (the expression is monotone in
+            // it), as a bolt whose spread is configured as 0 (random x 0 + 1)
+            var spread = attack is { Random: true } sp && sp.Min != sp.Max ? attack : null;
+            var hi = spread is { } sr ? PreviewMath.Hit(raw, statScale, weaponScale, sr.Max, damageMod, magic, magicMod, perType, critFactor) : lo;
             hit = PreviewValue.Of(lo.Hit, CombatPreview.HitUnit);
             hitMax = PreviewValue.Of(hi.Hit, CombatPreview.HitUnit);
             if (!canCrit) (critDamage, critDamageMax) = (noCrit, noCrit);
             else if (critWhy is null) (critDamage, critDamageMax) = (PreviewValue.Of(lo.Crit, CombatPreview.HitUnit), PreviewValue.Of(hi.Crit, CombatPreview.HitUnit));
             else (critDamage, critDamageMax) = (PreviewValue.NotMapped(CombatPreview.HitUnit, critWhy), PreviewValue.NotMapped(CombatPreview.HitUnit, critWhy));
-            if (attack is { Random: true })
-                expectedWhy = $"the hit has a random factor ({attack.Value.Min:0.###} to {attack.Value.Max:0.###}); its average over the game's random values is not proven, so Hit and HitMax give the range";
+            if (spread is { } sw)
+                expectedWhy = $"the hit has a random factor ({sw.Min:0.###} to {sw.Max:0.###}); its average over the game's random values is not proven, so Hit and HitMax give the range";
             else if (!canCrit) expectedHit = lo.Hit;
             else if (critWhy is null)
             {

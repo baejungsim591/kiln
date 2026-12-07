@@ -290,6 +290,25 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void ARandomFactorWithoutSpreadIsNoRandomFactor()
+    {
+        // Fire Bolt's attackMod is AttackMod x (random x AttackVariation + 1) with AttackVariation 0: the same value for every
+        // random number, so the hit has no range and its expected damage is a number
+        V[] vars = [.. HitVars, new(0, FloatT, 4), new(0, OpT, 4, U(0)), new(0, FloatT, 4, F(1f)), new(0, FloatT, 4), new(0, OpT, 4, U(2)),
+            new(0, FloatT, 4), new(0, FloatT, 4, F(0f))];
+        uint[] code = [.. Call(ImpactProgramModel.RandomValue, 13), .. Call(ImpactProgramModel.MulValues, 11, 12, 13, 14),
+            .. Call(ImpactProgramModel.AddValues, 8, 9, 10, 11), .. HitCall(8), DSelf, Rvm];
+        var d = Game();
+        d.Add(Bolt, Blob(Bolt, vars, code));
+        d.Templates[Bolt] = new PreviewTemplate(Bolt, "Fire_Bolt", Bolt, null, Cfg());
+        d.Items[FireballItem] = d.Items[FireballItem] with { PlacedEntity = Bolt };
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Equal(r.Hit.Value, r.HitMax.Value);
+        Assert.NotNull(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
     public void AZoneThatCanHitAgainIsAGapWithItsLifetimeAndTimer()
     {
         var d = Game();
