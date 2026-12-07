@@ -156,6 +156,7 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
     {
         _registryExport = null; _registryGeneration = 1; _applies = 0; _balanceReady = true; _balanceRevision = 0; AppliedDocuments.Clear();
         _balanceReads = 0; _balanceRevisionAfterStatus = 0;
+        _missingState = 0; _missingIds = []; MissingIndexes.Clear(); _missingPrepares = 0;
         NetNative.TestTransport = _loop;
         NetEngine.TestServerRole = true;
         NetAdmission.TestGate = _gate;
@@ -211,6 +212,11 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
         Lifecycle.ModsLoaded = _modsLoaded;
         HostAccess.Current = null;
         Network.SetHandshakeProperty(ResendProperty, static () => "1");
+        Network.SetHandshakeProperty(MissingProperty, static () => "1");
+        MissingItems.Clear();
+        MissingItems.ServerHas = static id => Items.Get(new ItemId(id)) is not null;
+        MissingItems.IsGameItem = static id => ItemCatalog.Ships(id);
+        typeof(ContentSync).GetMethod("OnLeave", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [null]);
         base.Dispose();
     }
 
@@ -933,7 +939,6 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
     [InlineData(5u, 104u, true)]
     [InlineData(6u, 104u, true)]  // host10s (0.2.0-dev.32.17): v6 adds export_revision at 96
     [InlineData(7u, 112u, true)]  // a table only grows at its tail: v5's member is read from any later table of at least v5's size
-    [InlineData(7u, 136u, true)]  // null-item: v7 adds the four missing_* members at 104 (MissingNative reads them)
     public void Balance_revision_requires_v5_of_96_bytes_or_a_later_table_of_at_least_that_size(uint version, uint size, bool prompt)
     {
         var table = (byte*)Backend.Tables["kiln.internal.registry"];
@@ -1130,5 +1135,297 @@ public sealed unsafe class ContentSyncDeliveryTests : FakeTableTest
         Assert.Empty(BalanceNotSynchronizedPeers());
         Assert.Equal(ContentSync.Serving!.Value.StateId, ContentSync.AckedStateOf(returning));
         Assert.Null(ContentSync.AckedStateOf(peer));
+    }
+
+    // ---- null-item: the client's report of the items it lacks, and the server's item index in ----
+
+    private const string MissingProperty = "kiln.content.missing-items";
+    private static ulong _missingState;                  // kiln.internal.registry v7's missing_state: bit 0 answering, bit 1 overflow, bits 32-63 generation
+    private static uint[] _missingIds = [];
+    private static readonly List<string> MissingIndexes = [];
+    private static int _missingPrepares;
+
+    // room for v7 (136 bytes): balance_revision at 88, the four missing_* members at 104
+    [StructLayout(LayoutKind.Sequential, Size = 136)]
+    private struct RegistryHostV7 { private readonly byte _first; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static ulong FakeMissingState() => _missingState;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int FakeMissingIndex(NativeStr json)
+    {
+        MissingIndexes.Add(json.ToString());
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int FakeMissingPrepare()
+    {
+        _missingPrepares++;
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int FakeMissingList(uint* ids, uint cap, uint* count)
+    {
+        *count = (uint)_missingIds.Length;
+        if (_missingIds.Length > cap) return ContentNative.BufferTooSmall;
+        for (var i = 0; i < _missingIds.Length; i++) ids[i] = _missingIds[i];
+        return 0;
+    }
+
+    /// <summary>kiln-content.dll's table as v7 publishes it, by offset (a version below 7 is a table without the missing_* members).</summary>
+    private void InstallRegistryTable(uint version)
+    {
+        var size = version >= 7 ? 136u : 104u;
+        var t = (byte*)Alloc<RegistryHostV7>();
+        *(uint*)t = size;
+        *(uint*)(t + 4) = version;
+        *(delegate* unmanaged[Cdecl]<ulong>*)(t + 88) = &FakeBalanceRevision;
+        if (version >= 7)
+        {
+            *(delegate* unmanaged[Cdecl]<ulong>*)(t + 104) = &FakeMissingState;
+            *(delegate* unmanaged[Cdecl]<NativeStr, int>*)(t + 112) = &FakeMissingIndex;
+            *(delegate* unmanaged[Cdecl]<int>*)(t + 120) = &FakeMissingPrepare;
+            *(delegate* unmanaged[Cdecl]<uint*, uint, uint*, int>*)(t + 128) = &FakeMissingList;
+        }
+        Backend.Tables["kiln.internal.registry"] = (nint)t;
+    }
+
+    private static ulong Answering(uint generation) => 1UL | ((ulong)generation << 32);
+
+    /// <summary>The reports the client sent the server (message 3), in order.</summary>
+    private List<ContentSync.MissingItemsMsg> Reports()
+    {
+        var list = new List<ContentSync.MissingItemsMsg>();
+        lock (_loop.Sent)
+            foreach (var (to, frame) in _loop.Sent)
+                if (to == NetNative.PeerServer && IsContent(frame, 3, out var r)) list.Add(ContentSync.MissingItemsMsg.Decode(ref r));
+        return list;
+    }
+
+    /// <summary>A joined client that answered the server's first state (final answer given), with the v7 table and an answering
+    /// native state of generation 1 that lacks two ids the server has.</summary>
+    private NetPeer JoinedAnswering(uint table = 7)
+    {
+        InstallRegistryTable(table);
+        _missingState = Answering(1);
+        _missingIds = [0x0badf00d, 0xd115f667];
+        MissingItems.ServerHas = static id => id is 0x0badf00d or 0xd115f667 or 0x77;
+        MissingItems.IsGameItem = static _ => false;
+        var peer = Join();
+        _registryExport = Balanced(50);
+        _balanceRevision = 1;
+        Step(25);
+        Assert.Equal(50, LastAppliedCap());
+        return peer;
+    }
+
+    [Fact]
+    public void A_client_reports_what_it_lacks_after_its_first_final_answer_and_not_before()
+    {
+        InstallRegistryTable(7);
+        _missingState = Answering(1);
+        _missingIds = [0x0badf00d];
+        var peer = Join();
+        ContentSync.MissingTick();
+        Assert.Empty(Reports());  // no state answered yet: every item the server defines is still missing here
+        _registryExport = Balanced(50);
+        Step(25);
+        Assert.NotEmpty(Acks());
+        Later(1.1);
+        ContentSync.MissingTick();
+        _loop.Pump();
+        var report = Assert.Single(Reports());
+        Assert.Equal(ContentSync.MissingItemsMsg.FlagAnswering, report.Flags);
+        Assert.Equal(new uint[] { 0x0badf00d }, report.Ids);
+        Assert.Equal(Acks().Last().StateId, report.StateId);
+        Assert.NotNull(peer);
+    }
+
+    [Fact]
+    public void A_report_is_made_when_the_native_state_changed_and_at_most_once_a_second()
+    {
+        JoinedAnswering();
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());  // nothing changed since the last one
+        _missingState = Answering(2);
+        _missingIds = [0xd115f667];
+        ContentSync.MissingTick();  // changed, but not a second since the last look
+        Assert.Single(Reports());
+        Later(1.1);
+        ContentSync.MissingTick();
+        _loop.Pump();
+        var reports = Reports();
+        Assert.Equal(2, reports.Count);
+        Assert.Equal(new uint[] { 0xd115f667 }, reports[1].Ids);
+    }
+
+    [Fact]
+    public void A_client_that_answers_no_unknown_ids_says_so_once_and_the_overflow_flag_goes_with_a_cut_list()
+    {
+        JoinedAnswering();
+        _missingState = 0;  // the hook is off (no-unknown-items, no symbol, failed self-check)
+        Later(1.1);
+        ContentSync.MissingTick();
+        var first = Assert.Single(Reports());
+        Assert.Equal(0, first.Flags);
+        Assert.Empty(first.Ids);
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());
+        _missingState = Answering(5) | 2;
+        _missingIds = [5, 6, 7];  // the native side cut its list at MaxMissing (the wire test holds the full size); the flag rides with it
+        Later(1.1);
+        ContentSync.MissingTick();
+        var last = Reports().Last();
+        Assert.Equal(ContentSync.MissingItemsMsg.FlagAnswering | ContentSync.MissingItemsMsg.FlagOverflow, last.Flags);
+        Assert.Equal(new uint[] { 5, 6, 7 }, last.Ids);
+    }
+
+    [Fact]
+    public void A_report_waits_for_the_first_lacking_set_and_asks_the_native_side_for_it()
+    {
+        JoinedAnswering();
+        _missingState = Answering(0);  // answering, but the set has not been made since the registry began to answer
+        _missingPrepares = 0;
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Empty(Reports());
+        Assert.Equal(1, _missingPrepares);  // asked once a second while answering
+        _missingState = Answering(1);
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());
+    }
+
+    [Fact]
+    public void No_report_goes_to_a_server_that_does_not_take_it()
+    {
+        Network.SetHandshakeProperty(MissingProperty, static () => "0");  // the WELCOME says no
+        JoinedAnswering();
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Empty(Reports());
+    }
+
+    [Fact]
+    public void No_report_comes_from_a_kiln_content_without_the_v7_table_and_one_with_it_reports()
+    {
+        JoinedAnswering(6);  // a kiln-content.dll before the null item
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Empty(Reports());
+        InstallRegistryTable(7);
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());
+    }
+
+    [Fact]
+    public void A_new_connection_reports_again_only_after_its_own_first_final_answer()
+    {
+        JoinedAnswering();
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Single(Reports());
+        NetEngine.OnPeer(NetNative.PeerServer, false);
+        NetEngine.OnPeer(Peer, false);
+        typeof(ContentSync).GetMethod("OnLeave", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, ["left the server"]);
+        var sent = Reports().Count;
+        Join();
+        Later(1.1);
+        ContentSync.MissingTick();
+        Assert.Equal(sent, Reports().Count);
+    }
+
+    [Fact]
+    public void Apply_takes_the_item_index_out_of_the_document_and_gives_it_to_kiln_content()
+    {
+        InstallRegistryTable(7);
+        _missingPrepares = 0;
+        MissingIndexes.Clear();
+        var index = new JsonObject {
+            ["format"] = 1,
+            ["mods"] = new JsonArray(new JsonObject { ["id"] = "kiln-shaper", ["name"] = "Kiln Shaper" }),
+            ["items"] = new JsonArray(new JsonArray(3507877479u, 0, "Frost Wand", 12648430))
+        };
+        var document = new JsonObject {
+            ["format"] = 1, ["@fields"] = 1, ["@kilnItems"] = index,
+            ["items"] = new JsonObject { ["0x00000111"] = new JsonObject { ["maxStackSize"] = 90 } }
+        };
+        typeof(ContentSync).GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [0x1234u, document.ToJsonString(), 1u, 100, 1UL]);
+        var applied = Assert.Single(AppliedDocuments);
+        Assert.DoesNotContain("@kilnItems", applied, StringComparison.Ordinal);
+        Assert.Contains("maxStackSize", applied, StringComparison.Ordinal);
+        var given = Assert.Single(MissingIndexes);
+        Assert.Equal(3507877479u, (uint)JsonNode.Parse(given)!["items"]![0]![0]!.GetValue<long>());
+        Assert.Equal("Kiln Shaper", (string?)JsonNode.Parse(given)!["mods"]![0]!["name"]);
+        Assert.True(_missingPrepares >= 1);
+    }
+
+    [Fact]
+    public void Apply_without_the_table_still_removes_the_item_index()
+    {
+        InstallRegistryTable(6);
+        MissingIndexes.Clear();
+        var document = new JsonObject {
+            ["format"] = 1, ["@fields"] = 1, ["@kilnItems"] = new JsonObject { ["format"] = 1, ["mods"] = new JsonArray(), ["items"] = new JsonArray() },
+            ["items"] = new JsonObject { ["0x00000111"] = new JsonObject { ["maxStackSize"] = 90 } }
+        };
+        typeof(ContentSync).GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [0x1235u, document.ToJsonString(), 1u, 100, 1UL]);
+        Assert.DoesNotContain("@kilnItems", Assert.Single(AppliedDocuments), StringComparison.Ordinal);
+        Assert.Empty(MissingIndexes);
+    }
+
+    [Fact]
+    public void The_server_keeps_the_ids_it_has_and_that_are_no_game_items_and_forgets_a_connection_that_left()
+    {
+        var peer = JoinedAnswering();
+        _missingIds = [0x77, 0x1234, 0x0badf00d, 0xd115f667];  // sorted; 0x1234: the server lacks it too (another loader's item)
+        _missingState = Answering(2);
+        MissingItems.IsGameItem = static id => id == 0x77;      // 0x77 is a game item: a client cannot lack one
+        var before = MissingItems.Generation;
+        Later(1.1);
+        ContentSync.MissingTick();
+        _loop.Pump();
+        Assert.True(MissingItems.ShowsMissingItems(peer));
+        Assert.True(MissingItems.Any);
+        Assert.True(MissingItems.Lacks(peer, 0x0badf00d));
+        Assert.True(MissingItems.Lacks(peer, 0xd115f667));
+        Assert.False(MissingItems.Lacks(peer, 0x77));
+        Assert.False(MissingItems.Lacks(peer, 0x1234));
+        Assert.True(MissingItems.Generation > before);
+        Assert.True(Lines("shows 2 Kiln item(s) it lacks"));
+        // a connection that left: its entry goes at the next server tick, and a connection under the same id starts clean
+        NetEngine.OnPeer(NetNative.PeerServer, false);
+        NetEngine.OnPeer(Peer, false);
+        var gen = MissingItems.Generation;
+        ServerTick(50);
+        Assert.False(MissingItems.Any);
+        Assert.True(MissingItems.Generation > gen);
+        var returning = Join();
+        Assert.False(MissingItems.ShowsMissingItems(returning));
+        Assert.False(MissingItems.Lacks(returning, 0x0badf00d));
+    }
+
+    [Fact]
+    public void A_report_that_answers_no_unknown_ids_is_not_a_peer_the_remap_may_skip()
+    {
+        var peer = JoinedAnswering();
+        _missingState = 0;
+        Later(1.1);
+        ContentSync.MissingTick();
+        _loop.Pump();
+        Assert.False(MissingItems.ShowsMissingItems(peer));
+        Assert.False(MissingItems.Any);
+        Assert.True(Lines("answers no unknown ids"));
     }
 }
