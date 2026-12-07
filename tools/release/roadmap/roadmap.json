@@ -5735,6 +5735,11 @@
           "title": "Safer modpacks on servers",
           "text": "Putting a modpack on a server backs up the mods it takes off, with Undo, and asks before removing a mod that changes skill costs, adding one that changes characters, or stopping a running server.",
           "area": "servers"
+        },
+        {
+          "title": "No freeze from mods that change many items",
+          "text": "Mods built for Kiln 32.24 that change many items one at a time, such as stack sizes on every item, no longer freeze the game while loading: 3,000 changes now take under a tenth of a second instead of over a minute.",
+          "area": "content"
         }
       ]
     },
