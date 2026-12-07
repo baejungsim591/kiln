@@ -483,7 +483,15 @@ void Layers::reset() {
 
 // ---- the draw pass (main thread) ----
 void Layers::draw(const DrawPass& p) {
-    if (state() != State::on || !view_ok(p.numbers)) return;
+    DrawStats* const st = p.stats;
+    if (state() != State::on) {
+        if (st) st->stop = DrawStats::state_not_on;
+        return;
+    }
+    if (!view_ok(p.numbers)) {
+        if (st) st->stop = DrawStats::bad_numbers;
+        return;
+    }
     std::vector<Drawn> list;
     {
         std::lock_guard g(mu_);
@@ -492,7 +500,11 @@ void Layers::draw(const DrawPass& p) {
             list.push_back({l, l->fog, l->sort_order, l->seq, l->transparency});
         }
     }
-    if (list.empty()) return;
+    if (list.empty()) {
+        if (st) st->stop = DrawStats::no_layers;
+        return;
+    }
+    if (st) st->eligible = static_cast<uint32_t>(list.size());
     // The native images' epoch, once a frame before any callback (from any drawn layer's pool: one number for every
     // pool): when it moved, every image a layer drew is gone, so every layer starts its next generation now and this
     // frame's callbacks carry it. No pool yet: no layer holds an image, nothing to read.
@@ -517,6 +529,7 @@ void Layers::draw(const DrawPass& p) {
     f.frame = p.frame;
     f.visible = visible_world(p.numbers);
     f.pixels_per_metre = pixels_per_metre(p.numbers);
+    if (st) st->visible = f.visible, st->pixels_per_metre = f.pixels_per_metre;
     size_t i = 0;
     for (const uint32_t placement : {static_cast<uint32_t>(KILN_MAP_LAYER_BELOW_FOG),
                                      static_cast<uint32_t>(KILN_MAP_LAYER_ABOVE_FOG)}) {
@@ -545,7 +558,9 @@ void Layers::draw(const DrawPass& p) {
                 cur_frame_ = nullptr;
                 cur_ = nullptr;
                 cur_pass_ = nullptr;
+                if (st) ++st->called;
                 if (!ok) {
+                    if (st) ++st->faulted;
                     l.faulted.store(true);
                     std::string name;
                     {
@@ -578,8 +593,10 @@ KilnResult Layers::draw_tile(const KilnMapLayerFrame* frame, uint64_t key, const
     // a layer destroyed (or retired) inside its own callback: its pool is gone, nothing to draw
     const KilnHandle pool = d.layer->dead.load() ? 0 : d.layer->pool.load();
     const KilnNativeImageApi* s = nullptr;
+    DrawStats* const st = p.stats;
     if (!pool || !usable_seam(&s)) {
         *tile = KILN_MAP_TILE_MISSING;
+        if (st) ++st->missing;
         return KILN_OK;
     }
     // resolved also when nothing of it shows: the seam stamps the image's use (it stays held while the layer draws it)
@@ -587,15 +604,18 @@ KilnResult Layers::draw_tile(const KilnMapLayerFrame* frame, uint64_t key, const
     use.size = sizeof use;
     if (s->resolve(pool, key, p.widget, &use) != KILN_OK) {
         *tile = KILN_MAP_TILE_MISSING;
+        if (st) ++st->missing;
         return KILN_OK;
     }
     seen_epoch(use.epoch);  // moved during this frame (a renderer change, the images off): the next generation now
     if (use.state == KILN_NIMG_MISSING) {
         *tile = KILN_MAP_TILE_MISSING;
+        if (st) ++st->missing;
         return KILN_OK;
     }
     if (use.state != KILN_NIMG_READY) {
         *tile = KILN_MAP_TILE_PENDING;
+        if (st) ++st->pending;
         return KILN_OK;
     }
     TileQuad q;
@@ -606,6 +626,7 @@ KilnResult Layers::draw_tile(const KilnMapLayerFrame* frame, uint64_t key, const
         }
     }
     *tile = KILN_MAP_TILE_DRAWN;
+    if (st) ++st->drawn;
     return KILN_OK;
 }
 
