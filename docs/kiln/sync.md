@@ -157,7 +157,8 @@ Status for displays: `ContentSync.Status` (client: state, fields, bytes), `Conte
       has the handshake property `kiln.content.missing-items`, and only after this connection's first final answer (before
       it every item the server defines is missing here, and the server would block them all). Once a second at most, and
       only when the native state changed; a game that answers no unknown ids says so once. The server keeps the ids it has
-      that are no game items, per connection. The server's item index goes with the document (`@kilnItems`; the client
+      that are no game items, per connection, and takes at most 10 reports of a connection in 10 s (a client that sends
+      more has its newest report taken when those 10 s are over; kiln.log says so once). The server's item index goes with the document (`@kilnItems`; the client
       removes the key before applying, as the other `@` keys). An older server never sees message 3 (it has no handler and
       no property); an older client sends none, and the server treats it as a vanilla one.
   - A half-received state that got no new part for 60 s is dropped; kiln.log names the missing parts

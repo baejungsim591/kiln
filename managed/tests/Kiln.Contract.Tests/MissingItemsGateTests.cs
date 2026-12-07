@@ -16,6 +16,7 @@ public sealed class MissingItemsGateTests : ContractTest
     private readonly Func<uint, bool> _isGame = MissingItems.IsGameItem;
     private readonly Func<EntityId, NetPeer?> _peerOf = MissingItemsGate.PeerOf;
     private readonly Func<DateTime> _clock = MissingItemsGate.Clock;
+    private readonly Func<DateTime> _rateClock = MissingItems.Clock;
     private DateTime _now = new(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
 
     public MissingItemsGateTests()
@@ -24,12 +25,14 @@ public sealed class MissingItemsGateTests : ContractTest
         MissingItems.ServerHas = static id => id is Lacked or Other;
         MissingItems.IsGameItem = static _ => false;
         MissingItemsGate.Clock = () => _now;
+        MissingItems.Clock = () => _now;
     }
 
     public override void Dispose()
     {
         MissingItems.Clear();
         (MissingItems.ServerHas, MissingItems.IsGameItem, MissingItemsGate.PeerOf, MissingItemsGate.Clock) = (_serverHas, _isGame, _peerOf, _clock);
+        MissingItems.Clock = _rateClock;
         base.Dispose();
     }
 
@@ -265,5 +268,38 @@ public sealed class MissingItemsGateTests : ContractTest
         lazy.Dispose();
         Assert.False(lazy.Subscribed);
         Assert.Equal(2, dropped);
+    }
+
+    // ---- a client's reports are untrusted: at most MaxReports in RateWindow per connection, the newest waits ----
+
+    [Fact]
+    public void A_connection_that_reports_too_often_is_taken_ten_times_in_ten_seconds_and_its_newest_report_waits_for_the_window()
+    {
+        var a = Peer(0x10001);
+        var b = Peer(0x10002);
+        for (var i = 0; i < MissingItems.MaxReports; i++)
+            Report(a, ContentSync.MissingItemsMsg.FlagAnswering, i % 2 == 0 ? new[] { Lacked } : Array.Empty<uint>());  // each one a change
+        Assert.False(MissingItems.Lacks(a, Lacked));      // the tenth (none lacking) was taken
+        var generation = MissingItems.Generation;
+        var logged = Backend.Lines.Count;
+        Report(a, ContentSync.MissingItemsMsg.FlagAnswering, Lacked);   // the eleventh in the window waits
+        Report(a, ContentSync.MissingItemsMsg.FlagAnswering, Other);    // and a newer one takes its place
+        Assert.Equal(generation, MissingItems.Generation);
+        Assert.False(MissingItems.Lacks(a, Lacked) || MissingItems.Lacks(a, Other));
+        Assert.Equal(1, Backend.Lines.Skip(logged).Count(l => l.Contains("reports the items it lacks more than")));  // said once
+        Report(b, ContentSync.MissingItemsMsg.FlagAnswering, Lacked);   // another connection has its own rate
+        Assert.True(MissingItems.Lacks(b, Lacked));
+        MissingItems.Prune([a, b]);                       // still inside the window
+        Assert.False(MissingItems.Lacks(a, Other));
+        _now = _now.AddSeconds(10);
+        MissingItems.Prune([a, b]);                       // the window is over: the newest report is taken, not lost
+        Assert.True(MissingItems.Lacks(a, Other));
+        Assert.False(MissingItems.Lacks(a, Lacked));
+        Assert.True(MissingItems.Generation > generation);
+        Report(a, ContentSync.MissingItemsMsg.FlagAnswering);           // a new window: taken at once
+        Assert.False(MissingItems.Lacks(a, Other));
+        var again = Peer(0x10001);                         // a new connection under the same id starts with its own rate
+        Report(again, ContentSync.MissingItemsMsg.FlagAnswering, Lacked);
+        Assert.True(MissingItems.Lacks(again, Lacked));
     }
 }

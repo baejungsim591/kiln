@@ -12,7 +12,19 @@ internal static class MissingItems
         public required NetPeer Peer;
         public bool Answering, Overflow;
         public uint[] Ids = [];
+        public DateTime Window;                         // when the connection's current rate window began
+        public int Reports;                             // reports taken in that window
+        public ContentSync.MissingItemsMsg? Waiting;    // the newest report over the rate: taken when the window ends (Prune)
+        public bool Said;                               // the rate line was logged for this connection
     }
+
+    /// <summary>Reports a connection may make in <see cref="RateWindow"/>: a Kiln client sends one a second at most, and only when
+    /// what it lacks changed, so only a client that floods reaches it. A report over the rate is not lost: the newest waits and
+    /// is taken when the window ends, so the server's view is never older than a window.</summary>
+    internal const int MaxReports = 10;
+    internal static readonly TimeSpan RateWindow = TimeSpan.FromSeconds(10);
+    /// <summary>The rate's clock (tests set it).</summary>
+    internal static Func<DateTime> Clock = static () => DateTime.UtcNow;
 
     private static readonly object Lock = new();
     private static readonly Dictionary<uint, Entry> Peers = new();  // peer id -> what it said (its connection is checked)
@@ -64,8 +76,35 @@ internal static class MissingItems
     /// cannot lack a game item, and a report must not make the server block one), at most <see cref="ContentSync.MissingItemsMsg.MaxMissing"/>.</summary>
     internal static void OnMissing(ContentSync.MissingItemsMsg m, NetContext ctx) => Set(ctx.Sender, m);
 
-    /// <summary>Keeps <paramref name="p"/>'s report (tests call it without a channel).</summary>
+    /// <summary>Keeps <paramref name="p"/>'s report (tests call it without a channel). A client's report is untrusted input: it only
+    /// changes what that client itself is sent and may do, and a connection's reports are taken at most <see cref="MaxReports"/>
+    /// times in <see cref="RateWindow"/> (each one costs the server a filter of its ids, a log line and a new look of the remap and the
+    /// gates at that connection); a report over the rate waits, the newest replacing the one before it.</summary>
     internal static void Set(NetPeer p, ContentSync.MissingItemsMsg m)
+    {
+        var now = Clock();
+        lock (Lock)
+        {
+            if (Peers.TryGetValue(p.Id, out var e) && ReferenceEquals(e.Peer, p))
+            {
+                if (now - e.Window >= RateWindow) (e.Window, e.Reports) = (now, 0);
+                if (e.Reports >= MaxReports)
+                {
+                    e.Waiting = m;  // the newest waits for the window's end (Prune)
+                    if (!e.Said)
+                    {
+                        e.Said = true;
+                        Backend.Current.Log(0, LogLevel.Warn, $"sync: {p.Name} (0x{p.Id:x}) reports the items it lacks more than {MaxReports} times in " +
+                                                             $"{RateWindow.TotalSeconds:0} s: its newest report is taken when that time is over (logged once)");
+                    }
+                    return;
+                }
+            }
+        }
+        Take(p, m, now);
+    }
+
+    private static void Take(NetPeer p, ContentSync.MissingItemsMsg m, DateTime now)
     {
         var ids = m.Ids.Where(id => !IsGameItem(id) && ServerHas(id)).Take(ContentSync.MissingItemsMsg.MaxMissing).ToArray();
         var answering = (m.Flags & ContentSync.MissingItemsMsg.FlagAnswering) != 0;
@@ -73,13 +112,14 @@ internal static class MissingItems
         bool changed;
         lock (Lock)
         {
-            Peers.TryGetValue(p.Id, out var old);
-            var same = old is not null && ReferenceEquals(old.Peer, p) && old.Answering == answering && old.Overflow == overflow &&
-                       old.Ids.AsSpan().SequenceEqual(ids);
-            changed = !same;
+            var fresh = !Peers.TryGetValue(p.Id, out var e) || !ReferenceEquals(e.Peer, p);
+            if (fresh) Peers[p.Id] = e = new Entry { Peer = p, Window = now };
+            e!.Reports++;
+            e.Waiting = null;
+            changed = fresh || e.Answering != answering || e.Overflow != overflow || !e.Ids.AsSpan().SequenceEqual(ids);
             if (changed)
             {
-                Peers[p.Id] = new Entry { Peer = p, Answering = answering, Overflow = overflow, Ids = ids };
+                (e.Answering, e.Overflow, e.Ids) = (answering, overflow, ids);
                 _generation++;
             }
         }
@@ -89,15 +129,25 @@ internal static class MissingItems
             : $"sync: {p.Name} (0x{p.Id:x}): {(overflow ? "lacks more items than it can report" : "answers no unknown ids")}: the item remap covers it");
     }
 
-    /// <summary>Entries of connections that are gone (a new connection under the same id starts clean, as ReferenceEquals shows).</summary>
+    /// <summary>Entries of connections that are gone (a new connection under the same id starts clean, as ReferenceEquals shows), and
+    /// the waiting report of a connection whose rate window is over (the server tick calls it every 25 steps).</summary>
     internal static void Prune(IReadOnlyCollection<NetPeer> live)
     {
+        var now = Clock();
+        List<(NetPeer Peer, ContentSync.MissingItemsMsg Report)> due = [];
         lock (Lock)
         {
             var gone = Peers.Where(kv => !live.Any(p => ReferenceEquals(p, kv.Value.Peer))).Select(kv => kv.Key).ToList();
             foreach (var id in gone) Peers.Remove(id);
             if (gone.Count > 0) _generation++;
+            foreach (var e in Peers.Values)
+                if (e.Waiting is { } w && now - e.Window >= RateWindow)
+                {
+                    (e.Window, e.Reports, e.Waiting) = (now, 0, null);
+                    due.Add((e.Peer, w));
+                }
         }
+        foreach (var (p, m) in due) Take(p, m, now);
     }
 
     internal static void Clear()
