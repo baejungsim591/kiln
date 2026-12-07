@@ -1115,7 +1115,7 @@ public static unsafe class ContentSync
         if (!NewContent.Available) return json;
         var index = ItemIndex.Build(NewContent.Definitions(), ItemCatalog.Ships,
             static name => Items.Lookup(name) is { } i && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase) ? i.Id.Value : null,
-            static id => Kiln.Mods.Get(id)?.Info.Name, out var dropped);
+            static id => Kiln.Mods.Get(id)?.Name, out var dropped);
         if (dropped > 0 && !_indexCapLogged)
         {
             _indexCapLogged = true;
