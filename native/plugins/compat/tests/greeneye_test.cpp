@@ -103,6 +103,28 @@ int detour_call(int a, int b) {
     if (!lease) return g_orig_call(a, b);
     return g_orig_call(a, b) + 100;
 }
+#ifdef GT_LAB
+// greeneye-chain (lab): the game's save request, hooked at its start like a Greeneye mod's detour over a function Kiln hooks
+// too. Kiln.Saves says why the game saved (autosave, shutdown, a player leaving) by the call site's return address, which
+// kiln.hooks' caller() gives right when this hook is a link in Kiln's chain; it logs "unknown" when a jump of Greeneye's own
+// stands in front of Kiln's detour. The detour only counts and calls on.
+void (__fastcall* g_orig_save)(void*) = nullptr;
+volatile LONG g_saves = 0;
+void __fastcall detour_save(void* inst) {
+    {
+        greeneye::Lease lease;
+        if (lease) {
+            const LONG n = InterlockedIncrement(&g_saves);
+            if (n <= 8) {
+                char line[96];
+                std::snprintf(line, sizeof line, "lab: the save request ran through this mod's hook (#%ld)", static_cast<long>(n));
+                g_host->log(line);
+            }
+        }
+    }
+    g_orig_save(inst);
+}
+#endif
 }  // namespace
 
 GREENEYE_MOD_START {
@@ -129,6 +151,16 @@ GREENEYE_MOD_START {
         // chat detour), so the first byte is the pattern's whatever the live one is.
         check("lab_read", f && b[0] == 0x40 && b[1] == 0x55);
         check("lab_keep", host->keep("lab", 8) != nullptr);
+        // saves/RequestServerSave (sigdb server.d/saves.json; the offsets are wildcards): 13 bytes of whole instructions
+        uint8_t* save = host->find("40 53 48 83 EC 20 80 B9 ?? ?? ?? ?? 00 48 8B D9 75 ?? 48 8B 49 ?? 80 79 ?? 00 75 ?? 0F B6 51 ?? "
+                                   "48 8B 83 ?? ?? ?? ?? F6 C2 04 74 ?? 80 CA 01 88 51 ?? 48 89 81 ?? ?? ?? ?? C6 41 ?? 01 E8 ?? ?? ?? ?? "
+                                   "48 89 83 ?? ?? ?? ??", nullptr);
+        if (save) g_orig_save = reinterpret_cast<void(__fastcall*)(void*)>(host->hook(save, reinterpret_cast<void*>(&detour_save), 13, nullptr, 0));
+        std::snprintf(line, sizeof line, "lab: RequestServerSave %s at rva 0x%llx; %s", save ? "found" : "NOT FOUND",
+                      save ? static_cast<unsigned long long>(save - reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr))) : 0ull,
+                      g_orig_save ? "hooked" : "not hooked");
+        host->log(line);
+        check("lab_hook_save", g_orig_save != nullptr);
         host->poll();
         return true;
     }
