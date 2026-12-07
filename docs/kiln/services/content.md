@@ -104,7 +104,9 @@ too.
   `structures`, `Content.RegisterSection`), new items and recipes from `add` lists, and the `registry` section.
 - The content generation grows by one, so the [content sync](../sync.md) sends joined Kiln clients the new state, and
   `Content.OnReady` handlers and `ContentReadyEvent` run again (`Reload` true), as after any pack reload.
-- A reload of a mod without data packs re-applies nothing.
+- A reload of a mod without data packs re-applies nothing. Its own `Content.OnReady` handlers still run once for the new
+  load (`Reload` false, no other mod's handler runs), at the next tick or the one after while kiln.content checks that no
+  packs apply.
 - An edit of a mod's `kiln.mod.json` (its `id`, `version` or `side`) counts as a pack file change: the ~2 s scan
   re-applies, without a reload.
 
