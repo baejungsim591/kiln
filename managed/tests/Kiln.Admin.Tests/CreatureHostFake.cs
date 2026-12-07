@@ -16,6 +16,10 @@ internal sealed class CreatureHostFake : ICreatureHost
     public readonly List<string> Said = [];
     /// <summary>Set: every spawn is refused with this reason.</summary>
     public string? Refuse;
+    /// <summary>Above 0: every this-many-th spawn is refused with <see cref="RefuseReason"/>.</summary>
+    public int RefuseEvery;
+    public string RefuseReason = "the game refused it";
+    private int _asked;
     /// <summary>Spawns that do not complete until the test completes them.</summary>
     public bool Hold;
     public readonly List<TaskCompletionSource<EntityRef>> Held = [];
@@ -26,6 +30,7 @@ internal sealed class CreatureHostFake : ICreatureHost
     public Task<EntityRef> SpawnCreature(CreatureOrder order)
     {
         if (Refuse is { } why) throw new InvalidOperationException(why);
+        if (RefuseEvery > 0 && ++_asked % RefuseEvery == 0) throw new InvalidOperationException(RefuseReason);
         Orders.Add(order);
         var e = new EntityRef(new EntityId(++_next), 77);
         if (Hold)

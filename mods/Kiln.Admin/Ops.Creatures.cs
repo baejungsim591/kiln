@@ -35,6 +35,7 @@ internal static partial class Ops
         if (!Creatures.Available) return false;
         var host = new GameCreatureHost(log, LabPlayerCharacters(log));
         var budget = new CreatureBudget();
+        CreatureHost = host;
         RegisterSpawners(bridge, log, host, budget);
         RegisterRaids(bridge, log, host, budget);
         // after the saved spawners and raids are in: a template a mod registers later must not drop them at load
@@ -644,7 +645,13 @@ internal static partial class Ops
     {
         _loops?.Stop();
         _loops = null;
+        CreatureHost = null;
     }
+
+    /// <summary>What makes a creature with a level, health and damage: the spawners', the raids' and <c>creature_spawn</c>'s host,
+    /// which the Spawn page's <c>spawn</c> op uses when it is given any of the three. Null where Kiln.Creatures is not
+    /// available (and in the tests that do not set one).</summary>
+    internal static ICreatureHost? CreatureHost { get; set; }
 
     /// <summary>The lab switch <c>kiln/data/kiln-admin/config.json</c> <c>"creatures": {"labPlayerCharacters": true}</c>:
     /// spawned player characters wake spawners and raids as players do (lab servers have no players). Off by default.
