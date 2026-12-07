@@ -49,7 +49,7 @@ public sealed class KilnReplaceFile : Microsoft.Build.Utilities.Task
         {
             File.Move(Source, Destination);
         }
-        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        catch (Exception e) // any failure puts the old package back
         {
             try
             {
