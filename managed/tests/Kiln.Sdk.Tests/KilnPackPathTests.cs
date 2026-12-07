@@ -50,7 +50,8 @@ public sealed class KilnPackPathTests
               </Target>
             </Project>
             """);
-        var (code, text) = StubMsBuild.RunIn(elsewhere, Path.Combine(mod, "stub.proj"), ["-t:KilnPack", .. args]);
+        // KilnDeploy runs the SDK's KilnReplaceFile task: the built Kiln.Sdk.Tasks.dll beside this test
+        var (code, text) = StubMsBuild.RunIn(elsewhere, Path.Combine(mod, "stub.proj"), ["-t:KilnPack", $"-p:_KilnTasksDir={AppContext.BaseDirectory}", .. args]);
         return (code, text, mod, elsewhere, Directory.GetFiles(root, "*.kiln", SearchOption.AllDirectories).Select(Path.GetFullPath).ToArray());
     }
 
