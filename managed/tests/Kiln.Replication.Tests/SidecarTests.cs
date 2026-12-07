@@ -355,7 +355,7 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
-    public void A_gap_that_hides_a_destroy_and_recreate_sends_the_new_generation_its_value()
+    public void A_gap_that_hides_a_destroy_and_recreate_sends_every_value_again_under_createTick_0()
     {
         var ext = Register(e => new Water { Charges = e, Max = 1 });
         var h = new Host();
@@ -368,15 +368,16 @@ public sealed class SidecarTests : IDisposable
         core.Step(1, 1);
         Assert.Equal(3, Updates(h, p, _ => 8).Count);
         h.Sent.Clear();
-        // the gap hid 70's destroy and create: the replacement map has the same key under a new generation, and the provider
-        // still gives the same bytes. 71 is the same generation, 72 is still unknown to the tracking (createTick 0).
+        // the gap hid 70's destroy and create: the replacement map has the same key under a new generation (or, when the
+        // dropped records hid it, under the old one), and the provider still gives the same bytes. Which ids came back is
+        // not known, so no generation is: each value goes again, the tick is 0, the client applies it to the one it has.
         h.Maps[p] = [(70, 55), (71, 41), (72, 0)];
         core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
         core.Step(2, 2);
-        var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped the old generation: only 70 goes again
-        Assert.Equal((70u, 55u, 70u), (again.Entity, again.CreateTick, Units(again)));
+        var again = Updates(h, p, _ => 8).OrderBy(v => v.Entity).ToList();
+        Assert.Equal([(70u, 0u, 70u), (71u, 0u, 71u), (72u, 0u, 72u)], again.Select(v => (v.Entity, v.CreateTick, Units(v))).ToList());
         Assert.Empty(Clears(h, p));
-        Assert.Equal(55u, core.PeerStates[p].Tracked[70]);
+        Assert.All(core.PeerStates[p].Tracked.Values, ct => Assert.Equal(0u, ct));
         h.Sent.Clear();
         core.Step(3, 3);
         Assert.Empty(h.Sent);  // and once only
@@ -451,6 +452,155 @@ public sealed class SidecarTests : IDisposable
         h.Sent.Clear();
         core.Step(3, 3);
         Assert.Empty(h.Sent);  // and once only
+    }
+
+    // A Kiln client of the peer, as it reads what the server sent it: the DEFS (once, from the first step) and then every
+    // UPDATE and CLEAR since, in the order of the wire.
+    private static SidecarClientCore ClientOf(Host h, uint peer, bool tracking)
+    {
+        var client = new SidecarClientCore { Tracking = tracking };
+        var defs = new NetReader(Assert.Single(h.Of(peer, SidecarWire.Defs)).Body);
+        client.OnDefs(SidecarWire.ReadDefs(ref defs));
+        return client;
+    }
+
+    private static void Deliver(Host h, uint peer, SidecarClientCore client, double now)
+    {
+        client.OnUpdate(Updates(h, peer, _ => 8), now);
+        client.OnClear(Clears(h, peer));
+        h.Sent.Clear();
+    }
+
+    private static (uint Ct, uint Charges)? Held(SidecarClientCore client, ushort ext, uint entity) =>
+        client.Get(ext, entity) is { } v ? (v.Ct, MemoryMarshal.Read<Water>(v.Value).Charges) : null;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_gap_that_hides_a_destroy_and_create_the_native_map_does_not_show_gives_the_client_its_value_back(bool settled)
+    {
+        var charges = 100u;
+        var ext = Register(e => new Water { Charges = charges, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(70);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 10)];
+        var core = new SidecarServerCore(h, settled);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        var client = ClientOf(h, p, tracking: true);
+        client.OnTrack(ReplNetNative.TrackCreated, 70, 10);
+        Deliver(h, p, client, 1);
+        Assert.Equal<(uint, uint)?>((10u, 100u), Held(client, ext.Id, 70));
+        // A full ring dropped the records that held 70's destroy and its create. The client's own receive track saw both
+        // (generation 55; the old value went with the destroy). The server's core saw neither, and native's map still says 10.
+        client.OnTrack(ReplNetNative.TrackDestroyed, 70, 0);
+        client.OnTrack(ReplNetNative.TrackCreated, 70, 55);
+        Assert.Null(Held(client, ext.Id, 70));
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Deliver(h, p, client, 2);
+        Assert.Equal<(uint, uint)?>((55u, 100u), Held(client, ext.Id, 70));  // back, under the generation the client has
+        // and what changes later goes on arriving
+        charges = 150;
+        core.Step(3, 3);
+        Deliver(h, p, client, 3);
+        Assert.Equal<(uint, uint)?>((55u, 150u), Held(client, ext.Id, 70));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_value_that_changes_after_a_gap_carries_createTick_0_so_a_client_with_a_newer_generation_keeps_it(bool settled)
+    {
+        var charges = 100u;
+        var ext = Register(e => new Water { Charges = charges, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(70);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 10)];
+        var core = new SidecarServerCore(h, settled);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        var client = ClientOf(h, p, tracking: true);
+        client.OnTrack(ReplNetNative.TrackCreated, 70, 10);
+        Deliver(h, p, client, 1);
+        client.OnTrack(ReplNetNative.TrackDestroyed, 70, 0);  // the destroy and create the full ring hid from the server
+        client.OnTrack(ReplNetNative.TrackCreated, 70, 55);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        charges = 150;  // the value moves in the same step: it must reach the client whatever the map says
+        core.Step(2, 2);
+        var sent = Updates(h, p, _ => 8);
+        Deliver(h, p, client, 2);
+        Assert.Equal<(uint, uint)?>((55u, 150u), Held(client, ext.Id, 70));  // with the old tick it is dropped as stale
+        Assert.Equal(0u, Assert.Single(sent).CreateTick);
+    }
+
+    [Fact]
+    public void After_a_gap_a_create_event_names_the_generation_again_and_a_destroy_clears_under_it()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([70, 71]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 10), (71, 11)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.All(core.PeerStates[p].Tracked.Values, ct => Assert.Equal(0u, ct));  // unknown after the gap
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 70, 30), Ev(p, ReplNetNative.TrackCreated, 70, 31)]);
+        core.Step(3, 3);
+        var again = Assert.Single(Updates(h, p, _ => 8));  // a real create: the value goes under its tick
+        Assert.Equal((70u, 31u), (again.Entity, again.CreateTick));
+        Assert.Equal((31u, 0u), (core.PeerStates[p].Tracked[70], core.PeerStates[p].Tracked[71]));
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 70, 40), Ev(p, ReplNetNative.TrackDestroyed, 71, 40)]);
+        core.Step(4, 4);
+        Assert.Equal([new SidecarWire.Key(70, 31, ext.Id), new SidecarWire.Key(71, 0, ext.Id)],
+            Clears(h, p).OrderBy(k => k.Entity).ToList());
+    }
+
+    [Fact]
+    public void A_gap_costs_one_resend_of_each_tracked_value_to_that_peer_and_nothing_to_the_others()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        const int n = 300;
+        var ids = Enumerable.Range(1000, n).Select(i => (uint)i).ToArray();
+        h.WithFuel.UnionWith(ids);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        h.Maps[a] = h.Maps[b] = ids.Select(i => (i, 100 + i % 7)).ToArray();
+        var core = new SidecarServerCore(h);
+        core.Seen(a, 3, 0);
+        core.Seen(b, 4, 0);
+        core.Step(1, 1);
+        Assert.Equal((n, n), (Updates(h, a, _ => 8).Count, Updates(h, b, _ => 8).Count));  // the join: one item each
+        var joinBytes = h.Of(a, SidecarWire.Update).Sum(s => s.Body.Length);
+        Assert.Equal(SidecarWire.Header + n * SidecarWire.UpdateItemBytes(8), joinBytes);
+        for (var gap = 1; gap <= 2; gap++)  // every gap costs the same again
+        {
+            h.Sent.Clear();
+            core.OnEvents([Ev(a, ReplNetNative.TrackGap, 0, 0)]);
+            core.Step(1 + gap, (uint)(1 + gap));
+            var resent = Updates(h, a, _ => 8);
+            Assert.Equal(n, resent.Count);  // each tracked value (of each extension the peer has) once, no CLEAR
+            Assert.All(resent, v => Assert.Equal(0u, v.CreateTick));
+            Assert.Single(h.Of(a, SidecarWire.Update));  // in one message of the same size as the join's
+            Assert.Equal(joinBytes, h.Of(a, SidecarWire.Update).Sum(s => s.Body.Length));
+            Assert.Empty(Clears(h, a));
+            Assert.Empty(h.Sent.Where(s => s.Peer == b));  // the other peer is not touched
+            h.Sent.Clear();
+            core.Step(1.5 + gap, (uint)(1 + gap));
+            Assert.Empty(h.Sent);  // and once only
+        }
     }
 
     private static bool Stale(Host h) => h.Lines.Any(l => l.Contains("stale component test", StringComparison.Ordinal));
@@ -603,7 +753,7 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
-    public void Gaps_in_a_row_send_again_only_what_changed_generation()
+    public void Gaps_in_a_row_wait_for_a_readable_map_then_send_everything_again_once_per_gap()
     {
         var charges = new Dictionary<uint, uint> { [1] = 100, [2] = 200, [3] = 300 };
         var ext = Register(e => new Water { Charges = charges[e], Max = 1 });
@@ -617,26 +767,32 @@ public sealed class SidecarTests : IDisposable
         core.Step(1, 1);
         Assert.Equal(3, Updates(h, p, _ => 8).Count);
         h.Sent.Clear();
-        // two gaps and an unreadable map: nothing is read, nothing is sent, the reseed waits
+        // two gaps and an unreadable map: nothing is read, nothing is sent, the reseed waits (and still follows a gap)
         h.Maps.Remove(p);
         core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0), Ev(p, ReplNetNative.TrackGap, 0, 0)]);
         core.Step(2, 2);
         Assert.Empty(h.Sent);
         Assert.True(core.PeerStates[p].Reseed);
-        // readable again after one more gap: 1 came back under a new generation with other bytes, 2 is the same, the
-        // tracking no longer names 3's generation (createTick 0: the one we had stays, nothing goes again)
+        // readable again: 1 came back under a new generation with other bytes, 2 is the same, the tracking no longer names
+        // 3's generation. Nothing is trusted: all three go, under createTick 0, with the bytes they have now.
         charges[1] = 150;
         h.Maps[p] = [(1, 15), (2, 20), (3, 0)];
-        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
         core.Step(3, 3);
-        var again = Assert.Single(Updates(h, p, _ => 8));
-        Assert.Equal((1u, 15u, 150u), (again.Entity, again.CreateTick, Units(again)));
+        var again = Updates(h, p, _ => 8).OrderBy(v => v.Entity).ToList();
+        Assert.Equal([(1u, 0u, 150u), (2u, 0u, 200u), (3u, 0u, 300u)], again.Select(v => (v.Entity, v.CreateTick, Units(v))).ToList());
         Assert.Empty(Clears(h, p));
-        Assert.Equal((15u, 20u, 30u), (core.PeerStates[p].Tracked[1], core.PeerStates[p].Tracked[2], core.PeerStates[p].Tracked[3]));
-        // another gap over the same map: nothing new
+        Assert.False(core.PeerStates[p].Reseed);
+        Assert.All(core.PeerStates[p].Tracked.Values, ct => Assert.Equal(0u, ct));
+        // no gap, no resend
         h.Sent.Clear();
-        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
         core.Step(4, 4);
+        Assert.Empty(h.Sent);
+        // another gap over the same map: the same cost again
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(5, 5);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        core.Step(6, 6);
         Assert.Empty(h.Sent);
     }
 
@@ -930,6 +1086,34 @@ public sealed class SidecarTests : IDisposable
         core.Publish();
         Assert.True(ext.TryGet(new EntityId(900), out var v) && v.Charges == 3);
         Assert.Equal(0, core.PendingCount);
+    }
+
+    [Fact]
+    public void A_createTick_0_value_after_a_gap_replaces_the_stored_one_on_either_client()
+    {
+        // what the server sends a peer after a GAP (generations unknown): the client applies it to the generation it has
+        var (ext, tracked, _) = ClientWith(tracking: true);
+        tracked.OnTrack(ReplNetNative.TrackCreated, 500, 55);
+        tracked.OnUpdate([V(500, 55, 1)], 0);
+        tracked.OnUpdate([V(500, 0, 2)], 0);  // not stale: stored, not dropped
+        tracked.Publish();
+        Assert.True(ext.TryGet(new EntityId(500), out var v) && v.Charges == 2);
+        Assert.Equal((55u, 0), (tracked.Get(77, 500)!.Value.Ct, tracked.PendingCount));
+        // one that meets its create later: it waits, then the create applies it
+        tracked.OnUpdate([V(501, 0, 3)], 0);
+        Assert.Equal(1, tracked.PendingCount);
+        tracked.OnTrack(ReplNetNative.TrackCreated, 501, 60);
+        tracked.Publish();
+        Assert.True(ext.TryGet(new EntityId(501), out v) && v.Charges == 3);
+        Assert.Equal((60u, 0), (tracked.Get(77, 501)!.Value.Ct, tracked.PendingCount));
+        // without the receive track a createTick 0 value is no older than the one held: it replaces it, the held tick stays
+        var plain = new SidecarClientCore { Tracking = false };
+        plain.OnDefs([new SidecarWire.Def(77, ext.Name, 1, 8, ext.LayoutHash)]);
+        plain.OnUpdate([V(502, 10, 1)], 0);
+        plain.OnUpdate([V(502, 0, 2)], 0);
+        Assert.Equal((10u, 2u), (plain.Get(77, 502)!.Value.Ct, MemoryMarshal.Read<Water>(plain.Get(77, 502)!.Value.Value).Charges));
+        plain.OnUpdate([V(502, 12, 3)], 0);  // and a real newer generation still wins after it
+        Assert.Equal((12u, 3u), (plain.Get(77, 502)!.Value.Ct, MemoryMarshal.Read<Water>(plain.Get(77, 502)!.Value.Value).Charges));
     }
 
     [Fact]

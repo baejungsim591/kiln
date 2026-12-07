@@ -281,8 +281,10 @@ public sealed class SettledSidecarTests : IDisposable
         Register();
         Differential(r =>
         {
-            r.Remote(A, [(1u, 0u), (2u, 2u)]);
-            r.Remote(B, [(1u, 0u), (2u, 2u)]);
+            // createTick 0 for both: a gap sets a peer's ticks to 0, and its pairs share another peer's certificate only with
+            // the same tracked ticks (so the gap below leaves B sharing A's)
+            r.Remote(A, [(1u, 0u), (2u, 0u)]);
+            r.Remote(B, [(1u, 0u), (2u, 0u)]);
             r.Settle();
             void Invalidated()
             {
@@ -326,7 +328,7 @@ public sealed class SettledSidecarTests : IDisposable
     }
 
     [Fact]
-    public void A_gap_that_hides_a_destroy_and_recreate_sends_the_new_generation_in_both_loops()
+    public void A_gap_sends_every_value_of_that_peer_again_under_createTick_0_in_both_loops()
     {
         Register();
         Differential(r =>
@@ -338,16 +340,20 @@ public sealed class SettledSidecarTests : IDisposable
             var a = r.Core.PeerStates[A];
             var b = r.Core.PeerStates[B];
             var (framesA, framesB) = (a.FramesSent, b.FramesSent);
+            var mark = r.Trace.Count;
             r.Host.Maps[A] = [(1u, 10u), (2u, 25u)];  // 2 was destroyed and created again inside A's gap; the provider's bytes are the same
             r.Core.OnEvents([Ev(A, ReplNetNative.TrackGap, 0, 0)]);
             r.Tick();
-            Assert.Equal(framesA + 1, a.FramesSent);  // one UPDATE: entity 2 under its new generation
+            Assert.Equal(framesA + 1, a.FramesSent);  // one UPDATE message: both values, no generation trusted
             Assert.Equal(framesB, b.FramesSent);
-            Assert.Equal(25u, a.Tracked[2]);
-            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{A}:2:25:", StringComparison.Ordinal));
+            Assert.Equal((0u, 0u), (a.Tracked[1], a.Tracked[2]));
+            Assert.Equal((10u, 20u), (b.Tracked[1], b.Tracked[2]));
+            var changed = r.Trace.Skip(mark).Where(t => t.StartsWith("changed:", StringComparison.Ordinal)).ToList();
+            Assert.Equal([$"changed:0:{A}:1:0:", $"changed:0:{A}:2:0:"], changed.Select(t => string.Join(':', t.Split(':').Take(5)) + ":").ToList());
             r.Settle();
             Assert.Equal(framesA + 1, a.FramesSent);  // and once only
             Assert.Equal(framesB, b.FramesSent);
+            Assert.Equal(0L, r.Core.LastSettledSkippedPairs);  // A's ticks are 0 now, B's are not: they no longer share a certificate
         });
     }
 
@@ -364,15 +370,19 @@ public sealed class SettledSidecarTests : IDisposable
             var a = r.Core.PeerStates[A];
             var b = r.Core.PeerStates[B];
             var (framesA, framesB) = (a.FramesSent, b.FramesSent);
+            var mark = r.Trace.Count;
             // A: 2 destroyed and created again in one batch. B: 2's destroy came, its create was in the records a gap dropped
             // (the map has it under createTick 0). The CLEARs have not gone out; the provider's bytes are the same.
             r.Host.Maps[B] = [(1u, 10u), (2u, 0u)];
             r.Core.OnEvents([Ev(A, ReplNetNative.TrackDestroyed, 2, 30), Ev(A, ReplNetNative.TrackCreated, 2, 31),
                 Ev(B, ReplNetNative.TrackDestroyed, 2, 30), Ev(B, ReplNetNative.TrackGap, 0, 0)]);
             r.Tick();
-            Assert.Equal((framesA + 1, framesB + 1), (a.FramesSent, b.FramesSent));  // one UPDATE each, no CLEAR
-            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{A}:2:31:", StringComparison.Ordinal));
-            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{B}:2:0:", StringComparison.Ordinal));
+            Assert.Equal((framesA + 1, framesB + 1), (a.FramesSent, b.FramesSent));  // one UPDATE message each, no CLEAR
+            var changed = r.Trace.Skip(mark).Where(t => t.StartsWith("changed:", StringComparison.Ordinal))
+                .Select(t => string.Join(':', t.Split(':').Take(5)) + ":").ToList();
+            // A: only 2 went again, under its new tick. B's gap: all of its values, under 0.
+            string[] expected = [$"changed:0:{A}:2:31:", $"changed:0:{B}:1:0:", $"changed:0:{B}:2:0:"];
+            Assert.Equal(expected.OrderBy(t => t, StringComparer.Ordinal).ToList(), changed.OrderBy(t => t, StringComparer.Ordinal).ToList());
             r.Settle();
             Assert.Equal((framesA + 1, framesB + 1), (a.FramesSent, b.FramesSent));  // and once only
         });
