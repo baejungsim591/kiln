@@ -391,14 +391,20 @@ internal static class PreviewCasterReader
         var equipped = Items.Equipped(actor, EquipmentSlot.Spell);
         var spellEquipped = !equipped.IsNone && equipped.Item == spell;
         var off = new List<PreviewRunning>();
-        if (heldChanges || !spellEquipped)
-        {
-            if (Slots(actor) is not { } slots) return (null, "the caster's Equipment (equipmentImpacts) is not readable on this build");
-            if (heldChanges && slots.Count > 0 && !held.IsNone)
-                off.AddRange(Running(slots[0], Content.Items.Get(held.Item)?.DisplayName ?? held.Item.ToString(), PreviewEffectKind.Staff));
-            if (!spellEquipped && !equipped.IsNone && slots.FirstOrDefault(s => s.Item == equipped.Item) is { } spellSlot)
-                off.AddRange(Running(spellSlot, Content.Items.Get(equipped.Item)?.DisplayName ?? equipped.Item.ToString(), PreviewEffectKind.Spell));
-        }
+        var worn = new List<PreviewRunning>();
+        // equipment slot 0 is the held item's; the others are the worn gear's and the equipped spell's, whose running effects
+        // stay (a proc or a held-weapon check among them is named)
+        if (Slots(actor) is not { } slots) return (null, "the caster's Equipment (equipmentImpacts) is not readable on this build");
+        var spellAt = -1;
+        for (var i = 1; i < slots.Count && !equipped.IsNone && spellAt < 0; i++)
+            if (slots[i].Item == equipped.Item) spellAt = i;
+        if (heldChanges && slots.Count > 0 && !held.IsNone)
+            off.AddRange(Running(slots[0], Content.Items.Get(held.Item)?.DisplayName ?? held.Item.ToString(), PreviewEffectKind.Staff));
+        if (!spellEquipped && spellAt > 0)
+            off.AddRange(Running(slots[spellAt], Content.Items.Get(equipped.Item)?.DisplayName ?? equipped.Item.ToString(), PreviewEffectKind.Spell));
+        for (var i = 1; i < slots.Count; i++)
+            if (i != spellAt && !slots[i].Item.IsNone)
+                worn.AddRange(Running(slots[i], Content.Items.Get(slots[i].Item)?.DisplayName ?? slots[i].Item.ToString(), PreviewEffectKind.CasterAttributes));
         var standing = new List<PreviewEffectData>();
         try
         {
@@ -418,6 +424,6 @@ internal static class PreviewCasterReader
         {
             return (null, "the caster's effects are not readable");
         }
-        return (new PreviewCaster((component, id) => Abilities.Attributes.Get(actor, component, id), off, standing, heldChanges, spellEquipped), null);
+        return (new PreviewCaster((component, id) => Abilities.Attributes.Get(actor, component, id), off, standing, heldChanges, spellEquipped) { Worn = worn }, null);
     }
 }

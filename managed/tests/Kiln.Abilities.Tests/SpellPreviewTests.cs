@@ -522,6 +522,27 @@ public sealed class SpellPreviewTests
     }
 
     [Fact]
+    public void AStayingEffectThatChecksTheHeldWeaponIsAGapWhenTheWeaponChanges()
+    {
+        // a talent that adds to the critical chance behind a held-weapon check: what it does with the previewed staff is not
+        // known, so the numbers that read the caster's attributes are gaps naming it
+        var d = Game();
+        var g = new Guid("55555555-0000-0000-0000-000000000001");
+        V[] vars = [.. AttrPerkVars, new(0, BoolT, 1), new(0, GuidT, 16, StaffCat.ToByteArray())];
+        uint[] head = [.. Call(HasWeaponCategory, 7, 8)[..^1], 10];  // BRF over the change
+        uint[] body = [.. Call(ImpactProgramModel.GetParent, 2), .. Call(ImpactProgramModel.ApplyChange, ApplyArgs)];
+        d.Add(g, Blob(g, vars, [.. head, (uint)(head.Length + 1 + body.Length), .. body, Halt]));
+        var talent = new PreviewEffectData("game:talent_staffcrit", "Staff Focus", DisplayNameSource.Catalog, PreviewEffectKind.Talent, g,
+            Cfg((AttrCfg, AdderGuid.ToByteArray()), (ValueCfg, F(0.1f))));
+        var b = CombatPreview.Evaluate(Input(d, StaffB, 1, Caster(Live(), true, true, RunningCritPerk(d)) with { Standing = [talent] }));
+        Assert.Null(b.CritProbability.Value);
+        Assert.Contains("Staff Focus", b.CritProbability.Why);
+        Assert.Contains(b.Effects, e => e.Id == "game:talent_staffcrit" && !e.Included);
+        // the held staff stays: the talent is in the caster's attributes as they are
+        Assert.NotNull(CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false) with { Standing = [talent] })).CritProbability.Value);
+    }
+
+    [Fact]
     public void ARunningChangeWithoutItsStorageIsAGapNotAnError()
     {
         // applyAttributeValue with its stored amount and sign unconnected: the running instance's change cannot be read back
@@ -545,6 +566,19 @@ public sealed class SpellPreviewTests
         var spawns = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)));
         Assert.Null(spawns.HitsPerCast.Value);
         Assert.Contains("other", spawns.HitsPerCast.Why);
+    }
+
+    [Fact]
+    public void AProcOfTheWornGearMakesTheExpectedDamageAGap()
+    {
+        var d = Game();
+        var g = new Guid("55555555-0000-0000-0000-000000000002");
+        d.Add(g, Blob(g, [new(0, EntityT, 4)], [.. Call(ForEachHitEvent, Args(25)), .. Call(ImpactProgramModel.ApplyDamage, Args(25)), Halt]));
+        var ring = new PreviewRunning(new PreviewEffectData("0x77", "Venom Ring", DisplayNameSource.Derived, PreviewEffectKind.CasterAttributes, g, Cfg()), [new byte[4]]);
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false) with { Worn = [ring] }));
+        Assert.Equal(297.0, r.Hit.Value);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+        Assert.Contains("Venom Ring", r.ExpectedDamagePerCycle.Why);
     }
 
     [Fact]

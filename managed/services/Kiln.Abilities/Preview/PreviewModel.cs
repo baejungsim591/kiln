@@ -56,7 +56,11 @@ internal sealed record PreviewRunning(PreviewEffectData Effect, IReadOnlyList<by
 /// <summary>The caster as gathered: a reader of attribute slots (component, id) -> raw bits, the running effects the swap takes
 /// off, the talents and buffs that stay, whether the held item changes, and whether the spell is the equipped one.</summary>
 internal sealed record PreviewCaster(Func<string, uint, int?> Read, IReadOnlyList<PreviewRunning> Off, IReadOnlyList<PreviewEffectData> Standing,
-    bool HeldChanges, bool SpellEquipped);
+    bool HeldChanges, bool SpellEquipped)
+{
+    /// <summary>The running effects of the worn gear (every equipment slot but the held item's and the equipped spell's), which stay.</summary>
+    public IReadOnlyList<PreviewRunning> Worn { get; init; } = [];
+}
 
 internal enum PreviewEffectRole { None, Attributes, Proc, ReadsHeld, Skill, Unknown }
 
@@ -64,7 +68,11 @@ internal enum PreviewEffectRole { None, Attributes, Proc, ReadsHeld, Skill, Unkn
 /// Added its sign).</summary>
 internal sealed record PreviewAttrOp(string Effect, uint Attribute, bool Revert, int Op, float Value, bool Added);
 
-internal sealed record PreviewEffectClass(PreviewEffectRole Role, IReadOnlyList<PreviewAttrOp> Ops, string Why);
+internal sealed record PreviewEffectClass(PreviewEffectRole Role, IReadOnlyList<PreviewAttrOp> Ops, string Why)
+{
+    /// <summary>The program checks the held weapon (whatever its role).</summary>
+    public bool Held { get; init; }
+}
 
 /// <summary>The damage site of a spell, the hits it lands on one target per cast and the effects its hit applies.</summary>
 internal sealed record PreviewSite(ImpactProgramModel Program, ImpactCall Call, IReadOnlyDictionary<uint, byte[]?> Configs, string Entity);
@@ -277,14 +285,15 @@ internal static class SpellAnalysis
                     break;
             }
         }
-        if (unknown is not null) return new PreviewEffectClass(PreviewEffectRole.Unknown, ops, unknown);
-        if (skill) return new PreviewEffectClass(PreviewEffectRole.Skill, ops, "it raises a skill's level, whose effects Kiln does not evaluate");
-        if (damage && hitEvents) return new PreviewEffectClass(PreviewEffectRole.Proc, ops, "it reacts to hits with damage, a buff or a spawn of its own");
-        if (damage) return new PreviewEffectClass(PreviewEffectRole.Unknown, ops, "it deals damage, applies a buff or spawns an entity outside a hit");
-        if (held) return new PreviewEffectClass(PreviewEffectRole.ReadsHeld, ops, "it checks the held weapon");
+        PreviewEffectClass R(PreviewEffectRole role, string why) => new(role, ops, why) { Held = held };
+        if (unknown is not null) return R(PreviewEffectRole.Unknown, unknown);
+        if (skill) return R(PreviewEffectRole.Skill, "it raises a skill's level, whose effects Kiln does not evaluate");
+        if (damage && hitEvents) return R(PreviewEffectRole.Proc, "it reacts to hits with damage, a buff or a spawn of its own");
+        if (damage) return R(PreviewEffectRole.Unknown, "it deals damage, applies a buff or spawns an entity outside a hit");
+        if (held) return R(PreviewEffectRole.ReadsHeld, "it checks the held weapon");
         return ops.Count > 0
-            ? new PreviewEffectClass(PreviewEffectRole.Attributes, ops, string.Join(", ", ops.Select(o => $"0x{o.Attribute:x8}")))
-            : new PreviewEffectClass(PreviewEffectRole.None, ops, "it does not change the hit or the cast times");
+            ? R(PreviewEffectRole.Attributes, string.Join(", ", ops.Select(o => $"0x{o.Attribute:x8}")))
+            : R(PreviewEffectRole.None, "it does not change the hit or the cast times");
     }
 }
 

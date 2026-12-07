@@ -147,9 +147,10 @@ internal static class SpellPreviewNumbers
                     procWhy ??= $"{e.Name}: {c.Why}";
                     Row(e, false, $"{c.Why}: the expected damage per cast is a gap");
                     break;
-                case (Mode.Standing, PreviewEffectRole.ReadsHeld) when heldChanges:
-                    allWhy ??= $"{e.Name}: {c.Why}, and the held weapon changes";
-                    Row(e, false, $"{c.Why}, and the preview changes the held weapon: the numbers that read the caster's attributes are gaps");
+                case (Mode.Standing or Mode.Running, not PreviewEffectRole.Proc) when c.Held && heldChanges:
+                    // what it does now may change with the held weapon, whatever else it does
+                    allWhy ??= $"{e.Name}: it checks the held weapon, and the held weapon changes";
+                    Row(e, false, "it checks the held weapon, and the preview changes the held weapon: the numbers that read the caster's attributes are gaps");
                     break;
                 case (Mode.Standing, _):
                     break;  // in the caster's attributes as they are now, and it stays
@@ -237,7 +238,10 @@ internal static class SpellPreviewNumbers
             else if (!spellEquipped) allWhy ??= $"the spell's perk {spell.Perks[s]} is not readable";
         }
         if (caster is not null)
+        {
             foreach (var e in caster.Standing) Use(e, null, Mode.Standing);
+            foreach (var r in caster.Worn) Use(r.Effect, r.Vars, Mode.Standing);
+        }
 
         var attrWhy = caster is null ? x.CasterWhy : allWhy;
         var attrs = caster is null ? null : new PreviewAttrs(d.Groups, caster.Read, ops, blocked);
