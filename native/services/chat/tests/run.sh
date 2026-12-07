@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# kiln.chat and kiln-emf's client hooks layered on one function (ChatLogAdd) in the real kiln.hooks v2 registry engine,
-# under plain Wine, no game (chat_layers_test.cpp). Six processes: kiln.chat first, kiln-emf first, an EMF mod's hook in
-# front of both (added first or last), and another module's detour over the entry that calls its trampoline (foreign),
-# with and without unwind data. Exit code 0 = every check passed.
+# kiln.chat, kiln-emf's client hooks and kiln.ui's chat log layered on one function (ChatLogAdd) in the real kiln.hooks v2
+# registry engine, under plain Wine, no game (chat_layers_test.cpp). Six processes: kiln.chat first, kiln-emf first, an
+# EMF mod's hook in front of both (added first or last), and another module's detour over the entry that calls its
+# trampoline (foreign), with and without unwind data. Exit code 0 = every check passed.
 #   KILN_OUT=<build dir> native/services/chat/tests/run.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
