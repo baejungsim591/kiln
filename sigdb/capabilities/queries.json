@@ -68,7 +68,7 @@
         "Queries.GroundBelow"
       ],
       "evidence": [
-        "managed/services/Kiln.Queries/QueriesCapabilities.cs:47",
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:51",
         "managed/services/Kiln.Queries/Queries.cs:39-43",
         "native/services/queries/queries.cpp:93"
       ],
@@ -97,12 +97,51 @@
         "NpcPerception"
       ],
       "evidence": [
-        "managed/services/Kiln.Queries/QueriesCapabilities.cs:48",
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:52",
         "managed/services/Kiln.Queries/Queries.cs:58-92",
         "managed/services/Kiln.Blocks/Npc/NpcPerception.cs:61"
       ],
       "confidence": "checked",
       "note": "A voxel ray between two entities' positions read through kiln.world; read only."
+    },
+    "queries.crops": {
+      "kind": "managed-row",
+      "sides": [
+        "server"
+      ],
+      "producer": "Kiln.Queries",
+      "class": 1,
+      "inputs": {
+        "capabilities": [
+          "kiln.world",
+          "kiln.types"
+        ],
+        "features": [
+          "world.entities",
+          "world.find"
+        ],
+        "layouts": [
+          "keen::ecs::DynamicUpgrade.entityId",
+          "keen::ecs::DynamicUpgrade.spawnedLevel",
+          "keen::ecs::DespawnLink.parentEntityId",
+          "keen::ecs::OwnerRelationship.ownerEntityId"
+        ]
+      },
+      "api": [
+        "Crops.Of",
+        "Crops.IsPlanted",
+        "Crops.All",
+        "CropStageEvent"
+      ],
+      "evidence": [
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:56-62",
+        "managed/services/Kiln.Queries/CropWorld.cs:60-71",
+        "managed/services/Kiln.Queries/CropWorld.cs:103-115",
+        "managed/services/Kiln.Queries/CropReads.cs:127-151",
+        "managed/services/Kiln.Queries/CropEvents.cs:149-198"
+      ],
+      "confidence": "checked",
+      "note": "A planted crop's growth stage and root through kiln.world by component name (DynamicUpgrade on the growth root names the stage and its level; the stage links back by DespawnLink, OwnerRelationship or its record's parent; the template component Growth tells a crop's root from the flame altar's), every field found by name in kiln.types per build; read only, nothing hooked. The two stage fields are required; the two back-link fields are optional (without them the roots' own stage names, one pass per step, still tell a stage). kiln.spawn supplies template names and DisplayNames and kiln.assets the stages' order, both optional. Off on a game joined to a server (WrongSide). CropStageEvent is a managed step watch over the roots, run only while a handler subscribes."
     },
     "queries.doors": {
       "kind": "managed-row",
@@ -136,7 +175,7 @@
         "VoxelSightOptions.SeeDoors"
       ],
       "evidence": [
-        "managed/services/Kiln.Queries/QueriesCapabilities.cs:51-56",
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:55-60",
         "managed/services/Kiln.Queries/Doors.cs:125-138",
         "managed/services/Kiln.Queries/Doors.cs:161-181",
         "managed/services/Kiln.Queries/DoorSight.cs:71-184",
@@ -167,7 +206,7 @@
         "Queries.EntitiesInBox"
       ],
       "evidence": [
-        "managed/services/Kiln.Queries/QueriesCapabilities.cs:50",
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:54",
         "native/services/queries/queries.cpp:294-318",
         "native/services/queries/queries.cpp:416-419"
       ],
@@ -298,7 +337,7 @@
         "Queries.CanReach"
       ],
       "evidence": [
-        "managed/services/Kiln.Queries/QueriesCapabilities.cs:49",
+        "managed/services/Kiln.Queries/QueriesCapabilities.cs:53",
         "managed/services/Kiln.Queries/Paths.cs:51-62",
         "native/services/queries/path.cpp:58-61"
       ],

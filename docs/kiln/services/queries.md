@@ -21,6 +21,8 @@ Two things to know before anything else:
 | `Queries.GroundBelow(from, maxDown = 100, realm = 0)` | `queries.ground` | the first voxel surface below a point (a roof counts), at most `maxDown` metres down |
 | `Queries.VoxelLineOfSight(from, to, options = null)` | `queries.line_of_sight` (with `SeeDoors` also `queries.doors`) | whether voxels stand between two entities (each position plus an offset, 1.5 m up by default); with `options.SeeDoors`, also closed doors ([Doors](#doors)) |
 | `Doors.State(door)` | `queries.doors` | whether a door is open, closed or unknown, with the door's `DisplayName` ([Doors](#doors)) |
+| `Crops.Of(entity)`, `Crops.IsPlanted(entity)`, `Crops.All(near, radius)` | `queries.crops` | whether an entity is a planted crop's growth stage or the crop itself, as against a wild plant of the same template; every planted crop, nearest first ([Crops](#crops)) |
+| `CropStageEvent` | `queries.crops` | a planted crop's stage appeared: planted, grown, or made again after a load ([Crops](#crops)) |
 | `Queries.EntitiesInSphere(center, radius, exclude = default, max = 4096)` | `queries.overlap_origins` | entities whose origin is within the sphere, nearest first |
 | `Queries.EntitiesInBox(center, halfExtents, exclude = default, max = 4096)` | `queries.overlap_origins` | entities whose origin is within the axis-aligned box, nearest to its centre first |
 | `Queries.WaterAt(at)`, `WaterDepth(at, maxRise = 4)`, `WaterArea(center, halfExtent, spacing, maxRise = 0)` | `queries.water` | whether a point is under the server's water and how far the water reaches above it ([Water](#water-since-020-dev3214)) |
@@ -356,6 +358,99 @@ raises it to 0.25 m); the sphere pour (`KILN_QUERY_WATER_F_SPHERE`) added only 2
 unsimulated, so Kiln.Build does not use it. **Not checked:** `NotLoaded` (the dedicated server kept every chunk the lab
 reached active) and how soon players see the change.
 
+## Crops
+
+`Crops.Of(entity)` says whether an entity is a **planted** crop's growth stage, the **crop** itself, or neither. A wild
+plant (a `Scatter_Loot_*` cattail the world made) and the stage of a cattail a player planted can have the same template and
+the same name; what tells them apart is what the game gives the planted one when it spawns it. Server world, tick thread,
+read only; nothing is hooked and nothing is stored.
+
+```csharp
+// Perennial Crops style: the game's plants keep their template ids, and only a planted crop is treated differently.
+if (!Capabilities.Is(Crops.Capability)) return;     // a joined client, or a build without the game's growth data
+Events.On<LootEvent>(e =>
+{
+    var plant = Crops.Of(e.Host);                   // the stage a player harvests, or a wild plant of the same template
+    if (plant.Part != CropPart.Stage || !plant.IsLastStage) return;   // wild, not a plant, still growing, or not known: the game's way
+    Regrow(plant.Crop);                             // per-crop data goes on the root (Crop): it keeps its id, the stage does not
+});
+Events.On<CropStageEvent>(e =>
+{
+    if (e.Cause == CropStageCause.Appeared) Track(e.Crop, e.Level);    // also how a new session learns of its crops
+});
+```
+
+**What a planted crop is.** The game keeps one entity for the crop, the **root** (`T1_Plant_Growth_Cattails`, with
+the game's `Growth` and `Upgrade` template parts), and spawns a second one for what players see and harvest, the **stage**.
+When the crop grows, the game spawns the next stage; the root names the current one (`DynamicUpgrade.entityId`) and links
+the stage back to itself (`DespawnLink`, `OwnerRelationship`, the spawn's parent). The stage is a new entity every time and
+is **not saved**: after a load the game spawns the root's stage again, under a new id. The root is saved and keeps its id
+until the crop is gone. So:
+
+- **Key your per-crop data on the root** (`CropResult.Crop`, `CropStageEvent.Crop`), never on the stage.
+- A stage you remembered is gone after the next growth step and after every load: ask `Crops.Of` again, or take the new
+  stage from `CropStageEvent`.
+
+Kiln decides by the game's component and field names only (found in the build's type table, `kiln.types`); no offset,
+template id or number of the game's is written into Kiln. An entity is a **stage** when it links back to a root whose
+template has `Growth` and that root names it, whichever of the three links says so. If a game update drops those links,
+the roots' own stage names still tell (one pass over them, once per step), and `kiln.log` notes that once.
+
+**`Crops.Of`** returns a `CropResult`:
+
+| Member | Says |
+|---|---|
+| `Part` | `Stage` (a planted crop's current stage), `Crop` (its root), `None` (neither: a wild plant, anything else) or `Unknown` (Kiln could not tell) |
+| `Ok`, `IsPlanted` | `Ok` is false only for `Unknown`; `IsPlanted` is true for a `Stage` and a `Crop` |
+| `Reason` | for `Unknown` only: `EntityGone` (no such entity now) or `Unreadable` (its growth data is there and Kiln cannot read it as the type table says) |
+| `Crop`, `Stage` | the root and its current stage (none when the game has not spawned it yet, as just after a load); set for a `Stage` and a `Crop` |
+| `StageLevel`, `StageIndex`, `StageCount`, `IsLastStage` | the stage's level (a cattail's six stages are levels 1 to 6) and its place among the crop's stages, from the root's template: `StageIndex` is -1 and `StageCount` 0 when Kiln cannot read that, and `IsLastStage` is then false |
+| `CropTemplate`, `CropTemplateName`, `StageTemplate`, `StageTemplateName` | the templates of the root and the stage, when known |
+| `DisplayName`, `DisplayNameSource` | what players see (the stage's for a `Stage`, the root's otherwise), never null or empty |
+
+**Unknown is not wild.** `Crops.IsPlanted(entity)` returns `true`, `false` or `null`: `null` is `Unknown`. A mod must not
+treat a plant Kiln could not read as a wild one; leave it alone (or ask again next step). The flame altar's level models use the
+same game program as the crops and link back to their root too, but that root has no `Growth`, so they are `None`.
+
+**`Crops.All(near, radius)`** lists every planted crop (`Part` `Crop`, with its current stage). With a point, nearest
+first and `radius` (0: no limit) in metres, leaving out a crop with no position; without one, by entity id. It shares the one
+pass over the crops that every `Crops.Of` of the step shares, so asking again in the same step costs nothing.
+
+**`CropStageEvent`** is posted when a planted crop's stage appears, in the step after the game spawned it, on the tick thread:
+`Crop`, `Stage`, `Level`, `StageIndex`, `StageCount`, `IsLastStage`, `DisplayName`, `Info` (the `CropResult`) and `Cause`.
+
+| `Cause` | Means |
+|---|---|
+| `Appeared` | the first stage Kiln saw of this crop: it was just planted, the game spawned it again after a load, or it was already growing when the first handler subscribed (every live crop is reported once then) |
+| `Grew` | the stage's level is higher than the one before |
+| `Respawned` | the same level or a lower one, with a new entity: the area was loaded again, or a mod or a command set the crop back |
+
+The event is not cancelable. Several changes of one crop within one step raise one event, for the stage that is there when
+Kiln looks. An entity filter (`EventFilter.ForEntity`) matches the crop or the stage. It is **demand-driven**: while no
+handler subscribes, no step reads anything and nothing is kept; the first subscription starts the watch (and reports the
+live crops), the last handler to leave stops it. Subscribing while `queries.crops` is off throws `KilnUnavailableException`.
+
+**Server world only.** The growth data lives in the server world: a dedicated server, or the world of a game that hosts.
+A game joined to a server has none of its own, so `queries.crops` is off there (`WrongSide`), `Crops.Of`, `IsPlanted` and
+`All` throw `KilnUnavailableException` naming it, and a mod guards with `Capabilities.Is(Crops.Capability)`. The row is also
+off when the build's type table does not have the four fields named in the table below (`SymbolMissing`), or kiln.world is
+older than 0.2.0-dev.32.9 (it reads no template values).
+
+| Needs | From |
+|---|---|
+| `DynamicUpgrade.entityId`, `DynamicUpgrade.spawnedLevel` | `kiln.types`; both required |
+| `DespawnLink.parentEntityId`, `OwnerRelationship.ownerEntityId` | `kiln.types`; each optional: without one, the other links and the roots' own names still decide |
+| the template component `Growth` | `kiln.world`'s template reads: tells a crop's root from the flame altar's |
+| template names, `DisplayName`s; the order of the stages | `kiln.spawn`; `kiln.assets` (optional: without them the names are made from the ids and `StageIndex` is -1) |
+
+`Harvesting.TargetOf(...).Planted` uses the same answer. Given the crop it resolves to the crop's stage and is `true`; given the
+stage itself it is `true` for a planted crop's stage (it was `false` before, whatever the stage was) and `false` for a wild node,
+and also when `queries.crops` is off and Kiln cannot tell.
+
+**In unit tests** the test kit has no growing plants and reads no template values: the row is off, and a mod guards as above.
+Make a `CropResult` (`new CropResult(entity, CropPart.Stage, null) { Crop = root, Stage = stage, StageLevel = 3 }`) and a
+`CropStageEvent` (`new CropStageEvent(result, CropStageCause.Grew)`) to call your handler.
+
 ## What the hit does not say
 
 No surface normal, no cell coordinate, no entity. The position lies a hair before the voxel's face
@@ -370,6 +465,7 @@ No surface normal, no cell coordinate, no entity. The position lies a hair befor
 | `queries.ground`, `queries.line_of_sight` | built on the ray; off with it |
 | `queries.overlap_origins` | entity origins, from `kiln.world` |
 | `queries.doors` | `Doors.State` and `SeeDoors` (since 0.2.0-dev.32.12): needs `kiln.world`, `world.entities`, `world.find`, and `ServerToggleState.state` in `kiln.types`; not the ray |
+| `queries.crops` | `Crops` and `CropStageEvent`: needs `kiln.world` (with template reads), `world.entities`, `world.find`, and `DynamicUpgrade.entityId` and `spawnedLevel` in `kiln.types`; off on a game joined to a server; not the ray |
 | `queries.water` | the water questions (since 0.2.0-dev.32.14): the game's in-water test and the server's update resolved on this build (a sigdb feature); off for the process if a read faults |
 | `queries.water_write` | the water writes (since 0.2.0-dev.32.17): the game's Add, Remove, ClearBox, area test and the server's update resolved on this build (a sigdb feature); off for the process after a fault or an answer Kiln does not know |
 

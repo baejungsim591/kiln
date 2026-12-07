@@ -410,7 +410,7 @@ if (t.Ok && t.Planted) Log.Info($"{t.DisplayName} is ready to hit ({t.Resource})
 | `Unavailable` | Capability `abilities.harvest` is off or pending; `Reason` says why. Returned on the tick thread rather than throwing for that state |
 | `NotAPlayer` | The entity to credit is not a player in the game |
 
-`HarvestResult` also gives `Target` (the entity hit), `Planted` (the target is a planted crop's stage), `Resource`
+`HarvestResult` also gives `Target` (the entity hit), `Planted` (the target is a planted crop's stage: the crop given, or the stage given itself when [`Crops`](queries.md#crops) says it is one; false when `queries.crops` is off and Kiln cannot tell), `Resource`
 (`Wood` or `Stone`: the game's kind; `Other` for a kind a game update adds), `Template`, `TemplateName` and the
 never-null `DisplayName` / `DisplayNameSource`.
 
