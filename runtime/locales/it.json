@@ -423,6 +423,10 @@
       "by_version": "Di {author}   ·   Versione {version}",
       "by": "Di {author}",
       "version": "Versione {version}",
+      "whatsnew": "Novità",
+      "whatsnew_all": "Mostra tutte le versioni ({count})",
+      "whatsnew_less": "Mostra solo la più recente",
+      "whatsnew_after": "Mostra dopo gli aggiornamenti",
       "installation": "Installazione",
       "runs_on": "Gira su",
       "load_order": "Ordine di caricamento",
@@ -1381,6 +1385,21 @@
       "other": "{names} e altre {count}"
     },
     "where": "Vedi Mod nel menu di Kiln o la pagina Gioca del launcher."
+  },
+  "changelog": {
+    "title": "Novità",
+    "count": {
+      "one": "{count} mod aggiornata",
+      "other": "{count} mod aggiornate"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "one": "e {count} versione precedente: vedi questa mod nella pagina Mod",
+      "other": "e {count} versioni precedenti: vedi questa mod nella pagina Mod"
+    },
+    "mute": "Non mostrare più le novità di questa mod",
+    "close": "Ho capito",
+    "where": "Disattiva Novità per tutte le mod nelle impostazioni di Kiln, nella pagina Mod."
   },
   "refusal": {
     "server": "Il server ha rifiutato questo gioco.",

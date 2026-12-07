@@ -91,6 +91,10 @@ internal sealed record CatalogMod
     /// icon, or its engine's default emblem. Read with the rest of the row, off the render thread; null only in a row made
     /// by hand (tests, the preview), which the pages draw with <see cref="ModIcons.Default"/>.</summary>
     public ModIcon? Icon { get; init; }
+
+    /// <summary>Kiln mods: the notes its manifest carries per version, newest first (<see cref="ModInfo.Changelog"/>); empty for the
+    /// rest. The detail's WHAT'S NEW section lists them.</summary>
+    public IReadOnlyList<ModChangelogEntry> Changelog { get; init; } = [];
 }
 
 /// <summary>One engine (a group of mods).</summary>
@@ -131,7 +135,11 @@ internal sealed record CatalogSnapshot
 
 /// <summary>A Kiln mod as <see cref="Mods.All"/> reports it (the seam tests and the preview fill).</summary>
 internal sealed record KilnModInput(string Id, string Name, string Version, string Directory, ModSide Side, ModState State,
-    string? Error, IReadOnlyList<ModDependency> Dependencies, int LoadIndex);
+    string? Error, IReadOnlyList<ModDependency> Dependencies, int LoadIndex)
+{
+    /// <summary>The mod's notes per version (<see cref="ModInfo.Changelog"/>), newest first; empty when it has none.</summary>
+    public IReadOnlyList<ModChangelogEntry> Changelog { get; init; } = [];
+}
 
 /// <summary>Where <see cref="ModCatalog.Read"/> looks.</summary>
 internal sealed record CatalogSources
@@ -791,7 +799,7 @@ internal static class ModCatalog
             {
                 Engine = "kiln", Id = m.Id, Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name, Version = m.Version, State = state,
                 Word = m.State.ToString().ToLowerInvariant(), Reason = reason, Help = help, Folder = m.Directory, Side = side,
-                Source = "kiln", LoadIndex = m.LoadIndex, Dependencies = m.Dependencies,
+                Source = "kiln", LoadIndex = m.LoadIndex, Dependencies = m.Dependencies, Changelog = m.Changelog,
             });
         }
         var known = new HashSet<string>(mods.Select(m => m.Id), StringComparer.OrdinalIgnoreCase);
@@ -2117,7 +2125,7 @@ internal static class ModCatalog
             ProcessStartUtc = _processStart,
             Side = Mods.Side == ModSide.Client ? "client" : "server",
             KilnMods = () => Kiln.Mods.All.Select(m => new KilnModInput(m.Id, m.Name, m.Version, m.Directory, m.Side, m.State, m.Error,
-                m.Dependencies, m.LoadIndex)).ToArray(),
+                m.Dependencies, m.LoadIndex) { Changelog = m.Info?.Changelog ?? [] }).ToArray(),
         };
     }
 

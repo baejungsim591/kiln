@@ -190,6 +190,14 @@
       "hidden": "{mod}   ·   現在ゲームのメニューにはありません"
     }
   },
+  "modspage": {
+    "detail": {
+      "whatsnew": "新着情報",
+      "whatsnew_all": "すべてのバージョンを表示 ({count})",
+      "whatsnew_less": "最新のみ表示",
+      "whatsnew_after": "更新後に表示"
+    }
+  },
   "catalog": {
     "chip": {
       "loaded": "読み込み済み",
@@ -760,6 +768,19 @@
       "other": "{names}、ほか {count} 個"
     },
     "where": "Kiln メニューの「モッド」か、ランチャーの「プレイ」ページを確認してください。"
+  },
+  "changelog": {
+    "title": "新着情報",
+    "count": {
+      "other": "{count} 個のモッドが更新されました"
+    },
+    "from_to": "{from} → {to}",
+    "more_older": {
+      "other": "ほか {count} 件の古いバージョン：「モッド」ページでこのモッドを確認してください"
+    },
+    "mute": "このモッドの更新情報を今後表示しない",
+    "close": "了解",
+    "where": "すべてのモッドの新着情報をオフにするには、「モッド」ページの Kiln 設定を開いてください。"
   },
   "refusal": {
     "server": "サーバーがこのゲームを拒否しました。",

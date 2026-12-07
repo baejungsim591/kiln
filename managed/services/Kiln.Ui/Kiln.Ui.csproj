@@ -42,6 +42,11 @@
     <EmbeddedResource Include="../../../launcher/src-tauri/icons/128x128.png" LogicalName="Kiln.shell.kiln-mark.png" Link="shell/kiln-mark.png" />
   </ItemGroup>
   <ItemGroup>
+    <!-- semantic versions, the one reader every manifest parser uses (Kiln.Host and the Kiln.Sdk's build tasks compile it too): the
+         "What's new" window compares a mod's version with the one the player last saw (ModChangelog.cs) -->
+    <Compile Include="../../Kiln.Host/SemVer.cs" Link="Shared/SemVer.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../Kiln.Api/Kiln.Api.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Network/Kiln.Network.csproj" Private="false" />
     <ProjectReference Include="../Kiln.Chat/Kiln.Chat.csproj" Private="false" />
