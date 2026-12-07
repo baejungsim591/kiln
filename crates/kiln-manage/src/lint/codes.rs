@@ -128,6 +128,9 @@ rules! {
     // KL7xx: mods together
     DATA_CONFLICT = "KL701", "data-conflict", Warning, "two mods' data packs give one field of one game entry different values (the later mod wins)";
 
+    // KL8xx: the project's build setup
+    NUGET_SOURCE_MAPPING = "KL801", "nuget-source-mapping", Warning, "a Kiln.Sdk project whose nuget.config lets Kiln's packages come from nuget.org: none, no <clear />, or Kiln.* not mapped to a local folder only";
+
     // KL9xx: the linter itself
     NO_CATALOG = "KL901", "no-catalog", Info, "no game-data catalog: references to the game are not checked";
     CATALOG_BAD = "KL902", "catalog-unreadable", Warning, "the game-data catalog cannot be read";

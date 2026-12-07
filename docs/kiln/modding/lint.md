@@ -53,7 +53,8 @@ fail a run.
 - Outside a mod: `kiln-modpack.json` and `*.kschem` are linted on their own.
 - A Kiln.Sdk project (`<Project Sdk="Kiln.Sdk/...">`) generates its manifest at build time, so kiln lint reads the newest
   `obj/**/kiln.mod.json` and reports its findings on the `.csproj`. Fix those with the project's properties
-  ([mdk.md](mdk.md)). Not built yet: [KL904](#kl904-manifest-not-built).
+  ([mdk.md](mdk.md)). Not built yet: [KL904](#kl904-manifest-not-built). It also looks at the project's `nuget.config`
+  ([KL801](#kl801-nuget-source-mapping)).
 
 ## Output
 
@@ -1064,6 +1065,24 @@ content/loot.json:3:5: warning KL701: items Material_T1_Twigs.maxStackSize: big-
 ```
 Fix: if the later value is what you want, nothing (a pack layer loads last on purpose); otherwise leave the field to
 one mod. `kilnctl pack check` lists every such field of a pack (Crucible shows them under "Checks").
+
+## KL8xx: the project's build setup
+
+### KL801 nuget-source-mapping
+Warning. A Kiln.Sdk project (`<Project Sdk="Kiln.Sdk/...">`) restores `Kiln.Sdk` and `Kiln.Api` (and `Kiln.TestKit` in a test
+project) from NuGet. Those packages are not on nuget.org: they come with the Kiln MDK, from a folder. If the project's
+nearest `nuget.config` (the one next to the project, else the nearest one in a folder above it) does not keep them there,
+NuGet also asks nuget.org, and anyone can publish a package under a Kiln name. `Kiln.Sdk` is an MSBuild SDK: its code runs
+when you build. KL801 says so when that file is missing, has no `<clear />` in `<packageSources>`, or does not send `Kiln.*`
+to a folder source only (a package source mapping, [mdk.md](mdk.md#package-sources)). Projects made from the templates since
+0.2.0-dev.32.28 have the right file; older projects need it added. `kiln build` prints the same warning (and never stops
+for it); the build itself runs as before.
+```text
+MyMod.csproj:1:1: warning KL801: no nuget.config next to this project or in a folder above it, so NuGet may restore Kiln.Sdk, Kiln.Api or Kiln.TestKit from nuget.org instead of your MDK folder (Kiln's packages are not on nuget.org, and anyone can publish one under that name). Add a nuget.config with `<clear />` in `<packageSources>`, your MDK folder as a source, and a `<packageSourceMapping>` that sends `Kiln.*` to that folder only: https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/mdk.md#package-sources
+```
+Fix: put the file from [mdk.md](mdk.md#package-sources) next to the project (or in a folder above it) and set `kiln-local`
+to your MDK folder. A project with no source that is not a folder (only local folders after `<clear />`) needs no mapping
+and gets no warning. Turn it off with `--off KL801`.
 
 ## KL9xx: the linter itself
 

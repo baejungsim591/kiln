@@ -18,6 +18,7 @@ pub mod docs;
 pub mod json;
 mod regex;
 mod programs;
+pub mod nuget;
 mod package_paths;
 mod registry;
 mod rules;
@@ -680,6 +681,12 @@ impl<'o> Linter<'o> {
         let mut want: Vec<(PathBuf, String)> = vec![];
         if root.join("kiln.mod.json").is_file() {
             want.push((root.join("kiln.mod.json"), "manifest".into()));
+        }
+        if let Some(proj) = sdk_project(root)
+            && let Some(f) = nuget::check(root)
+        {
+            // KL801: the project's NuGet sources could give Kiln.Sdk / Kiln.Api from nuget.org (kiln#205)
+            self.diag(Diagnostic::new(&display(&proj), codes::NUGET_SOURCE_MAPPING, Span::default(), &f.message()));
         }
         if !root.join("kiln.mod.json").is_file()
             && let Some(proj) = sdk_project(root)
