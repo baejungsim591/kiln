@@ -1043,6 +1043,8 @@
   },
   "keyspage": {
     "title": "Funkcje przycisków",
+    "search": "Szukaj według nazwy modu",
+    "no_match": "Żaden mod nie pasuje do wyszukiwania.",
     "caption": "Przypisania akcji",
     "kiln": "Kiln",
     "menu": "Otwórz menu Kiln",

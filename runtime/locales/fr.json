@@ -631,6 +631,10 @@
       "chat_log_mouse": "La touche du journal du chat ne peut pas être sur la souris ({key}) : il s'ouvre avec une touche ou un bouton de manette"
     }
   },
+  "keyspage": {
+    "search": "Rechercher par nom de mod",
+    "no_match": "Aucun mod ne correspond à la recherche."
+  },
   "network": {
     "on": "Le réseau de Kiln est actif : les mods peuvent communiquer entre ce jeu et un serveur Kiln.",
     "off": "Le réseau de Kiln ne tourne pas dans cette session.",

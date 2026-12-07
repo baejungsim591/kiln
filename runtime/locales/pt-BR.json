@@ -631,6 +631,10 @@
       "chat_log_mouse": "A tecla do registro do chat não pode ficar no mouse ({key}): ele abre com uma tecla ou um botão do controle"
     }
   },
+  "keyspage": {
+    "search": "Buscar por nome do mod",
+    "no_match": "Nenhum mod corresponde à busca."
+  },
   "network": {
     "on": "A rede do Kiln está ativa: os mods podem se comunicar entre este jogo e um servidor Kiln.",
     "off": "A rede do Kiln não está rodando nesta sessão.",

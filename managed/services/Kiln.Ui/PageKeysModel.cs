@@ -84,6 +84,16 @@ internal static partial class KeysModel
         return [new KeyGroup(first.Name, first.Actions), .. rest.Select(g => new KeyGroup(g.Name, g.Actions))];
     }
 
+    /// <summary>The groups whose owner's name (the mod's name, or Kiln) contains <paramref name="term"/>, any case, each with all its
+    /// actions and in the page's order; every group, the same list, for an empty or blank term. The match is on what the
+    /// player sees over each group, not on its actions' names or ids.</summary>
+    public static IReadOnlyList<KeyGroup> Filter(IReadOnlyList<KeyGroup> groups, string? term)
+    {
+        var t = term?.Trim();
+        if (string.IsNullOrEmpty(t)) return groups;
+        return groups.Where(g => g.Name.Contains(t, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
     /// <summary>The key columns' widths in UI units (plate 03: 146 and 135, never narrower), grown to the widest key cap
     /// (<paramref name="widestKey"/>, its cap's width) and the widest controller combination in words (<paramref
     /// name="widestPad"/>) plus their cells' padding, so a long chord is not cut; together never more than half the row

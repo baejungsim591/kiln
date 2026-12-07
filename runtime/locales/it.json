@@ -1017,6 +1017,8 @@
   },
   "keyspage": {
     "title": "Assegnazioni comandi",
+    "search": "Cerca per nome della mod",
+    "no_match": "Nessuna mod corrisponde alla ricerca.",
     "caption": "Assegnazioni delle azioni",
     "kiln": "Kiln",
     "menu": "Apri il menu di Kiln",
