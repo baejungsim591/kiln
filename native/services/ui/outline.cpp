@@ -17,7 +17,9 @@
 //  - (kiln.render v5, 0.2.0-dev.32.13) the shapes of through-walls requests: in the same stage, the model instance of each
 //    entity a THROUGH_WALLS request names (sigdb feature ui.world_outline.mesh: the instance's resource, its model and
 //    its pose, as GreeneyeDS' Quick Deposit and Find read them) with kiln.types' layouts of keen::RenderModel and
-//    keen::WorldTransform; outline_core.h read_shape. Kiln.Ui decodes and draws them (UiMeshSilhouette.cs).
+//    keen::WorldTransform; outline_core.h read_shape. Kiln.Ui decodes and draws them (UiMeshSilhouette.cs). Not for an
+//    entity whose THROUGH_WALLS requests all have KILN_RENDER_OUTLINE_NO_SHAPES (v9, 0.2.0-dev.32.28: Kiln.Ui's Box
+//    silhouette draws no model): nothing of its instance is read.
 // RE: docs/re/client-render.md "Highlight groups (outlines)". The approach follows GreeneyeDS' Quick Deposit and Find
 // (MIT, CREDITS.md); Kiln adds nothing at a fixed offset: every address and offset comes from sigdb for this build.
 #include <windows.h>
@@ -253,7 +255,8 @@ bool shapes_ready() {
     return true;
 }
 
-// The stage's shape reads (the world's thread, first slice of a step): every shown through-walls target's instance.
+// The stage's shape reads (the world's thread, first slice of a step): every shown through-walls target's instance, except
+// the ones whose requests all carry KILN_RENDER_OUTLINE_NO_SHAPES (Kiln.Ui's Box silhouette needs no model).
 void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<uint8_t>& res, uint64_t step) {
     if (g_shape_phase.load() != 1) return;
     auto heads = g_heads.load();
@@ -265,7 +268,7 @@ void read_shapes(uintptr_t renderer, const kout::Plan& plan, const std::vector<u
     kout::OwnedMem mem(g_read_hooks, g_owner);
     for (size_t i = 0; i < plan.targets.size() && i < res.size(); ++i) {
         const kout::Target& t = plan.targets[i];
-        if (!t.wall || res[i] != kout::kShown) continue;
+        if (!kout::reads_shape(t, res[i])) continue;  // not a NO_SHAPES-only target (the Box skip): no read of it at all
         uint8_t* inst = nullptr;
         if (shapes.size() >= kout::kMaxShapes) break;
         bool faulted = !seh_instance(renderer, t.model, &inst);
@@ -698,7 +701,7 @@ bool outline_init() {
 KilnResult KILN_CALL outline_add(KilnOwner owner, KilnEntity entity, const KilnRenderOutline* o, KilnHandle* out) {
     if (out) *out = 0;
     if (!owner || !entity || !o || o->size < sizeof(KilnRenderOutline) || !out || !(o->rgba & 0xFF) ||
-        (o->flags & ~uint32_t{KILN_RENDER_OUTLINE_PULSE | KILN_RENDER_OUTLINE_THROUGH_WALLS}) || o->reserved)
+        (o->flags & ~kout::kKnownFlags) || o->reserved)
         return KILN_ERR_INVALID_ARGUMENT;
     if (!g_resolved || g_api->side() != KILN_SIDE_CLIENT) return KILN_ERR_UNAVAILABLE;
     start();
