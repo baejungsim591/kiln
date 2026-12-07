@@ -477,6 +477,7 @@ bool ChainHook(Slot& s, bool* refused)
         return false;
     }
     s.chained = true;
+    // kiln-game-value: not a game value: the destination cell of Greeneye's own thunk (see the top of this file)
     s.base = *reinterpret_cast<void**>(s.thunk + 16);
     return true;
 }
@@ -1020,6 +1021,7 @@ void Swap(Generation* g)
     Generation* previous = g->mod->active.exchange(g);
     for (auto& s : g_slots)
         if (s->owner == g->mod)
+            // kiln-game-value: not a game value: the destination cell of Greeneye's own thunk (see the top of this file)
             InterlockedExchangePointer(reinterpret_cast<void* volatile*>(s->thunk + 16), s->pending);
     if (previous && previous != g)
         g_retiring.push(previous, true);
