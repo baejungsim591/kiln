@@ -35,14 +35,21 @@
 #include "safetyhook.hpp"
 
 // ---- test targets in the exe's .text (Greeneye's find only scans the exe) ----
-//   gt_target(a, b) = a + b + 0x5A17C0DE; its first 12 bytes are whole instructions (a Greeneye hook length).
+//   gt_target(a, b) = a + b + 0x5A17C0DE; its first 12 bytes are whole instructions (a Greeneye hook length). It has unwind
+//   data (.pdata), as the game's functions do: Greeneye's hook there joins kiln.hooks' chain only at a function's start.
 //   gt_caller(a, b) = gt_target2(a, b) = a + 2b, through one "call rel32" right after a marker "mov eax, 0x7EA7C0DE".
 asm(R"(
     .intel_syntax noprefix
     .text
     .globl gt_target
+    .def gt_target
+    .scl 2
+    .type 32
+    .endef
     .p2align 4
 gt_target:
+    .seh_proc gt_target
+    .seh_endprologue
     lea eax, [rcx + rdx]
     add eax, 0x5A17C0DE
     nop
@@ -50,6 +57,7 @@ gt_target:
     nop
     nop
     ret
+    .seh_endproc
     .p2align 4
     .globl gt_target2
 gt_target2:
@@ -194,7 +202,12 @@ KilnResult KILN_CALL f_path(int32_t kind, char* buf, size_t cap, size_t* out_len
     return KILN_OK;
 }
 KilnOwner g_next_owner = 1;
-KilnOwner KILN_CALL f_owner_create(KilnStr) { return ++g_next_owner; }
+std::map<KilnOwner, std::string> g_owner_names;  // owner_create's names
+KilnOwner KILN_CALL f_owner_create(KilnStr name) {
+    const KilnOwner o = ++g_next_owner;
+    g_owner_names[o] = sv(name);
+    return o;
+}
 void KILN_CALL f_owner_revoke(KilnOwner) {}
 KilnResult KILN_CALL f_subscribe_tick(KilnOwner, int32_t, KilnTickFn, void*, KilnHandle* out) { if (out) *out = 1; return KILN_OK; }
 KilnResult KILN_CALL f_unsubscribe(KilnHandle) { return KILN_OK; }
@@ -328,11 +341,12 @@ std::string entry_text() {
 std::vector<std::unique_ptr<safetyhook::InlineHook>> g_links;
 std::mutex g_links_mu;
 int g_raw_links = 0, g_raw_outside = 0, g_raw_refused = 0, g_raw_unordered = 0;
+std::vector<std::string> g_link_rows;  // one per link: its owner's name, label, priority and flags (RESULT hooks_link)
 // --hooks-full: every target slot is taken (an address in the exe is refused with KILN_ERR_UNAVAILABLE and stats() says
 // the table is full); --hooks-refuse: the same refusal without a full table (the detour could not be placed).
 enum { kHooksNormal = 0, kHooksFull = 1, kHooksRefuse = 2 } g_hooks_mode = kHooksNormal;
 constexpr uint32_t kTargetCap = 512;
-KilnResult KILN_CALL hk_raw_detour(KilnOwner, uintptr_t target, const KilnHookOrder* order, void* fn, void** original,
+KilnResult KILN_CALL hk_raw_detour(KilnOwner owner, uintptr_t target, const KilnHookOrder* order, void* fn, void** original,
                                    KilnHandle* out) {
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
@@ -356,6 +370,13 @@ KilnResult KILN_CALL hk_raw_detour(KilnOwner, uintptr_t target, const KilnHookOr
     if (!h->enable()) return KILN_ERR_UNAVAILABLE;
     g_links.push_back(std::move(h));
     ++g_raw_links;
+    {
+        const auto name = g_owner_names.find(owner);
+        const bool sized = order && order->size >= offsetof(KilnHookOrder, flags) + sizeof(order->flags);
+        g_link_rows.push_back("owner=" + (name == g_owner_names.end() ? std::string("?") : name->second) + " label=" +
+                              (order ? sv(order->label) : std::string()) + " priority=" + std::to_string(order ? order->priority : 0) +
+                              " newest_first=" + (sized && (order->flags & KILN_HOOK_NEWEST_FIRST) ? "1" : "0"));
+    }
     if (out) *out = 0x4B484F4F00000000ull + static_cast<uint64_t>(g_links.size());
     return KILN_OK;
 }
@@ -697,6 +718,7 @@ int wmain(int argc, wchar_t** argv) {
         line("[host] RESULT hooks_outside_image=" + std::to_string(g_raw_outside));
         line("[host] RESULT hooks_refused=" + std::to_string(g_raw_refused));
         line("[host] RESULT hooks_unordered=" + std::to_string(g_raw_unordered));
+        for (const auto& row : g_link_rows) line("[host] RESULT hooks_link " + row);
     }
     line("[host] RESULT done");
     std::fflush(stdout);

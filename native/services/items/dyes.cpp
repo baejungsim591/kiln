@@ -17,6 +17,7 @@
 #include "xfer.h"
 #include "stations.h"
 #include "craft_sources.h"
+#include "kiln_call_site.hpp"
 #include "kiln_hook.hpp"
 #include "services/kiln_caps.h"
 #include "services/kiln_ui.h"
@@ -33,7 +34,7 @@ kiln::RawHook entry_hook,pay_hook,grid_hook;
 kiln::MidHook2 row_hook,detail_hook;
 ActorFn actor_fn=nullptr;
 BuildFn build_fn=nullptr;
-uintptr_t pay_ret=0,grid_at=0,row_at=0,detail_at=0,app_at=0,wire_at=0;
+uintptr_t pay_ret=0,pay_at=0,grid_at=0,row_at=0,detail_at=0,app_at=0,wire_at=0;
 uintptr_t build_end=0,row_end=0,detail_end=0;  // sigdb dyes/client.*End: where the checked code ends (since 0.2.0-dev.32.16)
 uint32_t play_local=0;  // PlayStateUi's local player entity, per build (sigdb ui/play.localEntity: 0x18 on 26430625, 0x20 on 27054636)
 std::atomic<bool> server_ok{false},ui_ok{false},faulted{false};
@@ -193,8 +194,15 @@ Result12* take_guarded(Result12* out,void* tx,uint32_t holder,uint32_t item){
  __try {if(pay_hook.original<RemoveItemsFn>()(out,tx,holder,item,uint64_t(0),uint32_t(1))!=out)*out={0x27,{0,0,0},0,0};return out;}
  __except(EXCEPTION_EXECUTE_HANDLER){*out={0x27,{0,0,0},0,0};faulted.store(true);return out;}
 }
+// The game's call that entered the removal. caller() is the game's own whatever other link of Kiln's chain runs before this one
+// (a Greeneye mod's included); behind another module's detour over the function's entry that calls its trampoline (Creative
+// Mode's, in players' reports) the game's call is found on this thread's stack instead (kiln_call_site.hpp), never guessed.
+uintptr_t pay_caller(){
+ const uintptr_t ret=pay_hook.caller();
+ return ret==pay_ret?ret:kiln::game_caller(kiln::hooks_v2(api),ret,pay_at);
+}
 Result12* hk_pay(Result12* out,void* tx,uint32_t owner,uint32_t item,uint64_t preferred,uint32_t amount){
- const uintptr_t caller=pay_hook.caller();
+ const uintptr_t caller=route?pay_caller():0;  // read before the original
  if(!route||caller!=pay_ret)return pay_hook.original<RemoveItemsFn>()(out,tx,owner,item,preferred,amount);
  *out={0x27,{0,0,0},0,0};
  try {
@@ -346,6 +354,7 @@ void dyes_register(){
  uintptr_t entry=0,pay=0;
  if(server_feature&&symbol("dyes/TintAction",&entry)&&symbol("items/InventoryRemoveItems",&pay)){
   // Install the payment link first: the entry must never translate a reserved key without its authoritative debit.
+  pay_at=pay;
   if(server_code(entry,pay)&&pay_hook.install(api,items_owner(),pay,reinterpret_cast<void*>(&hk_pay),"dyes/TintPay")&&
      entry_hook.install(api,items_owner(),entry,reinterpret_cast<void*>(&hk_entry),"dyes/TintAction"))server_ok.store(true);
   else {pay_hook.revoke();caps.fail(SourceCap,"the tint code could not be verified or its entry/payment hooks could not be installed");}

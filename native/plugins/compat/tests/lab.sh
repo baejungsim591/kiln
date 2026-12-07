@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Puts the compatibility plugins' lab probes into a lab dedicated server that Kiln is already deployed to
 # (tools/deploy-server.sh), each in its engine's own folder:
-#   greeneye/glab/            greeneye_lab.dll (side server): find + read on the game's code, keep, poll; no hooks
+#   greeneye/glab/            greeneye_lab.dll (side server): find + read on the game's code, keep, poll; one hook, on
+#                             saves/RequestServerSave (it only counts and calls on: the lab shows Kiln.Saves' reason for a save)
 #   mods/shroudtopia_lab.dll  a Shroudtopia mod with server support: config getters, lifecycle, read-only memory helpers
 #   mods/<flame mod>/         optional: a Flame mod folder (mod.json, flame.json, its DLL and data), copied as is
 #   tests/lab.sh <server dir> [<flame mod folder>]

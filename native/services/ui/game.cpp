@@ -367,7 +367,7 @@ bool settings_entry(uintptr_t r, const uintptr_t* frame) {
     }
     const menu_site::Call call = menu_site::classify(w);
     if (call == menu_site::Call::wrapped) say_wrapped(r);
-    return menu_site::draws(call, g_wrapped_frame, g_frame_no);  // a wrapper's second call in a frame draws no second set
+    return menu_site::draws(call, g_wrapped_frame, g_frame_no);  // a second call in a frame (a wrapper's, a mod's detour's) draws no second set
 }
 
 bool __fastcall hk_main_entry(void* state, const MainDesc* d) {

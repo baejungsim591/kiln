@@ -214,7 +214,8 @@ The client side of `Click` and `Log` in Caps (lane chat-click-native; code `nati
   or leave notice the text the game drew, a Kiln line its rich pieces. EMF's protocol lines (which kiln-emf takes out)
   never get there. The chat log panel reads it (below). It knows a server's line by the return address of the client
   handler's `ChatLogAdd` call (`chatui/ClientReceiveAddLine`, from `caller()`); behind another module's detour over
-  `ChatLogAdd` (a Greeneye mod's) it finds that call on the stack as `kiln.chat` does (above), with one `kiln.log` line
+  `ChatLogAdd` (Greeneye Loader's own, or a hosted Greeneye mod's hook that keeps Greeneye's own jump) it finds that call
+  on the stack as `kiln.chat` does (above), with one `kiln.log` line
   per caller: "ui: chat log: ChatLogAdd is entered through ...", or "... with no game call of it that Kiln can trace" (such
   a line is not kept).
 - **The chat log panel** (slice S4.2, 0.2.0-dev.32.24; `managed/services/Kiln.Ui/ChatLogPanel.cs`, the player's side in
@@ -257,8 +258,10 @@ longer recognised players' lines.) `kiln-emf`'s client hook is ordered after `ki
 `CreateDetour` is a link of its own and runs before both.
 
 A module that patches the function's entry **outside** the chain (a plain inline hook put over Kiln's, as Radiance's on
-`ChatLogAdd` is in a player's `state/hooks.json`; kiln-greeneye puts a Greeneye mod's hook in front of a Kiln detour this
-way) and **calls** its trampoline makes `caller()` that module's return address, not the game's. `kiln.chat` then looks
+`ChatLogAdd` is in a player's `state/hooks.json`) and **calls** its trampoline makes `caller()` that module's return
+address, not the game's. A Greeneye mod's hook at the function's start is no longer one: kiln-greeneye makes it a link in
+the chain ([greeneye.md](../engines/greeneye.md#kilns-hook-chain)), so `caller()` stays the game's; Greeneye Loader running
+by itself, and a Greeneye hook that keeps Greeneye's own jump, still patch outside it. `kiln.chat` then looks
 for the game's call behind that code on this thread's stack (`kiln_call_site.hpp`), and takes it only when every frame in
 between has unwind data and the exe file's bytes there are a direct call of `ChatLogAdd`. Each such caller (its return
 address) is named once in `kiln.log`, at most 8 of each kind: "chat: ChatLogAdd is entered through another module's code
@@ -277,7 +280,8 @@ record of the earlier game call on the same thread, not a new one. `state/hooks.
 
 Evidence: `native/services/chat/tests/run.sh` (Wine, no game) builds the real `kiln.chat`, `kiln-emf` and `kiln.ui` chat
 log hook code on one function in the real chain, in four install orders (including an EMF mod's hook in front, added first
-or last) and with another module's detour over the entry (`foreign`, with and without unwind data): a typed line is held
+or last), with another module's detour over the entry (`foreign`, with and without unwind data) and with a Greeneye mod's
+hook through kiln-greeneye's hook owner, added last or first (`greeneye`, `greeneye-first`): a typed line is held
 back and delivered, other call sites are not, the chat log keeps the client's receive line and no other, 4 threads x 50
 lines are told apart per thread, and an unknown slash line that
 the subscriber leaves alone reaches the game in the same Pre with the same arguments as the same line with nobody

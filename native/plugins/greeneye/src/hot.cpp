@@ -33,6 +33,13 @@
 // reload up. Nobody ever waits for exclusive access, so a nested shared acquire cannot deadlock.
 // A reload that waits longer than kWaitReport says in hotload.status what it waits for.
 //
+// Kiln's hook chain (greeneye-chain, docs/kiln/engines/greeneye.md): a hook at the start of a function does not write a jump of
+// its own when kiln.hooks takes it (SetChain, ChainHook): the slot's thunk is the entry of a raw link of the mod in Kiln's chain
+// (priority 1, newest first, as every hosted engine's mod links), and the thunk's destination is first the link's own
+// continuation, so the link only passes through until Swap stores the detour. Kiln's links on the same function then see the
+// game's caller(), not the mod's detour. Places inside a function, a prologue that is not the game's bytes, a function kiln.hooks
+// does not take, and redirectCall keep Greeneye's own jump, as before.
+//
 // Reloads (only with greeneye\hotreload.enable): mods load from shadow copies in
 // greeneye\<id>\.hot\, so a build can replace greeneye\<id>\<dll> while the game runs. A watcher
 // thread picks up greeneye\<id>\reload, loads the new copy (outside the gate: LoadLibrary takes
@@ -94,6 +101,8 @@ struct Generation {
     ULONGLONG begin = 0; // when it started
     StartNotes notes;    // its finds and reads while it started (start_notes.h)
     bool declined = false; // GreeneyeModStart returned false by itself: no fault, every hook taken
+    size_t chained = 0, own = 0; // its hooks that are links in Kiln's chain / that keep Greeneye's own jump (the summary in Commit)
+    const char* ownWhy = nullptr; // the first reason an own jump was kept
 };
 
 struct Mod {
@@ -131,6 +140,9 @@ struct Slot {
     uint8_t* leadsTo = nullptr;    // where the patch keeps lead (in write or stub; not for a call)
     uint8_t* trampoline = nullptr;
     uint8_t* stub = nullptr;       // "jmp [rip+0]; lead" near a chained "jmp rel32"
+    bool chained = false;          // a link in Kiln's hook chain (ChainHook): thunk is its entry; nothing is patched (writeLength 0)
+    KilnHandle link = 0;           // that link
+    const char* own = nullptr;     // why a function-start hook keeps Greeneye's own jump (Kiln's chain was asked); null: not asked
 };
 
 int g_side = 0;
@@ -162,6 +174,7 @@ std::vector<std::unique_ptr<Slot>> g_retiredSlots; // mod threads may retain ret
 std::unique_ptr<Mod> g_loaderMod;               // the loader's own safe-point hook
 kgreeneye::bridge::Tokens g_tokens;             // every mod generation's GreeneyeHost.token (kiln_greeneye_bridge)
 kgreeneye::bridge::Retiring g_retiring;         // generations whose own Kiln owner goes at the next safe point (RetireDue)
+const ChainFns* g_chain = nullptr;              // SetChain: how a hook becomes a link in Kiln's chain, null: Greeneye's own jumps
 RevokeFn g_revoke = nullptr;                    // SetRevoke: how plugin.cpp revokes a retired generation's owner
 RetryFn g_retry = nullptr;                      // SetRetry: plugin.cpp's main-menu revokes (greeneye-run-idle)
 
@@ -416,6 +429,65 @@ Slot* StagedAt(uint8_t* target, bool call)
     return nullptr;
 }
 
+// Is `target` the first byte of a function of the exe (its exception table says so, the unwind info is not a chained part)?
+bool FunctionStart(const uint8_t* target)
+{
+    uint8_t* text = nullptr;
+    size_t size = 0;
+    if (!TextSection(text, size) || target < text || target >= text + size) return false;
+    DWORD64 image = 0;
+    const RUNTIME_FUNCTION* rf = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(target), &image, nullptr);
+    if (!rf || image != reinterpret_cast<DWORD64>(GetModuleHandleW(nullptr)) || image + rf->BeginAddress != reinterpret_cast<DWORD64>(target))
+        return false;
+    uint8_t first = 0;
+    return !(rf->UnwindData & 1) && Copy(&first, reinterpret_cast<const void*>(image + rf->UnwindData), 1) && !((first >> 3) & 4 /* UNW_FLAG_CHAININFO */);
+}
+
+// Why the hook of s at a function's start keeps Greeneye's own jump; null: it may be a link in Kiln's chain.
+const char* OwnJumpReason(const Slot& s, const uint8_t* code, size_t codeSize)
+{
+    if (!FunctionStart(s.target)) return "an address inside a function";
+    if (code) { // a prologue of the mod's own: only the game's own bytes may be dropped for Kiln's relocated ones
+        uint8_t file[32];
+        if (codeSize != s.length || !g_kilnCode || !g_kilnCode(reinterpret_cast<uintptr_t>(s.target), file, s.length) || memcmp(file, code, s.length)) {
+            Log("%s: the hook at +0x%llX has a prologue that is not the game's bytes, so it keeps Greeneye's own jump",
+                s.owner->info.name.c_str(), static_cast<unsigned long long>(s.target - reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr))));
+            return "a prologue that is not the game's bytes";
+        }
+    }
+    if (StagedAt(s.target, false)) return "an earlier hook of the same start at this place is Greeneye's own jump";
+    return nullptr;
+}
+
+// Makes s a link in Kiln's chain: its thunk is the link's entry and gets the link's continuation (written by kiln.hooks before
+// the link is reachable) as its destination, which is also what the mod gets as its original. True: done. False: Greeneye's own
+// jump (s.own says why), or, with *refused, a hook that is refused (the mod's Kiln owner was revoked).
+bool ChainHook(Slot& s, bool* refused)
+{
+    s.thunk = NewThunk(s.target, nullptr); // the destination is replaced by the continuation below, before the link can be reached
+    if (!s.thunk) return *refused = true, false;
+    const char* why = "";
+    const KilnResult rc = g_chain->place(s.owner->info.id, reinterpret_cast<uintptr_t>(s.target), s.thunk,
+                                         reinterpret_cast<void**>(s.thunk + 16), &s.link, &why);
+    if (rc != KILN_OK) {
+        VirtualFree(s.thunk, 0, MEM_RELEASE);
+        s.thunk = nullptr;
+        s.own = why;
+        *refused = rc == KILN_ERR_REVOKED;
+        return false;
+    }
+    s.chained = true;
+    s.base = *reinterpret_cast<void**>(s.thunk + 16);
+    return true;
+}
+
+// The generation's tally for its summary line (Commit).
+void Tally(Generation* g, const Slot& s)
+{
+    if (s.chained) ++g->chained;
+    else if (s.own && ++g->own == 1) g->ownWhy = s.own;
+}
+
 // Stages s's patch for publication after the generation finishes starting (WriteStaged).
 void* Place(std::unique_ptr<Slot> s)
 {
@@ -438,11 +510,17 @@ void* Hook(uint8_t* target, void* detour, size_t n, const uint8_t* code, size_t 
     if (Slot* s = OwnSlot(g, target)) { // a reload: same place, new detour
         s->pending = detour;
         s->boundBy = g;
+        Tally(g, *s);
         return s->base;
     }
     auto s = NewSlot(g, target, n, detour);
     if (!s) return Refuse(nullptr);
-    if (Slot* first = StagedAt(target, false)) {
+    bool refused = false;
+    if (g_chain && !(s->own = OwnJumpReason(*s, code, codeSize)) && ChainHook(*s, &refused)) {
+        // a link in Kiln's chain: nothing is patched, the thunk is passing through until Swap
+    } else if (refused) {
+        return Refuse(s.get());
+    } else if (Slot* first = StagedAt(target, false)) {
         // This generation hooks a new place twice: in front of its first hook, as if written.
         s->base = first->lead;
         s->thunk = NewThunk(s->base, nullptr);
@@ -508,6 +586,7 @@ void* Hook(uint8_t* target, void* detour, size_t n, const uint8_t* code, size_t 
         s->leadsTo = s->write + 2;
         Retarget(*s, s->thunk);
     }
+    Tally(g, *s);
     return Place(std::move(s));
 }
 
@@ -713,14 +792,19 @@ bool SafeBool(bool (*fn)(), bool fallback, DWORD* fault)
 // Drops the hook sites mod's new generation staged: none of it was ever written.
 void DropStaged(Mod& mod)
 {
+    std::vector<KilnHandle> links; // the links in Kiln's chain these slots made: out of it now (never while g_slotsLock is held)
     AcquireSRWLockExclusive(&g_slotsLock);
     std::erase_if(g_slots, [&](std::unique_ptr<Slot>& s) {
         if (s->owner != &mod || !s->staged)
             return false;
-        g_retiredSlots.push_back(std::move(s));
+        if (s->chained)
+            links.push_back(s->link);
+        g_retiredSlots.push_back(std::move(s)); // the thunk and the continuation stay: a mod thread may hold the trampoline
         return true;
     });
     ReleaseSRWLockExclusive(&g_slotsLock);
+    for (KilnHandle link : links)
+        g_chain->revoke(link);
 }
 
 enum class Patch { Written, Busy, Failed };
@@ -769,10 +853,15 @@ Patch WriteStaged(Mod& mod, size_t& count, std::string& why)
         ~SlotLock() { ReleaseSRWLockExclusive(&g_slotsLock); }
     } slotLock;
     std::vector<Slot*> slots;
+    std::vector<Slot*> links; // links in Kiln's chain: nothing to write and no thread to keep out
     std::vector<Range> ranges;
     for (auto& s : g_slots) {
         if (s->owner != &mod || !s->staged)
             continue;
+        if (s->chained) {
+            links.push_back(s.get());
+            continue;
+        }
         uint8_t current[32] = {};
         uint8_t operand[32] = {};
         if (!Copy(current, s->target, s->length) || memcmp(current, s->saved, s->length) ||
@@ -787,9 +876,12 @@ Patch WriteStaged(Mod& mod, size_t& count, std::string& why)
         auto at = reinterpret_cast<uintptr_t>(s->target);
         ranges.push_back({at, at + s->length});
     }
-    count = slots.size();
-    if (slots.empty())
+    count = slots.size() + links.size();
+    if (slots.empty()) {
+        for (Slot* s : links)
+            s->staged = false;
         return Patch::Written;
+    }
 
     std::vector<Thread> threads;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -912,6 +1004,8 @@ Patch WriteStaged(Mod& mod, size_t& count, std::string& why)
     }
     for (Slot* s : slots)
         s->staged = false; // written (or, if a write failed, passing through: never dropped)
+    for (Slot* s : links)
+        s->staged = false;
     if (!written) {
         why = "could not write a new hook";
         return Patch::Failed;
@@ -987,6 +1081,10 @@ void Commit(Generation* g, std::string& outcome)
         g_unopenedNote.clear();
     }
     Swap(g);
+    if (g->chained || g->own) {
+        const std::string own = g->own ? ", " + std::to_string(g->own) + " with Greeneye's own jump (" + g->ownWhy + ")" : "";
+        Log("%s: %zu hook(s) in Kiln's hook chain%s", g->mod->info.name.c_str(), g->chained, own.c_str());
+    }
     outcome = "active generation " + std::to_string(g->number) + " (" + std::to_string(GetTickCount64() - g->begin) + " ms";
     if (count)
         outcome += ", " + std::to_string(count) + " new hooks";
@@ -1326,6 +1424,8 @@ void SetRevoke(RevokeFn fn) { g_revoke = fn; }
 
 void SetRetry(RetryFn fn) { g_retry = fn; }
 
+void SetChain(const ChainFns* fns) { g_chain = fns && fns->place && fns->revoke ? fns : nullptr; }
+
 void Stop()
 {
     g_stopping = true;
@@ -1346,8 +1446,10 @@ std::vector<ModState> Describe()
         st.generation = active ? active->number : 0;
         st.generations = static_cast<unsigned>(m->generations.size());
         st.hotApi = active && active->api;
-        for (auto& s : g_slots)
+        for (auto& s : g_slots) {
             st.hooks += s->owner == m.get();
+            st.chained += s->owner == m.get() && s->chained;
+        }
         out.push_back(std::move(st));
     }
     ReleaseSRWLockShared(&g_slotsLock);

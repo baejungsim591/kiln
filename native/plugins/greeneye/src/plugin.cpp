@@ -26,6 +26,7 @@
 #include "../../compat/gate_owner.h"
 #include "kiln_hook.hpp"
 #include "bridge.h"
+#include "chain_place.h"
 #include "greeneye_internal.h"
 #include "greeneye_json.h"
 #include "own_off_greeneye.h"
@@ -66,6 +67,16 @@ void note_jump(const std::string& id, uintptr_t at, const uint8_t* before, const
     if (const KilnOwner o = hooks ? gate_owner_of(id) : 0)
         kcompat::gate::note_write(hooks, o, at, before, after, n, KILN_GATE_REMOVAL_KEEP, "greeneye hook site");
 }
+
+// greeneye-chain: a hook at a function's start is a raw link of the mod's Gate sub-owner in kiln.hooks' chain (chain_place.h; the
+// hook owner's side is hot.cpp ChainHook). The loader's own safe point (mod id "") is kiln-greeneye's own.
+const KilnHooksApi* g_chain_hooks = nullptr;
+KilnResult chain_place(const std::string& id, uintptr_t target, void* fn, void** original, KilnHandle* link, const char** why) {
+    KilnOwner owner = id.empty() ? 0 : gate_owner_of(id);
+    return PlaceLink(g_chain_hooks, owner ? owner : H.owner, id, target, fn, original, link, why);
+}
+void chain_revoke(KilnHandle link) { g_chain_hooks->revoke(link); }
+const hot::ChainFns g_chain_fns{&chain_place, &chain_revoke};
 
 // bugs-1206 (owner go 12-06): a generation's own Kiln owner (kiln_greeneye_bridge, bridge.h). A plain core owner with the
 // sub-owner's name "greeneye:<id>": kiln.gate takes it as that hosted package by its name (generation 0, the same mod for
@@ -266,6 +277,7 @@ void write_status() {
             j["generation"] = it->second.generation;
             j["generations"] = it->second.generations;
             j["hooks"] = it->second.hooks;
+            j["chained"] = it->second.chained;  // of them, the links in Kiln's hook chain
             j["hotReloadApi"] = it->second.hotApi;
         }
         mods.push_back(std::move(j));
@@ -414,6 +426,8 @@ void KILN_CALL on_ready(void*) {
     hot::Init(g_side == KILN_SIDE_SERVER ? kGreeneyeServer : kGreeneyeClient, with_slash(game), g_hot, kiln_code_reader(),
               KILN_HOOKS_CODE_RANGE_MAX);
     hot::SetNote(&note_jump);  // G5b
+    g_chain_hooks = kiln::hooks_v2(H.api);  // greeneye-chain
+    if (g_chain_hooks && g_chain_hooks->raw_detour && g_chain_hooks->revoke) hot::SetChain(&g_chain_fns);
     hot::SetRevoke(&revoke_generation);  // bugs-1206
     hot::SetRetry(&retry_idle);  // greeneye-run-idle
     size_t started = 0;

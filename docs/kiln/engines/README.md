@@ -275,7 +275,8 @@ displacement rewritten. The trampoline still reaches the other engine's hook. A 
 2. its call to the original, which enters the other engine's hook;
 3. the real function, once.
 
-Kiln notices when it hooks a function that already starts with someone else's jump (the live bytes differ from the exe
+Hooks of Greeneye mods at a function's start are links in this chain too (kiln-greeneye: [greeneye.md](greeneye.md#kilns-hook-chain)),
+so a Kiln hook on the same function reads the game's `caller()`. Kiln notices when it hooks a function that already starts with someone else's jump (the live bytes differ from the exe
 file's) and says so, in kiln.log and in `state/hooks.json`:
 
 ```

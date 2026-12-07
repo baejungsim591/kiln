@@ -125,6 +125,20 @@ uintptr_t game_call_of(uintptr_t ret, uintptr_t target, ReadOriginal&& read_orig
     return game_call_through_foreign(frames, n, ret, target, in_game, original);
 }
 
+// game_call_of for a hook of kiln.hooks: ret is the caller() the hook read (before it called its original), target the function
+// the hook is on. `hooks` is the kiln.hooks table (KilnHooksApi): null, or a table without read_original, cannot read the exe
+// file's bytes, so a caller that is not in the game's code gives 0. Costs nothing while ret is in the game's code, which it is
+// for every hook of the same function in Kiln's chain, Greeneye mods' links included (greeneye-chain); the walk is for what
+// still enters through another module's code: Creative Mode's own detour, a loader running itself, a redirected call.
+template <class HooksApi>
+uintptr_t game_caller(const HooksApi* hooks, uintptr_t ret, uintptr_t target) noexcept {
+    const bool readable = hooks && hooks->header.size >= offsetof(HooksApi, read_original) + sizeof(hooks->read_original) &&
+                          hooks->read_original;
+    return game_call_of(ret, target, [&](uintptr_t at, void* out, size_t n) {
+        return readable && hooks->read_original(at, out, n) == 0;  // KILN_OK
+    });
+}
+
 // The file name of the module that holds code address a ("BuildingTools.dll"), or "another module".
 inline void module_name(uintptr_t a, char* out, size_t cap) noexcept {
     if (!cap) return;
