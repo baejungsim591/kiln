@@ -84,7 +84,12 @@ only" goes back.
 A **server pack** from a published version ("Put on a server", studio_server_pack): pack::install_server of the kept
 .kilnpack onto one of the launcher's servers (its server mods, the both/server overrides, gameSettings; refused while
 the server runs) and the player modpack (format 1) built from that server into <data>/modpacks/built/<server>/, as
-kilnctl pack server --modpack-out does. Servers test through the lab path (a lab server of the launcher).
+kilnctl pack server --modpack-out does. (0.2.0-dev.32.25) The dialog first shows what changes on the server
+(studio_server_pack_plan): the mods that go on, and the launcher's mods the pack leaves out, which come off into the
+launcher's backups, the ones that change skill costs marked. Taking one of those off asks first, with "Keep <mod>, put
+the pack on" as the main choice (it stays; the rest of the pack goes on); adding a mod that changes characters when
+players join, or replacing a copy put there by hand, asks too; a running server is stopped for the install only after
+its own ask (one flow: stop, put on, start). The result toast has Undo for the mods that came off. Servers test through the lab path (a lab server of the launcher).
 
 ## kilnctl pack (pack sources)
 | Command | What |
@@ -107,8 +112,8 @@ studio_layer_read, studio_layer_write / studio_layer_delete / studio_layer_set (
 studio_layer_lint, studio_pick, studio_fields, studio_analyze (task -> CheckReport), studio_test (task ->
 pack::InstallResult), studio_test_report, studio_test_end, studio_build (task -> BuiltPack), studio_publish_check
 (the precheck, sends nothing), studio_publish (task -> PublishResult {pack, version, files, uploaded, skipped, public,
-needs, file}), studio_set_visibility (packId, visibility, attest -> {pack, public, needs}), studio_server_pack (task ->
-ServerInstallResult); studio_test_end takes gameId? too.
+needs, file}), studio_set_visibility (packId, visibility, attest -> {pack, public, needs}), studio_server_pack (packId, version, serverId, answers? -> task ->
+ServerInstallResult), studio_server_pack_plan (task -> ServerInstallPlan); studio_test_end takes gameId? too.
 
 ## Limits
 - The editors write plain JSON: // comments in a layer file an editor saves are lost (Raw JSON keeps text as typed).
