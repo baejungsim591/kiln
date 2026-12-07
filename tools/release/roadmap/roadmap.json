@@ -5825,7 +5825,7 @@
       "version": "0.2.0-dev.32.28",
       "status": "next",
       "title": "Discord links, clearer refusals, chat and Keys fixes",
-      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game, and through-walls outlines no longer cost frame rate. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with one small addition.",
+      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game, and through-walls outlines no longer cost frame rate. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with a few small additions.",
       "patch": true,
       "features": [
         {
@@ -5876,8 +5876,15 @@
           "gamePending": true
         },
         {
+          "title": "Mods can tell planted crops from wild plants",
+          "text": "Kiln provides the framework for mods to tell crops you planted from wild plants of the same kind, and to notice when a crop is planted or grows (kiln#199). It works in a server's world.",
+          "area": "api",
+          "kind": "new",
+          "gamePending": true
+        },
+        {
           "title": "Keys page: a draggable scroll bar and search",
-          "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR).",
+          "text": "On the Key Bindings screen you can drag the scroll bar and click it to page, and a search box shows only the mods whose name matches (thanks HTR). A dialog that opens over a list's scroll bar no longer scrolls the list behind it when you click the dialog.",
           "area": "launcher",
           "kind": "improved",
           "gamePending": true
