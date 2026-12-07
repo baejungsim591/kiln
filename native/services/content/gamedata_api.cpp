@@ -172,6 +172,35 @@ using namespace gd;
 
 namespace {
 
+// the Gate (lane G4, code_frontend.h): the registry a section's entries are (a GameDataEntry write of a mod built for the Gate)
+const char* gate_registry(uint32_t section) {
+    switch (section) {
+        case KILN_GD_ITEMS: return "items";
+        case KILN_GD_PERKS: return "perks";
+        case KILN_GD_ARSENALS: return "arsenals";
+        case KILN_GD_BUFFS: return "buffs";
+        case KILN_GD_SKILLS: return "skills";
+        default: return nullptr;  // templates, sequences: no registry holds them yet
+    }
+}
+
+// fix-gamedata-gate-writes: a GameData read takes the store's lock as kiln.content's reads do (gate-writes-loops): under a Look,
+// which lands no Gate write that waits; the read lands what it can see itself (seen)
+std::unique_lock<StoreMutex> read_lock() {
+    const codefront::Look look;
+    return std::unique_lock<StoreMutex>(store_mutex());
+}
+// The bytes [at, at + n) of entry e as settle_read counts them: from the entry's address (kiln.gamedata's items are kiln.content's,
+// at the same address: refresh_items); out of an offset's reach, the whole entry
+codefront::Spot spot_in(const GEntry& e, uintptr_t at, uint32_t n) {
+    return at >= e.addr && at - e.addr < 0x7fff0000u ? codefront::Spot{static_cast<uint32_t>(at - e.addr), n} : codefront::Spot{};
+}
+// What a read of entry e can see of the Gate writes that wait lands first (codefront::settle_read): the bytes it reads, or ({}) the
+// whole entry (its MODIFIED flag, a node, many leaves). true: something landed (find the entry again).
+bool seen(uint32_t section, const GEntry& e, codefront::Spot s = {}) {
+    return codefront::settle_read(gate_registry(section), e.name, s.offset, s.bytes);
+}
+
 KilnResult KILN_CALL t_status(char* buf, size_t cap, size_t* len) {
     PhaseTimer pt(PH_STATUS);
     return copy_res(status_json(), buf, cap, len);
@@ -179,16 +208,17 @@ KilnResult KILN_CALL t_status(char* buf, size_t cap, size_t* len) {
 
 uint32_t KILN_CALL t_count(uint32_t section) {
     if (common(section) != KILN_OK) return 0;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();  // fix-gamedata-gate-writes: no Gate write adds or takes an entry
     return static_cast<uint32_t>(greg(section).entries.size());
 }
 
 KilnResult KILN_CALL t_entry_at(uint32_t section, uint32_t index, KilnGdEntry* out) {
     if (!out || out->size < sizeof *out) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(section)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const GRegistry& r = greg(section);
     if (index >= r.entries.size()) return KILN_ERR_NOT_FOUND;
+    if (seen(section, r.entries[index]) && index >= r.entries.size()) return KILN_ERR_NOT_FOUND;  // fix-gamedata-gate-writes
     fill(section, r.entries[index], out);
     return KILN_OK;
 }
@@ -196,20 +226,23 @@ KilnResult KILN_CALL t_entry_at(uint32_t section, uint32_t index, KilnGdEntry* o
 KilnResult KILN_CALL t_find(uint32_t section, KilnStr key, KilnGdEntry* out) {
     if (!out || out->size < sizeof *out) return KILN_ERR_INVALID_ARGUMENT;
     if (KilnResult rc = common(section)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const GEntry* e = greg(section).lookup(str(key));
     if (!e) return KILN_ERR_NOT_FOUND;
+    if (seen(section, *e) && !(e = greg(section).lookup(str(key)))) return KILN_ERR_NOT_FOUND;  // fix-gamedata-gate-writes
     fill(section, *e, out);
     return KILN_OK;
 }
 
 KilnResult KILN_CALL t_get(uint32_t section, uint32_t id, KilnStr path, KilnContentValue* cur, KilnContentValue* orig) {
     if (KilnResult rc = common(section)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     Resolved r;
     Field f;
     const GEntry* e = nullptr;
     if (KilnResult rc = leaf_at(section, id, str(path), &r, &f, &e)) return rc;
+    if (seen(section, *e, spot_in(*e, r.node.addr + f.offset, f.bytes)))  // fix-gamedata-gate-writes: what waits for these bytes lands
+        if (KilnResult rc = leaf_at(section, id, str(path), &r, &f, &e)) return rc;
     uint8_t b[16] = {}, o[16] = {};
     const uintptr_t at = r.node.addr + f.offset;
     rd(at, b, f.bytes);
@@ -222,19 +255,29 @@ KilnResult KILN_CALL t_get(uint32_t section, uint32_t id, KilnStr path, KilnCont
 KilnResult KILN_CALL t_get_json(uint32_t section, uint32_t id, KilnStr path, char* buf, size_t cap, size_t* len) {
     if (len) *len = 0;
     if (KilnResult rc = common(section)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const GRegistry& R = greg(section);
     const GEntry* e = R.get(id);
     if (!e) return KILN_ERR_NOT_FOUND;
     const std::string p = str(path);
     gjson out;
+    std::vector<Resolved> rs;
+    std::string err;
+    bool found = !p.empty() && resolve(R.root, root_of(section, *e), p, &rs, &err);
+    {  // fix-gamedata-gate-writes: what waits for what it reads lands first (one leaf: its bytes; else the whole entry)
+        codefront::Spot s;
+        Field lf;
+        if (found && rs.size() == 1 && rs[0].node.t && leaf_of(rs[0].node.t, &lf)) s = spot_in(*e, rs[0].node.addr + lf.offset, lf.bytes);
+        if (seen(section, *e, s)) {
+            if (!(e = R.get(id))) return KILN_ERR_NOT_FOUND;
+            found = !p.empty() && resolve(R.root, root_of(section, *e), p, &rs, &err);
+        }
+    }
     if (p.empty()) {
         out = {{"path", ""}, {"type", R.qtype}, {"value", node_json(root_of(section, *e), 12)}, {"address", e->addr}};
         return copy_res(out.dump(-1, ' ', false, gjson::error_handler_t::replace), buf, cap, len);
     }
-    std::vector<Resolved> rs;
-    std::string err;
-    if (!resolve(R.root, root_of(section, *e), p, &rs, &err)) {
+    if (!found) {
         out = {{"error", err}};
         copy_out(out.dump(), buf, cap, len);
         return KILN_ERR_NOT_FOUND;
@@ -279,16 +322,51 @@ KilnResult KILN_CALL t_get_json(uint32_t section, uint32_t id, KilnStr path, cha
     return copy_res(out.dump(-1, ' ', false, gjson::error_handler_t::replace), buf, cap, len);
 }
 
-// the Gate (lane G4, code_frontend.h): the registry a section's entries are (a GameDataEntry write of a mod built for the Gate)
-const char* gate_registry(uint32_t section) {
-    switch (section) {
-        case KILN_GD_ITEMS: return "items";
-        case KILN_GD_PERKS: return "perks";
-        case KILN_GD_ARSENALS: return "arsenals";
-        case KILN_GD_BUFFS: return "buffs";
-        case KILN_GD_SKILLS: return "skills";
-        default: return nullptr;  // templates, sequences: no registry holds them yet
+// A path of a Gate mod that stays a GameDataEntry code write: kiln.log says so once per mod and path (store_mutex held)
+void gate_kept(const std::string& mod, uint32_t section, const std::string& entry, const std::string& p, const std::string& why) {
+    static std::set<std::string> said;  // under store_mutex
+    if (said.insert(mod + "|" + section_name(section) + "." + p).second)
+        LOGI("gamedata: %s (built for the Gate): %s %s.%s stays a GameDataEntry code write (%s)", mod.c_str(), section_name(section), entry.c_str(),
+             p.c_str(), why.c_str());
+}
+
+// fix-gamedata-gate-writes: t_set_json's code band (apply_value) would write (p, v) on e as one leaf, without an error (*spot: its
+// bytes, settle_read's terms): then a deferred write's report ({applied: 1, errors: []}) is the same whichever way its turn goes.
+// false: a fan-out, a config it adds or names, a struct, a list of rows, a reference, a read-only or refused leaf, a value the leaf
+// does not take, a reset: its own registry turn now, its errors in the report, as before.
+bool one_leaf(uint32_t section, const GEntry& e, const std::string& p, const gjson& v, codefront::Spot* spot) {
+    std::vector<Resolved> rs;
+    std::string err;
+    Field f;
+    if (!resolve(greg(section).root, root_of(section, e), p, &rs, &err) || rs.size() != 1 || !rs[0].node.t || rs[0].config ||
+        !leaf_of(rs[0].node.t, &f) || f.ref || !f.bytes || f.bytes > 16)
+        return false;
+    const size_t cut = rs[0].path.find_last_of(".]");
+    if (identity_field(cut == std::string::npos ? rs[0].path : rs[0].path.substr(cut + 1)) || !drop_table_refusal(f, section, e.clone, v).empty())
+        return false;
+    const uintptr_t at = rs[0].node.addr + f.offset;
+    uint8_t o[16] = {}, b[16] = {};
+    bool reset = false;
+    if ((!store_original(at, f.bytes, o) && !rd(at, o, f.bytes)) || !parse_leaf(f, v, o, b, &reset, &err) || reset) return false;
+    *spot = spot_in(e, at, f.bytes);
+    return true;
+}
+
+// fix-gamedata-gate-writes: a Gate mod's deferred GameDataEntry write the registry refused at its owner's turn ends as t_set_json ends
+// a refused one (said once, then the code band); the store's lock held. one_leaf checked the code band takes it.
+void gate_fallback(KilnOwner owner, uint32_t section, uint32_t id, const std::string& p, const gjson& v, const std::string& mod,
+                   const std::string& why) {
+    std::vector<std::string> errs = {"the entry is gone"};
+    if (const GEntry* e = greg(section).get(id)) {
+        errs.clear();
+        gate_kept(mod, section, e->name, p, why);
+        const std::string src = owner_label(owner) + ": " + section_name(section) + " " + e->name + "." + p;
+        const uint32_t n = apply_value(owner, next_code_seq(), section, *e, p, v, src, &errs);
+        after_changes();
+        if (n && errs.empty()) return;
     }
+    LOGW("gamedata: %s (built for the Gate): %s %08x.%s did not land (%s; the registry: %s); its write had returned OK, waiting for the "
+         "registry's turn", mod.c_str(), section_name(section), id, p.c_str(), errs.empty() ? "nothing applied" : errs[0].c_str(), why.c_str());
 }
 
 KilnResult KILN_CALL t_set_json(KilnOwner owner, uint32_t section, uint32_t id, KilnStr path, KilnStr value, char* report,
@@ -300,6 +378,7 @@ KilnResult KILN_CALL t_set_json(KilnOwner owner, uint32_t section, uint32_t id, 
     uint32_t n = 0;
     if (v.is_discarded()) errs.push_back("the value is not JSON (strings need quotes)");
     else {
+        const codefront::Burst burst(owner);  // fix-gamedata-gate-writes: its own deferred writes keep waiting at the lock (code_frontend.h)
         if (gate_registry(section)) codefront::ready(owner);  // the Gate: a base that waits for a first use, before the lock (NS1)
         std::lock_guard lock(store_mutex());
         const GEntry* e = greg(section).get(id);
@@ -310,16 +389,26 @@ KilnResult KILN_CALL t_set_json(KilnOwner owner, uint32_t section, uint32_t id, 
         // the Gate: a mod built for it writes its registry edit of the Kiln field the path is one to one (else the code band, said once)
         std::string mod, why;
         if (gate_registry(section) && codefront::gate_owner(owner, &mod)) {
-            if (codefront::set(owner, mod, gate_registry(section), e->name, p, v, &why)) {
+            // fix-gamedata-gate-writes: the registry edit waits for the owner's turn with its other writes (codefront::defer), as
+            // ContentEntry.Set's since fix-gate-writes, when the code band would take it should the registry refuse it then (one_leaf);
+            // anything else is its own turn now, as before
+            codefront::Spot spot;
+            bool done = false;
+            if (one_leaf(section, *e, p, v, &spot)) {
+                auto fallback = [owner, section, id, p, v, mod](const std::string& w) { gate_fallback(owner, section, id, p, v, mod, w); };
+                done = codefront::defer(owner, mod, gate_registry(section), e->name, p, v, spot, std::move(fallback), &why);
+            } else if (codefront::set(owner, mod, gate_registry(section), e->name, p, v, &why)) {
                 after_changes();
+                done = true;
+            }
+            if (done) {
                 copy_out(gjson{{"applied", 1}, {"errors", gjson::array()}}.dump(), report, cap, len);
                 return KILN_OK;
             }
-            static std::set<std::string> said;  // under store_mutex
-            if (said.insert(mod + "|" + section_name(section) + "." + p).second)
-                LOGI("gamedata: %s (built for the Gate): %s %s.%s stays a GameDataEntry code write (%s)", mod.c_str(), section_name(section), e->name.c_str(),
-                     p.c_str(), why.c_str());
+            gate_kept(mod, section, e->name, p, why);
         }
+        codefront::flush(owner);  // fix-gamedata-gate-writes: its code write lands after its deferred ones (nothing waits: nothing)
+        if (!(e = greg(section).get(id))) return KILN_ERR_NOT_FOUND;
         n = apply_value(owner, next_code_seq(), section, *e, p, v, owner_label(owner) + ": " + section_name(section) + " " + e->name + "." + p,
                         &errs);
         after_changes();
@@ -361,10 +450,11 @@ KilnResult KILN_CALL t_reset(KilnOwner owner, uint32_t section, uint32_t id, Kil
 KilnResult KILN_CALL t_fields(uint32_t section, uint32_t id, KilnStr prefix, uint32_t limit, char* buf, size_t cap, size_t* len) {
     if (len) *len = 0;
     if (KilnResult rc = common(section)) return rc;
-    std::lock_guard lock(store_mutex());
+    const auto lock = read_lock();
     const GRegistry& R = greg(section);
     const GEntry* e = R.get(id);
     if (!e) return KILN_ERR_NOT_FOUND;
+    if (seen(section, *e) && !(e = R.get(id))) return KILN_ERR_NOT_FOUND;  // fix-gamedata-gate-writes: every leaf of it
     gjson a = gjson::array();
     enumerate(R.root, root_of(section, *e), str(prefix), limit ? limit : 20000, [&](const std::string& p, const Node& n, const Field& f) {
         uint8_t b[16] = {};

@@ -30,8 +30,11 @@ using ojson = nlohmann::ordered_json;
 // (the caller's fallback, *why the registry's reason), so a write past the registry's edits-per-call cap, or one it refuses alone,
 // lands as before; the last write of a field wins, and the owners' layers keep the order of their writes (another owner's write
 // lands what waits first; owners waiting together land in the order of their last writes).
+// fix-gamedata-gate-writes: kiln.gamedata's per-entry write (GameDataEntry.Set, set_json) defers the same way when its code band would
+// write the value as one leaf (gamedata_api.cpp one_leaf), so its report is the same whichever way the turn goes.
 
-// The owner's own writes on this thread while it lives (kiln.content's t_set): its deferred writes keep waiting at the lock.
+// The owner's own writes on this thread while it lives (kiln.content's t_set, kiln.gamedata's t_set_json): its deferred writes keep
+// waiting at the lock.
 inline thread_local KilnOwner tl_burst = 0;
 struct Burst {
     explicit Burst(KilnOwner owner) : prev_(tl_burst) { tl_burst = owner; }
@@ -45,7 +48,8 @@ private:
 // What a deferred write ends as when the registry refuses it at the owner's turn: the old code band's write, with the reason (the
 // store's lock held; the caller flushes the store once after).
 using Fallback = std::function<void(const std::string& why)>;
-// gate-writes-loops: the bytes a deferred write lands on in its entry (the Content field's offset and size there)
+// gate-writes-loops: the bytes a deferred write lands on in its entry (the Content field's offset and size there; a GameData leaf's
+// from the entry's address, kiln.gamedata's items being kiln.content's; {0, 0}: any of the entry)
 struct Spot {
     uint32_t offset = 0, bytes = 0;
 };
@@ -62,7 +66,8 @@ void settle();
 // gate-writes-loops: a loop that looks entries up or reads values between its writes (foreach over Content.Items, e.MaxStack =
 // e.MaxStack * 10) paid a registry turn per write again: each read's lock landed what waited. A Content read (kiln.content's
 // Count, EntryAt, Find, Get, Stacks; the drop-table hook) takes the store's lock under a Look, which lands nothing, then lands only
-// what it can see (settle_read; why it sees nothing else: code_frontend.cpp, above settle_read).
+// what it can see (settle_read; why it sees nothing else: code_frontend.cpp, above settle_read). fix-gamedata-gate-writes: so does a
+// GameData read (kiln.gamedata's Count, EntryAt, Find, Get, GetJson, Fields).
 inline thread_local bool tl_look = false;
 struct Look {
     Look() : prev_(tl_look) { tl_look = true; }
@@ -73,8 +78,8 @@ struct Look {
 private:
     bool prev_;
 };
-// A Content read of one entry of registry ("items", "recipes", "loot"; nullptr: a registry no write waits on) by its Content
-// name, on the thread whose writes wait, the store's lock held or not: what waits lands first, all of it, when the read could
+// A Content or GameData read of one entry of registry ("items", "recipes", "loot"; kiln.gamedata's "perks", "arsenals", "buffs",
+// "skills"; nullptr: a registry no write waits on) by its name, on the thread whose writes wait, the store's lock held or not: what waits lands first, all of it, when the read could
 // see any of it (a write to the bytes [offset, offset + bytes) of that entry; bytes 0: to any of the entry, its MODIFIED flag
 // and stacks), or anything of it could change another entry (a field another field's binding reads, an owner whose change is
 // not the last one composed, more than one owner waiting). true: it landed (what the caller found may have changed).
