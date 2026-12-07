@@ -1,4 +1,4 @@
-# Native ABI rows (mod API 0.2.48): part 2 of 4
+# Native ABI rows (mod API 0.2.49): part 2 of 4
 
 One line per row: header, `Table.row`, @offset, mod API, comment (native.md says more).
 
@@ -372,14 +372,14 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 - kiln_map.h `KilnMapApi.invalidate_markers` @72 `0.2.41` — v3 optional tail (since 0.2.0-dev.32.13): header.size must cover this member.
 - kiln_map.h `KilnMapApi.cursor` @80 `0.2.47` — Optional tail (0.2.0-dev.32.23): current OS pointer projected through the last map frame.
 - kiln_map.h `KilnMapApi.fog_extent` @88 `0.2.47` — Optional tail (0.2.0-dev.32.23): unrounded FogOfWar float2 extent, captured with fog() under map.fog's...
-- kiln_map.h `KilnMapApi.layer_create` @96 `upcoming` — v4 (kiln#184): world-map layers; check header.size >= KILN_MAP_V4_SIZE ---- Every call answers...
-- kiln_map.h `KilnMapApi.layer_update` @104 `upcoming` — Changes everything in desc, from the next frame on.
-- kiln_map.h `KilnMapApi.layer_destroy` @112 `upcoming` — Never blocks.
-- kiln_map.h `KilnMapApi.layer_draw_tile` @120 `upcoming` — Inside the draw callback only, on the game's main thread: draws the tile 'key' over 'bounds' this frame...
-- kiln_map.h `KilnMapApi.layer_supply` @128 `upcoming` — Copies the pixels of 'key' for the layer's tile generation 'generation' (a draw frame's) and queues them...
-- kiln_map.h `KilnMapApi.layer_release_tile` @136 `upcoming` — Forgets one key (MISSING from now on; the GPU image is recycled once the GPU is done with it) / every key...
-- kiln_map.h `KilnMapApi.layer_clear` @144 `upcoming`
-- kiln_map.h `KilnMapApi.layer_info` @152 `upcoming` — The layer as set and its tiles; layer 0: the service as a whole (available, reason, totals over every layer).
+- kiln_map.h `KilnMapApi.layer_create` @96 `0.2.49` — v4 (kiln#184): world-map layers; check header.size >= KILN_MAP_V4_SIZE ---- Every call answers...
+- kiln_map.h `KilnMapApi.layer_update` @104 `0.2.49` — Changes everything in desc, from the next frame on.
+- kiln_map.h `KilnMapApi.layer_destroy` @112 `0.2.49` — Never blocks.
+- kiln_map.h `KilnMapApi.layer_draw_tile` @120 `0.2.49` — Inside the draw callback only, on the game's main thread: draws the tile 'key' over 'bounds' this frame...
+- kiln_map.h `KilnMapApi.layer_supply` @128 `0.2.49` — Copies the pixels of 'key' for the layer's tile generation 'generation' (a draw frame's) and queues them...
+- kiln_map.h `KilnMapApi.layer_release_tile` @136 `0.2.49` — Forgets one key (MISSING from now on; the GPU image is recycled once the GPU is done with it) / every key...
+- kiln_map.h `KilnMapApi.layer_clear` @144 `0.2.49`
+- kiln_map.h `KilnMapApi.layer_info` @152 `0.2.49` — The layer as set and its tiles; layer 0: the service as a whole (available, reason, totals over every layer).
 
 ## services/kiln_map_actions.h — service `kiln.map.actions`
 ### KilnMapActionsApi — 40 bytes
@@ -442,14 +442,14 @@ One line per row: header, `Table.row`, @offset, mod API, comment (native.md says
 
 ## services/kiln_native_image.h — service `kiln.ui.native_image`
 ### KilnNativeImageApi — 72 bytes
-- kiln_native_image.h `KilnNativeImageApi.pool_create` @8 `upcoming` — 8 any thread
-- kiln_native_image.h `KilnNativeImageApi.pool_destroy` @16 `upcoming` — 16 any thread
-- kiln_native_image.h `KilnNativeImageApi.supply` @24 `upcoming` — 24 any thread
-- kiln_native_image.h `KilnNativeImageApi.release` @32 `upcoming` — 32 any thread
-- kiln_native_image.h `KilnNativeImageApi.clear` @40 `upcoming` — 40 any thread
-- kiln_native_image.h `KilnNativeImageApi.resolve` @48 `upcoming` — 48 main thread, draw pass
-- kiln_native_image.h `KilnNativeImageApi.set_idle` @56 `upcoming` — 56 hint: hidden layer, evict first
-- kiln_native_image.h `KilnNativeImageApi.status` @64 `upcoming` — 64 any thread
+- kiln_native_image.h `KilnNativeImageApi.pool_create` @8 `0.2.49` — 8 any thread
+- kiln_native_image.h `KilnNativeImageApi.pool_destroy` @16 `0.2.49` — 16 any thread
+- kiln_native_image.h `KilnNativeImageApi.supply` @24 `0.2.49` — 24 any thread
+- kiln_native_image.h `KilnNativeImageApi.release` @32 `0.2.49` — 32 any thread
+- kiln_native_image.h `KilnNativeImageApi.clear` @40 `0.2.49` — 40 any thread
+- kiln_native_image.h `KilnNativeImageApi.resolve` @48 `0.2.49` — 48 main thread, draw pass
+- kiln_native_image.h `KilnNativeImageApi.set_idle` @56 `0.2.49` — 56 hint: hidden layer, evict first
+- kiln_native_image.h `KilnNativeImageApi.status` @64 `0.2.49` — 64 any thread
 
 ## services/kiln_net.h — service `kiln.net`
 ### KilnNetApi — 184 bytes
