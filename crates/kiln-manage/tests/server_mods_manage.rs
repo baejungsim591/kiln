@@ -151,6 +151,19 @@ fn kiln_admin_and_the_files_kilns_receipt_lists_are_never_removed_or_switched_of
     assert!(e.message.contains("part of Kiln"), "{}", e.message);
     assert!(server.join("kiln/mods/kiln-network").is_dir() && server.join("kiln/mods/Kiln.Admin").is_dir());
     assert!(!dirs.backups().join("server-mods").exists() || std::fs::read_dir(dirs.backups().join("server-mods")).unwrap().next().is_none());
+
+    // nor replaced from the Library (a copy of Kiln.Admin or of a file Kiln's receipt lists imported there): an add
+    // that would put Kiln's own copy into the backups is refused, whatever the yes (dev.32.26 review)
+    let refs = import(&dirs, &inst, &[kiln_mod(&t.0, "kiln-admin", "9.9.9", "server"), kiln_mod(&t.0, "kiln-network", "9.9.9", "both")]);
+    for item in add::plan_refs(&dirs, &server, &refs, false).unwrap() {
+        assert_eq!(item.action, AddAction::Refused, "{item:#?}");
+        assert!(item.reason.as_deref().unwrap_or("").contains("part of Kiln"), "{item:#?}");
+    }
+    let opts = AddOptions { replace_by_hand: true, changes_characters: true };
+    assert_eq!(add::add_with(&dirs, &inst, &refs, opts, &mut NoProgress).unwrap_err().code, ErrorCode::Refused);
+    assert!(server.join("kiln/mods/Kiln.Admin/kiln.mod.json").is_file() && server.join("kiln/mods/kiln-network/kiln.mod.json").is_file());
+    assert!(!server.join("kiln/mods/kiln-admin").exists());
+    assert!(!dirs.backups().join("server-mods").exists() || std::fs::read_dir(dirs.backups().join("server-mods")).unwrap().next().is_none());
 }
 
 #[test]

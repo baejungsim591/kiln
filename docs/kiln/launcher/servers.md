@@ -359,7 +359,8 @@ list's right-click menu have Open folder for a server on this PC.
     version of it), with a note, and the backup stays until all of it is back. A copy put there by hand
     is removed after a yes (`RemoveOptions.byHand`). **Kiln.Admin** can't be removed or switched off (its menu items
     are greyed with the reason: it runs the launcher's live pages and Kiln's updates on the server and comes and goes
-    with Kiln); neither can the files Kiln's receipt lists.
+    with Kiln); neither can the files Kiln's receipt lists, and neither is replaced by a Library copy of it (an add of
+    one is refused: "part of Kiln").
   - **`.kiln` packages** are mods like folders: listed, switched, updated, removed and put back. A folder and a
     package of one id on the server is a conflict: Kiln loads the folder (`folderConflict`, the row says "Folder
     wins"), and a banner over the list offers "Remove the package" (into the backups, with Undo).

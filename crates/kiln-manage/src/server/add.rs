@@ -494,6 +494,11 @@ pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &Librar
         }
     }
     item.to = Some(rel(server, &target));
+    // (0.2.0-dev.32.26 review) Kiln.Admin and the places Kiln's receipt lists are never replaced from the Library (a copy
+    // of one imported there): their copy put there "by hand" is Kiln's own
+    if let Some(why) = super::manage::kiln_owned(server, r.kind, &r.id, &target)? {
+        return refuse(item, why);
+    }
     if target.exists() {
         let marked = if package.is_some() { control::package_owner(copies, &target).cloned() }
             else { control::read_marker(&target).map(|m| m.library) };
@@ -527,6 +532,11 @@ pub(super) fn plan_one(server: &Path, copies: &control::EngineCopies, r: &Librar
     if r.kind == ModKind::Kiln {
         let all = super::manage::kiln_copies(server, &r.id, copies)?;
         let others: Vec<&super::manage::KilnCopy> = all.iter().filter(|c| c.path != target).collect();
+        for c in &others {
+            if let Some(why) = super::manage::kiln_owned(server, r.kind, &r.id, &c.path)? {
+                return refuse(item, why);
+            }
+        }
         if !others.is_empty() {
             // on or off as Kiln loads the id now (a folder decides); a package at the target is put aside with the
             // others (super::manage::set_aside), so the new copy goes where that says
