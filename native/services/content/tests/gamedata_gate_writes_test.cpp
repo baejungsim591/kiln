@@ -294,8 +294,11 @@ void gd_gate_writes_reads_see() {
               std::to_string(bench_at(1)));
     check(g_gd->entry_at(KILN_GD_ITEMS, 3 + 1, &e) == KILN_OK && e.id == bench_id(1) && bench_at(1) == 101,
           "a lookup of the written entry (its MODIFIED flag) lands it: " + std::to_string(bench_at(1)));
-    gd_set(77, 3, "5"), gd_set(77, 3, "9");
-    check(g_gd->find(KILN_GD_ITEMS, ks(lower(bench_name(3))), &e) == KILN_OK && bench_at(3) == 9, "a Find in another spelling lands it; the last write wins (9)");
+    cost.look(77);
+    const size_t t3 = cost.turns;
+    gd_set(77, 3, "50"), gd_set(77, 3, "90");
+    check(g_gd->find(KILN_GD_ITEMS, ks(lower(bench_name(3))), &e) == KILN_OK && bench_at(3) == 90 && (cost.look(77), cost.turns == t3 + 1),
+          "a Find in another spelling lands it; the last write wins (90), one turn");
     gd_set(77, 4, "44");
     check(gd_get_json(4).value("value", 0) == 44, "a GetJson of the written field lands it (44)");
     gd_set(77, 5, "55");
