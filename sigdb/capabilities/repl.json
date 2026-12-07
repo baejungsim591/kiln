@@ -43,8 +43,8 @@
         "Replication"
       ],
       "evidence": [
-        "native/services/repl/repl.cpp:316-319",
-        "native/services/repl/repl.cpp:560-621"
+        "native/services/repl/repl.cpp:320-323",
+        "native/services/repl/repl.cpp:564-625"
       ],
       "confidence": "checked",
       "note": "stats, watches and capture are observe-only (repl.observe, repl.client); the table also carries the loopback lab functions (class 4)"
@@ -79,8 +79,8 @@
         "KilnReplLabApi"
       ],
       "evidence": [
-        "native/services/repl/repl.cpp:321",
-        "native/services/repl/repl.cpp:615-617"
+        "native/services/repl/repl.cpp:325",
+        "native/services/repl/repl.cpp:619-621"
       ],
       "confidence": "guess",
       "note": "the table's two functions were not read line by line; class follows the harness it runs on (repl.loopback)"
@@ -327,7 +327,7 @@
             "native/services/repl/layout.h:152 kIndexBytes 0x7d0 (StateIndex result buffer)",
             "native/services/repl/layout.h:151 kStateHeader 8 (component data at state + 8 + offset)"
           ],
-          "at": "native/services/repl/remap.cpp:125"
+          "at": "native/services/repl/remap.cpp:133"
         }
       ],
       "api": [
@@ -630,7 +630,7 @@
         {
           "symbol": "repl/SendStep",
           "mode": "observe",
-          "at": "native/services/repl/repl.cpp:578"
+          "at": "native/services/repl/repl.cpp:582"
         },
         {
           "symbol": "repl/SendCallback",
@@ -667,9 +667,9 @@
         "Replication.Watch"
       ],
       "evidence": [
-        "native/services/repl/repl.cpp:477-492",
+        "native/services/repl/repl.cpp:481-496",
         "native/services/repl/repl.cpp:104-107",
-        "native/services/repl/repl.cpp:159-200",
+        "native/services/repl/repl.cpp:163-204",
         "native/services/repl/stats.cpp:118-200",
         "native/services/repl/watch.cpp:189-194",
         "native/services/repl/layout.h:81-154"
