@@ -168,8 +168,7 @@ warning KILN150: 'Ui.Window' does not say ClassicLook, and this mod is built for
 21 UI units. A mod made for an older mod API keeps the classic look it had: the display's DPI scale, ImGui's own title bar, no frame.
 "Built for" is `kilnBuild.api`, the mod API of the Kiln.Api the mod compiled against, else the lowest version its `apiVersion` admits.
 So **rebuilding a mod on a newer Kiln.Sdk moves its windows to the game look with no change in its code**, and a window laid out from
-the font size, or in fixed pixels, comes out larger (Auto Loot 0.2.31 and Multiplayer Fixes 0.5.8, rebuilt on the 0.2.49 SDK: about
-twice the size). The rule reads the same two signals: the Kiln.Api the project compiles against (its `Kiln.Mods.ApiVersion`, when
+the font size, or in fixed pixels, comes out larger (two mods rebuilt on the 0.2.0-dev.32.24 SDK came out about twice the size). The rule reads the same two signals: the Kiln.Api the project compiles against (its `Kiln.Mods.ApiVersion`, when
 that Kiln.Api carries the Kiln build stamp, as every release does), else the lowest version of `apiVersion` (the project's own
 kiln.mod.json, else `KilnApiVersion`). When neither reads, nothing is said.
 
