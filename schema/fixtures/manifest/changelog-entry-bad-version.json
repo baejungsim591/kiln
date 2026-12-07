@@ -1,0 +1,46 @@
+{
+  "raw": "{\"id\":\"m\",\"version\":\"1.2.0\",\"apiVersion\":\"0.2\",\"entryAssembly\":\"M.dll\",\"changelog\":[{\"version\":\"one\",\"notes\":[\"x\"]},{\"version\":\"1.1.0\",\"notes\":[\"ok\"]},{\"notes\":[\"no version\"]},{\"version\":7,\"notes\":[\"number\"]},{\"version\":\"1.x\",\"notes\":[\"wildcard\"]},{\"version\":null,\"notes\":[\"null\"]}]}",
+  "expect": {
+    "ok": true,
+    "manifest": {
+      "id": "m",
+      "name": "m",
+      "version": "1.2.0",
+      "parsedVersion": "1.2.0",
+      "apiVersion": "0.2",
+      "entryAssembly": "M.dll",
+      "entryType": null,
+      "side": "server",
+      "clients": "none",
+      "authors": [],
+      "description": "",
+      "license": null,
+      "url": null,
+      "dependencies": [],
+      "loadBefore": [],
+      "loadAfter": [],
+      "incompatible": [],
+      "features": [],
+      "exports": [],
+      "advanced": false,
+      "tests": null,
+      "kilnBuild": null,
+      "warnings": [
+        "\"changelog\" entry 1 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0",
+        "\"changelog\" entry 3 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0",
+        "\"changelog\" entry 4 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0",
+        "\"changelog\" entry 5 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0",
+        "\"changelog\" entry 6 is not read (the other entries are): 'version' must be a semantic version such as 1.2.0"
+      ],
+      "changelog": [
+        {
+          "version": "1.1.0",
+          "date": null,
+          "notes": [
+            "ok"
+          ]
+        }
+      ]
+    }
+  }
+}
