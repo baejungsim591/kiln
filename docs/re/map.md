@@ -921,6 +921,27 @@ on the four builds) and the proofs `native/core/tests/map_layers_sigdb_test.py` 
 - Every game call runs under a structured-exception guard; a fault turns `map.layers` off for the session (kiln.log
   says which call) and a pushed sub-layer is still popped.
 
+### The visible map's rectangle: MapCenteringFrame is a zero-size anchor **[dis]** (after kiln#184's first game run)
+- The first real run of map layers (32.25, bisdat) saw `HasVisibleFrame` false in every frame, so no layer was ever called.
+  Reading the map menu on all four clients explains it: after `UiScopeOpen("MapCenteringFrame")` the menu **places** the
+  node (call sites `0xc2ecca` / `0xc3bcac` / `0xc3bc3c` / `0xc3c23c`, from the view block's centre; on 27093864 the setter
+  `0x11fde10` stores a packed {x, y} at `node + 0x70`) and **sizes** it with `movaps xmm0, xmm8; unpcklps xmm0, xmm8` into
+  the size setter (call sites `0xc2ece1` / `0xc3bcc3` / `0xc3bc53` / `0xc3c253`; on 27093864 `0x11fda60` stores `max(0, w),
+  max(0, h)` at `node + 0x78 / 0x80 / 0x88` and clears the relative size at `+0x90`). `xmm8` is only ever written by one `xorps xmm8, xmm8` in that function (`0xc2e3dc` /
+  `0xc3b3c9` / `0xc3b359` / `0xc3b959`) before the call. So the frame is a point at the view's centre with a fixed size
+  of 0 x 0, and MapCanvas then opens `mouseZoomPivot` and `mapScaled` inside it.
+- **[I]** its laid-out rectangle (`node + 0x114`) is then `{x, y, 0, 0}`: Kiln's validity check (`w > 0 && h > 0`) refuses
+  it, so `map.view.clip` never produced a clip on the game. The layout code that turns a node's fixed size into its
+  rectangle was not read; kiln.map's trace (`kiln.map trace ... 2 clip`) prints the rectangle the node really held, and
+  its parent's, so the next report settles it.
+- What the game draws with is not a clip rectangle either: nothing in the map's draw pushes a UI clip, and the terrain
+  quad is `mapScaled` itself (section 13 above), so the picture that shows is the part of it inside the game window, with
+  whatever the menu draws at sub-layer 0x87 right after MapCanvas (a sub-layer push with 0x87 follows it; what is drawn
+  there was not read) on top (**[I]**).
+- The `ui/DrawImageSubUv` prologue (`0x11d8ed0` on 27093864) reads `[[[widget + 8] + 0x50] + 0x18]`, requires `[ctx + 8] == 4`
+  and takes the draw list from `[ctx + 0x6ce0]`: the same path and values as Kiln's `drawing_context` (**[dis]**, checked
+  again on 27093864).
+
 ### Not proven without a game client
 That the sub-layers sort as read with Kiln's batches in them (the order inside one sub-layer is record order on
 27093864's BatchSort; the other builds have the same layout at the same offsets); the colour's channel order and
