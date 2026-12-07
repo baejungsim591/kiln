@@ -51,6 +51,13 @@ internal sealed record ManifestIncompatibility(string Id, string RangeText, Vers
 
 internal sealed record ManifestTests(bool AutoRun, int TimeoutSeconds, string? Filter);
 
+/// <summary>What a mod says it changes when players join (<c>"joinEffects"</c>, 0.2.0-dev.32.26): the <see cref="Changes"/> codes
+/// it names (<c>characters</c>, <c>world</c>) and its own words for what it does, by language tag as written
+/// (<see cref="Description"/>: a plain text is <c>{"en": text}</c>; a map always has <c>en</c>, the text shown where a language has
+/// none; empty when absent or not read). Kiln.Host only reads and keeps it: the launcher's server Mods page and pack-on-server asks
+/// show it (kiln_manage::server::effects), and it never decides whether a mod loads.</summary>
+internal sealed record ManifestJoinEffects(IReadOnlyList<string> Changes, IReadOnlyDictionary<string, string> Description);
+
 /// <summary>Where a mod's author publishes new versions (<c>"updates"</c>): a GitHub repository (<see cref="Repository"/>,
 /// <see cref="TagPattern"/>, <see cref="Asset"/>, <see cref="Channel"/>) or one file of a Nexus Mods page
 /// (<see cref="GameId"/>, <see cref="ModId"/>, <see cref="FileChainId"/>). Kiln.Host only reads and keeps it: the
@@ -92,6 +99,7 @@ internal sealed class Manifest
         "views",  // 0.2.0-dev.32: "prepare" (default) or "advanced" (the mod reads only advanced registry views)
         "icon",  // 0.2.0-dev.32.2 UI: the mod's icon, a PNG in the mod folder (ParseIcon)
         "built",  // 0.2.0-dev.32.17: the UTC time Kiln.Sdk built the mod (artifact metadata, not game compatibility)
+        "joinEffects",  // 0.2.0-dev.32.26: what the mod changes when players join (ParseJoinEffects); the launcher's asks read it
     ];
 
     /// <summary>The warning for a <c>"built"</c> that is not a UTC time (kiln-manage's manifest.rs has the same text).</summary>
@@ -181,6 +189,10 @@ internal sealed class Manifest
     /// <c>icons/mod.png</c>; <see cref="ParseIcon"/>). Null when absent or not readable (a warning says why): the menus and
     /// the launcher then show the default emblem of the mod's engine. Never decides whether the mod loads.</summary>
     public string? Icon { get; init; }
+
+    /// <summary><c>"joinEffects"</c> (0.2.0-dev.32.26): what the mod says it changes when players join (<see cref="ParseJoinEffects"/>).
+    /// Null when absent or not readable (a warning says why). Never decides whether the mod loads.</summary>
+    public ManifestJoinEffects? JoinEffects { get; init; }
 
     /// <summary>Non-fatal findings (unknown keys, odd values).</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
@@ -347,6 +359,10 @@ internal sealed class Manifest
             if (iconError is not null)
                 warnings.Add(IconWarning(iconError));
 
+            // nor is "joinEffects": what the mod says it changes when players join is read by the launcher's asks only
+            var (joinEffects, joinWarnings) = ParseJoinEffects(root);
+            warnings.AddRange(joinWarnings);
+
             return new Manifest
             {
                 Id = id,
@@ -381,6 +397,7 @@ internal sealed class Manifest
                 WritesError = writesError,
                 Updates = updates,
                 Icon = icon,
+                JoinEffects = joinEffects,
                 Warnings = warnings,
             };
         }
@@ -495,6 +512,99 @@ internal sealed class Manifest
             return false;
         }
         return true;
+    }
+
+    /// <summary>What <c>"joinEffects"."changes"</c> may name: <c>characters</c> (it changes the characters of players who join) and
+    /// <c>world</c> (it changes the world when players join). A code this Kiln does not know is left out with a warning.</summary>
+    internal static readonly string[] JoinEffectCodes = ["characters", "world"];
+
+    /// <summary>The longest text of <c>"joinEffects"."description"</c>, in characters (UTF-16 units).</summary>
+    public const int MaxJoinText = 1000;
+
+    /// <summary>The most languages <c>"joinEffects"."description"</c> may hold.</summary>
+    public const int MaxJoinLanguages = 40;
+
+    /// <summary>The warning for a <c>"joinEffects"</c> that is not read (kiln_manage's manifest.rs has the same text).</summary>
+    internal static string JoinEffectsWarning(string why) =>
+        $"\"joinEffects\" is not read, so Kiln does not know this mod changes anything when players join (the mod loads): {why}";
+
+    /// <summary>The warning for a <c>"joinEffects"."changes"</c> that names a code this Kiln does not know (the others are read).</summary>
+    internal const string JoinCodeWarning = "\"joinEffects\".\"changes\" has a value that is not one of characters, world (ignored)";
+
+    /// <summary>The warning for a <c>"joinEffects"."description"</c> that is not read (the mod still declares what it changes).</summary>
+    internal const string JoinDescriptionWarning = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
+
+    /// <summary>A language tag of <c>"joinEffects"."description"</c>: 2 or 3 letters, then <c>-</c> and 2 to 8 letters or digits, repeated.</summary>
+    internal static bool IsLanguageTag(string tag)
+    {
+        var parts = tag.Split('-');
+        if (parts[0].Length is < 2 or > 3 || !parts[0].All(char.IsAsciiLetter)) return false;
+        return parts.Skip(1).All(p => p.Length is >= 2 and <= 8 && p.All(char.IsAsciiLetterOrDigit));
+    }
+
+    private static bool JoinTextOk(string s) => !s.All(c => c is ' ' or '\t' or '\r' or '\n') && s.Length <= MaxJoinText;
+
+    private static string? TextOf(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.String) return null;
+        try
+        {
+            return e.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;  // an escape that is no text (half a surrogate pair)
+        }
+    }
+
+    /// <summary>"joinEffects": an object whose <c>changes</c> list names at least one known code, and optionally a
+    /// <c>description</c>: a text (the English one) or an object of language tag to text with an <c>en</c>, read whole or not at
+    /// all. Absent or null: none and no finding. Anything else that is not read: none and the warning (the same rules, order and
+    /// texts as kiln_manage::manifest::parse_join_effects; schema/fixtures/manifest/join-effects-*.json holds the cases both
+    /// readers are tested on). Never a reason to refuse a mod.</summary>
+    internal static (ManifestJoinEffects? JoinEffects, List<string> Warnings) ParseJoinEffects(JsonElement root)
+    {
+        if (!root.TryGetProperty("joinEffects", out var v) || v.ValueKind == JsonValueKind.Null) return (null, []);
+        if (v.ValueKind != JsonValueKind.Object)
+            return (null, [JoinEffectsWarning("it must be an object such as {\"changes\": [\"characters\"], \"description\": \"what it does\"}")]);
+        var changes = new List<string>();
+        var unknown = false;
+        if (v.TryGetProperty("changes", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var e in list.EnumerateArray())
+            {
+                var code = TextOf(e);
+                if (code is null || Array.IndexOf(JoinEffectCodes, code) < 0) unknown = true;
+                else if (!changes.Contains(code)) changes.Add(code);
+            }
+        if (changes.Count == 0) return (null, [JoinEffectsWarning("\"changes\" must be a list with at least one of characters, world")]);
+        var warnings = new List<string>();
+        if (unknown) warnings.Add(JoinCodeWarning);
+        var description = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (v.TryGetProperty("description", out var d) && d.ValueKind != JsonValueKind.Null && !ParseJoinDescription(d, description))
+        {
+            description.Clear();
+            warnings.Add(JoinDescriptionWarning);
+        }
+        return (new ManifestJoinEffects(changes, description), warnings);
+    }
+
+    private static bool ParseJoinDescription(JsonElement d, SortedDictionary<string, string> into)
+    {
+        if (d.ValueKind == JsonValueKind.String)
+        {
+            if (TextOf(d) is not { } text || !JoinTextOk(text)) return false;
+            into["en"] = text;
+            return true;
+        }
+        if (d.ValueKind != JsonValueKind.Object) return false;
+        var count = 0;
+        foreach (var p in d.EnumerateObject())
+        {
+            if (++count > MaxJoinLanguages) return false;
+            if (!IsLanguageTag(p.Name) || TextOf(p.Value) is not { } text || !JoinTextOk(text)) return false;
+            into[p.Name] = text;
+        }
+        return into.ContainsKey("en");
     }
 
     /// <summary>"updates": a tagged union by <c>provider</c>, each provider with its own closed set of properties. Absent

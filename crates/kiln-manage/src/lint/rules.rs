@@ -1508,7 +1508,7 @@ fn manifest_reader(out: &mut Out, m: &LMod, schema_errors: &HashSet<String>) {
     let known: Vec<&str> = vec![
         "$schema", "id", "name", "version", "authors", "author", "description", "license", "url", "apiVersion", "side", "clients",
         "dependencies", "loadBefore", "loadAfter", "incompatible", "features", "entryAssembly", "entryType", "exports", "advanced", "native", "tests",
-        "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "views", "gate", "icon", "built",
+        "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "views", "gate", "icon", "built", "joinEffects",
     ];
     for mem in root.as_object().into_iter().flatten().filter(|x| !known.contains(&x.key.as_str())) {
         let key = mem.key.as_str();
@@ -1551,6 +1551,15 @@ fn manifest_reader(out: &mut Out, m: &LMod, schema_errors: &HashSet<String>) {
             Diagnostic::new(&mf.display, codes::UNKNOWN_KEY, mem.key_span, &format!("\"updates\": Kiln ignores it, so it cannot look for new versions of this mod: {why}"))
                 .pointer("/updates"),
         );
+    }
+    // a "joinEffects" Kiln can't read, or a part of it (0.2.0-dev.32.26): the mod loads, but the launcher's server Mods page
+    // does not know what it changes when players join (or says only that it changes something)
+    if let Ok(parsed) = crate::manifest::parse_kiln(text)
+        && let Some(mem) = root.as_object().into_iter().flatten().rfind(|x| x.key == "joinEffects")
+    {
+        for w in parsed.warnings.iter().filter(|w| w.starts_with("\"joinEffects\"")) {
+            out.push(Diagnostic::new(&mf.display, codes::UNKNOWN_KEY, mem.key_span, w).pointer("/joinEffects"));
+        }
     }
     if let Ok(parsed) = crate::manifest::parse_kiln(text) {
         icon_unread(out, mf, root, &parsed.warnings);

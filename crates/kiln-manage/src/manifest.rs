@@ -6,6 +6,7 @@ use crate::jsonc::{self, JValue, Node};
 use crate::semver::{SemVersion, VersionRange};
 use crate::{Error, ErrorCode, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const KILN_MANIFEST: &str = "kiln.mod.json";
@@ -440,6 +441,106 @@ pub fn icon_path_rule(path: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// What a mod says it changes when players join (`"joinEffects"`, 0.2.0-dev.32.26): the codes of `changes` it names and
+/// its own words for what it does, by language. Declared by the author; kiln_manage::server::effects reads it before its
+/// short list of known mods, and the launcher's server Mods page and pack-on-server asks show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinEffects {
+    /// The known codes ([`JOIN_EFFECT_CODES`]) in the order written, each once.
+    pub changes: Vec<String>,
+    /// Language tag as written (`en`, `de`, `pt-BR`) -> text. A plain-text `"description"` is `{"en": text}`; a map always has
+    /// `en`, the text shown where a language has none. Empty when `"description"` is absent or not read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub description: BTreeMap<String, String>,
+}
+
+/// What `"joinEffects"."changes"` may name: `characters` (it changes the characters of players who join) and `world` (it
+/// changes the world when players join). A code this Kiln does not know is left out with a warning.
+pub const JOIN_EFFECT_CODES: [&str; 2] = ["characters", "world"];
+/// The longest text of `"joinEffects"."description"`, in characters (UTF-16 units, as .NET counts them).
+pub const MAX_JOIN_TEXT: usize = 1000;
+/// The most languages `"joinEffects"."description"` may hold.
+pub const MAX_JOIN_LANGUAGES: usize = 40;
+
+/// The warning for a `"joinEffects"` that is not read.
+pub fn join_effects_warning(why: &str) -> String {
+    format!("\"joinEffects\" is not read, so Kiln does not know this mod changes anything when players join (the mod loads): {why}")
+}
+
+/// The warning for a `"joinEffects"."changes"` that names a code this Kiln does not know (the others are read).
+pub const JOIN_CODE_WARNING: &str = "\"joinEffects\".\"changes\" has a value that is not one of characters, world (ignored)";
+
+/// The warning for a `"joinEffects"."description"` that is not read (the mod still declares what it changes).
+pub const JOIN_DESCRIPTION_WARNING: &str = "\"joinEffects\".\"description\" is not read, so Kiln says only that the mod changes something when players join (the mod loads): it must be a text of 1 to 1000 characters, or an object of language tag (en, de, pt-BR) to such a text with an \"en\" text";
+
+fn blank(s: &str) -> bool {
+    s.chars().all(|c| matches!(c, ' ' | '\t' | '\r' | '\n'))
+}
+
+/// A language tag of `"joinEffects"."description"`: 2 or 3 letters, then `-` and 2 to 8 letters or digits, repeated.
+pub fn is_language_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let first = parts.next().unwrap_or("");
+    (2..=3).contains(&first.len()) && first.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+fn join_text_ok(s: &str) -> bool {
+    !blank(s) && s.encode_utf16().count() <= MAX_JOIN_TEXT
+}
+
+/// `"joinEffects"."description"`: a text (the English one) or an object of language tag to text with an `en`. Absent or
+/// null: no text. Err: one that is not read (a map is read whole or not at all).
+fn join_description(v: &Node) -> std::result::Result<BTreeMap<String, String>, ()> {
+    let Some(d) = v.get("description").filter(|n| !n.is_null()) else { return Ok(BTreeMap::new()) };
+    if let Some(text) = d.as_str() {
+        return if join_text_ok(text) { Ok(BTreeMap::from([("en".to_string(), text.to_string())])) } else { Err(()) };
+    }
+    if !d.is_object() || d.members().len() > MAX_JOIN_LANGUAGES {
+        return Err(());
+    }
+    let mut map = BTreeMap::new();
+    for m in d.members() {
+        match m.value.as_str() {
+            Some(text) if is_language_tag(&m.key) && join_text_ok(text) => { map.insert(m.key.clone(), text.to_string()); }
+            _ => return Err(()),
+        }
+    }
+    if map.contains_key("en") { Ok(map) } else { Err(()) }
+}
+
+/// `"joinEffects"` as both manifest readers take it (Manifest.cs ParseJoinEffects has the same rules, order and texts; the
+/// cases are schema/fixtures/manifest/join-effects-*.json). Absent or null: none, no finding. Anything that is not an
+/// object with a `changes` list that names a known code: not read, and the reason. Never a reason to refuse a mod.
+pub fn parse_join_effects(root: &Node) -> (Option<JoinEffects>, Vec<String>) {
+    let Some(v) = root.get("joinEffects").filter(|n| !n.is_null()) else { return (None, Vec::new()) };
+    if !v.is_object() {
+        return (None, vec![join_effects_warning("it must be an object such as {\"changes\": [\"characters\"], \"description\": \"what it does\"}")]);
+    }
+    let mut changes: Vec<String> = Vec::new();
+    let mut unknown = false;
+    for e in v.get("changes").map(Node::elements).unwrap_or_default() {
+        match e.node.as_str().filter(|c| JOIN_EFFECT_CODES.contains(c)) {
+            Some(code) if !changes.iter().any(|c| c == code) => changes.push(code.to_string()),
+            Some(_) => {}
+            None => unknown = true,
+        }
+    }
+    if changes.is_empty() {
+        return (None, vec![join_effects_warning("\"changes\" must be a list with at least one of characters, world")]);
+    }
+    let mut warnings = Vec::new();
+    if unknown {
+        warnings.push(JOIN_CODE_WARNING.to_string());
+    }
+    let description = join_description(v).unwrap_or_else(|()| {
+        warnings.push(JOIN_DESCRIPTION_WARNING.to_string());
+        BTreeMap::new()
+    });
+    (Some(JoinEffects { changes, description }), warnings)
+}
+
 /// `"updates"` as both manifest readers take it (Manifest.cs ParseUpdates has the same rules, order and texts; the
 /// cases are schema/fixtures/manifest/updates-*.json). Absent or null: no source, no finding. A value that breaks a
 /// rule gives no source and the reason: the caller warns and goes on, a manifest is never refused for it.
@@ -561,6 +662,11 @@ pub struct KilnManifest {
     /// default emblem of the mod's engine (crate::mod_icons). Never decides whether the mod loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// `"joinEffects"` (0.2.0-dev.32.26): what the mod says it changes when players join ([`JoinEffects`]); None when absent
+    /// or not readable (a warning says why). Never decides whether the mod loads: the launcher's server Mods page and
+    /// pack-on-server asks read it (kiln_manage::server::effects).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join_effects: Option<JoinEffects>,
     /// Non-fatal findings (unknown keys), same texts as Manifest.cs.
     pub warnings: Vec<String>,
 }
@@ -573,11 +679,11 @@ const RESERVED: [&str; 6] = ["kiln", "kiln.api", "game", "enshrouded", "native",
 /// Manifest.NativeNamespacePrefix: kiln.mod-values gives every native owner "native." plus a hash of its name as its
 /// namespace, and a mod's manifest id is its namespace, so ids starting with it are refused.
 const NATIVE_NAMESPACE_PREFIX: &str = "native.";
-const KNOWN: [&str; 33] = [
+const KNOWN: [&str; 34] = [
     "$schema", "id", "name", "version", "authors", "author", "description", "license", "url", "apiVersion", "side",
     "clients", "dependencies", "loadBefore", "loadAfter", "incompatible", "features", "entryAssembly", "entryType", "exports",
     "advanced", "native", "tests", "kilnBuild", "writes", "boot", "updates", "steamMessages", "systems", "gate", "views", "icon",
-    "built",
+    "built", "joinEffects",
 ];
 
 /// The warning for a `"built"` that is not a UTC time (Manifest.cs has the same text); the mod loads.
@@ -904,6 +1010,9 @@ pub fn parse_kiln(text: &str) -> Result<KilnManifest> {
     if let Some(why) = icon_error {
         warnings.push(icon_warning(&why));
     }
+    // nor is "joinEffects": what the mod says it changes when players join is read by the launcher's asks only
+    let (join_effects, join_warnings) = parse_join_effects(&root);
+    warnings.extend(join_warnings);
     // the object initializer's order (Manifest.cs): name, entryType, description, license, url, incompatible,
     // features, tests
     let name = str_of(&root, "name")?.unwrap_or_else(|| id.clone());
@@ -944,6 +1053,7 @@ pub fn parse_kiln(text: &str) -> Result<KilnManifest> {
         boot,
         updates,
         icon,
+        join_effects,
         warnings,
     })
 }
