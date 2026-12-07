@@ -16,9 +16,10 @@
 // wrapper. A call from inside the game's image at any other address is another entry of the game's.
 //
 // A wrapper may call the renderer more than once for one Settings entry (its own row, then the game's): Kiln's entries
-// go before the first of those calls in a UI frame (OncePerFrame). The game's own call draws them as it always did,
-// except in a frame where a wrapped call already has (a wrapper that ends in a tail call reaches the renderer with the
-// game's return address).
+// go before the first of those calls in a UI frame (OncePerFrame). So do the game's own call and a wrapped one together:
+// whichever comes first in the frame draws them (a wrapper that ends in a tail call reaches the renderer with the game's
+// return address, and a Greeneye mod's detour over the renderer that calls it twice reads the game's return address
+// twice: kiln.hooks' caller() is the game's for every link of the chain, since a mod's hook is a link in it).
 #pragma once
 
 #include <cstddef>
@@ -56,8 +57,8 @@ inline Call classify(const Where& w) {
     return Call::other;
 }
 
-// The first wrapped Settings call of a UI frame draws Kiln's entries; the wrapper's further calls in that frame do
-// not, and neither does a direct call that follows them in it.
+// The first Settings call of a UI frame, wrapped or direct, draws Kiln's entries; the further calls of that frame do not
+// (a wrapper's second call, a direct call after a wrapped one, a detour's second call of the renderer).
 struct OncePerFrame {
     bool seen = false;
     uint64_t frame = 0;
@@ -73,7 +74,7 @@ struct OncePerFrame {
 // Does this call draw Kiln's entries? `frame` is the UI frame being built.
 inline bool draws(Call call, OncePerFrame& wrapped, uint64_t frame) {
     switch (call) {
-        case Call::direct: return !wrapped.drew(frame);
+        case Call::direct:
         case Call::wrapped: return wrapped.first(frame);
         default: return false;
     }
