@@ -5,7 +5,10 @@ Wiki: [dev kit](https://frostdev.io/kiln/wiki/dev-kit), [your first mod](https:/
 `Kiln.Api`, `Kiln.Sdk`, `Kiln.Templates` and `Kiln.TestKit` share the full MDK pack version: `0.2.0-dev.32.27` for this release
 (the four `.nupkg` files on its GitHub release), or a unique
 `0.2.0-dev.local.<date>.<time>` for a local pack. `0.2.0` is only the source's base version. These packages use a local feed,
-not nuget.org: pass the MDK feed as `--feed` or `$KILN_FEED`. Use the actual pack version when editing a project by hand.
+not nuget.org: pass the MDK feed as `--feed` or `$KILN_FEED`. Every template writes a `nuget.config` that clears the sources and maps
+`Kiln.*` to that feed only, so a package of that name on nuget.org is never restored; a project without that file gets the warning
+KL801 from `kiln lint` and `kiln build` (snippet: docs `mdk.md`, "Package sources"). Install templates from the feed's
+`Kiln.Templates.<version>.nupkg` file, never `dotnet new install Kiln.Templates` by name. Use the actual pack version when editing a project by hand.
 
 ## New project
 ```sh

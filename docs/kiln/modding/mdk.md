@@ -1,14 +1,16 @@
 # The MDK: Kiln.Sdk, packages, templates
 
-Three NuGet packages, built into a local feed by `KILN_OUT=… managed/Kiln.Sdk/pack.sh` (`$KILN_OUT/nuget`):
+Four NuGet packages, built into a local feed by `KILN_OUT=… managed/Kiln.Sdk/pack.sh` (`$KILN_OUT/nuget`). They come with the
+MDK, from that folder: they are not on nuget.org, and a project keeps it that way ([Package sources](#package-sources)).
 
 | Package | Contents |
 |---|---|
 | `Kiln.Api` | `lib/net10.0/Kiln.Api.dll` (+ XML docs): what every mod compiles against. `kiln/lib/Kiln.<Service>.dll` and `Kiln.Testing.dll`: referenced only when a mod asks for them (`KilnServices`) |
 | `Kiln.Sdk` | MSBuild SDK (`Sdk/Sdk.props`, `Sdk/Sdk.targets`, `Sdk/Kiln.Mod.targets`) and its task `tasks/net10.0/Kiln.Sdk.Tasks.dll`; the Roslyn analyzers and the game-id generator (`analyzers/dotnet/cs/`); the native SDK (`native/`) |
 | `Kiln.Templates` | `dotnet new kiln-mod` and the other kinds in [Templates](#templates) |
+| `Kiln.TestKit` | Mod tests under `dotnet test`, with no game ([unit-tests.md](unit-tests.md)) |
 
-All three carry one version, a new one every pack. `managed/Kiln.Sdk/Sdk/Kiln.Version.props` holds the base (today 0.2.0; the mod API,
+All four carry one version, a new one every pack. `managed/Kiln.Sdk/Sdk/Kiln.Version.props` holds the base (today 0.2.0; the mod API,
 `Kiln.Mods.RuntimeApiVersion`, is 0.2.37 in 0.2.0-dev.32.9); `pack.sh` adds the rest:
 
 | Built by | Version | Example |
@@ -108,9 +110,12 @@ build does not generate it: there is no MSBuild property for it, so such a proje
 ## Using the feed
 ```sh
 KILN_OUT=<build dir> managed/Kiln.Sdk/pack.sh
-dotnet new install $KILN_OUT/nuget/Kiln.Templates.<version>.nupkg      # the version pack.sh printed
-dotnet new kiln-mod -n MyMod --feed $KILN_OUT/nuget          # writes MyMod/nuget.config pointing at the feed
+dotnet new install $KILN_OUT/nuget/Kiln.Templates.<version>.nupkg      # the version pack.sh printed: the file, never the name
+dotnet new kiln-mod -n MyMod --feed $KILN_OUT/nuget          # writes MyMod/nuget.config: the feed, nuget.org and the mapping below
 ```
+Install the templates from the `.nupkg` file, as above (`kiln new` does). `dotnet new install Kiln.Templates` by name would also
+ask nuget.org, where Kiln's packages are not published.
+
 `dotnet new kiln-mod` options: `--modId`, `--services "Players;Chat"`, `--tests` (adds Kiln.Testing and a test
 class, auto-run), `--feed <dir>`, `--server <dir>` (sets `KilnServer`). `kiln new` ([cli.md](cli.md)) does the same and
 installs the templates when they are missing.
@@ -121,6 +126,50 @@ installs the templates when they are missing.
 `dotnet new kiln-service -n Weather -o <repo>` (run at the Kiln repository root) creates a native + managed service
 like `kiln.example`: `native/services/weather/`, `native/core/abi/services/kiln_weather.h`,
 `managed/services/Kiln.Weather/`. The new assembly must be added to Kiln.Api's `InternalsVisibleTo` list.
+
+### Package sources
+`Kiln.Sdk`, `Kiln.Api`, `Kiln.TestKit` and `Kiln.Templates` are not on nuget.org. If a project's `nuget.config` lets NuGet
+ask nuget.org for them too, anyone can publish a package under one of those names and your build could take it instead of
+Kiln's. `Kiln.Sdk` is an MSBuild SDK: its code runs on your PC every time you build. The fix is a `nuget.config` that sends
+every package whose id starts with `Kiln.` to the MDK folder and nowhere else (NuGet calls it a package source mapping):
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="kiln-local" value="/path/to/the/MDK/nuget/folder" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="kiln-local">
+      <package pattern="Kiln.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+- `<clear />` drops the sources from your user and machine NuGet settings, so only the two below it count.
+- `kiln-local` is the folder that holds `Kiln.Sdk.<version>.nupkg`: the `sdk` folder of the MDK download, or
+  `$KILN_OUT/nuget` after `pack.sh`. Everything that is not Kiln's (xunit, Newtonsoft.Json, ...) comes from nuget.org.
+- Put the file next to the `.csproj`, or in a folder above it that holds your mods. NuGet reads the nearest one up the tree.
+  If you reach nuget.org through a mirror, put its address in the `nuget.org` line. A private feed gets its own
+  `<add>` and its own `<packageSource>` in the mapping; `Kiln.*` stays with `kiln-local`.
+- **New projects have it.** Every template writes this file (since 0.2.0-dev.32.28), also without `--feed`: then `kiln-local`
+  points at `PUT-THE-KILN-MDK-NUGET-FOLDER-HERE` and a restore fails, on purpose, instead of asking nuget.org:
+  ```text
+  error : Unable to find package Kiln.Sdk. No packages exist with this id in source(s): kiln-local. PackageSourceMapping is enabled, the following source(s) were not considered: nuget.org.
+  error MSB4236: The SDK 'Kiln.Sdk/<version>' specified could not be found.
+  ```
+  (A `PackageReference` to `Kiln.Api` or `Kiln.TestKit` says `NU1101: Unable to find package Kiln.Api ...` the same way.) Put your
+  MDK folder in `kiln-local`, or make the project again with `--feed <folder>`.
+- **Older projects need the file added.** `kiln lint` and `kiln build` warn when a Kiln.Sdk project's nearest `nuget.config`
+  is missing, has no `<clear />`, or does not send `Kiln.*` to a folder only: [KL801](lint.md#kl801-nuget-source-mapping),
+  a warning, never an error. Copy the snippet above and set `kiln-local`.
+- A project made before this change that already restored `Kiln.Sdk` from your MDK folder keeps working: the packages are
+  in `~/.nuget/packages`. The file protects the next restore (a new version, a new PC, a cleaned cache).
 
 ## Templates
 `--modId`, `--feed` and `--server` work on every mod template. `kiln new --list` shows all the options.
