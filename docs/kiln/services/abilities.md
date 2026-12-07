@@ -685,8 +685,9 @@ How the numbers are made:
 - **Effects** are classified by the game calls their programs make: one that only changes attributes is evaluated, one
   that reacts to hits with damage of its own (a leech, a proc) leaves the hit exact but makes `ExpectedDamagePerCycle` a
   gap that names it, and one that changes the attributes in a way Kiln does not evaluate (a skill level, a branch, a native
-  Kiln has not looked at) makes the numbers that read the caster's attributes gaps that name it. So does a talent or an
-  effect on the caster that checks the held weapon, when the preview changes it.
+  Kiln has not looked at) makes the numbers that read the caster's attributes gaps that name it. So does a talent, an
+  effect on the caster, or a running effect of the worn gear or of the equipped spell that checks the held weapon, when the
+  preview changes it. The worn gear's running effects (armour and accessory perks) are classified like the talents.
 
 **The neutral target** is dry (not soaked), has no armour, no damage susceptibility, no creature kind or faction, and no
 combat flags: none of the game's target-side steps (the soaked critical bonuses, `DamageModAgainst_*`, susceptibility,
@@ -694,11 +695,13 @@ blocking) apply. A real target can take more or less.
 
 **Gaps** (each `NotMapped` with its reason, never an estimate):
 - a zone that can hit the same target again (its lifetime and re-hit timer are in the reason), a spell with several damage
-  sites (Lightburst) or several spawns per cast, a channelled spell, and a summon, totem or companion: `HitsPerCast`, and
-  with it `ExpectedDamagePerCycle`;
+  sites (Lightburst) or several spawns per cast, a cast that also starts other entities or impacts, a channelled spell, and
+  a summon, totem or companion: `HitsPerCast`, and with it `ExpectedDamagePerCycle`;
 - the average of a random factor: `ExpectedDamagePerCycle` (`Hit` and `HitMax` give the range);
-- a hit category with melee, ranged, tool or skill-shot steps, a computed hit input, or a weapon category the game does not
-  list: the hit and the critical hit;
+- a hit category with melee, ranged, tool or skill-shot steps, a computed hit input (a damage, attack modifier or other
+  input the program writes as it runs), a visceral hit, a weapon category the game does not list, a damage config with
+  healing (the game makes that a healing hit), or items with wood, stone, metal or explosion damage: the hit and the
+  critical hit;
 - `CastInterval` and `DamagePerSecond`: when the next cast can start is not decoded;
 - the wand config (0x1e8302eb) on the staff or the spell, or a spell whose ammunition type is not Spell: `ChargeTime` and
   `FireTime`;
