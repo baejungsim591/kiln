@@ -49,8 +49,12 @@ public sealed class SidecarTests : IDisposable
         public readonly List<string> Lines = [];
         public readonly Queue<Action> ClientPosts = [];
         public bool AutoPost = true;
-        public int Posted;
-        public bool Has(uint entity, string component) => component == FakeFuel.Name && WithFuel.Contains(entity);
+        public int Posted, HasCalls;
+        public bool Has(uint entity, string component)
+        {
+            HasCalls++;
+            return component == FakeFuel.Name && WithFuel.Contains(entity);
+        }
         public (uint Entity, uint CreateTick)[]? PeerEntities(uint peer) => Maps.TryGetValue(peer, out var m) ? m : null;
         public IReadOnlyCollection<uint>? Find(string component) => WithFuel;
         public bool Send(SidecarPeer peer, ushort message, byte[] body)
@@ -447,6 +451,126 @@ public sealed class SidecarTests : IDisposable
         h.Sent.Clear();
         core.Step(3, 3);
         Assert.Empty(h.Sent);  // and once only
+    }
+
+    private static bool Stale(Host h) => h.Lines.Any(l => l.Contains("stale component test", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_destroy_drops_the_cached_component_test_so_the_safety_net_finds_nothing_stale(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([1, 2, 3]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h, settled);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 1, 10), Ev(p, ReplNetNative.TrackCreated, 2, 11), Ev(p, ReplNetNative.TrackCreated, 3, 12)]);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        // 1 is destroyed (the game no longer has it), 2 only leaves the view (it still has its FakeFuel), 3 stays
+        h.WithFuel.Remove(1);
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 1, 20), Ev(p, ReplNetNative.TrackLeft, 2, 20)]);
+        core.Step(2, 2);
+        Assert.Equal(2, Clears(h, p).Count);
+        core.Step(7, 3);  // five seconds on: the safety net runs against World.Find
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reseed_that_loses_an_entity_drops_its_cached_component_test(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([20, 21]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(20, 40), (21, 41)];
+        var core = new SidecarServerCore(h, settled);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        // a gap hid 20's destroy: the replacement map no longer has it, and the game has no such entity
+        h.WithFuel.Remove(20);
+        h.Maps[p] = [(21, 41)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Equal([new SidecarWire.Key(20, 40, ext.Id)], Clears(h, p));
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+    }
+
+    [Fact]
+    public void The_cached_component_test_stays_while_another_peer_still_tracks_the_entity()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(30);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 30, 10), Ev(b, ReplNetNative.TrackCreated, 30, 10, 4)]);
+        core.Step(1, 1);
+        var tests = h.HasCalls;
+        Assert.Equal(1, tests);  // one component test for both peers
+        core.OnEvents([Ev(a, ReplNetNative.TrackLeft, 30, 20)]);  // it left a's view only: the entity lives, b still has it
+        core.Step(2, 2);
+        Assert.Equal(tests, h.HasCalls);
+        h.WithFuel.Remove(30);
+        core.OnEvents([Ev(b, ReplNetNative.TrackDestroyed, 30, 21, 4)]);  // now nobody has it
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Single(Clears(h, b));
+    }
+
+    [Fact]
+    public void A_peer_that_goes_leaves_no_cached_component_test_for_entities_nobody_tracks()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([50, 51]);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 50, 10), Ev(a, ReplNetNative.TrackCreated, 51, 11),
+            Ev(b, ReplNetNative.TrackCreated, 51, 11, 4)]);
+        core.Step(1, 1);
+        core.OnEvents([Ev(a, ReplNetNative.TrackPeerGone, 0, 0)]);  // 50 has nobody now, 51 still has b
+        h.WithFuel.Remove(50);  // destroyed with no peer to see it: no event ever reaches the core
+        core.Step(7, 2);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Equal([51u], core.PeerStates[b].Tracked.Keys.ToList());
+    }
+
+    [Fact]
+    public void A_destroyed_id_back_as_an_entity_without_the_component_is_never_sent_a_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(40);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 40, 10)]);
+        core.Step(1, 1);
+        Assert.Single(Updates(h, p, _ => 8));
+        h.Sent.Clear();
+        h.WithFuel.Remove(40);
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 40, 20)]);
+        core.Step(2, 2);
+        Assert.Single(Clears(h, p));
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 40, 21)]);  // the id again, now an entity without FakeFuel
+        core.Step(3, 3);
+        core.Step(8, 4);
+        Assert.Empty(h.Of(p, SidecarWire.Update));
+        Assert.Empty(core.PeerStates[p].Sent);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
     }
 
     [Fact]
