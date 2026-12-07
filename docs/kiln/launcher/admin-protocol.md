@@ -194,7 +194,7 @@ and `content_entry`.
 | items (Ops.Items.cs) | `inventory` | entity |
 | | `give_item` (async) | entity, item, count?, level?, rarity? |
 | | `item_search` | q, ids? (up to 50 numeric item IDs matched by the client's localized names, best match first). Returns up to 50 distinct items from the server's text search and candidate IDs present in its catalog. Results are `{id, name, debug, gear, category, rarity, maxStack, levelMin, levelMax, blueprint}`; `category` and `rarity` are the game's names, e.g. `Weapons`, `Rare`, or a number as text for a value Kiln has no name for. The fields after `gear` are available since 0.2.0-dev.31.34. Older servers ignore `ids` and search by `q` alone. |
-| spawn (Ops.Spawn.cs) | `spawn` (async) | guid, count?, x?, y?, z?, spread?, level? (a whole number from 1), health? (above 0), damage? (above 0) (since the release after 0.2.0-dev.32.27; as `creature_spawn`) -> {spawned, failed, reason, level, health, damage} (the last three what was applied, null the game's own) |
+| spawn (Ops.Spawn.cs) | `spawn` (async) | guid, count?, x?, y?, z?, spread?, level? (a whole number from 1), health? (above 0), damage? (above 0) (since 0.2.0-dev.32.28; as `creature_spawn`) -> {spawned, failed, reason, level, health, damage} (the last three what was applied, null the game's own) |
 | | `spawn_item` (async) | item, amount?, x, y, z |
 | | `despawn_spawned` | - |
 | settings (Ops.Settings.cs) | `settings_get` | paths? |
@@ -413,7 +413,7 @@ Kilnwarden only: the Kiln Launcher does not show these; its `@kiln/admin-ui` pag
   total, killed, failed, error, endReason, endedAt}` (times in Unix milliseconds).
 - **Budget.** Spawners and raids spawn at most 16 a second, without refusing the rest or limiting how many stay alive. Their creatures
   are Transient (never written to the save) and go when Kiln.Admin unloads (a reload leaves none behind).
-- **Level, health, damage** (spawners, group lines, `creature_spawn`, and `spawn`, the Spawn page's op, since the release after 0.2.0-dev.32.27). Level and damage (and a line's loot) go into a
+- **Level, health, damage** (spawners, group lines, `creature_spawn`, and `spawn`, the Spawn page's op, since 0.2.0-dev.32.28). Level and damage (and a line's loot) go into a
   private creature variant Kiln.Admin registers for each distinct setting (no Kiln-side session quota). Health, which the
   game derives and does not let anyone write, is a factor on the damage of every hit the creature takes: health ×2 takes
   half of each hit (the fraction carries to the next hit), ×0.5 twice as much. It applies in Kiln.Combat's

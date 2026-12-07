@@ -61,7 +61,7 @@ public sealed record MapActionRequest(string Action, string Mod, EntityId Player
     /// <summary>The asking player's SteamID64, 0 when unknown (kiln.players cannot say, or the player has no entry yet). Kiln
     /// reads it from the same connection as <see cref="Player"/> at the moment the request is built, before the permission
     /// check and the handler run, so it stays right when the player leaves while the handler waits (a later
-    /// <c>Players.Find(request.Player)</c> then finds nobody). Since the release after 0.2.0-dev.32.27.</summary>
+    /// <c>Players.Find(request.Player)</c> then finds nobody). Since 0.2.0-dev.32.28.</summary>
     public ulong SteamId { get; init; }
 
     /// <summary>The height the client knew there (a marker's), or null.</summary>

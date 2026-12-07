@@ -183,7 +183,7 @@ MapActions.Handle("remove-base", MapPermission.AnyOf(MapPermission.Admin, MapPer
 - `MapActionRequest`: the action and mod, the asking player (`Player`, `PlayerName`, `AccountId`: from the connection,
   never from the message; `SteamId`, their SteamID64 or 0 when unknown, which Kiln reads from kiln.players when it builds
   the request, so it is right in the permission check and in a handler that waits, after the player has left too, since
-  the release after 0.2.0-dev.32.27), the clicked `Position`, the `Marker`, the `Argument`, `Hosted`, `FindGround()` (the first
+  0.2.0-dev.32.28), the clicked `Position`, the `Marker`, the `Argument`, `Hosted`, `FindGround()` (the first
   resolved downward voxel crossing there, `queries.ground`) and `FindGroundAsync()` (loads and retries unresolved
   searches with `Build.Load`, within `TimeLeft` by default). `TimeLeft` is how long the client still waits for the answer (its 10 seconds less a
   second's margin): budget a handler that waits with it, as the sample's teleport does; past it the client has said

@@ -435,8 +435,8 @@ with a DOM bridge: KILN-ASK 5). Both are optional; the launcher gives neither, a
   "Browse" button in its row, after the picker's own "#" (also beside the plain text box where the server has no
   catalog; disabled with the picker). A click calls it with `{current?, byGuid, hasStrength}`: `current` the picker's
   value now (absent when empty), `byGuid` true on the Spawn page (it stores a template GUID; elsewhere a template name or
-  variant id), `hasStrength` true where the form has Level, Health and Damage (a spawner, Summon now, a group line, and, since the
-  release after 0.2.0-dev.32.27, the Spawn page). The
+  variant id), `hasStrength` true where the form has Level, Health and Damage (a spawner, Summon now, a group line, and, since
+  0.2.0-dev.32.28, the Spawn page). The
   answer `{template, guid, level?, health?, damage?}` goes in through the picker's own `onChange` (the template name, or
   the GUID on the Spawn page; where the answer has only the other one, it is looked up in the server's creature
   catalog). On the Spawn page, a `guid` that is a GUID is stored as it is; otherwise `template` (or, where no creature

@@ -87,7 +87,7 @@ test.describe("AdminHost.creatureBrowse", () => {
     await expect(box).toBeVisible(LOAD);
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await expect(box).toHaveValue("Creature B", LOAD);
-    // since the release after 0.2.0-dev.32.27 the Spawn page has Level, Health and Damage: the browser is told so
+    // since 0.2.0-dev.32.28 the Spawn page has Level, Health and Damage: the browser is told so
     expect(await asked(page)).toEqual([{ byGuid: true, hasStrength: true }]);
     await expect(page.getByRole("textbox", { name: "Level", exact: true })).toHaveValue("50");
     await expect(page.getByRole("textbox", { name: "Health", exact: true })).toHaveValue("9");
