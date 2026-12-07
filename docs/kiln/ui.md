@@ -2219,8 +2219,11 @@ capability rows (`ui.windows`, `ui.draw`, `ui.menu_page`, `render.draw`, `kiln.s
 When `VK_EXT_memory_budget` and Vulkan's memory-properties query are available, Kiln checks the selected heap's free
 budget before each large font/image, staging or draw-buffer memory allocation, using the driver's size and memory-type
 requirements. Host-visible staging and draw buffers are not charged to unrelated VRAM on discrete GPUs; on integrated
-GPUs they may share the image's heap. If a reported budget is too small, drawing turns off with the needed/free byte
-counts in kiln.log before that memory allocation. Missing or zero budget data does not disable drawing. Readings can
+GPUs they may share the image's heap. The budget is a hint, not a wall: an allocation may go up to
+`max(256 MiB, heap size / 8)` over what the budget has left (since 0.2.0-dev.32.29; a 4 GB card the game fills had
+nothing left, and every Kiln menu was off). Only beyond that does drawing turn off, with the needed/free/allowed byte
+counts in kiln.log before that memory allocation. kiln.json `"ui": {"overlayMemoryCheck": false}` or
+`KILN_UI_MEMORY_CHECK=0` turns the check off ([client.md](client.md), with its risk). Missing or zero budget data does not disable drawing. Readings can
 change, so allocation failures are still handled the same way.
 Once per start kiln.log also names the GPU and device-local memory size, and the layer names seen in the game's Vulkan
 create infos. Implicit or other loaded layers not exposed in those infos are reported as unknown, not assumed absent.
