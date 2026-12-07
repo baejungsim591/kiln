@@ -49,8 +49,12 @@ public sealed class SidecarTests : IDisposable
         public readonly List<string> Lines = [];
         public readonly Queue<Action> ClientPosts = [];
         public bool AutoPost = true;
-        public int Posted;
-        public bool Has(uint entity, string component) => component == FakeFuel.Name && WithFuel.Contains(entity);
+        public int Posted, HasCalls;
+        public bool Has(uint entity, string component)
+        {
+            HasCalls++;
+            return component == FakeFuel.Name && WithFuel.Contains(entity);
+        }
         public (uint Entity, uint CreateTick)[]? PeerEntities(uint peer) => Maps.TryGetValue(peer, out var m) ? m : null;
         public IReadOnlyCollection<uint>? Find(string component) => WithFuel;
         public bool Send(SidecarPeer peer, ushort message, byte[] body)
@@ -348,6 +352,292 @@ public sealed class SidecarTests : IDisposable
         // the peer goes: its state with it
         core.OnEvents([Ev(p, ReplNetNative.TrackPeerGone, 0, 0)]);
         Assert.False(core.PeerStates.ContainsKey(p));
+    }
+
+    [Fact]
+    public void A_gap_that_hides_a_destroy_and_recreate_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([70, 71, 72]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(70, 40), (71, 41), (72, 0)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // the gap hid 70's destroy and create: the replacement map has the same key under a new generation, and the provider
+        // still gives the same bytes. 71 is the same generation, 72 is still unknown to the tracking (createTick 0).
+        h.Maps[p] = [(70, 55), (71, 41), (72, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped the old generation: only 70 goes again
+        Assert.Equal((70u, 55u, 70u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal(55u, core.PeerStates[p].Tracked[70]);
+        h.Sent.Clear();
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);  // and once only
+    }
+
+    [Fact]
+    public void A_destroy_or_leave_and_a_create_in_one_batch_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([90, 91]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 90, 10), Ev(p, ReplNetNative.TrackCreated, 91, 11)]);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // both are gone and back before the step: the CLEARs have not gone out, and the provider gives the same bytes
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 90, 20), Ev(p, ReplNetNative.TrackCreated, 90, 21),
+            Ev(p, ReplNetNative.TrackLeft, 91, 20), Ev(p, ReplNetNative.TrackCreated, 91, 22)]);
+        core.Step(2, 2);
+        Assert.Equal([(90u, 21u), (91u, 22u)], Updates(h, p, _ => 8).OrderBy(v => v.Entity).Select(v => (v.Entity, v.CreateTick)).ToList());
+        Assert.Empty(Clears(h, p));  // the client dropped the old generations when it destroyed or created them
+    }
+
+    [Fact]
+    public void A_gap_recreate_makes_the_component_test_again()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });  // would give a value whatever the entity has
+        var h = new Host();
+        h.WithFuel.Add(80);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(80, 40)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Single(Updates(h, p, _ => 8));
+        h.Sent.Clear();
+        h.WithFuel.Remove(80);  // the new generation of 80 has no FakeFuel: the cached test says otherwise until it is made again
+        h.Maps[p] = [(80, 60)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Empty(h.Of(p, SidecarWire.Update));
+        Assert.Empty(core.PeerStates[p].Sent);
+    }
+
+    [Fact]
+    public void A_gap_that_hides_only_the_create_after_a_destroy_sends_the_new_generation_its_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });  // would give a value whatever the entity has
+        var h = new Host();
+        h.WithFuel.UnionWith([60, 61]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 60, 10), Ev(p, ReplNetNative.TrackCreated, 61, 11)]);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // the destroys came (their CLEARs wait for the step), the creates were in the records the gap dropped: the map has
+        // both under createTick 0 (the destroy took them out of the tracking's generations). 61's new generation has no FakeFuel.
+        h.WithFuel.Remove(61);
+        h.Maps[p] = [(60, 0), (61, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 60, 20), Ev(p, ReplNetNative.TrackDestroyed, 61, 20), Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        var again = Assert.Single(Updates(h, p, _ => 8));  // the client dropped both on the destroy: 60 gets its value back
+        Assert.Equal((60u, 0u, 60u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal([(60u, ext.Id)], core.PeerStates[p].Sent.Keys.ToList());  // 61's component test was made again: nothing
+        h.Sent.Clear();
+        core.Step(3, 3);
+        Assert.Empty(h.Sent);  // and once only
+    }
+
+    private static bool Stale(Host h) => h.Lines.Any(l => l.Contains("stale component test", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_destroy_drops_the_cached_component_test_so_the_safety_net_finds_nothing_stale(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([1, 2, 3]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h, settled);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 1, 10), Ev(p, ReplNetNative.TrackCreated, 2, 11), Ev(p, ReplNetNative.TrackCreated, 3, 12)]);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        // 1 is destroyed (the game no longer has it), 2 only leaves the view (it still has its FakeFuel), 3 stays
+        h.WithFuel.Remove(1);
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 1, 20), Ev(p, ReplNetNative.TrackLeft, 2, 20)]);
+        core.Step(2, 2);
+        Assert.Equal(2, Clears(h, p).Count);
+        core.Step(7, 3);  // five seconds on: the safety net runs against World.Find
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reseed_that_loses_an_entity_drops_its_cached_component_test(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([20, 21]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(20, 40), (21, 41)];
+        var core = new SidecarServerCore(h, settled);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(2, Updates(h, p, _ => 8).Count);
+        // a gap hid 20's destroy: the replacement map no longer has it, and the game has no such entity
+        h.WithFuel.Remove(20);
+        h.Maps[p] = [(21, 41)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Equal([new SidecarWire.Key(20, 40, ext.Id)], Clears(h, p));
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reseed_that_loses_an_entity_another_peer_still_tracks_keeps_its_cached_component_test(bool settled)
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(60);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h, settled);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 60, 10), Ev(b, ReplNetNative.TrackCreated, 60, 10, 4)]);
+        core.Step(1, 1);
+        var tests = h.HasCalls;
+        Assert.Equal(1, tests);
+        // a gap on a: its new map no longer has 60 (it left a's view), b still sees the live entity
+        h.Maps[a] = [];
+        core.OnEvents([Ev(a, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Single(Clears(h, a));
+        Assert.Equal(tests, h.HasCalls);
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Equal(tests, h.HasCalls);
+    }
+
+    [Fact]
+    public void The_cached_component_test_stays_while_another_peer_still_tracks_the_entity()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(30);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 30, 10), Ev(b, ReplNetNative.TrackCreated, 30, 10, 4)]);
+        core.Step(1, 1);
+        var tests = h.HasCalls;
+        Assert.Equal(1, tests);  // one component test for both peers
+        core.OnEvents([Ev(a, ReplNetNative.TrackLeft, 30, 20)]);  // it left a's view only: the entity lives, b still has it
+        core.Step(2, 2);
+        Assert.Equal(tests, h.HasCalls);
+        h.WithFuel.Remove(30);
+        core.OnEvents([Ev(b, ReplNetNative.TrackDestroyed, 30, 21, 4)]);  // now nobody has it
+        core.Step(7, 3);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Single(Clears(h, b));
+    }
+
+    [Fact]
+    public void A_peer_that_goes_leaves_no_cached_component_test_for_entities_nobody_tracks()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([50, 51]);
+        const uint a = 0x0001_0003, b = 0x0002_0004;
+        h.Net[a] = Peer(a, NetPeerState.Ready, Advert(ext));
+        h.Net[b] = Peer(b, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(a, ReplNetNative.TrackCreated, 50, 10), Ev(a, ReplNetNative.TrackCreated, 51, 11),
+            Ev(b, ReplNetNative.TrackCreated, 51, 11, 4)]);
+        core.Step(1, 1);
+        var tests = h.HasCalls;
+        core.OnEvents([Ev(a, ReplNetNative.TrackPeerGone, 0, 0)]);  // 50 has nobody now, 51 still has b
+        h.WithFuel.Remove(50);  // destroyed with no peer to see it: no event ever reaches the core
+        core.Step(7, 2);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+        Assert.Equal(tests, h.HasCalls);  // b's 51 kept its cached test
+        Assert.Equal([51u], core.PeerStates[b].Tracked.Keys.ToList());
+    }
+
+    [Fact]
+    public void A_destroyed_id_back_as_an_entity_without_the_component_is_never_sent_a_value()
+    {
+        var ext = Register(e => new Water { Charges = e, Max = 1 });
+        var h = new Host();
+        h.WithFuel.Add(40);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        var core = new SidecarServerCore(h);
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 40, 10)]);
+        core.Step(1, 1);
+        Assert.Single(Updates(h, p, _ => 8));
+        h.Sent.Clear();
+        h.WithFuel.Remove(40);
+        core.OnEvents([Ev(p, ReplNetNative.TrackDestroyed, 40, 20)]);
+        core.Step(2, 2);
+        Assert.Single(Clears(h, p));
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackCreated, 40, 21)]);  // the id again, now an entity without FakeFuel
+        core.Step(3, 3);
+        core.Step(8, 4);
+        Assert.Empty(h.Of(p, SidecarWire.Update));
+        Assert.Empty(core.PeerStates[p].Sent);
+        Assert.False(Stale(h), string.Join("\n", h.Lines));
+    }
+
+    [Fact]
+    public void Gaps_in_a_row_send_again_only_what_changed_generation()
+    {
+        var charges = new Dictionary<uint, uint> { [1] = 100, [2] = 200, [3] = 300 };
+        var ext = Register(e => new Water { Charges = charges[e], Max = 1 });
+        var h = new Host();
+        h.WithFuel.UnionWith([1, 2, 3]);
+        const uint p = 0x0001_0003;
+        h.Net[p] = Peer(p, NetPeerState.Ready, Advert(ext));
+        h.Maps[p] = [(1, 10), (2, 20), (3, 30)];
+        var core = new SidecarServerCore(h);
+        core.Seen(p, 3, 0);
+        core.Step(1, 1);
+        Assert.Equal(3, Updates(h, p, _ => 8).Count);
+        h.Sent.Clear();
+        // two gaps and an unreadable map: nothing is read, nothing is sent, the reseed waits
+        h.Maps.Remove(p);
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0), Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(2, 2);
+        Assert.Empty(h.Sent);
+        Assert.True(core.PeerStates[p].Reseed);
+        // readable again after one more gap: 1 came back under a new generation with other bytes, 2 is the same, the
+        // tracking no longer names 3's generation (createTick 0: the one we had stays, nothing goes again)
+        charges[1] = 150;
+        h.Maps[p] = [(1, 15), (2, 20), (3, 0)];
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(3, 3);
+        var again = Assert.Single(Updates(h, p, _ => 8));
+        Assert.Equal((1u, 15u, 150u), (again.Entity, again.CreateTick, Units(again)));
+        Assert.Empty(Clears(h, p));
+        Assert.Equal((15u, 20u, 30u), (core.PeerStates[p].Tracked[1], core.PeerStates[p].Tracked[2], core.PeerStates[p].Tracked[3]));
+        // another gap over the same map: nothing new
+        h.Sent.Clear();
+        core.OnEvents([Ev(p, ReplNetNative.TrackGap, 0, 0)]);
+        core.Step(4, 4);
+        Assert.Empty(h.Sent);
     }
 
     [Fact]

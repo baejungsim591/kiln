@@ -326,6 +326,59 @@ public sealed class SettledSidecarTests : IDisposable
     }
 
     [Fact]
+    public void A_gap_that_hides_a_destroy_and_recreate_sends_the_new_generation_in_both_loops()
+    {
+        Register();
+        Differential(r =>
+        {
+            r.Remote(A, [(1u, 10u), (2u, 20u)]);
+            r.Remote(B, [(1u, 10u), (2u, 20u)]);
+            r.Settle();
+            Assert.Equal(r.Settled ? 2L : 0L, r.Core.LastSettledSkippedPairs);  // B's pairs share A's
+            var a = r.Core.PeerStates[A];
+            var b = r.Core.PeerStates[B];
+            var (framesA, framesB) = (a.FramesSent, b.FramesSent);
+            r.Host.Maps[A] = [(1u, 10u), (2u, 25u)];  // 2 was destroyed and created again inside A's gap; the provider's bytes are the same
+            r.Core.OnEvents([Ev(A, ReplNetNative.TrackGap, 0, 0)]);
+            r.Tick();
+            Assert.Equal(framesA + 1, a.FramesSent);  // one UPDATE: entity 2 under its new generation
+            Assert.Equal(framesB, b.FramesSent);
+            Assert.Equal(25u, a.Tracked[2]);
+            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{A}:2:25:", StringComparison.Ordinal));
+            r.Settle();
+            Assert.Equal(framesA + 1, a.FramesSent);  // and once only
+            Assert.Equal(framesB, b.FramesSent);
+        });
+    }
+
+    [Fact]
+    public void A_destroy_and_create_in_one_batch_or_a_gap_that_hides_the_create_send_the_new_generation_in_both_loops()
+    {
+        Register();
+        Differential(r =>
+        {
+            r.Remote(A, [(1u, 10u), (2u, 20u)]);
+            r.Remote(B, [(1u, 10u), (2u, 20u)]);
+            r.Settle();
+            Assert.Equal(r.Settled ? 2L : 0L, r.Core.LastSettledSkippedPairs);
+            var a = r.Core.PeerStates[A];
+            var b = r.Core.PeerStates[B];
+            var (framesA, framesB) = (a.FramesSent, b.FramesSent);
+            // A: 2 destroyed and created again in one batch. B: 2's destroy came, its create was in the records a gap dropped
+            // (the map has it under createTick 0). The CLEARs have not gone out; the provider's bytes are the same.
+            r.Host.Maps[B] = [(1u, 10u), (2u, 0u)];
+            r.Core.OnEvents([Ev(A, ReplNetNative.TrackDestroyed, 2, 30), Ev(A, ReplNetNative.TrackCreated, 2, 31),
+                Ev(B, ReplNetNative.TrackDestroyed, 2, 30), Ev(B, ReplNetNative.TrackGap, 0, 0)]);
+            r.Tick();
+            Assert.Equal((framesA + 1, framesB + 1), (a.FramesSent, b.FramesSent));  // one UPDATE each, no CLEAR
+            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{A}:2:31:", StringComparison.Ordinal));
+            Assert.Contains(r.Trace, t => t.StartsWith($"changed:0:{B}:2:0:", StringComparison.Ordinal));
+            r.Settle();
+            Assert.Equal((framesA + 1, framesB + 1), (a.FramesSent, b.FramesSent));  // and once only
+        });
+    }
+
+    [Fact]
     public void Provider_changes_and_the_safety_pass_invalidate_without_changing_first_encounters()
     {
         var ext = Register();
@@ -368,6 +421,7 @@ public sealed class SettledSidecarTests : IDisposable
             r.Remote(A, [(1u, 0u)]);
             r.Remote(B, [(1u, 0u)]);
             r.Host.WithFuel.Clear();
+            r.Tick(); // the first reseeds: B's makes the component test of 1 (a create it did not see) again
             r.Tick(); // record a negative match on the reference path
             r.Host.WithFuel.Add(1);
             using var another = ext.On<FakeFuel>((EntityId _, ref Water value) => true);
