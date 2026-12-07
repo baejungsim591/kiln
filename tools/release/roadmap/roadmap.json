@@ -5825,12 +5825,19 @@
       "version": "0.2.0-dev.32.28",
       "status": "next",
       "title": "Discord links, clearer refusals, chat and Keys fixes",
-      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with one small addition.",
+      "summary": "The Discord Join buttons open the Discord app, Kiln support tells you why it turned a report down, and typed chat commands work again with mods that hook the game's chat. A map layer's first upload no longer crashes the game, and through-walls outlines no longer cost frame rate. The Keys page gets a draggable scroll bar and a search box, a mod's own shroudtopia.dll is no longer taken for Shroudtopia's loader, and mods can look up game items by name on a ShroudForge start. Mod API 0.2.50, with one small addition.",
       "patch": true,
       "features": [
         {
           "title": "No more crash the first time a mod puts a map layer on the map",
           "text": "The first tile upload of a map layer (like Roads) gave the game's image upload too little room and took the game down. Layers now upload their tiles safely, and on a game build Kiln doesn't know it switches map layers off with a note in the log (kiln#184, thanks bisdat).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Through-walls outlines no longer cost frame rate",
+          "text": "Through-walls outlines, like Streamlined Logistics' chest highlights, no longer slow the game down: two outlined chests went from about 4 ms to a few microseconds per step in a Windows measurement (kiln#202, thanks Fuzen777).",
           "area": "api",
           "kind": "fix",
           "gamePending": true
