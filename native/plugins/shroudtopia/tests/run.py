@@ -274,3 +274,91 @@ source = out / 'test.cpp'
 source.write_text(preamble + config + loaded + main.replace('REGISTRATION',registration))
 subprocess.run(['c++','-std=c++20','-O0','-g0','-pthread','-I'+str(root/'native/third_party'),str(source),'-o',str(out/'test')],check=True)
 subprocess.run([str(out/'test'),str(out/'settings')],check=True)
+
+# own_loader.h's blank_build_path / names_shroudtopia (review-shroudtopia-original): a DLL's build path (its CodeView
+# record) does not make it Shroudtopia's loader, other text still does; files from a player's game folder are untrusted,
+# so truncated, mutated and hostile PE files must never read out of bounds (built with ASan/UBSan).
+own = (root / 'native/plugins/shroudtopia/src/own_loader.h').read_text()
+own = own[own.index('inline void blank_build_path('):own.index('inline std::string own_loader_in_process(')]
+pe_test = r'''
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <random>
+#include <string>
+#include <string_view>
+namespace kcompat { inline std::string lower(std::string_view s) { std::string r(s); for (auto& c : r) c = (char)std::tolower((unsigned char)c); return r; } }
+namespace kshroud {
+''' + own + r'''
+}
+int checks = 0, failures = 0;
+void check(bool ok, const char* what) { ++checks; if (!ok) { ++failures; std::cout << "FAIL " << what << "\n"; } }
+void put32(std::string& d, size_t o, uint32_t v) { for (int i = 0; i < 4; ++i) d[o + i] = (char)(v >> (8 * i)); }
+void put16(std::string& d, size_t o, uint16_t v) { d[o] = (char)v; d[o + 1] = (char)(v >> 8); }
+// A minimal DLL: one section (VA 0x1000, raw 0x200..0x400) holding the debug directory at 0x200 and a CodeView record at
+// 0x220 whose path is `path`; `text` at 0x300 is other file text (a loader names shroudtopia.dll there).
+std::string pe(bool pe64, const char* sig, const std::string& path, const std::string& text, uint32_t cv_size = 0,
+               uint32_t dir_size = 28) {
+    std::string d(0x400, '\0');
+    d[0] = 'M'; d[1] = 'Z'; put32(d, 0x3C, 0x80); put32(d, 0x80, 0x00004550);
+    const size_t opt = 0x98, dirs = pe64 ? 112 : 96, opt_size = pe64 ? 240 : 224;
+    put16(d, 0x80 + 6, 1); put16(d, 0x80 + 20, (uint16_t)opt_size); put16(d, opt, pe64 ? 0x20B : 0x10B);
+    put32(d, opt + dirs - 4, 16); put32(d, opt + dirs + 48, 0x1000); put32(d, opt + dirs + 52, dir_size);
+    const size_t s = opt + opt_size;
+    put32(d, s + 8, 0x1000); put32(d, s + 12, 0x1000); put32(d, s + 16, 0x200); put32(d, s + 20, 0x200);
+    const size_t hdr = std::strcmp(sig, "NB10") == 0 ? 16 : 24;
+    put32(d, 0x200 + 12, 2); put32(d, 0x200 + 16, cv_size ? cv_size : (uint32_t)(hdr + path.size() + 1));
+    put32(d, 0x200 + 20, 0x1220); put32(d, 0x200 + 24, 0x220);
+    std::memcpy(&d[0x220], sig, 4); std::memcpy(&d[0x220 + hdr], path.data(), path.size());
+    std::memcpy(&d[0x300], text.data(), text.size());
+    return d;
+}
+bool names(std::string d) { return kshroud::names_shroudtopia(d); }
+int main() {
+    const std::string path = "C:/src/Shroudtopia-mods/x64/Release/mod.pdb", loader = "shroudtopia.dll";
+    for (bool pe64 : {true, false}) {
+        check(!names(pe(pe64, "RSDS", path, "")), pe64 ? "PE32+: a build path alone is not a loader" : "PE32: a build path alone is not a loader");
+        check(names(pe(pe64, "RSDS", path, loader)), pe64 ? "PE32+: other text naming Shroudtopia is" : "PE32: other text naming Shroudtopia is");
+        check(!names(pe(pe64, "NB10", path, "")), "NB10 record: the build path alone is not a loader");
+    }
+    std::string d = pe(true, "RSDS", path, loader);
+    const std::string before = d;
+    kshroud::blank_build_path(d);
+    size_t changed = 0;
+    for (size_t i = 0; i < d.size(); ++i) changed += d[i] != before[i];
+    check(changed == path.size() && d.compare(0x220, 4, "RSDS") == 0, "only the path's bytes are zeroed");
+    // A record whose size runs over other text (SizeOfData to the end of the file): blanking stops at the path's NUL.
+    check(names(pe(true, "RSDS", path, loader, 0x400 - 0x220)), "a record sized over other text keeps that text");
+    check(!names(pe(true, "RSDS", path, "", 0x400 - 0x220)), "an oversized record's path is still blanked");
+    check(names(pe(true, "XXXX", "Shroudtopia", "")), "an unknown CodeView signature is left as it is");
+    check(!names(pe(true, "RSDS", path, "", 0, 0xFFFFFFFF)), "a huge debug directory size is capped");
+    check(names(pe(true, "RSDS", path, "", 0x1000)), "a record past the end of the file is left as it is");
+    check(names(std::string("Shroudweave")) && !names(std::string()) && !names(std::string("MZ")), "non-PE text: plain scan");
+    // Truncated at every length, and randomly mutated headers: no out-of-bounds access (ASan/UBSan abort the run).
+    for (bool pe64 : {true, false}) {
+        const std::string full = pe(pe64, "RSDS", path, loader);
+        for (size_t n = 0; n <= full.size(); ++n) { std::string t = full.substr(0, n); kshroud::blank_build_path(t); }
+        std::mt19937 rng(pe64 ? 1206 : 1207);
+        for (int i = 0; i < 200000; ++i) {
+            std::string t = full;
+            for (int k = rng() % 6 + 1; k; --k) {
+                static const size_t hot[] = {0x3C, 0x80, 0x86, 0x94, 0x98, 0x98 + 92, 0x98 + 108, 0x98 + 144, 0x98 + 160,
+                                             0x98 + 224, 0x98 + 240, 0x200, 0x210, 0x218, 0x220};
+                const size_t at = rng() % 2 ? hot[rng() % std::size(hot)] + rng() % 8 : rng() % t.size();
+                t[std::min(at, t.size() - 1)] = (char)(rng() % 4 ? rng() : rng() % 2 ? 0xFF : 0);
+            }
+            if (rng() % 4 == 0) t.resize(rng() % t.size());
+            kshroud::blank_build_path(t);
+        }
+    }
+    check(true, "truncated and mutated files read within bounds");
+    std::cout << checks - failures << "/" << checks << " own-loader checks passed\n";
+    return failures ? 1 : 0;
+}
+'''
+pe_source = out / 'own_loader_test.cpp'
+pe_source.write_text(pe_test)
+subprocess.run(['c++', '-std=c++20', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                str(pe_source), '-o', str(out / 'own_loader_test')], check=True)
+subprocess.run([str(out / 'own_loader_test')], check=True)
