@@ -248,6 +248,10 @@
            Text="a debugger is attached to this server ($(_KilnDebugHolder); $(_KilnDebugSession)): detach it, then deploy with KilnReload again (deploy without KilnReload copies the files only)." />
   </Target>
 
+  <!-- KilnDeployPackage publishes the package by a replacing rename (KilnReplaceFile), not MSBuild's Move: Move deletes the old
+       package first, and on Windows a reader that still has it open makes that fail (MSB3677). Error KILN013: it cannot be put in place. -->
+  <UsingTask TaskName="Kiln.Sdk.KilnReplaceFile" AssemblyFile="$(_KilnTasksDir)Kiln.Sdk.Tasks.dll" Condition="'$(KilnRepoMode)' != 'true'" />
+  <UsingTask TaskName="Kiln.Sdk.KilnReplaceFile" AssemblyFile="$(_KilnTasksDir)Kiln.Sdk.Tasks.dll" TaskFactory="TaskHostFactory" Condition="'$(KilnRepoMode)' == 'true'" />
   <!-- dotnet build -t:KilnDeploy -p:KilnServer=<server folder> [-p:KilnReload=true] -->
   <Target Name="KilnDeploy" DependsOnTargets="_KilnReloadDebugGuard;Build;_KilnModFiles;_KilnDeployPackageBuild">
     <PropertyGroup>
@@ -268,7 +272,7 @@
     <Delete Files="@(_KilnStale)" Condition="'$(KilnDeployPackage)' != 'true'" />
     <Copy Condition="'$(KilnDeployPackage)' != 'true'" SourceFiles="@(_KilnModFile)" DestinationFiles="@(_KilnModFile->'$(_KilnDeployDir)/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy Condition="'$(KilnDeployPackage)' == 'true'" SourceFiles="$(_KilnPackFile)" DestinationFiles="$(_KilnDeployTemp)" />
-    <Move Condition="'$(KilnDeployPackage)' == 'true'" SourceFiles="$(_KilnDeployTemp)" DestinationFiles="$(_KilnModsDir)/$(KilnResolvedModId).kiln" />
+    <KilnReplaceFile Condition="'$(KilnDeployPackage)' == 'true'" Source="$(_KilnDeployTemp)" Destination="$(_KilnModsDir)/$(KilnResolvedModId).kiln" />
     <Message Condition="'$(KilnDeployPackage)' == 'true' and Exists('$(_KilnDeployDir)/kiln.mod.json')" Importance="high"
              Text="$(KilnResolvedModId): the folder wins over the package; move the dev folder aside to load the .kiln" />
     <WriteLinesToFile Condition="'$(KilnReload)' == 'true'" File="$(_KilnControl)/deploy-$(KilnResolvedModId).cmd"

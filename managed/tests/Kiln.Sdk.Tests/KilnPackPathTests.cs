@@ -50,7 +50,8 @@ public sealed class KilnPackPathTests
               </Target>
             </Project>
             """);
-        var (code, text) = StubMsBuild.RunIn(elsewhere, Path.Combine(mod, "stub.proj"), ["-t:KilnPack", .. args]);
+        // KilnDeploy runs the SDK's KilnReplaceFile task: the built Kiln.Sdk.Tasks.dll beside this test
+        var (code, text) = StubMsBuild.RunIn(elsewhere, Path.Combine(mod, "stub.proj"), ["-t:KilnPack", $"-p:_KilnTasksDir={AppContext.BaseDirectory}", .. args]);
         return (code, text, mod, elsewhere, Directory.GetFiles(root, "*.kiln", SearchOption.AllDirectories).Select(Path.GetFullPath).ToArray());
     }
 
@@ -160,7 +161,7 @@ public sealed class KilnPackPathTests
                 File.ReadAllText(Path.Combine(mods, "..", "control", "deploy-pack-stub.cmd")));
             if (package)
             {
-                Assert.Contains("Task \"Move\"", output); // publish only after the staging copy has finished
+                Assert.Contains("Task \"KilnReplaceFile\"", output); // publish only after the staging copy has finished, by a replacing rename
                 Assert.Equal("previous package", previous.ReadToEnd()); // readers see one complete generation
                 using var zip = ZipFile.OpenRead(installed);
                 Assert.Contains(zip.Entries, e => e.FullName == "kiln.mod.json");

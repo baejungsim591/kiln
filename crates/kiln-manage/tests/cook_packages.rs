@@ -133,6 +133,9 @@ fn a_package_is_cooked_in_the_folder_its_host_unpacks_it_into() {
     // the host would unpack the package again at the start; the folder is unpacked again now
     let run = cook::cook_mods(&inst, &jobs, Ok(()), &mut |job, _| {
         let manifest = job.folder.join("assets/assets.json");
+        // the host unpacks files read-only: Unix lets a rename replace one (its folder's permissions decide), Windows
+        // denies it ("Access is denied"), so a tool that rewrites a package file there clears the attribute first
+        kiln_manage::util::make_writable(&manifest).unwrap();
         std::fs::write(job.folder.join("assets/.tmp"), b"{ \"rewritten\": true }").unwrap();
         std::fs::rename(job.folder.join("assets/.tmp"), &manifest).unwrap();
         cook_stand_in(&g, &job.folder, b"cooked on this PC");
