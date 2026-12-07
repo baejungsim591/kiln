@@ -148,9 +148,10 @@ pub fn refusal(status: u16, body: &[u8]) -> Error {
         }
         (400, _) => rejection(status, ErrorCode::InvalidArgument, Kind::BadRequest, "Kiln support could not read the request.".into(), reason_of(&v, is_json, body)),
         // Any other 4xx is an answer, not an outage: the relay's reason is kept for the UI (a 422 `bad-zip` read as
-        // "frostdev.io isn't answering" from 12-06 to 12-07). Not 408 (a timeout), and not a JSON 403 without a reason
-        // we know: a blocked account gets the same words as a relay that is down (PLAN 7.3).
-        (400..=499, _) if status != 403 && status != 408 => {
+        // "frostdev.io isn't answering" from 12-06 to 12-07). Not 408 (a timeout) or 407 (a proxy on the player's side, not
+        // the relay), and not a JSON 403 without a reason we know: a blocked account gets the same words as a relay that
+        // is down (PLAN 7.3).
+        (400..=499, _) if !matches!(status, 403 | 407 | 408) => {
             let reason = reason_of(&v, is_json, body);
             let message = reason.as_ref().map_or_else(|| format!("Kiln support answered with an error (code {status})."), |r| format!("Kiln support said: {r}"));
             rejection(status, ErrorCode::Refused, Kind::Rejected, message, reason)
@@ -185,17 +186,25 @@ fn reason_of(v: &Value, is_json: bool, body: &[u8]) -> Option<String> {
             Err(e) if e.error_len().is_none() => std::str::from_utf8(&head[..e.valid_up_to()]).ok()?,
             Err(_) => return None,
         };
-        let text = text.trim();
+        // a byte order mark before a page is still a page
+        let text = text.trim_start_matches('\u{feff}').trim();
         if text.starts_with('<') {
             return None;
         }
         text.lines().map(str::trim).find(|l| !l.is_empty())?.to_string()
     };
-    let line = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    // invisible format characters go too (direction overrides, zero-width ones), so the text reads as it is stored
+    let line = text.chars().filter(|c| !is_format_char(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
     if line.is_empty() {
         return None;
     }
     Some(if line.chars().count() > REASON_MAX { format!("{}\u{2026}", line.chars().take(REASON_MAX).collect::<String>()) } else { line })
+}
+
+/// Unicode format characters a shown text must not carry: soft hyphen, direction marks and overrides, zero-width
+/// characters, the byte order mark, interlinear annotation.
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
 }
 
 /// `[A-Za-z0-9_-]{1,64}`: what may go into a path.
@@ -808,10 +817,14 @@ mod tests {
         // a plain-text body: its first line; a web page or nothing is no reason
         assert_eq!(reason(422, b"\n  The report has a file the relay does not take.\nnginx\n").as_deref(), Some("The report has a file the relay does not take."));
         assert_eq!(reason(405, b"<html><title>405 Not Allowed</title></html>"), None);
+        assert_eq!(reason(405, "\u{feff}\n<!DOCTYPE html><html><title>Sign in to the Wi-Fi</title></html>".as_bytes()), None);
         assert_eq!(reason(422, b""), None);
         assert_eq!(reason(422, br#"{"error":"Not a code!","other":1}"#), None);
         // one printable line of bounded length: control characters go, a long text is cut
         assert_eq!(reason(422, br#"{"message":"Too\u001b[31m many\n files"}"#).as_deref(), Some("Too [31m many files"));
+        // invisible format characters (a direction override that turns text around, zero-width ones) go
+        assert_eq!(reason(422, "{\"message\":\"Sign in at \u{202e}moc.live\u{202c} now\u{200b}.\"}".as_bytes()).as_deref(), Some("Sign in at moc.live now."));
+        assert_eq!(reason(409, "\u{feff}\u{2066}Plain\u{2069} words".as_bytes()).as_deref(), Some("Plain words"));
         let long = reason(422, format!(r#"{{"message":"{}"}}"#, "x".repeat(500)).as_bytes()).unwrap();
         assert_eq!(long.chars().count(), 201);
         assert!(long.ends_with('\u{2026}'));
@@ -820,7 +833,7 @@ mod tests {
         let d = refusal(400, br#"{"error":"bad-request","message":"The draft is not JSON."}"#).detail.unwrap();
         assert_eq!((d["kind"].as_str(), d["status"].as_u64(), d["reason"].as_str()), (Some("bad_request"), Some(400), Some("The draft is not JSON.")));
         // an outage keeps its words: 5xx, a timeout (408), a JSON 403 without a reason we know
-        for (status, body) in [(500, b"{}".as_slice()), (502, b"<html>Bad Gateway</html>"), (503, br#"{"error":"unavailable"}"#), (504, b"timeout"), (408, b"Request Timeout"), (403, br#"{"error":"new-reason"}"#)] {
+        for (status, body) in [(500, b"{}".as_slice()), (502, b"<html>Bad Gateway</html>"), (503, br#"{"error":"unavailable"}"#), (504, b"timeout"), (408, b"Request Timeout"), (407, b"Proxy Authentication Required"), (403, br#"{"error":"new-reason"}"#)] {
             assert_eq!(kind_of(&refusal(status, body)), Some("relay"), "{status}");
         }
         // the cases with words of their own are not touched
