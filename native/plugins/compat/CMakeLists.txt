@@ -46,6 +46,10 @@ compat_test_dll(fakeflame dummy.cpp FAKE_FLAME)
 compat_test_dll(flame_dependency flame_test.cpp FT_DEPENDENCY)
 target_link_libraries(compat-flame_dependency PRIVATE compat-fakeflame)
 compat_test_dll(fakeshroud dummy.cpp FAKE_SHROUD)
+# pdbpath.dll: an empty DLL whose only mention of Shroudtopia is the build path its debug directory records (a mod built
+# in a folder with the name; a build folder named for a lane does the same to st_native.dll). Not a loader.
+compat_test_dll(pdbpath dummy.cpp)
+target_link_options(compat-pdbpath PRIVATE "/PDBALTPATH:C:/src/Shroudtopia-mods/pdbpath.pdb")
 # The original-code scenario (inbox 26c): st_native.dll entry-hooks compathost's st_text_target first (as Auto Doors);
 # istext_named.dll / istext_other.dll are Shroudtopia mods shaped like Item Skill Descriptions (memcmp from vcruntime140,
 # an inline hook of their own), the first named by the scenario's compat rule. Their hook library is safetyhook, built

@@ -1304,6 +1304,24 @@ def kiln_files_not_a_loader():
     return combined
 
 
+def shroudtopia_pdb_path_not_a_loader():
+    """A DLL in the game folder whose only mention of Shroudtopia is the build path in its debug directory (a mod built in
+    a folder with that name, or a test DLL built under a lane's name) is not Shroudtopia's loader: the adapter loads the
+    mods. The same marker as file text still is one (shroudtopia-renamed-loader, kiln-files-not-a-loader)."""
+    g = Game("shroudtopia-pdb-path")
+    g.dll("shroudtopia_test.dll", "mods/test.dll")
+    g.dll("pdbpath.dll", "builder.dll")
+    g.expect(b"shroudtopia" in open(g.p("builder.dll"), "rb").read().lower(), "the fixture's build path names Shroudtopia")
+    g.put("kiln/config/shroudtopia/shroudtopia.json", {"active": True, "bootDelay": 0, "updateDelay": 50,
+                                                  "mods": {"Kiln Test Mod": TEST_MOD_CONFIG}})
+    g.run(g.plugin("kiln-shroudtopia.dll"), 600, "--load", "builder.dll")
+    g.has("[host] preloaded builder.dll ok")
+    g.expect(g.state("shroudtopia").get("steppedAside") is not True, "not stepped aside for a build path")
+    g.lacks("steps aside")
+    g.has("Registered mod: Kiln Test Mod")
+    return g
+
+
 def wine_builtin_not_a_loader():
     """Under Wine, a native loader in the game folder under a builtin's name (winmm.dll) does not run without a DLL
     override, yet Wine's builtin reports that path: the adapters must not stand aside for it. With winmm=n it runs, and
@@ -1340,7 +1358,7 @@ SCENARIOS = {f.__name__.replace("_", "-"): f for f in [
     greeneye_chaining, greeneye_lifetime, ancestor_symlinks, greeneye_hot_callback_faults,
     greeneye_manifest_bounds, shroudtopia_loader_named_mod, greeneye_default_dll_profile,
     greeneye_aside_profile, greeneye_aside_player_copy, flame_aside_profile, shroudtopia_aside_profile, emf_aside_profile, emf_aside_hand_copy, copy_dedupe,
-    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_preloaded_by_other_loader,
+    wine_builtin_not_a_loader, dropins_rule, kiln_files_not_a_loader, shroudtopia_pdb_path_not_a_loader, shroudtopia_preloaded_by_other_loader,
     shroudtopia_copy_preloaded_by_other_loader, shroudtopia_original_code]}
 
 
