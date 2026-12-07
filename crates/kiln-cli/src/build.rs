@@ -28,7 +28,8 @@ pub struct BuildArgs {
 #[derive(clap::Args)]
 pub struct CookArgs {
     /// The project, or an installed mod's folder (with its kiln.mod.json), or an installed .kiln (cooked in the folder
-    /// the game's Kiln unpacks it into, `kiln/data/<id>/.kiln-content/<sha256>`); default: the current folder.
+    /// the game's Kiln unpacks it into, `kiln/data/<id>/.kiln-content/<sha256>`, which --check does not make; one that
+    /// ships its own assets/cooked is left as it is); default: the current folder.
     pub project: Option<PathBuf>,
     /// Only say whether a cook is needed (exit 1 when it is); never reads the game.
     #[arg(long)]
@@ -268,8 +269,35 @@ pub fn cook(a: CookArgs, json: bool) -> Result<i32> {
     // a .kiln (a server's kiln/mods/<id>.kiln) is only read: cooked in the folder that game's Kiln.Host unpacks it into
     let package = a.project.as_deref().filter(|p| p.is_file() && kiln_manage::mod_package::is_package(p));
     let game = a.game.clone().or_else(|| package.and_then(|_| tools::client_dir()));
+    let done = |r: Value| -> Result<i32> {
+        if json {
+            out::print_json(&r);
+        }
+        Ok(if r["ok"] == true { 0 } else { 1 })
+    };
     let folder = match (package, &game) {
-        (Some(pkg), Some(g)) => Some(kiln_manage::cook::package_folder(&kiln_manage::game::inspect(g)?, &std::path::absolute(pkg)?)?),
+        (Some(pkg), Some(g)) => {
+            let pkg = std::path::absolute(pkg)?;
+            let (c, folder) = kiln_manage::cook::package_content(&kiln_manage::game::inspect(g)?, &pkg)?;
+            // as in the launcher's cook: Kiln.Host keeps the files of a package that ships its own assets/cooked exactly
+            // as the package holds them, so a cook there would only be undone
+            if c.ships_cooked() {
+                out::say(json, format!("kiln: {} ships its own assets/cooked: the game loads them as they are, nothing is cooked", pkg.display()));
+                return done(json!({"ok": true, "recipes": []}));
+            }
+            if !a.check {
+                c.unpack(&pkg, &folder)?;
+            } else if !c.complete(&folder) {
+                // a check writes nothing: the folder its cook works in is not there as the package holds it yet
+                if !c.cookable() {
+                    out::say(json, "no cook recipes (*/cook.json) in this project");
+                    return done(json!({"ok": true, "recipes": []}));
+                }
+                out::say(json, format!("{}: not unpacked for this game yet: cook needed", pkg.display()));
+                return done(json!({"ok": false, "recipes": []}));
+            }
+            Some(folder)
+        }
         (Some(_), None) => return Err(CliError::new("not_found", "a .kiln is cooked for a game: --game <game or server folder>").into()),
         _ => None,
     };
@@ -279,10 +307,7 @@ pub fn cook(a: CookArgs, json: bool) -> Result<i32> {
         out::say(json, why);
         r["ok"] = json!(false);
     }
-    if json {
-        out::print_json(&r);
-    }
-    Ok(if r["ok"] == true { 0 } else { 1 })
+    done(r)
 }
 
 /// What `kiln cook` cooks: a mod project, or an installed mod's folder (the one with its kiln.mod.json, as under a server's
@@ -418,6 +443,49 @@ mod debug_attached_tests {
         let e = deploy(args(true), true).unwrap_err();
         let c = e.downcast_ref::<CliError>().expect("the refusal, before any build");
         assert_eq!((c.code.as_str(), &c.detail.as_ref().unwrap()["reason"]), ("refused", &serde_json::json!("debugger_attached")));
+        std::fs::remove_dir_all(&t).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod package_cook_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn package(path: &Path, id: &str, extra: &[(&str, &[u8])]) {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","apiVersion":"0.2","entryAssembly":"M.dll"}}"#);
+        let recipe: &[u8] = br#"{ "format": 1, "tool": "modelcook", "out": "cooked", "steps": [] }"#;
+        for (name, data) in [("kiln.mod.json", manifest.as_bytes()), ("M.dll", b"code".as_slice()), ("assets/cook.json", recipe)].iter().chain(extra) {
+            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    /// `kiln cook <server>/kiln/mods/<id>.kiln --game <server>`: `--check` only says (the folder the server's Kiln unpacks
+    /// the package into is not made by a check), and a package that ships its own assets/cooked is not cooked (as in the
+    /// launcher: Kiln.Host keeps those files exactly as the package holds them). Neither runs a cook tool.
+    #[test]
+    fn a_packages_check_writes_nothing_and_one_that_ships_cooked_files_is_left_as_it_is() {
+        let t = std::env::temp_dir().join(format!("kiln-cli-cook-package-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let srv = t.join("server");
+        std::fs::create_dir_all(srv.join("kiln/mods")).unwrap();
+        std::fs::write(srv.join("enshrouded_server.exe"), b"").unwrap();
+        let args = |pkg: &Path, check: bool| CookArgs { project: Some(pkg.to_path_buf()), check, force: false, game: Some(srv.clone()) };
+
+        let ledger = srv.join("kiln/mods/ledger.kiln");
+        package(&ledger, "ledger", &[]);
+        let checked = cook(args(&ledger, true), true);
+        assert!(!srv.join("kiln/data").exists(), "a check writes nothing into the server");
+        assert_eq!(checked.unwrap(), 1, "not unpacked for this server yet: a cook is needed");
+
+        let shipped = srv.join("kiln/mods/shipped.kiln");
+        package(&shipped, "shipped", &[("assets/cooked/model.bin", b"made by its author")]);
+        let left = cook(args(&shipped, false), true);
+        assert!(!srv.join("kiln/data").exists(), "nothing to unpack for a cook");
+        assert_eq!(left.unwrap(), 0);
         std::fs::remove_dir_all(&t).unwrap();
     }
 }

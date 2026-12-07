@@ -1282,11 +1282,19 @@ fn cookable_package(install: &GameInstall, file: &crate::profile::ProfileFile, p
 /// `kiln/mods/<id>.kiln`): the one Kiln.Host of that game unpacks it into, unpacked now when it is not there as the
 /// package holds it (the files a cook made there are kept). The package itself is only read.
 pub fn package_folder(install: &GameInstall, package: &Path) -> Result<PathBuf> {
+    let (c, folder) = package_content(install, package)?;
+    c.unpack(package, &folder)?;
+    Ok(folder)
+}
+
+/// What [`package_folder`] reads, without unpacking anything: the package's content and the folder Kiln.Host of that
+/// game unpacks it into (`kiln cook --check` writes nothing; [`crate::mod_package::Content::complete`] says whether it
+/// is there as the package holds it).
+pub fn package_content(install: &GameInstall, package: &Path) -> Result<(crate::mod_package::Content, PathBuf)> {
     let file = crate::profile::read_game_profile(&install.path).ok().flatten();
     let c = crate::mod_package::content(package)?;
     let folder = c.folder(&data_dir(install, file.as_ref()).ok_or_else(|| Error::not_found("the game's data folder is not on this machine"))?);
-    c.unpack(package, &folder)?;
-    Ok(folder)
+    Ok((c, folder))
 }
 
 /// After a cook of a package's folder: the cook changed the package's own files there (a manifest or material blocks
