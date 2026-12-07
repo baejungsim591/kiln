@@ -895,6 +895,7 @@ public static unsafe class ContentSync
         json = WithoutMachineLocal(json, MachineLocal(), out _);
         var eligible = EligibleMods();
         json = WithDefinitions(json, eligible, out var defCount);
+        json = WithItemIndex(json);
         json = WithPrograms(json, out var programCount);
         var filtered = WithoutBalance(json, out var balanceFields);
         _export = BuildExport(json, st, templates, _export, defCount, programCount, sw);
@@ -1102,6 +1103,26 @@ public static unsafe class ContentSync
         }
         count = arr.Count;
         doc["@definitions"] = arr;
+        return doc.ToJsonString();
+    }
+
+    private static bool _indexCapLogged;
+
+    /// <summary>Server (null-item): adds <c>"@kilnItems"</c>, the index of the items this server defines, which a Kiln client lacking one
+    /// answers with the null item on the real item's own base and names in its tooltip (<see cref="ItemIndex"/>).</summary>
+    private static string WithItemIndex(string json)
+    {
+        if (!NewContent.Available) return json;
+        var index = ItemIndex.Build(NewContent.Definitions(), ItemCatalog.Ships,
+            static name => Items.Lookup(name) is { } i && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase) ? i.Id.Value : null,
+            static id => Kiln.Mods.Get(id)?.Info.Name, out var dropped);
+        if (dropped > 0 && !_indexCapLogged)
+        {
+            _indexCapLogged = true;
+            Log(LogLevel.Warn, $"content sync: the server defines {dropped + ItemIndex.MaxRows} items; the item index lists the first {ItemIndex.MaxRows} (clients show the rest without a name)");
+        }
+        if (index is null || JsonNode.Parse(json) is not JsonObject doc) return json;
+        doc[ItemIndex.Key] = index;
         return doc.ToJsonString();
     }
 
@@ -1368,8 +1389,8 @@ public static unsafe class ContentSync
     /// table) has no use for it; the key is removed in every case, as the other <c>@</c> keys are.</summary>
     private static void TakeItemIndex(JsonObject server)
     {
-        if (!server.TryGetPropertyValue("@kilnItems", out var index)) return;
-        server.Remove("@kilnItems");
+        if (!server.TryGetPropertyValue(ItemIndex.Key, out var index)) return;
+        server.Remove(ItemIndex.Key);
         if (index is null || !MissingNative.Available) return;
         if (!MissingNative.SetIndex(index.ToJsonString())) Log(LogLevel.Warn, "content sync: kiln-content did not take the server's item index; missing items show without their names");
         MissingNative.Prepare();
