@@ -1273,6 +1273,10 @@ fn data_dir(install: &GameInstall, file: Option<&crate::profile::ProfileFile>) -
 /// folder Kiln.Host of that game unpacks it into (the cook's folder). None for a package with nothing to cook, or one
 /// that ships `assets/cooked` itself (the host keeps those files exactly: it is left as it is).
 fn cookable_package(install: &GameInstall, file: &crate::profile::ProfileFile, package: &Path) -> Option<(crate::mod_package::Content, PathBuf)> {
+    // the names in its central directory first: a package with no recipe or blocks is not hashed (every Play asks)
+    if !crate::mod_package::may_cook(package) {
+        return None;
+    }
     let c = crate::mod_package::content(package).ok().filter(|c| c.cookable() && !c.ships_cooked())?;
     let folder = c.folder(&data_dir(install, Some(file))?);
     Some((c, folder))

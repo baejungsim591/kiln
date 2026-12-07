@@ -152,6 +152,30 @@ pub(crate) fn read_files(_: &Path, _: &dyn Fn(&str) -> bool) -> Result<Vec<(Stri
     Err(Error::new(ErrorCode::Unsupported, ".kiln needs zip support"))
 }
 
+/// Whether a file entry of a package (its name as the package holds it) is something to cook: a recipe
+/// (`<folder>/cook.json`) or blocks (`blocks/<name>.json`), as `cook::has_recipe` says of a folder.
+fn cook_input(name: &str) -> bool {
+    name.split_once('/').is_some_and(|(top, rest)| {
+        !rest.contains('/') && (rest == "cook.json" || (top == "blocks" && Path::new(rest).extension().is_some_and(|x| x == "json")))
+    })
+}
+
+/// (a 32.25 review leftover) Whether the package may have something to cook ([`Content::cookable`]'s rule), from the
+/// names in its central directory alone: nothing of it is read, hashed or checked. `false`: nothing to cook, so
+/// [`content`] (which hashes the whole file and every entry) need not run: Play asks this of every enabled package each
+/// time. `true`: something to cook, or a directory that cannot be read (then [`content`] gives the real answer).
+#[cfg(feature = "zip")]
+pub fn may_cook(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else { return true };
+    let Ok(zip) = zip::ZipArchive::new(file) else { return true };
+    zip.file_names().any(|name| match name {
+        Ok(n) => !n.ends_with('/') && cook_input(&n),
+        Err(_) => true,
+    })
+}
+#[cfg(not(feature = "zip"))]
+pub fn may_cook(_: &Path) -> bool { true }
+
 /// The runtime's logical kdh1: NFC paths sorted by UTF-8, dot components skipped, and a managed mod's
 /// assets/cooked omitted. ZIP order, compression, timestamps and mirrored Library metadata do not count.
 #[cfg(feature = "zip")]
@@ -251,8 +275,7 @@ impl Content {
 
     /// Something to cook, as `cook::has_recipe` says of a folder: a recipe (`<folder>/cook.json`) or blocks.
     pub fn cookable(&self) -> bool {
-        self.entries.iter().filter(|(_, f)| f.is_some()).filter_map(|(n, _)| n.split_once('/'))
-            .any(|(top, rest)| !rest.contains('/') && (rest == "cook.json" || (top == "blocks" && Path::new(rest).extension().is_some_and(|x| x == "json"))))
+        self.entries.iter().filter(|(_, f)| f.is_some()).any(|(n, _)| cook_input(n))
     }
 
     /// The package ships files in `assets/cooked` itself (`kiln pack` leaves them out): the host keeps those exactly,

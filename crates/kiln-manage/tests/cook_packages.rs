@@ -173,3 +173,51 @@ fn a_servers_package_is_unpacked_for_its_cook_in_the_servers_data_folder() {
     std::fs::write(made.join("assets/cooked/program.bin"), b"x").unwrap();
     assert!(mod_package::content(&impact).unwrap().complete(&made));
 }
+
+/// Play asks of every enabled package whether it has something to cook; a package with nothing to cook is told from the names
+/// in its central directory, never read, hashed or checked (a 32.25 review leftover). The rule is `Content::cookable`'s.
+#[test]
+fn a_package_with_nothing_to_cook_is_told_from_its_names_alone() {
+    let s = Scratch(std::env::temp_dir().join(format!("km-cook-packages-names-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&s.0);
+    let m = manifest("p", "1.0.0", false);
+    let make = |name: &str, entries: &[(&str, &[u8])]| {
+        let mut all: Vec<(&str, &[u8])> = vec![("kiln.mod.json", m.as_bytes()), ("Mod.dll", b"x")];
+        all.extend_from_slice(entries);
+        let path = s.0.join(name);
+        zip(&path, &all);
+        path
+    };
+    // names that are no cook input: not under a folder, deeper than one folder, blocks that are no .json, a folder entry
+    let plain = make("plain.kiln", &[("cook.json", b"{}"), ("assets/sub/cook.json", b"{}"), ("blocks/deep/x.json", b"{}"),
+        ("blocks/readme.txt", b"x"), ("assets/models/a.glb", b"glTF"), ("assets/cook.json.bak", b"x")]);
+    let recipe = make("recipe.kiln", &[("assets/cook.json", b"{}")]);
+    let blocks = make("blocks.kiln", &[("blocks/a.json", b"{}")]);
+    for (package, cook) in [(&plain, false), (&recipe, true), (&blocks, true)] {
+        assert_eq!(mod_package::may_cook(package), cook, "{}", package.display());
+        assert_eq!(mod_package::content(package).unwrap().cookable(), cook, "the same rule as content: {}", package.display());
+    }
+
+    // not read, hashed or checked: a package whose data is damaged still says "nothing to cook" from its names (the full
+    // read of it fails, which is what Play no longer pays for), and one that cannot be read at all is left to that read
+    let damaged = s.0.join("damaged.kiln");
+    {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&damaged).unwrap());
+        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        z.start_file("kiln.mod.json", stored).unwrap();
+        z.write_all(manifest("damaged", "1.0.0", false).as_bytes()).unwrap();
+        z.start_file("Mod.dll", stored).unwrap();
+        z.write_all(b"MARKER-MARKER-MARKER").unwrap();
+        z.finish().unwrap();
+    }
+    let mut bytes = std::fs::read(&damaged).unwrap();
+    let at = bytes.windows(20).position(|w| w == b"MARKER-MARKER-MARKER").unwrap();
+    bytes[at + 19] = b'X';
+    std::fs::write(&damaged, &bytes).unwrap();
+    assert!(mod_package::content(&damaged).is_err(), "the full read sees the damage");
+    assert!(!mod_package::may_cook(&damaged));
+    let junk = s.0.join("junk.kiln");
+    std::fs::write(&junk, b"not a zip").unwrap();
+    assert!(mod_package::may_cook(&junk), "unreadable: the full read decides");
+    assert!(mod_package::may_cook(&s.0.join("missing.kiln")));
+}
