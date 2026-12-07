@@ -350,6 +350,13 @@ int main() {
               logged("base count at the cursor for item 0x00000077 (player 1) is 0, below the 30 held by the building links"));
         CHECK(look(0,10,5,40)==35);                                                     // 10 of BUILD's 30 in the count
         material=WOOD;CHECK(look(0,0,0,4)==4);material=STONE;                          // BUILD's 4 wood, the count 0
+        CHECK(look(0,0,5,41)==0 && logged("refused: short count: bag 5 + base 0 + linked 35, needs 41"));  // 40 < 41
+        {   // review of #204: a second building link to BUILD still counts BUILD once
+            const uint64_t b3 = add(BUILD, KILN_CRAFT_SOURCE_BUILDING, 1, {STONE});
+            g_build_dirty.store(true); build_cache_refresh(5);
+            CHECK(b3 && look(0,0,5,40)==35 && look(0,0,5,41)==0);
+            t_remove_source(10, b3); g_build_dirty.store(true); build_cache_refresh(5);
+        }
         in_base = false; g_build_dirty.store(true); build_cache_refresh(6);
         CHECK((building() == std::map<uint32_t, uint32_t>{{STONE, 35}, {WOOD, 4}}));  // in no base: every link again
         CHECK(look(0,10,5,40)==45);
