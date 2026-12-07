@@ -1,6 +1,64 @@
 {
   "released": [
     {
+      "version": "0.2.0-dev.32.27",
+      "date": "2026-12-07",
+      "title": "Graphics in support reports, mods that say what they change",
+      "summary": "A server item from a mod your game doesn't have shows as a \"Missing mod item\" instead of an empty slot. Support reports show which graphics card and driver the game found. Mods can say for themselves that they change your characters or the world when players join. Map layers draw on the game's map, and players without Kiln see look-alikes of Kiln-only items from the first moment. Mod API 0.2.49, unchanged.",
+      "patch": true,
+      "features": [
+        {
+          "title": "\"Missing mod item\" instead of an empty slot",
+          "text": "If a server has an item from a mod your game doesn't have, you see a \"Missing mod item\" shaped like the real thing, with the item's and the mod's names in its tooltip. You can't use it until you add the mod, but it stays in your bag and nothing is lost. Players without Kiln still see an empty slot.",
+          "area": "servers",
+          "gamePending": true
+        },
+        {
+          "title": "Graphics card and driver in support reports",
+          "text": "The support report keeps the graphics lines from the start of the game's log (which graphics card and driver the game found and whether it turned DLSS on), warns when OptiScaler is installed twice, and lists leftover upscaler files such as nvapi64.dll and fakenvapi.",
+          "area": "launcher",
+          "kind": "improved"
+        },
+        {
+          "title": "Mods say what they change when players join",
+          "text": "A mod's manifest can say that it changes characters or the world when players join, with a description in several languages. The server Mods page and the questions before a mod goes onto a server show the mod's own words.",
+          "area": "servers"
+        },
+        {
+          "title": "Map layers draw on the game's map",
+          "text": "Layers use the whole game window, cut at the map's edge, when the game gives no area for its map, and a switch writes a short trace that shows where a layer's drawing stops (kiln#184, thanks bisdat).",
+          "area": "api",
+          "kind": "fix",
+          "gamePending": true
+        },
+        {
+          "title": "Look-alikes from the first moment for players without Kiln",
+          "text": "A player without Kiln who joins a server with Kiln-only items sees them as look-alikes or empty slots from the first moment, not a few seconds later.",
+          "area": "servers",
+          "kind": "fix"
+        },
+        {
+          "title": "Reloaded mods run their content-ready code",
+          "text": "After a mod without data packs is reloaded, its on-content-ready code now runs, instead of waiting for the next data pack reload.",
+          "area": "api",
+          "kind": "fix"
+        },
+        {
+          "title": "Spell combat preview counts hits per cast",
+          "text": "The spell preview knows that a Fire Bolt, Fire Ball, Ice Bolt or Lightburst lands once per cast on one target, so its hit count and expected damage show as numbers; zones, totems and channelled spells say why theirs is not exact yet (kiln#166, thanks Enhok).",
+          "area": "api",
+          "kind": "improved",
+          "gamePending": true
+        },
+        {
+          "title": "Smoother .kiln mods and server tools",
+          "text": "Play no longer reads .kiln mods that have nothing to prepare in full each time, a server's package cook waits for the server to stop, and a stray trailing comma in a mod manifest no longer blocks a staged update.",
+          "area": "servers",
+          "kind": "fix"
+        }
+      ]
+    },
+    {
       "version": "0.2.0-dev.32.26",
       "date": "2026-12-07",
       "title": "No freeze from many data changes",
@@ -5764,66 +5822,8 @@
   ],
   "upcoming": [
     {
-      "version": "0.2.0-dev.32.27",
-      "status": "next",
-      "title": "Graphics in support reports, mods that say what they change",
-      "summary": "A server item from a mod your game doesn't have shows as a \"Missing mod item\" instead of an empty slot. Support reports show which graphics card and driver the game found. Mods can say for themselves that they change your characters or the world when players join. Map layers draw on the game's map, and players without Kiln see look-alikes of Kiln-only items from the first moment. Mod API 0.2.49, unchanged.",
-      "patch": true,
-      "features": [
-        {
-          "title": "\"Missing mod item\" instead of an empty slot",
-          "text": "If a server has an item from a mod your game doesn't have, you see a \"Missing mod item\" shaped like the real thing, with the item's and the mod's names in its tooltip. You can't use it until you add the mod, but it stays in your bag and nothing is lost. Players without Kiln still see an empty slot.",
-          "area": "servers",
-          "gamePending": true
-        },
-        {
-          "title": "Graphics card and driver in support reports",
-          "text": "The support report keeps the graphics lines from the start of the game's log (which graphics card and driver the game found and whether it turned DLSS on), warns when OptiScaler is installed twice, and lists leftover upscaler files such as nvapi64.dll and fakenvapi.",
-          "area": "launcher",
-          "kind": "improved"
-        },
-        {
-          "title": "Mods say what they change when players join",
-          "text": "A mod's manifest can say that it changes characters or the world when players join, with a description in several languages. The server Mods page and the questions before a mod goes onto a server show the mod's own words.",
-          "area": "servers"
-        },
-        {
-          "title": "Map layers draw on the game's map",
-          "text": "Layers use the whole game window, cut at the map's edge, when the game gives no area for its map, and a switch writes a short trace that shows where a layer's drawing stops (kiln#184, thanks bisdat).",
-          "area": "api",
-          "kind": "fix",
-          "gamePending": true
-        },
-        {
-          "title": "Look-alikes from the first moment for players without Kiln",
-          "text": "A player without Kiln who joins a server with Kiln-only items sees them as look-alikes or empty slots from the first moment, not a few seconds later.",
-          "area": "servers",
-          "kind": "fix"
-        },
-        {
-          "title": "Reloaded mods run their content-ready code",
-          "text": "After a mod without data packs is reloaded, its on-content-ready code now runs, instead of waiting for the next data pack reload.",
-          "area": "api",
-          "kind": "fix"
-        },
-        {
-          "title": "Spell combat preview counts hits per cast",
-          "text": "The spell preview knows that a Fire Bolt, Fire Ball, Ice Bolt or Lightburst lands once per cast on one target, so its hit count and expected damage show as numbers; zones, totems and channelled spells say why theirs is not exact yet (kiln#166, thanks Enhok).",
-          "area": "api",
-          "kind": "improved",
-          "gamePending": true
-        },
-        {
-          "title": "Smoother .kiln mods and server tools",
-          "text": "Play no longer reads .kiln mods that have nothing to prepare in full each time, a server's package cook waits for the server to stop, and a stray trailing comma in a mod manifest no longer blocks a staged update.",
-          "area": "servers",
-          "kind": "fix"
-        }
-      ]
-    },
-    {
       "version": "0.2.0-dev.33",
-      "status": "planned",
+      "status": "next",
       "title": "Attach, drive and move anything",
       "summary": "The engine pieces that make mounts and vehicles possible: attachments, player-driven creatures, movement modes with flight, animations from code, bodies of any shape and cameras per entity. Mods decide how their mounts behave.",
       "features": [
