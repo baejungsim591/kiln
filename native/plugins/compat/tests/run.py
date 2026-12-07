@@ -1218,10 +1218,17 @@ def emf_aside_profile():
     g.profile({"emf": [{"id": "ea", "path": winpath(g.p("library/ea"))}, {"id": "eb", "path": winpath(g.p("library/eb"))},
                        {"id": "ec", "path": winpath(g.p("library/ec")), "enabled": False}]})
     g.run(g.plugin("kiln-emf.dll"), 300, "--load", "emf_core.dll")
-    g.has("kiln-emf steps aside")
-    expect_aside(g, "emf", "ea", "eb", "ec", "disabled", key="profileId")
-    a = mods_by(g, "emf", "profileId", "ea")
-    g.expect(a and "enabled=0" in a[0].get("reason", ""), f"emf: own-loader reason says EMF's switch is off: {a}")
+    # emf-nochain (17479e56): kiln-emf never steps aside for EMF's loader; it says so and hosts every profile entry itself,
+    # from the Library folder (the fixture has no mod DLLs, so the entries that are on show up "rejected", not own-loader)
+    g.has("EMF's own loader is not needed: Kiln runs EMF mods itself")
+    g.lacks("kiln-emf steps aside")
+    g.expect(g.state("emf").get("steppedAside") is False, "emf: not stepped aside")
+    for pid, status in (("ea", "rejected"), ("eb", "rejected"), ("ec", "disabled")):
+        m = mods_by(g, "emf", "profileId", pid)
+        g.expect(len(m) == 1 and m[0].get("status") == status and m[0].get("folder", "").endswith("library\\" + pid),
+                 f"emf: {pid} is hosted from the Library, {status}: {m}")
+        g.lacks(f"profile mod {pid}: own-loader")
+        g.lacks(f"profile mod {pid}: not-loaded")
     return g
 
 
@@ -1240,20 +1247,16 @@ def emf_aside_hand_copy():
                        {"id": "other-lib", "path": winpath(g.p("library/other-lib"))},
                        {"id": "nowhere", "path": winpath(g.p("library/nowhere"))}]})
     g.run(g.plugin("kiln-emf.dll"), 300, "--load", "emf_core.dll")
-    g.has("kiln-emf steps aside")
-    m = mods_by(g, "emf", "profileId", "lua")
-    g.expect(len(m) == 1 and m[0].get("status") == "own-loader", f"lua: own-loader: {m}")
-    g.expect(m and "emf\\mods\\lua" in m[0].get("reason", "") and "not Kiln's" in m[0].get("reason", "")
-             and "EMF loads that copy" in m[0].get("reason", "") and "the profile has 1.39.0" in m[0].get("reason", ""),
-             f"lua: the reason names the hand copy: {m}")
-    g.expect(m and m[0].get("folder", "").endswith("emf\\mods\\lua"), f"lua: folder is the copy that runs: {m}")
-    g.expect("[I] [emf] profile mod lua: own-loader" in g.log, "lua: an info line")
-    g.lacks("profile mod lua: not-loaded")
-    o = mods_by(g, "emf", "profileId", "other-lib")
-    g.expect(len(o) == 1 and o[0].get("status") == "not-loaded" and "holding another mod (squatter)" in o[0].get("reason", ""),
-             f"other-lib: the folder in the way is named: {o}")
-    n = mods_by(g, "emf", "profileId", "nowhere")
-    g.expect(len(n) == 1 and n[0].get("status") == "not-loaded" and "Kiln's Library" in n[0].get("reason", ""), f"nowhere: not-loaded: {n}")
+    # emf-nochain (17479e56): no own loader runs the hand copy any more. Kiln hosts the profile entries from the Library
+    # (the fixture has no mod DLLs, so they show up "rejected"), and the hand copy in emf\mods is not the profile entry
+    g.has("EMF's own loader is not needed: Kiln runs EMF mods itself")
+    g.lacks("kiln-emf steps aside")
+    for pid in ("lua", "other-lib", "nowhere"):
+        m = mods_by(g, "emf", "profileId", pid)
+        g.expect(len(m) == 1 and m[0].get("status") == "rejected" and m[0].get("folder", "").endswith("library\\" + pid),
+                 f"{pid}: hosted from the Library, not the hand copy: {m}")
+        g.lacks(f"profile mod {pid}: own-loader")
+        g.lacks(f"profile mod {pid}: not-loaded")
     return g
 
 
