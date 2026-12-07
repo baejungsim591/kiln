@@ -99,6 +99,9 @@ g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/guard_
 # the overlay's mode, and the player's kiln.json ui.overlay switch (overlay_mode.h, overlay_setting.h)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$here/../../../third_party" "$here/overlay_mode_test.cpp" -o "$out/overlay_mode_test"
 "$out/overlay_mode_test"
+# the fog shader patch (kiln#203; fog_patch.h): the SPIR-V matcher and rewriter on the fixture stand-in for the game's populate
+# pass, its refusals, Kiln's own modules, truncations and mutations, the scale it computes; spirv-val on the patched fixture
+bash "$here/fog_patch_test.sh"
 # which present queue the overlay draws on, queues handed out while the device is made, one present's semaphores
 # (vk_present.h, inbox 80)
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined "$here/vk_present_test.cpp" -o "$out/vk_present_test"
