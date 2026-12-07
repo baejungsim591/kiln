@@ -18,6 +18,7 @@
 // reused, unregistered or released only once the clock's completed frame reached that stamp.
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -61,6 +62,19 @@ struct Mapped {  // Upload's answer: where to copy the rows
     uint8_t* data = nullptr;
     uint64_t bytes = 0, pitch = 0;
 };
+
+// The game's Upload result block against Kiln's room for it (native_images.cpp's ready; host-tested): Upload stores
+// `game_bytes` (sigdb ui/upload.result_bytes) through its first argument and seh_upload's buffer has `room` bytes. A value
+// that did not resolve (`have` false), is 0, or is larger than the room is a build Kiln must not call Upload on (its
+// stores would run over Kiln's stack, kiln#184): false, `why` says which, and the service stays off.
+inline bool upload_room_fits(bool have, uint64_t game_bytes, size_t room, char (&why)[160]) {
+    if (!have || !game_bytes) return std::snprintf(why, sizeof why, "ui/upload.result_bytes did not resolve"), false;
+    if (game_bytes > room)
+        return std::snprintf(why, sizeof why, "ui/upload.result_bytes (%llu) is larger than Kiln's room for Upload's result (%llu)",
+                             static_cast<unsigned long long>(game_bytes), static_cast<unsigned long long>(room)),
+               false;
+    return true;
+}
 
 // The game, as native_images.cpp calls it (each under its guard); the host test: a fake.
 struct Engine {

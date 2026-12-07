@@ -485,7 +485,9 @@ capability row:
   upload heap's limit a frame, at least one tile up to half of it; a tile larger than half the largest limit seen is
   refused (`TooLarge`). Each tile goes into one of the game's images (a kept one of its size, or a new one) with the
   game's own upload, and shows from the next frame. When the game's upload gives no memory the tile goes back to
-  Missing and its layer supplies it again.
+  Missing and its layer supplies it again. The game's upload fills a 0x40-byte result block (docs/re/map.md section 14,
+  sigdb `ui/upload.result_bytes`); Kiln gives it a larger buffer, and if that value is missing or bigger than the buffer
+  native images stay off with a logged reason and a supply is deferred (`NotReady`), so the game's upload is never called.
 - **Draw** (the game's main thread, inside the map's draw): the image is registered in the game's UI image registry once,
   bound again on every use, and its last use stamped with the GPU frame clock's next frame plus one (a UI frame may be
   built ahead of the render thread), read again after the bind (the render thread may move on meanwhile).

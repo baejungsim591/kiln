@@ -983,6 +983,60 @@ void test_storm() {
     std::printf("storm: %llu accepted, %llu deferred, %llu uploaded, %u held\n", (unsigned long long)accepted.load(),
                 (unsigned long long)deferred.load(), (unsigned long long)s.uploaded, s.images);
 }
+// 22. the game's Upload result block against Kiln's room (kiln#184): a build whose value is missing, zero or bigger than
+// the room keeps native images off with a reason and Upload is never called; the recorded size fits
+void test_upload_room() {
+    char why[160] = "";
+    CHECK(knimg::upload_room_fits(true, 0x40, 0x80, why));  // the recorded clients: 0x40 into the 0x80 room
+    CHECK(knimg::upload_room_fits(true, 0x80, 0x80, why));  // exactly the room
+    // too big for the room: the reason names the value
+    CHECK(!knimg::upload_room_fits(true, 0x88, 0x80, why) && std::strstr(why, "ui/upload.result_bytes") && std::strstr(why, "larger"));
+    // the 24-byte buffer of 0.2.0-dev.32.27 against the 0x40 block the game stores: what kiln#184 should have been caught by
+    CHECK(!knimg::upload_room_fits(true, 0x40, 3 * sizeof(uint64_t), why) && std::strstr(why, "larger"));
+    // missing, or 0: it did not resolve
+    why[0] = 0;
+    CHECK(!knimg::upload_room_fits(false, 0, 0x80, why) && std::strstr(why, "ui/upload.result_bytes") && std::strstr(why, "did not resolve"));
+    why[0] = 0;
+    CHECK(!knimg::upload_room_fits(true, 0, 0x80, why) && std::strstr(why, "did not resolve"));
+
+    // ready() with a value that does not fit: the core is set off with that reason. A supply is Deferred/NotReady, the
+    // pump and the UI frame make no game call (no Allocate, no Upload), and the status says why.
+    for (const bool have : {true, false}) {
+        Fake f;
+        knimg::Core c(f);
+        char reason[160] = "";
+        CHECK(!knimg::upload_room_fits(have, 0x88, 0x80, reason));
+        c.set_available(false, reason);
+        c.world(77);
+        knimg::Frame frame;
+        frame.owner = f.owner;
+        frame.heap_limit = 64ull << 20;
+        KilnHandle p = 0;
+        CHECK(c.pool_create(5, &p) == KILN_OK && p);
+        const auto px = tile(8, 8, 0x11223344);
+        uint32_t s = 0, y = 0;
+        CHECK(c.supply(p, 1, 8, 8, px.data(), 0, &s, &y) == KILN_OK && s == knimg::kDeferred && y == knimg::kNotReady);
+        for (int i = 0; i < 4; ++i) {
+            f.next += 1;
+            f.completed = f.next - 2;
+            c.pump(frame);
+            c.ui_frame();
+        }
+        CHECK(f.uploads == 0 && f.allocs == 0 && f.calls == 0);
+        KilnNativeImageStatus st{};
+        st.size = sizeof st;
+        CHECK(c.status(0, &st) == KILN_OK && st.available == 0 && std::strstr(st.reason, "ui/upload.result_bytes"));
+    }
+
+    // the normal size: available, the same supply is accepted and the pump makes the one Upload
+    Rig r;
+    char ok[160] = "";
+    CHECK(knimg::upload_room_fits(true, 0x40, 0x80, ok));
+    const KilnHandle p = r.pool();
+    CHECK(r.supply(p, 1, 8, 8) == knimg::kAccepted);
+    r.step(2);
+    CHECK(r.f.allocs == 1 && r.f.uploads == 1 && r.use(p, 1).state == KILN_NIMG_READY);
+}
 }  // namespace
 
 int main() {
@@ -1008,6 +1062,7 @@ int main() {
     test_backpressure();
     test_clock_moves_during_bind();
     test_epoch();
+    test_upload_room();
     std::printf("native images: %d checks, %d failures\n", checks.load(), failures.load());
     return failures ? 1 : 0;
 }
