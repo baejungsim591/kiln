@@ -5705,6 +5705,12 @@
           "kind": "improved"
         },
         {
+          "title": "Server Mods page with your Library beside it",
+          "text": "Drag mods between your Library and a server, right-click to switch, update or remove them (removals go to backups with Undo), match a profile, and get a warning before changes that reset players' talents.",
+          "area": "servers",
+          "kind": "improved"
+        },
+        {
           "title": ".kiln mods in server admin tools",
           "text": "Kilnwarden and other admin tools can stage, roll back and remove mods installed as .kiln packages on a server.",
           "area": "servers"
