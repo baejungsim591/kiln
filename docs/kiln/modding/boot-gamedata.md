@@ -114,6 +114,23 @@ kiln.boot opens a snapshot without these files (made by an older producer) and s
 is loaded at the first query that needs it (one file of at most 32 MiB). The producer requires both files, so a
 snapshot made without them is made again at the next start through the launcher.
 
+## In a ShroudForge kiln-mode start
+When ShroudForge mods run on Kiln's own interpreter ([shroudforge-kiln-mode.md](../shroudforge-kiln-mode.md)), `OnBoot`
+does not read the snapshot (a same-version ShroudForge or EML change would make it stale). It reads the game data
+kiln-eml committed for this start, the startup mods' changes included, and the row `mods.boot.game_data` says
+"committed". What answers there:
+
+| Query | Answer |
+|---|---|
+| `item:<debugName>`, `template:<name>` | the record, like the snapshot's. kiln-eml finds the names of a kind once per start, at the first read of that kind (it reads that kind's resources then). Builds before the kiln#200 fix answered unavailable for every `item:` and `template:` read here |
+| `resource:<GUID>/<type>/<part>` | the resource's value, of any type |
+| `names:items`, `names:templates`, `names:templates/<component>`, `names:resources/<type>` | the snapshot's lists, the same names in the same order: kiln-eml makes them from the same scan as `item:` and `template:`. A name two resources share is listed once, and `names:templates/<component>` looks at the record `template:` reads. The first list of a kind reads that kind's resources (about 0.05 s for the game's 4,400 items, 0.1 s for its 12,400 templates); `names:templates/<component>` and `names:resources/<type>` read the templates, or that type's resources, once more for each component or type (about 0.1 to 0.2 s on the game's archive). A component no type has reads nothing (an empty list). Lists are kept for the rest of the start (up to 16 MiB of them), so a second read of one is instant. A record the snapshot's producer could not decode (it leaves such a record out; the game's own has none) is listed here |
+| `skill:`, `material:`, `names:skills`, `names:materials` | unavailable: they name a row inside a resource. The answer says so; read the resource that holds the row with `resource:` |
+
+Values come as the snapshot's where the committed data carries them: enum and flag values stay numbers (no names),
+impact configurations keep their stored structure (no alias vocabulary), and an array of bytes is one number per
+element. A record a startup mod changed reads changed.
+
 ## The value
 One JSON object: the same camelCase object Kiln's live game-data reader gives for that record after world load.
 Member names as the game's reflection names them, GUIDs as canonical strings, arrays in order, resource references as

@@ -458,6 +458,21 @@ const NEW_ROOT: &str = r##"{child = {base = 1, extra = 2}, fixed = {3, 4}, child
 /// A real the asset session SF-dialect pass over the fixture: part 3's data replaced and a new resource created, serialized into the
 /// one stage and prepared. Returns the generation's transaction as the prepared stage holds it, then publishes it.
 fn commit_pass(f: &ArchiveFixture) -> Vec<(ResourceId, Vec<u8>)> {
+    let code = format!(
+        r##"
+        local a = game.assets
+        a.get_resource("{guid}", "m6.Root", 3).data = {NEW_ROOT}
+        a.create_resource({NEW_ROOT}, "m6.Root", "{created}", 0)
+        "##,
+        guid = archive::RESOURCE_GUID,
+        created = archive::CREATED_GUID,
+    );
+    pass(f, &code, &[archive::resource_id(3), created_id()])
+}
+
+/// A real asset-session pass running `code` over the fixture's baseline, which changes exactly `staged`: their
+/// prepared bytes (the generation's transaction), read before the pass is published.
+fn pass(f: &ArchiveFixture, code: &str, staged: &[ResourceId]) -> Vec<(ResourceId, Vec<u8>)> {
     let base = Rc::new(KFCFile::from_path(f.game.join(format!("{STEM}.kfc.bak")), false).unwrap());
     let guard = guard(f);
     let mut host = StartupHost::open(f.game.as_std_path(), STEM, f.types.clone(), base.clone(), &guard).unwrap();
@@ -468,22 +483,12 @@ fn commit_pass(f: &ArchiveFixture) -> Vec<(ResourceId, Vec<u8>)> {
     let table = game::create(&lua, &types).unwrap();
     game::install_assets(&lua, &table, &assets).unwrap();
     lua.globals().set("game", table).unwrap();
-    lua.load(format!(
-        r##"
-        local a = game.assets
-        a.get_resource("{guid}", "m6.Root", 3).data = {NEW_ROOT}
-        a.create_resource({NEW_ROOT}, "m6.Root", "{created}", 0)
-        "##,
-        guid = archive::RESOURCE_GUID,
-        created = archive::CREATED_GUID,
-    ))
-    .exec()
-    .unwrap();
+    lua.load(code).exec().unwrap();
     let (prepared, applied) = assets.prepare(lent).unwrap();
-    assert_eq!(applied, 2);
-    let transaction: Vec<(ResourceId, Vec<u8>)> = [archive::resource_id(3), created_id()]
-        .into_iter()
-        .map(|id| (id, prepared.read_resource(&id).unwrap().unwrap()))
+    assert_eq!(applied, staged.len());
+    let transaction: Vec<(ResourceId, Vec<u8>)> = staged
+        .iter()
+        .map(|id| (*id, prepared.read_resource(id).unwrap().unwrap()))
         .collect();
     drop(lua);
     prepared.publish().unwrap();
@@ -1355,7 +1360,7 @@ fn resource_json_queries_named_indexes_and_missing_resources() {
         "",
         "resource",
         "resource:",
-        "names:items",
+        "names:skills",
         "item:",
         "item:a..b",
         "item:a/b",
@@ -1390,7 +1395,7 @@ fn resource_json_queries_named_indexes_and_missing_resources() {
     assert_eq!(
         json(plain, "item:Sword_01").refused().plain(),
         KILN_ERR_UNAVAILABLE,
-        "no index in this generation"
+        "no index in this generation, and no keen::ItemInfo in its registry to name items by"
     );
     // a generation without an archive
     let snapshot = RegistrySnapshot::new(&types::registry(), types::VERSION);
@@ -1413,6 +1418,665 @@ fn resource_json_queries_named_indexes_and_missing_resources() {
     );
     for view in [plain, named, bare] {
         release(view);
+    }
+}
+
+fn named_type(index: usize, name: &str, namespace: &[&str], primitive: P, size: u32) -> TypeMetadata {
+    let qualified = namespace.iter().chain([&name]).copied().collect::<Vec<_>>().join("::");
+    let impact = format!("N_{}", qualified.replace("::", "_"));
+    TypeMetadata {
+        index: TypeIndex::new(index),
+        name: name.into(),
+        impact_hash: fnv(&impact),
+        impact_name: impact,
+        qualified_hash: fnv(&qualified),
+        internal_hash: 0xa700_0000 + index as u32,
+        name_hash: fnv(name),
+        qualified_name: qualified,
+        namespace: namespace.iter().map(|s| s.to_string()).collect(),
+        inner_type: None,
+        size,
+        alignment: 4,
+        element_alignment: 4,
+        field_count: 0,
+        primitive_type: primitive,
+        flags: F::NONE,
+        struct_fields: Default::default(),
+        enum_fields: Default::default(),
+        default_value: None,
+        attributes: Default::default(),
+    }
+}
+
+fn named_field(t: &mut TypeMetadata, name: &str, of: usize, at: u64) {
+    t.struct_fields.insert(
+        name.into(),
+        StructFieldMetadata {
+            name: name.into(),
+            r#type: TypeIndex::new(of),
+            data_offset: at,
+            attributes: Default::default(),
+        },
+    );
+    t.field_count = t.struct_fields.len() as u32;
+}
+
+/// A registry with the game's two named root types: `keen::ItemInfo` (`debugName`) and `keen::ecs::TemplateResource`
+/// (`name`, a member of its base).
+fn named_types() -> TypeRegistry {
+    let (ty, field) = (named_type, named_field);
+    let mut types = vec![
+        ty(0, "UInt32", &[], P::UInt32, 4),
+        ty(1, "Text", &[], P::BlobString, 8),
+        ty(2, "Named", &["n"], P::Struct, 8),
+        ty(3, "TemplateResource", &["keen", "ecs"], P::Struct, 16),
+        ty(4, "ItemInfo", &["keen"], P::Struct, 16),
+        ty(5, "string", &["keen"], P::Typedef, 8),
+    ];
+    types[1].flags = F::HAS_BLOB_STRING;
+    // the game's `name` is a `keen::string`, a typedef of the BlobString
+    types[5].inner_type = Some(TypeIndex::new(1));
+    types[5].flags = F::HAS_BLOB_STRING;
+    field(&mut types[2], "name", 5, 0);
+    types[2].flags = F::HAS_BLOB_STRING;
+    types[3].inner_type = Some(TypeIndex::new(2));
+    field(&mut types[3], "level", 0, 8);
+    types[3].flags = F::HAS_BLOB_STRING;
+    field(&mut types[4], "weight", 0, 0);
+    field(&mut types[4], "debugName", 1, 8);
+    types[4].flags = F::HAS_BLOB_STRING;
+    serde_json::from_value(serde_json::json!({"version": "m6-named-v1", "types": types})).unwrap()
+}
+
+// kiln#200: a kiln-backend start's OnBoot reads `item:` and `template:` by name. Production gives a generation no named
+// index, so the archive names them itself: every resource of the type, by its BlobString member (ItemInfo.debugName;
+// TemplateResource.name, a member of its base, else the GUID), as the generation sees it (a staged entry replaces the
+// file's). Other kinds stay unavailable; a missing name is not found, never unavailable.
+#[test]
+fn item_and_template_names_come_from_the_archive_without_a_given_index() {
+    let registry = Rc::new(named_types());
+    let by = |name: &str| registry.get_by_name(kfc::reflection::LookupKey::Qualified(name)).unwrap();
+    let id_of = |n: u8, name: &str| {
+        let guid = Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap();
+        ResourceId::new(guid, fnv(name), 0)
+    };
+    let bytes = |name: &str, fields: Vec<(&'static str, kfc::resource::value::Value)>| {
+        types::structure(fields).to_bytes(&registry, by(name)).unwrap()
+    };
+    let text = |s: &str| kfc::resource::value::Value::String(s.into());
+    let uint = kfc::resource::value::Value::UInt;
+    let (item, wood, nameless, template, unnamed) = (
+        id_of(1, "keen::ItemInfo"),
+        id_of(2, "keen::ItemInfo"),
+        id_of(3, "keen::ItemInfo"),
+        id_of(4, "keen::ecs::TemplateResource"),
+        id_of(5, "keen::ecs::TemplateResource"),
+    );
+    let resources = vec![
+        (item, bytes("keen::ItemInfo", vec![("weight", uint(3)), ("debugName", text("Sword_01"))])),
+        (wood, bytes("keen::ItemInfo", vec![("weight", uint(1)), ("debugName", text("Material_T1_Wood_Logs"))])),
+        (nameless, bytes("keen::ItemInfo", vec![("weight", uint(2)), ("debugName", text(""))])),
+        (template, bytes("keen::ecs::TemplateResource", vec![("name", text("Hazelnut_Refill")), ("level", uint(7))])),
+        (unnamed, bytes("keen::ecs::TemplateResource", vec![("name", text("")), ("level", uint(9))])),
+    ];
+    let f = ArchiveFixture::with_contents("kiln200-names", registry.clone(), &resources, &BLOBS_NONE);
+    let _ = baseline(&f);
+    // the generation's own entries: one more item, and Sword_01 renamed
+    let staged = id_of(6, "keen::ItemInfo");
+    let transaction = vec![
+        (staged, bytes("keen::ItemInfo", vec![("weight", uint(5)), ("debugName", text("Staged_Item"))])),
+        (item, bytes("keen::ItemInfo", vec![("weight", uint(3)), ("debugName", text("Sword_02"))])),
+    ];
+    let reg = || named_types();
+    let plain = acquire(
+        OWNER,
+        &authorize_in(f.game.as_std_path(), reg(), Vec::new(), grant(Phase::Published, &[]), &[]),
+    );
+    let with_staged = acquire(
+        OWNER,
+        &authorize_in(f.game.as_std_path(), reg(), transaction, grant(Phase::Published, &[]), &[]),
+    );
+    let value = |view, q: &str| json(view, q).unwrap();
+    assert_eq!(value(plain, "item:Sword_01"), value(plain, &resource_query(&item)));
+    assert_eq!(value(plain, "item:Material_T1_Wood_Logs"), value(plain, &resource_query(&wood)));
+    assert_eq!(value(plain, "template:Hazelnut_Refill"), value(plain, &resource_query(&template)));
+    let guid = unnamed.guid().to_string().to_lowercase();
+    assert_eq!(value(plain, &format!("template:{guid}")), value(plain, &resource_query(&unnamed)));
+    // a name of the other kind, an unnamed item, a missing name: not found
+    let nameless = format!("item:{}", nameless.guid().to_string().to_lowercase());
+    for missing in ["item:Hazelnut_Refill", "template:Sword_01", "item:Nothing_Here", &nameless] {
+        assert_eq!(json(plain, missing).refused().plain(), KILN_ERR_NOT_FOUND, "{missing}");
+    }
+    // the generation's view: its entries count, a replaced entry answers under its new name only
+    assert_eq!(value(with_staged, "item:Staged_Item"), value(with_staged, &resource_query(&staged)));
+    assert_eq!(value(with_staged, "item:Sword_02"), value(with_staged, &resource_query(&item)));
+    assert_eq!(json(with_staged, "item:Sword_01").refused().plain(), KILN_ERR_NOT_FOUND);
+    assert_eq!(json(plain, "item:Staged_Item").refused().plain(), KILN_ERR_NOT_FOUND);
+    // skill and material rows are not resources: they stay unavailable
+    assert_eq!(json(plain, "skill:0xdeadbeef").refused().plain(), KILN_ERR_UNAVAILABLE);
+    assert_eq!(json(plain, "material:Iron").refused().plain(), KILN_ERR_UNAVAILABLE);
+    for view in [plain, with_staged] {
+        release(view);
+    }
+}
+
+const BLOBS_NONE: [&[u8]; 0] = [];
+
+// kiln#200 review: of two templates with one name, `template:` answers the first in the reference index's type bundle
+// order, the order kiln-bootsnap's kinds read (tools/bootsnap/bootdata/kinds.py `keys`), so a mod reads the same record
+// in kiln mode as from the boot snapshot. The game's archive has 47 such template names and its bundle order is not its
+// key order (32 of them would pick the other record by key order); EML's writer writes the two alike, so the test
+// reverses the fixture's bundle.
+#[test]
+fn a_name_two_templates_share_reads_the_first_in_the_archives_type_order() {
+    let registry = Rc::new(named_types());
+    let ty = fnv("keen::ecs::TemplateResource");
+    let template = |n: u8, name: &str| {
+        let guid = Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap();
+        let by = registry.get_by_name(kfc::reflection::LookupKey::Qualified("keen::ecs::TemplateResource")).unwrap();
+        let fields = vec![
+            ("name", kfc::resource::value::Value::String(name.into())),
+            ("level", kfc::resource::value::Value::UInt(u64::from(n))),
+        ];
+        (ResourceId::new(guid, ty, 0), types::structure(fields).to_bytes(&registry, by).unwrap())
+    };
+    let resources = vec![template(1, "Shared"), template(2, "Single"), template(3, "Shared")];
+    let f = ArchiveFixture::with_contents("kiln200-order", registry.clone(), &resources, &BLOBS_NONE);
+    let file = baseline(&f);
+    let keyed: Vec<ResourceId> = file.resources().keys().iter().filter(|id| id.type_hash() == ty).copied().collect();
+    assert_eq!(file.resources_by_type(ty).copied().collect::<Vec<_>>(), keyed, "EML writes its bundles in key order");
+    let bundle = file.resource_bundles().get(&ty).unwrap();
+    let (first, count) = (bundle.index, bundle.count);
+    let positions: Vec<u32> = keyed
+        .iter()
+        .map(|id| file.resources().keys().iter().position(|k| k == id).unwrap() as u32)
+        .collect();
+    for (i, at) in positions.iter().rev().enumerate() {
+        patch_index(&f, 5, first + i, 4, 0, *at);
+    }
+    let patched = KFCFile::from_path(f.game.join(format!("{STEM}.kfc.bak")), false).unwrap();
+    let ordered: Vec<ResourceId> = patched.resources_by_type(ty).copied().collect();
+    assert_eq!((ordered.len(), count), (3, 3));
+    let shared = |order: &[ResourceId]| *order.iter().find(|id| id.guid().data()[0] != 2).unwrap();
+    assert_ne!(shared(&ordered), shared(&keyed), "the bundle and key orders differ");
+    let view = acquire(
+        OWNER,
+        &authorize_in(f.game.as_std_path(), named_types(), Vec::new(), grant(Phase::Published, &[]), &[]),
+    );
+    assert_eq!(json(view, "template:Shared").unwrap(), json(view, &resource_query(&shared(&ordered))).unwrap());
+    assert_eq!(json(view, "template:Single").unwrap(), json(view, &resource_query(&resources[1].0)).unwrap());
+    release(view);
+}
+
+// kiln#200 review: a LIVE generation (a cached start reads the published index as it is on disk) names what it reads:
+// an item the published pass renamed answers under its new name only, one it created answers, the reference's others
+// answer. A scan that fails (the resources file cut short) answers INTERNAL with its cause and is not kept: once the
+// file is whole again, the same generation answers.
+#[test]
+fn a_live_generation_names_what_it_reads_and_a_failed_scan_is_not_kept() {
+    use kfc::resource::value::Value;
+    let registry = Rc::new(named_types());
+    let item = |n: u8, name: &str| {
+        let guid = Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap();
+        let by = registry.get_by_name(kfc::reflection::LookupKey::Qualified("keen::ItemInfo")).unwrap();
+        let fields = vec![("weight", Value::UInt(n.into())), ("debugName", Value::String(name.into()))];
+        (ResourceId::new(guid, fnv("keen::ItemInfo"), 0), types::structure(fields).to_bytes(&registry, by).unwrap())
+    };
+    let resources = vec![item(1, "Sword_01"), item(2, "Material_T1_Wood_Logs")];
+    let f = ArchiveFixture::with_contents("kiln200-live", registry.clone(), &resources, &BLOBS_NONE);
+    let _ = baseline(&f);
+    let (sword, wood, created) = (resources[0].0, resources[1].0, item(7, "Created_Live").0);
+    let code = format!(
+        r##"
+        local a = game.assets
+        a.get_resource("{sword}", "keen::ItemInfo", 0).data = {{weight = 3, debugName = "Sword_Live"}}
+        a.create_resource({{weight = 7, debugName = "Created_Live"}}, "keen::ItemInfo", "{created}", 0)
+        "##,
+        sword = sword.guid().to_string().to_lowercase(),
+        created = created.guid().to_string().to_lowercase(),
+    );
+    pass(&f, &code, &[sword, created]);
+    let backing = ArchiveBacking::open_live(f.game.as_std_path(), STEM).unwrap();
+    let reg = Arc::new(named_types());
+    let snapshot = RegistrySnapshot::new(&reg, backing.game_version());
+    let pins = archive_service::authorize_with_archive(grant(Phase::Published, &[]), snapshot, reg, Arc::new(backing))
+        .unwrap();
+    let live = acquire(OWNER, &pins);
+    let path = f.game.join(format!("{STEM}.kfc_resources"));
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, b"").unwrap();
+    let (rc, text) = json(live, "item:Sword_Live").refused().cause(OWNER);
+    assert_eq!(rc, KILN_ERR_INTERNAL);
+    assert!(text.contains("reading the names of keen::ItemInfo") && text.contains("truncated"), "{text}");
+    fs::write(&path, &whole).unwrap();
+    let value = |q: &str| json(live, q).unwrap();
+    assert_eq!(value("item:Sword_Live"), value(&resource_query(&sword)));
+    assert_eq!(value("item:Created_Live"), value(&resource_query(&created)));
+    assert_eq!(value("item:Material_T1_Wood_Logs"), value(&resource_query(&wood)));
+    assert_eq!(json(live, "item:Sword_01").refused().plain(), KILN_ERR_NOT_FOUND);
+    assert_eq!(
+        listed(&value("names:items")),
+        ["Created_Live", "Material_T1_Wood_Logs", "Sword_Live"],
+        "the list of a live generation: the published index's names"
+    );
+    assert_eq!(find(OWNER, live, &sword).unwrap().source, KILN_ARCHIVE_SOURCE_TRANSACTION as u32);
+    release(live);
+}
+
+/// `named_types` with components: `keen::ecs::TemplateResource.components` is a BlobArray of `ComponentVariant`s (a
+/// BlobVariant over the base `keen::ecs::Component`), whose members are `keen::ecs::MiningNode`, `keen::ecs::LifeTime`
+/// and `other::LifeTime` (one short name, two types), and `keen::ecs::Digging`, a typedef of `MiningNode` (a component of
+/// that type reads as its target, as the live reader reads it).
+fn component_types() -> TypeRegistry {
+    let mut types = named_types().into_inner();
+    let first = types.len();
+    for (n, (name, namespace, primitive, size)) in [
+        ("Component", &["keen", "ecs"][..], P::Struct, 0),
+        ("MiningNode", &["keen", "ecs"], P::Struct, 4),
+        ("LifeTime", &["keen", "ecs"], P::Struct, 4),
+        ("LifeTime", &["other"], P::Struct, 4),
+        ("ComponentVariant", &["keen", "ecs"], P::BlobVariant, 12),
+        ("Components", &["keen", "ecs"], P::BlobArray, 8),
+        ("Digging", &["keen", "ecs"], P::Typedef, 4),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        types.push(named_type(first + n, name, namespace, primitive, size));
+    }
+    for member in &mut types[first + 1..first + 4] {
+        member.inner_type = Some(TypeIndex::new(first));
+        named_field(member, "value", 0, 0);
+    }
+    types[first + 4].inner_type = Some(TypeIndex::new(first));
+    types[first + 4].flags = F::HAS_BLOB_VARIANT;
+    types[first + 5].inner_type = Some(TypeIndex::new(first + 4));
+    types[first + 5].flags = F::HAS_BLOB_ARRAY;
+    types[first + 6].inner_type = Some(TypeIndex::new(first + 1));
+    named_field(&mut types[3], "components", first + 5, 16);
+    types[3].size = 24;
+    types[3].flags = F::HAS_BLOB_STRING | F::HAS_BLOB_ARRAY | F::HAS_BLOB_VARIANT;
+    serde_json::from_value(serde_json::json!({"version": "m6-components-v1", "types": types})).unwrap()
+}
+
+/// What the boot snapshot answers for the same data (tools/bootsnap/bootdata/snapshot.py `read_resource_names`, the
+/// native `boot_gd::Reader` for `names:<kind>` and `names:templates/<component>`): the sorted distinct names of the
+/// first record of each, and for a type's list the rows sorted by (name, GUID, part). kiln-eml's reply, in the
+/// snapshot's value form.
+fn listed(reply: &Json) -> Vec<String> {
+    reply["names"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap().to_owned())
+        .collect()
+}
+
+// kiln#200 follow-up: a kiln-backend OnBoot reads the name lists the boot snapshot answers (`names:items`,
+// `names:templates`, `names:templates/<component>`): the names the archive's own scan found, as the snapshot lists them
+// (sorted bytewise; a name two resources share once, the first record in the type's order; an unnamed template by its
+// GUID, an unnamed item not at all; a staged entry replaces the file's), and the templates whose first record has a
+// component of that short type name (two types of one short name both count). The reply carries the generation's pin and
+// answers the probe's size with the copy's.
+#[test]
+fn name_lists_are_what_the_boot_snapshot_lists() {
+    use kfc::resource::value::{Value, Variant};
+    let registry = Rc::new(component_types());
+    let by = |name: &str| {
+        registry
+            .get_by_name(kfc::reflection::LookupKey::Qualified(name))
+            .unwrap()
+    };
+    let id_of = |n: u8, name: &str| {
+        ResourceId::new(
+            Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap(),
+            fnv(name),
+            0,
+        )
+    };
+    let text = |s: &str| Value::String(s.into());
+    let component = |name: &str| {
+        let member = by(name).index;
+        Value::Variant(Box::new(Variant {
+            type_index: member,
+            value: types::structure([("value", Value::UInt(1))]).into_struct().unwrap(),
+        }))
+    };
+    let item = |n: u8, name: &str| {
+        let fields = [("weight", Value::UInt(n.into())), ("debugName", text(name))];
+        (
+            id_of(n, "keen::ItemInfo"),
+            types::structure(fields)
+                .to_bytes(&registry, by("keen::ItemInfo"))
+                .unwrap(),
+        )
+    };
+    let template = |n: u8, name: &str, components: &[&str]| {
+        let components = Value::Array(components.iter().map(|c| component(c)).collect());
+        let fields = [
+            ("name", text(name)),
+            ("level", Value::UInt(n.into())),
+            ("components", components),
+        ];
+        let bytes = types::structure(fields)
+            .to_bytes(&registry, by("keen::ecs::TemplateResource"))
+            .unwrap();
+        (id_of(n, "keen::ecs::TemplateResource"), bytes)
+    };
+    let (mine, life, other, dig) = (
+        "keen::ecs::MiningNode",
+        "keen::ecs::LifeTime",
+        "other::LifeTime",
+        "keen::ecs::Digging",
+    );
+    let resources = vec![
+        item(1, "Sword_01"),
+        item(2, "Material_T1_Wood_Logs"),
+        item(3, ""),
+        item(4, "alpha_Item"),
+        item(5, r#"A "quoted" \ name"#),
+        item(6, "Sword_01"),
+        template(1, "Shared", &[mine]),
+        template(2, "T_Mine", &[mine]),
+        template(3, "T_Both", &[life, mine]),
+        template(4, "T_Life2", &[other]),
+        template(5, "", &[mine]),
+        template(6, "Shared", &[life]),
+        template(7, "T_None", &[]),
+        template(8, "T_Typedef", &[dig]),
+    ];
+    let f = ArchiveFixture::with_contents("kiln-names-lists", registry.clone(), &resources, &BLOBS_NONE);
+    let _ = baseline(&f);
+    // the generation's own entries: a template renamed, an item created
+    let staged = vec![item(7, "Staged_Item"), template(2, "T_Renamed", &[life])];
+    let open = |transaction: Vec<(ResourceId, Vec<u8>)>| {
+        acquire(
+            OWNER,
+            &authorize_in(
+                f.game.as_std_path(),
+                component_types(),
+                transaction,
+                grant(Phase::Published, &[]),
+                &[],
+            ),
+        )
+    };
+    let (plain, with_staged) = (open(Vec::new()), open(staged));
+    let names = |view, q: &str| json(view, q).map(|reply| listed(&reply)).unwrap();
+    let guid = id_of(5, "keen::ecs::TemplateResource")
+        .guid()
+        .to_string()
+        .to_lowercase();
+    // bytewise order: capitals and digits before lower case, "Shared" before "T_"
+    assert_eq!(
+        names(plain, "names:items"),
+        [
+            r#"A "quoted" \ name"#,
+            "Material_T1_Wood_Logs",
+            "Sword_01",
+            "alpha_Item"
+        ]
+    );
+    assert_eq!(
+        names(plain, "names:templates"),
+        [&guid, "Shared", "T_Both", "T_Life2", "T_Mine", "T_None", "T_Typedef"]
+    );
+    // components: the first of two records named "Shared" is the one read; both LifeTime types count; a typedef reads as
+    // its target; none is no match
+    assert_eq!(
+        names(plain, "names:templates/MiningNode"),
+        [guid.as_str(), "Shared", "T_Both", "T_Mine", "T_Typedef"]
+    );
+    assert_eq!(names(plain, "names:templates/Digging"), Vec::<String>::new());
+    assert_eq!(names(plain, "names:templates/LifeTime"), ["T_Both", "T_Life2"]);
+    assert_eq!(names(plain, "names:templates/Component"), Vec::<String>::new());
+    assert_eq!(names(plain, "names:templates/Missing_Type"), Vec::<String>::new());
+    // the generation's entries count: a renamed template is listed under its new name and its new components
+    assert_eq!(names(with_staged, "names:items").len(), 5);
+    assert!(names(with_staged, "names:items").contains(&"Staged_Item".to_owned()));
+    assert_eq!(
+        names(with_staged, "names:templates/MiningNode"),
+        [guid.as_str(), "Shared", "T_Both", "T_Typedef"]
+    );
+    assert_eq!(
+        names(with_staged, "names:templates/LifeTime"),
+        ["T_Both", "T_Life2", "T_Renamed"]
+    );
+    // the reply: the pin of the generation's resource_json replies, no type
+    let reply = json(plain, "names:items").unwrap();
+    assert_eq!(
+        (
+            reply["schema_version"].clone(),
+            reply["typeHash"].clone(),
+            reply.get("resources").cloned()
+        ),
+        (Json::from(1), Json::from(0), None)
+    );
+    assert_eq!(
+        reply["pin"],
+        json(plain, &resource_query(&resources[0].0)).unwrap()["pin"]
+    );
+    // a name a template: read answers is a name the list holds
+    for name in names(plain, "names:templates") {
+        assert!(json(plain, &format!("template:{name}")).is_ok(), "{name}");
+    }
+    for bad in [
+        "names:skills",
+        "names:materials",
+        "names:resources/keen::ItemInfo",
+        "names:items/x",
+    ] {
+        assert_eq!(json(plain, bad).refused().plain(), KILN_ERR_INVALID_ARGUMENT, "{bad}");
+    }
+    // a component no type has is no template's, and nothing is read for it: a fresh view answers it with the resources
+    // file cut short (review-boot-names-lists)
+    let path = f.game.join(format!("{STEM}.kfc_resources"));
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, b"").unwrap();
+    let fresh = open(Vec::new());
+    assert_eq!(names(fresh, "names:templates/Missing_Type"), Vec::<String>::new());
+    fs::write(&path, &whole).unwrap();
+    for view in [plain, with_staged, fresh] {
+        release(view);
+    }
+}
+
+// kiln#200 follow-up: `names:resources/<hash>` is the snapshot's list of every resource of one type, by `debugName` else
+// `name` (a member of a base too), the GUID where it has none: `names` distinct and sorted, `resources` sorted by
+// (name, GUID, part), a name two resources share listed for each; the type's hash in the reply. A type of no resource is
+// NOT_FOUND, a type with no name member lists by GUID, and this generation's entries count.
+#[test]
+fn a_types_resource_list_is_what_the_boot_snapshot_lists() {
+    use kfc::resource::value::Value;
+    let registry = Rc::new(component_types());
+    let by = |name: &str| {
+        registry
+            .get_by_name(kfc::reflection::LookupKey::Qualified(name))
+            .unwrap()
+    };
+    let id_of = |n: u8, name: &str, part: u32| {
+        ResourceId::new(
+            Guid::parse(&format!("0000000{n}-0000-4000-8000-000000000000")).unwrap(),
+            fnv(name),
+            part,
+        )
+    };
+    let item = |n: u8, part: u32, name: &str| {
+        let fields = [
+            ("weight", Value::UInt(n.into())),
+            ("debugName", Value::String(name.into())),
+        ];
+        (
+            id_of(n, "keen::ItemInfo", part),
+            types::structure(fields)
+                .to_bytes(&registry, by("keen::ItemInfo"))
+                .unwrap(),
+        )
+    };
+    let template = |n: u8, name: &str| {
+        let fields = [
+            ("name", Value::String(name.into())),
+            ("level", Value::UInt(1)),
+            ("components", Value::Array(Vec::new())),
+        ];
+        (
+            id_of(n, "keen::ecs::TemplateResource", 0),
+            types::structure(fields)
+                .to_bytes(&registry, by("keen::ecs::TemplateResource"))
+                .unwrap(),
+        )
+    };
+    let mining = |n: u8| (id_of(n, "keen::ecs::MiningNode", 0), vec![n, 0, 0, 0]);
+    let resources = vec![
+        item(1, 0, "Zed"),
+        item(2, 0, "Dup"),
+        item(3, 0, ""),
+        item(3, 1, "Dup"),
+        item(4, 0, "Dup"),
+        template(1, "Hazelnut"),
+        mining(1),
+        mining(2),
+    ];
+    let f = ArchiveFixture::with_contents("kiln-names-resources", registry.clone(), &resources, &BLOBS_NONE);
+    let _ = baseline(&f);
+    let staged = vec![item(5, 0, "Ant"), item(2, 0, "Renamed")];
+    let open = |transaction: Vec<(ResourceId, Vec<u8>)>| {
+        acquire(
+            OWNER,
+            &authorize_in(
+                f.game.as_std_path(),
+                component_types(),
+                transaction,
+                grant(Phase::Published, &[]),
+                &[],
+            ),
+        )
+    };
+    let (plain, with_staged) = (open(Vec::new()), open(staged));
+    let query = |name: &str| format!("names:resources/{:08x}", fnv(name));
+    let guid = |n: u8| id_of(n, "keen::ItemInfo", 0).guid().to_string().to_lowercase();
+    let row = |guid: &str, part: u32, name: &str| serde_json::json!({"resourceId": guid, "part": part, "name": name});
+    // by (name, GUID, part): "" first (the unnamed item), "Dup" three times by GUID then part, "Zed"
+    let reply = json(plain, &query("keen::ItemInfo")).unwrap();
+    assert_eq!(reply["typeHash"], fnv("keen::ItemInfo"));
+    assert_eq!(listed(&reply), [guid(3).as_str(), "Dup", "Zed"]);
+    assert_eq!(
+        reply["resources"],
+        serde_json::json!([
+            row(&guid(3), 0, ""),
+            row(&guid(2), 0, "Dup"),
+            row(&guid(3), 1, "Dup"),
+            row(&guid(4), 0, "Dup"),
+            row(&guid(1), 0, "Zed")
+        ])
+    );
+    assert_eq!(
+        reply["pin"],
+        json(plain, &resource_query(&resources[0].0)).unwrap()["pin"]
+    );
+    // the name of a template is a member of its base
+    let templates = json(plain, &query("keen::ecs::TemplateResource")).unwrap();
+    assert_eq!(listed(&templates), ["Hazelnut"]);
+    // a type with no name member lists by GUID, one a registry lacks too
+    let mined = json(plain, &query("keen::ecs::MiningNode")).unwrap();
+    assert_eq!(listed(&mined), [guid(1).as_str(), guid(2).as_str()]);
+    assert_eq!(
+        mined["resources"],
+        serde_json::json!([row(&guid(1), 0, ""), row(&guid(2), 0, "")])
+    );
+    // the generation's entries: a created item, a renamed one
+    let staged_reply = json(with_staged, &query("keen::ItemInfo")).unwrap();
+    assert_eq!(
+        listed(&staged_reply),
+        [guid(3).as_str(), "Ant", "Dup", "Renamed", "Zed"]
+    );
+    // no resource of the type: not found; a type hash the registry lacks with none: not found
+    assert_eq!(
+        json(plain, &query("keen::ecs::LifeTime")).refused().plain(),
+        KILN_ERR_NOT_FOUND
+    );
+    assert_eq!(
+        json(plain, "names:resources/0badc0de").refused().plain(),
+        KILN_ERR_NOT_FOUND
+    );
+    for view in [plain, with_staged] {
+        release(view);
+    }
+}
+
+// kiln#200 follow-up: a registry that cannot say what a list needs answers UNAVAILABLE (not an empty list), a scan that
+// fails answers INTERNAL with its cause and is not kept, and a list built once is the one a later read answers with.
+#[test]
+fn a_list_the_archive_cannot_make_is_unavailable_and_a_failed_scan_is_not_kept() {
+    use kfc::resource::value::Value;
+    let registry = Rc::new(named_types());
+    let by = |name: &str| {
+        registry
+            .get_by_name(kfc::reflection::LookupKey::Qualified(name))
+            .unwrap()
+    };
+    let fields = [
+        ("weight", Value::UInt(1)),
+        ("debugName", Value::String("Sword_01".into())),
+    ];
+    let id = ResourceId::new(
+        Guid::parse("00000001-0000-4000-8000-000000000000").unwrap(),
+        fnv("keen::ItemInfo"),
+        0,
+    );
+    let bytes = types::structure(fields)
+        .to_bytes(&registry, by("keen::ItemInfo"))
+        .unwrap();
+    let f = ArchiveFixture::with_contents("kiln-names-failures", registry.clone(), &[(id, bytes)], &BLOBS_NONE);
+    let _ = baseline(&f);
+    let view = acquire(
+        OWNER,
+        &authorize_in(
+            f.game.as_std_path(),
+            named_types(),
+            Vec::new(),
+            grant(Phase::Published, &[]),
+            &[],
+        ),
+    );
+    // this registry has no `components`, and no type to read template names by through the fixture's own: unavailable
+    assert_eq!(
+        json(view, "names:templates/MiningNode").refused().plain(),
+        KILN_ERR_UNAVAILABLE
+    );
+    let bare = acquire(
+        OWNER,
+        &authorize_in(
+            f.game.as_std_path(),
+            types::registry(),
+            Vec::new(),
+            grant(Phase::Published, &[]),
+            &[],
+        ),
+    );
+    for q in ["names:items", "names:templates", "names:templates/MiningNode"] {
+        assert_eq!(json(bare, q).refused().plain(), KILN_ERR_UNAVAILABLE, "{q}");
+    }
+    // the resources file cut short: INTERNAL with the cause, once whole again the same view answers
+    let path = f.game.join(format!("{STEM}.kfc_resources"));
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, b"").unwrap();
+    for q in [
+        "names:items".to_owned(),
+        format!("names:resources/{:08x}", fnv("keen::ItemInfo")),
+    ] {
+        let (rc, text) = json(view, &q).refused().cause(OWNER);
+        assert_eq!(rc, KILN_ERR_INTERNAL, "{q}");
+        assert!(text.contains("truncated"), "{text}");
+    }
+    fs::write(&path, &whole).unwrap();
+    assert_eq!(listed(&json(view, "names:items").unwrap()), ["Sword_01"]);
+    // kept: the file is gone and the list is the one built
+    fs::write(&path, b"").unwrap();
+    assert_eq!(listed(&json(view, "names:items").unwrap()), ["Sword_01"]);
+    fs::write(&path, &whole).unwrap();
+    for v in [view, bare] {
+        release(v);
     }
 }
 

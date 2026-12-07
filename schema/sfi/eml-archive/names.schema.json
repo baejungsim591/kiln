@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "eml-archive/names.schema.json",
+  "$comment": "SPDX-License-Identifier: MIT. resource_json's reply to kiln.boot's name lists (names:items, names:templates, names:templates/<component>, names:resources/<8 hex type hash>): the lists kiln.boot's snapshot reader answers, from kiln-eml's own scan of the generation's archive. Names are sorted bytewise and distinct; the rows of a type are sorted by (name, GUID, part); a resource without a name is listed by its canonical lower-case GUID in names. typeHash is 0 for a kind's or a component's list.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "pin": {
+      "$ref": "common.schema.json#/$defs/pin"
+    },
+    "typeHash": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "part": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "part",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "pin",
+    "typeHash",
+    "names"
+  ],
+  "additionalProperties": false
+}
