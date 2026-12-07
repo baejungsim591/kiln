@@ -254,7 +254,10 @@ internal static class SpellPreviewNumbers
         }
 
         // ---- the hit and the critical hit ----
-        var hitWhy = x.HitCodeWhy ?? siteWhy;
+        // a damage config with healing is a healing hit: applyDamage drops every kind of damage for it (applydamage-new.c,
+        // the healing test before the sum)
+        string? configWhy = raw[7] != 0 ? "the hit's damage config has healing, which makes the game's hit a healing one without its damage" : null;
+        var hitWhy = x.HitCodeWhy ?? configWhy ?? siteWhy;
         var critWhy = hitWhy;
         float? statScale = null, weaponScale = null;
         float damageMod = 1f, magicMod = 1f, critChance = 0f, critAdder = 0f, critFactor = 1f;

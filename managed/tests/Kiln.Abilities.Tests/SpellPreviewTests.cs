@@ -450,6 +450,21 @@ public sealed class SpellPreviewTests
     private const uint CreateDamageSetup = 0x947a6bd5, FetchAttribute = 0xdb35d7c9, HasWeaponCategory = 0x42c15437, ForEachHitEvent = 0x9f34f4ea;
 
     [Fact]
+    public void AHealingShareMakesTheHitAGap()
+    {
+        // applyDamage drops every kind of damage of a hit whose damage config has healing: a fire spell with a healing share heals
+        var d = Game();
+        var r = CombatPreview.Evaluate(Input(d, StaffA, 1, Caster(Live(), false)) with
+        {
+            SpellDamage = new PreviewItemDamage(94, new Dictionary<GearDamageKind, double> { [GearDamageKind.Fire] = 1, [GearDamageKind.Healing] = 0.5 }),
+        });
+        Assert.Null(r.Hit.Value);
+        Assert.Contains("healing", r.Hit.Why);
+        Assert.Null(r.CritDamage.Value);
+        Assert.Null(r.ExpectedDamagePerCycle.Value);
+    }
+
+    [Fact]
     public void AVariableTheProgramWritesIsNotAStartValue()
     {
         // createDamageSetup into the first DamageSetup variable: the hit takes the program's damage, not the items'
