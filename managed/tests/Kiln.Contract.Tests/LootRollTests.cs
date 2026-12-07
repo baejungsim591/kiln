@@ -100,14 +100,33 @@ public sealed unsafe class LootRollTests : IDisposable
         finally { ModContext.CurrentMod = outer; }
     }
 
+    private const byte Canary = 0xEE;
+
+    // A v1 core's record: Size 36. The four bytes after it are not part of the record; they hold a canary so a test can
+    // see that Kiln never reads them as the count and never writes them.
     private LootNative.Roll Fire(float level = 12, uint opener = 7, float offset = -3, float min = -2, float max = 4)
     {
         var roll = new LootNative.Roll { Size = 36, Source = 42, Opener = opener, SceneNode = 123, Kind = 1,
-            BaseLevel = level, LevelOffset = offset, RangeMin = min, RangeMax = max };
+            BaseLevel = level, LevelOffset = offset, RangeMin = min, RangeMax = max,
+            SlotsMin = Canary, SlotsMax = Canary, SlotsCap = Canary, Players = Canary };
         foreach (var listener in _listeners.ToArray())
             ((delegate* unmanaged[Cdecl]<LootNative.Roll*, void*, void>)listener.Fn)(&roll, (void*)listener.User);
         return roll;
     }
+
+    // A v2 core's record: Size 40 with the game's item-count inputs (a silver chest: 1..2, 8 slots, one player).
+    private LootNative.Roll FireV2(byte slotsMin = 1, byte slotsMax = 2, byte slotsCap = 8, byte players = 1)
+    {
+        var roll = new LootNative.Roll { Size = 40, Source = 42, Opener = 7, SceneNode = 123, Kind = 1,
+            BaseLevel = 12, LevelOffset = -3, RangeMin = -2, RangeMax = 4,
+            SlotsMin = slotsMin, SlotsMax = slotsMax, SlotsCap = slotsCap, Players = players };
+        foreach (var listener in _listeners.ToArray())
+            ((delegate* unmanaged[Cdecl]<LootNative.Roll*, void*, void>)listener.Fn)(&roll, (void*)listener.User);
+        return roll;
+    }
+
+    private static (byte, byte, byte, byte) Counts(LootNative.Roll roll) =>
+        (roll.SlotsMin, roll.SlotsMax, roll.SlotsCap, roll.Players);
 
     private static (float, float, float, float) Values(LootNative.Roll roll) =>
         (roll.BaseLevel, roll.LevelOffset, roll.RangeMin, roll.RangeMax);
@@ -117,7 +136,11 @@ public sealed unsafe class LootRollTests : IDisposable
     [Fact]
     public void AbiMatchesNativeAndValuesPropagateWithoutTickThreadCalls()
     {
-        Assert.Equal(36, sizeof(LootNative.Roll));
+        Assert.Equal(40, sizeof(LootNative.Roll));  // v2; a v1 core's record is the first 36 bytes
+        Assert.Equal(36, (int)LootNative.V1Size);
+        Assert.Equal(40, (int)LootNative.V2Size);
+        Assert.Equal(36, (int)Marshal.OffsetOf<LootNative.Roll>(nameof(LootNative.Roll.SlotsMin)));
+        Assert.Equal(39, (int)Marshal.OffsetOf<LootNative.Roll>(nameof(LootNative.Roll.Players)));
         Assert.Equal(176, sizeof(LootNative.Status));
         Assert.Equal(32, sizeof(LootNative.Table));
         Assert.Equal(20, (int)Marshal.OffsetOf<LootNative.Roll>(nameof(LootNative.Roll.BaseLevel)));
@@ -156,6 +179,126 @@ public sealed unsafe class LootRollTests : IDisposable
         Assert.Equal(new[] { 12f, 20f }, seen);
         Assert.Equal((30f, 0f, 0f, 0f), Values(result));
         Assert.Equal((42u, 7u, 123u, 1u), (result.Source, result.Opener, result.SceneNode, result.Kind));
+    }
+
+    [Fact]
+    public void ItemCountIsReadableAndSlotsMinAndMaxAreWritableOnAV2Record()
+    {
+        LootRoll seen = default;
+        using var sub = Subscribe(Mod(171), (ref LootRoll roll) =>
+        {
+            seen = roll;
+            roll.SlotsMin = 2;
+            roll.SlotsMax = 2;
+        });
+        var result = FireV2();
+        Assert.True(seen.HasSlots);
+        Assert.Equal((byte)1, seen.SlotsMin);
+        Assert.Equal((byte)2, seen.SlotsMax);
+        Assert.Equal((byte)8, seen.SlotsCap);
+        Assert.Equal((byte)1, seen.Players);
+        // min and max went back to the game; cap and players are what the game built; the floats were not touched.
+        Assert.Equal(((byte)2, (byte)2, (byte)8, (byte)1), Counts(result));
+        Assert.Equal((12f, -3f, -2f, 4f), Values(result));
+        Assert.Equal((42u, 7u, 123u, 1u), (result.Source, result.Opener, result.SceneNode, result.Kind));
+    }
+
+    [Fact]
+    public void ItemCountComposesInRegistrationOrderAndAFaultKeepsTheValuesFromBefore()
+    {
+        var mod = Mod(172);
+        var seen = new List<(byte, byte)>();
+        using var first = Subscribe(mod, (ref LootRoll roll) => { seen.Add((roll.SlotsMin, roll.SlotsMax)); roll.SlotsMin = 3; roll.SlotsMax = 3; });
+        using var broken = Subscribe(mod, (ref LootRoll roll) =>
+        {
+            seen.Add((roll.SlotsMin, roll.SlotsMax));
+            roll.SlotsMin = 9;
+            roll.SlotsMax = 9;
+            roll.BaseLevel = 99;
+            throw new InvalidOperationException("count fault");
+        });
+        using var last = Subscribe(Mod(173), (ref LootRoll roll) => { seen.Add((roll.SlotsMin, roll.SlotsMax)); roll.SlotsMax = 5; });
+        var result = FireV2();
+        Assert.Equal(new[] { ((byte)1, (byte)2), ((byte)3, (byte)3), ((byte)3, (byte)3) }, seen);
+        Assert.Equal(((byte)3, (byte)5, (byte)8, (byte)1), Counts(result));
+        Assert.Equal((12f, -3f, -2f, 4f), Values(result));
+    }
+
+    [Fact]
+    public void KilnClampsNoItemCount()
+    {
+        // Mechanism, not policy: a min above the cap (no random items at all in the game), a max below the min, 0 and 255.
+        using var sub = Subscribe(Mod(174), (ref LootRoll roll) => { roll.SlotsMin = 9; roll.SlotsMax = 0; });
+        Assert.Equal(((byte)9, (byte)0, (byte)8, (byte)1), Counts(FireV2()));
+        sub.Dispose();
+        using var wide = Subscribe(Mod(175), (ref LootRoll roll) => { roll.SlotsMin = 255; roll.SlotsMax = 255; });
+        Assert.Equal(((byte)255, (byte)255, (byte)0, (byte)1), Counts(FireV2(slotsCap: 0)));  // cap stays what the game built
+    }
+
+    [Fact]
+    public void ReplacingTheRecordWithDefaultLeavesTheItemCountAlone()
+    {
+        // The v1 behaviour of `roll = default` (a handler that resets every value) must not turn into "0 items".
+        using var sub = Subscribe(Mod(176), (ref LootRoll roll) => { roll = default; roll.BaseLevel = 20; });
+        var result = FireV2();
+        Assert.Equal((20f, 0f, 0f, 0f), Values(result));
+        Assert.Equal(((byte)1, (byte)2, (byte)8, (byte)1), Counts(result));
+    }
+
+    [Fact]
+    public void AV1RecordHasNoItemCountAndTheCountIsRefusedCleanly()
+    {
+        var checks = 0;
+        using var sub = Subscribe(Mod(177), (ref LootRoll roll) =>
+        {
+            Assert.False(roll.HasSlots);
+            // Every access refuses with a message that names HasSlots; nothing past the 36 bytes is read.
+            var copy = roll;
+            Assert.Contains("HasSlots", Assert.Throws<NotSupportedException>(() => copy.SlotsMin).Message);
+            Assert.Throws<NotSupportedException>(() => copy.SlotsMin = 2);
+            Assert.Throws<NotSupportedException>(() => copy.SlotsMax = 2);
+            Assert.Throws<NotSupportedException>(() => copy.SlotsMax);
+            Assert.Throws<NotSupportedException>(() => copy.SlotsCap);
+            Assert.Throws<NotSupportedException>(() => copy.Players);
+            checks++;
+            roll.SetExactLevel(25);  // the levels still work on an older core
+        });
+        var result = Fire();
+        Assert.Equal(1, checks);
+        Assert.Equal((25f, 0f, 0f, 0f), Values(result));
+        Assert.Equal((Canary, Canary, Canary, Canary), Counts(result));  // the bytes after the record stayed as they were
+        // A handler that ignores HasSlots and writes the count loses only its own changes (the exception is logged once).
+        sub.Dispose();
+        var mod = Mod(178);
+        using var careless = Subscribe(mod, (ref LootRoll roll) => { roll.SetExactLevel(30); roll.SlotsMin = 2; });
+        Assert.Equal((12f, -3f, -2f, 4f), Values(Fire()));
+        Assert.Contains("HasSlots", Assert.Single(_logs, l => l.Level == LogLevel.Error && l.Owner == 178).Text);
+    }
+
+    [Fact]
+    public void AV1RecordWithADefaultedHandlerRecordWritesNothingPastIt()
+    {
+        using var sub = Subscribe(Mod(179), (ref LootRoll roll) => { roll = default; roll.BaseLevel = 20; });
+        var result = Fire();
+        Assert.Equal((20f, 0f, 0f, 0f), Values(result));
+        Assert.Equal((Canary, Canary, Canary, Canary), Counts(result));
+    }
+
+    [Fact]
+    public void ARecordShorterThanV1IsIgnoredAndAV2CoreTableStillServesV1Handlers()
+    {
+        var calls = 0;
+        using var sub = Subscribe(Mod(180), (ref LootRoll roll) => { calls++; roll.SetExactLevel(25); });
+        var shorter = new LootNative.Roll { Size = 32, Kind = 1, BaseLevel = 12 };
+        foreach (var listener in _listeners.ToArray())
+            ((delegate* unmanaged[Cdecl]<LootNative.Roll*, void*, void>)listener.Fn)(&shorter, (void*)listener.User);
+        Assert.Equal(0, calls);
+        Assert.Equal(12f, shorter.BaseLevel);
+        // The core's table says version 2 now; the managed side asks for version 1, so an old OnRoll caller is unchanged.
+        _table->Header.Version = 2;
+        Assert.Equal((25f, 0f, 0f, 0f), Values(Fire()));
+        Assert.Equal(1, calls);
+        Assert.Equal((25f, 0f, 0f, 0f), Values(FireV2()));
     }
 
     [Fact]
