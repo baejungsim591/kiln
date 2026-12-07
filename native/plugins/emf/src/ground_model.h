@@ -13,13 +13,21 @@
 //    itself, so a column still not read after 12 s is answered FAILED, never NOT_LOADED with a guessed hop height.
 //  - water: kiln.queries' water over the ground (EMF's rule: read 0.5 m over the ground; a surface at least 1 m and at
 //    most 64 m over the ground is water to land on). Where the water cannot be read the answer is the ground, as EMF.
-//  - the shroud: not read (EMF_FOG_UNKNOWN, deadly 0): Kiln has no qualified shroud sample yet.
-//  - not checked: the reset box (EMF: ground under its top less 4 m, the spot inside its sides). The spot must be in
-//    the 10 240 m world, as EMF's own first check.
+//  - the shroud (kiln#142 G2): EMF's fog_check, read through kiln.queries' shroud_sample (the game's own sampler): six
+//    points around the landing (and six at a lake's bed), each until its fog has loaded, at most 5 s after the ground
+//    was found; then the worst of them. Where the shroud cannot be read (no shroud_sample, or none in this world) the
+//    answer is EMF_FOG_UNKNOWN with deadly 0 at once, as EMF where its sampler is off.
+//  - the reset box (kiln#142 G2): kiln.queries' playable_bounds, the box the game last set (EMF read_box's sanity on
+//    it): a spot outside its sides is refused at once, and ground at or over its top less 4 m is out of reach. Where
+//    the box is not known (no playable_bounds, or not set yet in this process) the two checks are skipped; EMF refuses
+//    ground_at there ("the world's height limit is not known yet"). The spot must be in the 10 240 m world, as EMF's own
+//    first check.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "emf/emf_api.h"
 
@@ -33,6 +41,14 @@ constexpr double kFromHeight = 1500.0;             // Kiln.Map FindGround's star
 constexpr double kMinHeight = -200.0;              // Kiln.Map MapGroundSearch.MinHeight
 constexpr double kRayMax = 256.0;                  // KILN_QUERY_RAY_MAX_LENGTH
 constexpr double kWaterProbeUp = 0.5, kWaterLandDepth = 1.0, kWaterMaxDepth = 64.0;  // EMF ground_service.h
+constexpr double kBelowBoxM = 4.0;                 // EMF ground_search.cpp: ground at or over the box's top less this is out of reach
+constexpr double kMinSideM = 100, kMaxSideM = 100000;  // EMF read_box: a box narrower or wider has no sides Kiln believes
+constexpr double kMinTopM = -10000, kMaxTopM = 100000;  // EMF read_box: a top outside this is not believed
+constexpr uint64_t kFogLoadMs = 5000;              // EMF kFogLoadMs: the shroud at a landing that does not load in this time stays unknown
+constexpr float kFogMajority = 0.75f;              // EMF fog_check.cpp: 0.75 of one kind decides
+constexpr float kFogDeadlyRefuse = 0.25f;  // kiln-game-value: not a game value: EMF fog_check.h's own rule, the deadly weight that counts as deadly
+constexpr uint32_t kFogMixed = 254;                // EMF_FOG_MIXED: internal, no 0.75 majority (an edge)
+constexpr uint32_t kFogWeights = 18;               // the game's FogSample: [0] no fog, [1..16] fog levels 0 to 15, [17] removed fog
 
 // One straight-down ray's answer (kiln.queries' three answers: ok with a hit, ok and clear, not ok with a reason).
 struct Ray {
@@ -51,6 +67,36 @@ struct Water {
     double depth = 0;
 };
 
+// The playable area: kiln.queries' playable_bounds through EMF read_box's sanity (ground_search.h GroundLimits).
+struct Limits {
+    bool known = false;  // the box's top is known (else neither check is made)
+    double top = 0;      // box 0's top
+    bool has_sides = false;
+    double min_x = 0, min_z = 0, max_x = 0, max_z = 0;
+};
+// EMF read_box on box 0 as kiln.queries gave it: a top outside kMinTopM..kMaxTopM is not known, sides kMinSideM to
+// kMaxSideM apart on both axes are believed.
+Limits limits_from(double min_x, double min_z, double max_x, double max_z, double top);
+// EMF GroundService::request: false (why) when the box's sides are known and the spot is outside them.
+bool inside_sides(const Limits& l, double x, double z, std::string* why);
+
+// One shroud sample at a point (kiln.queries shroud_sample).
+struct Shroud {
+    enum class State { Off, Later, Read };
+    State state = State::Off;  // Off: not readable here (the answer's fog is unknown at once); Later: not loaded yet, or
+                               // not this step (ask again); Read: the game's sample
+    uint32_t progress = 0;     // the world's progress level
+    float w[kFogWeights] = {};
+};
+// EMF fog_check.h: a sample's verdict, the worst of several, and where to read around a landing.
+struct FogVerdict {
+    uint32_t type = EMF_FOG_UNKNOWN;  // EMF_FOG_* or kFogMixed
+    float deadly = 0;                 // the weight of fog levels above the progress
+};
+FogVerdict fog_classify(const Shroud& s);
+FogVerdict fog_worst(const std::vector<FogVerdict>& v);
+std::vector<std::array<double, 3>> fog_points(double x, double ground_y, double z);
+
 struct Deps {
     // a ray straight down at (x, z) from from_y to to_y (to_y < from_y, at most kRayMax apart)
     std::function<Ray(double x, double z, double from_y, double to_y)> ray;
@@ -60,6 +106,8 @@ struct Deps {
     std::function<bool(double x, double z)> load;
     // the water at (x, y, z) and up to max_rise over it; false when it cannot be asked
     std::function<bool(double x, double y, double z, double max_rise, Water* out)> water;
+    // the shroud at a point (kiln.queries shroud_sample); empty: not readable (the fog is unknown)
+    std::function<Shroud(double x, double y, double z)> shroud;
 };
 
 // x, z inside the world (0..10 240 m on both); `why` says why not. EMF's ground_spot_ok.
@@ -96,6 +144,8 @@ struct Answer {
 class Search {
 public:
     Search(double x, double z, uint64_t now_ms) : x_(x), z_(z), start_(now_ms) {}
+    // with the playable area known at the request (EMF takes the limits once, when it is asked)
+    Search(double x, double z, const Limits& limits, uint64_t now_ms) : x_(x), z_(z), start_(now_ms), lim_(limits) {}
     double x() const { return x_; }
     double z() const { return z_; }
     // true when answered (out filled)
@@ -103,11 +153,19 @@ public:
 
 private:
     bool fail(Answer* out, std::string why) const;
+    bool fog_step(const Deps& d, uint64_t now_ms, Answer* out);  // EMF GroundService::fog_step: true when answered
     double x_, z_;
     uint64_t start_;
+    Limits lim_;
     Column col_;
     bool have_candidate_ = false;
     double candidate_ = 0;
+    // after the ground: the shroud at its points, read until loaded (kFogLoadMs at most)
+    bool fog_phase_ = false;
+    Answer found_;  // the ground's answer the shroud completes
+    uint64_t fog_start_ = 0;
+    std::vector<std::array<double, 3>> points_;
+    std::vector<FogVerdict> verdicts_;  // per point (EMF_FOG_UNKNOWN: not read yet)
 };
 
 }  // namespace kemf::ground
