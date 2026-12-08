@@ -1,3 +1,4 @@
+// gate: binder hosted (EMF's Lua host, an EMF mod on kiln-emf's EmfApi table; kiln-emf attributes in-place component writes by diff under emf:<mod> and supplies EmfApi::singleton)
 #include "host_impl.h"
 
 #include <algorithm>

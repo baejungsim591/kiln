@@ -1,3 +1,4 @@
+// gate: binder hosted (EMF's Lua host field writes on EmfApi component buffers; kiln-emf attributes in-place writes by diff under emf:<mod>)
 #include "fields.h"
 
 #include <cmath>

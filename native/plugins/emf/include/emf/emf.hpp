@@ -1,3 +1,4 @@
+// gate: binder hosted (EMF C++ SDK header for EMF mods, not compiled into kiln-emf; calls go through kiln-emf's Gate-hosted EmfApi table)
 // EMF C++ convenience layer over the C API (header-only). Compile it into each mod.
 //
 //   extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {

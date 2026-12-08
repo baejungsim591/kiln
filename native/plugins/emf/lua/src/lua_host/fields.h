@@ -1,4 +1,5 @@
 #pragma once
+// gate: binder hosted (EMF's Lua host field write declarations on EmfApi component buffers; kiln-emf attributes in-place writes by diff under emf:<mod>)
 // Fields of the game's structs by name (sdk/include/emf/generated/reflection.hpp): find a component or event type,
 // walk its fields, read and write scalar values with range checks. Pure logic (unit-tested); the Lua host builds its
 // component proxies and event tables on it.
