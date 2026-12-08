@@ -159,7 +159,8 @@ bool Search::fog_step(const Deps& d, uint64_t now_ms, Answer* out) {
         }
         verdicts_[i] = fog_classify(s);
     }
-    if (!all && now_ms - fog_start_ < kFogLoadMs) return false;
+    const uint64_t fog_age = now_ms >= fog_start_ ? now_ms - fog_start_ : 0;
+    if (!all && fog_age < kFogLoadMs) return false;
     const FogVerdict w = fog_worst(verdicts_);
     *out = found_;
     out->deadly = w.deadly;

@@ -417,11 +417,16 @@ static void test_shroud() {
     };
     g::Search late(500, 600, clock_ms);
     CHECK(run(late, w, &a) == std::make_pair(true, 3) && a.fog == EMF_FOG_DANGEROUS && calls == 7);
-    // a point that never loads: after 5 s the fog is unknown (nothing deadly read)
+    // a point that never loads: after 5 s the fog is unknown (nothing deadly read); a backward clock step does not wrap
     w.shroud = [](double x, double, double) {
         if (x == 497) return g::Shroud{g::Shroud::State::Later, 0, {}};
         return sample(1, 0, 0, 0, 2);
     };
+    g::Search back(500, 600, 1000);
+    const g::Deps dback = w.deps();
+    CHECK(!back.step(dback, 1000, &a));
+    CHECK(!back.step(dback, 1100, &a));  // enters fog_phase_ with fog_start_ = 1100
+    CHECK(!back.step(dback, 1050, &a));  // now_ms < fog_start_: must not underflow and expire
     g::Search never(500, 600, clock_ms);
     const auto [done, steps] = run(never, w, &a);
     CHECK(done && a.status == EMF_GROUND_OK && a.fog == EMF_FOG_UNKNOWN && steps >= 2 + 50 && steps <= 2 + 51);
@@ -798,6 +803,13 @@ static void test_adapter_g2() {
     fake_box.min = {100, -64, 100};
     const int calls = box_calls;
     CHECK(!t.ground_at(W(), 50, 5000, &on_ground, &got) && last_why == "that spot is outside the playable area" && box_calls == calls + 1);
+    // a non-server world or a stopping world is refused before reading playable_bounds
+    const int before_wrong_world = box_calls;
+    CHECK(!t.ground_at(reinterpret_cast<EmfWorld*>(0x2000), 50, 5000, &on_ground, &got) &&
+          last_why.find("not the server world") != std::string::npos && box_calls == before_wrong_world);
+    ground_world_stopping();
+    CHECK(!t.ground_at(W(), 50, 5000, &on_ground, &got) && last_why == "the server world is closing" && box_calls == before_wrong_world);
+    ground_world_started();
     // inside: the ground, then the shroud at its six points through the mod's owner (clear here)
     got.clear();
     shroud_calls = 0;

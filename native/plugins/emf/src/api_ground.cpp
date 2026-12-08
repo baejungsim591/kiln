@@ -257,12 +257,6 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
         unsupported(m, "ground_at", "kiln.queries voxel rays are not available");
         return false;
     }
-    // EMF takes the world's limits once, at the request: a spot outside the box's sides is refused here
-    const ground::Limits limits = limits_now(q);
-    if (!ground::inside_sides(limits, x, z, &why)) {
-        refuse(m, "ground_at", why.c_str(), true);
-        return false;
-    }
     std::lock_guard lock(mutex);
     if (stopping) {
         refuse(m, "ground_at", "the server world is closing", true);
@@ -272,6 +266,12 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
     KilnSessionInfo s{};
     if (!server_snapshot(&s) || s.worlds[KILN_WORLD_SERVER] != reinterpret_cast<uintptr_t>(w)) {
         refuse(m, "ground_at", "not the server world (a joined game cannot read the ground: ask on the host or the dedicated server)", true);
+        return false;
+    }
+    // EMF takes the world's limits once, at the request: a spot outside the box's sides is refused here
+    const ground::Limits limits = limits_now(q);
+    if (!ground::inside_sides(limits, x, z, &why)) {
+        refuse(m, "ground_at", why.c_str(), true);
         return false;
     }
     pending.push_back(Request{m, w, s.sessions[KILN_WORLD_SERVER], cb, user, ground::Search(x, z, limits, now_ms())});
