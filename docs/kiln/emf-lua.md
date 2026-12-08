@@ -55,6 +55,9 @@ The package still stages the pinned EMF 0.6.23 build (`tools/package/stage-emf-l
   check's copy only (MSVC's STL has neither problem): `std::ifstream` from a `std::wstring` went through
   `std::filesystem::path`, and `json.cpp` / `manifest.cpp` were compiled as C++17 (clang 14 with libstdc++ 12 rejects
   `json::Value`'s recursive member in C++20; gcc 12 accepts it).
-- **Not checked:** a build with Kiln's own toolchain (clang-cl, lld-link and the xwin MSVC CRT and Windows SDK);
-  `bin/emf-lua/lua.dll` loaded by kiln-emf (`tests/run-bundled-lua.sh` still boots the pinned DLL); any game, lab or
-  client run of the built host.
+- **Checked with Kiln's toolchain:** built `emf-lua`, `emf-lua-host-test`, `kiln-emf`, `emf-bundled-lua-test` and the
+  `emf-*-probe` / `emf-*-test` targets with clang-cl, lld-link and xwin (C++23, `/MT`) with 0 warnings and 0 errors;
+  `bin/emf-lua/lua.dll` exports `emf_mod_load`. `native/plugins/emf/lua/tests/run-wine.sh` passed under Wine (219
+  cases, 1488 assertions). `native/plugins/emf/tests/run-bundled-lua.sh` with `KILN_EMF_LUA_DIR=$KILN_OUT/cmake/bin/emf-lua`
+  booted the source-built `bin/emf-lua/lua.dll` inside `kiln-emf.dll` across all 14 fixtures under Wine.
+- **Not checked:** any game, lab or client run of the built host.

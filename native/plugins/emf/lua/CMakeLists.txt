@@ -4,11 +4,13 @@
 # licenses/EMF-LICENSE.txt). It is built against EMF's public header alone (../include/emf), as every EMF mod is.
 
 # Lua 5.4.9 (third_party/lua, MIT), compiled as C++: a Lua error is then a C++ exception, so it unwinds the host's
-# C++ frames (locks, strings) instead of jumping over them with longjmp. Lua opens files with fopen (ANSI code page);
-# mod paths are UTF-8, so lua_files.h (force-included) sends them to the wide functions.
+# C++ frames (locks, strings) instead of jumping over them with longjmp. Lua itself keeps /EHsc (the project uses
+# /EHa): under /EHa, Lua's catch(...) in luaD_rawrunprotected would turn an access violation into a Lua error instead
+# of letting kiln-emf's guarded() SEH handler catch and switch off the fault. Lua opens files with fopen (ANSI code
+# page); mod paths are UTF-8, so lua_files.h (force-included) sends them to the wide functions.
 file(GLOB EMF_LUA_C CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua/*.c")
 set_source_files_properties(${EMF_LUA_C} PROPERTIES LANGUAGE CXX
-    COMPILE_OPTIONS "/TP;/W0;/FI${CMAKE_CURRENT_SOURCE_DIR}/src/lua_host/lua_files.h")
+    COMPILE_OPTIONS "/TP;/EHsc;/W0;/FI${CMAKE_CURRENT_SOURCE_DIR}/src/lua_host/lua_files.h")
 add_library(emf-lua54 STATIC ${EMF_LUA_C} src/lua_host/lua_files.cpp)
 target_include_directories(emf-lua54 PUBLIC third_party/lua)
 
@@ -30,8 +32,13 @@ add_library(emf-lua-host STATIC
     src/core/manifest.cpp)
 target_include_directories(emf-lua-host PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../include")
 target_link_libraries(emf-lua-host PUBLIC emf-lua54 user32)
+# Callback entry wrappers (host.cpp, *_bindings.cpp) use catch(...) for C++ exceptions (Lua errors) only; /EHsc lets
+# hardware faults reach kiln-emf's guarded() SEH handler. bindings.cpp keeps /EHa because copy_guarded uses __try
+# around std::memcpy (under /EHsc, clang-cl drops __try whose body has no throwing call).
+target_compile_options(emf-lua-host PRIVATE /EHsc)
+set_source_files_properties(src/lua_host/bindings.cpp PROPERTIES COMPILE_OPTIONS /EHa)
 
-# The mod itself: lua.dll exports emf_mod_load/emf_mod_unload; mod.json next to it ("id": "lua", "emf": 20).
+# The mod itself: lua.dll exports emf_mod_load; mod.json next to it ("id": "lua", "emf": 20).
 add_library(emf-lua SHARED mod/lua_mod.cpp)
 target_link_libraries(emf-lua PRIVATE emf-lua-host)
 set_target_properties(emf-lua PROPERTIES OUTPUT_NAME lua RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/emf-lua")
