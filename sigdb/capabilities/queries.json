@@ -554,7 +554,7 @@
       "evidence": [
         "sigdb/symbols/server.d/queries-ground.json:6-11",
         "native/services/queries/ground.cpp:76-118",
-        "native/services/queries/ground.cpp:218-237",
+        "native/services/queries/ground.cpp:224-243",
         "native/services/queries/ground_core.h:53-87"
       ],
       "confidence": "checked",
@@ -585,8 +585,8 @@
           "keen::ecs::ServerProgressSystem.progressLevel"
         ],
         "literals": [
-          "native/services/queries/ground.cpp:282 FogSample's not-loaded byte at the answer's +0 (pinned by @queries/FogSample.unloaded: mov byte [rsi], 1)",
-          "native/services/queries/ground.cpp:272 position as i64[3] of 32.32 fixed metres (as the reader's queries/WaterInside; FogSample's pattern reads [r8], [r8+8], [r8+0x10])"
+          "native/services/queries/ground.cpp:289 FogSample's not-loaded byte at the answer's +0 (pinned by @queries/FogSample.unloaded: mov byte [rsi], 1)",
+          "native/services/queries/ground.cpp:279 position as i64[3] of 32.32 fixed metres (as the reader's queries/WaterInside; FogSample's pattern reads [r8], [r8+8], [r8+0x10])"
         ]
       },
       "api": [
@@ -594,7 +594,7 @@
       ],
       "evidence": [
         "sigdb/symbols/server.d/queries-ground.json:12-31",
-        "native/services/queries/ground.cpp:239-285",
+        "native/services/queries/ground.cpp:245-291",
         "native/services/queries/seh.cpp:79-88",
         "native/services/queries/ground_core.h:31-37"
       ],

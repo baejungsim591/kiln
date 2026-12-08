@@ -466,7 +466,8 @@ static void service_start(uint32_t minimum) {
     service_api.log = [](KilnOwner, int32_t, KilnStr) {};
     service_api.feature = [](KilnStr name) {
         const std::string key(name.ptr, name.len);
-        return key != service_feature_off && (key != "queries.path" || path_feature_enabled);
+        return key != service_feature_off && (key != "queries.path" || path_feature_enabled) &&
+               key != "queries.playable_bounds" && key != "queries.shroud";
     };
     service_api.path = [](int32_t, char*, size_t, size_t*) -> KilnResult { return KILN_ERR_UNAVAILABLE; };
     service_api.on_tick_thread = [] { return service_tick; };

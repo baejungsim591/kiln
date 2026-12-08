@@ -87,7 +87,7 @@ static bool types_present = true;
 static KilnHooksApi hooks{};
 static KilnCapsApi caps{};
 static KilnWorldApi world_api{};
-static bool tick = true, inside_program = false;
+static bool tick = true, inside_program = false, null_server_world = false;
 static std::set<std::string> features;
 static std::map<std::string, uintptr_t> symbols;
 static std::map<std::string, int64_t> constants;
@@ -146,7 +146,7 @@ static void reset(bool bounds = true, bool shroud = true) {
     hook_refused = false;
     setter_calls = 0;
     fake_server = fake_ready = tick = true;
-    inside_program = false;
+    inside_program = null_server_world = false;
     charge_ok = true;
     charges = fog_calls = 0;
     fog_fault = false;
@@ -192,7 +192,7 @@ static void setup_api() {
         out->sessions[KILN_WORLD_SERVER] = 1;
         return KILN_OK;
     };
-    api.server_world = []() -> uintptr_t { return fake_server ? 0x700000 : 0; };
+    api.server_world = []() -> uintptr_t { return fake_server && !null_server_world ? 0x700000 : 0; };
     api.singleton = [](uintptr_t world, KilnStr n) -> uintptr_t {
         CHECK(world == 0x700000);
         const auto it = singletons.find(std::string(n.ptr, n.len));
@@ -238,6 +238,10 @@ static KilnQueryPlayableBounds bounds(KilnResult want) {
     return b;
 }
 static std::string reason(KilnStr s) { return std::string(s.ptr ? s.ptr : "", s.len); }
+static bool reported_off(const char* name) {
+    const auto it = reported.find(name);
+    return it != reported.end() && it->second == KILN_CAP_UNAVAILABLE;
+}
 
 static KilnQueryShroudResult shroud(KilnResult want, double x = 1000.5, double y = 52.25, double z = -7.75, KilnOwner owner = 3) {
     KilnQueryShroudRequest r{};
@@ -336,7 +340,7 @@ static void bounds_service() {
     const int calls = setter_calls;
     game_sets(s);
     CHECK(setter_calls == calls + 1);
-    CHECK(reported["queries.playable_bounds"] == KILN_CAP_UNAVAILABLE);
+    CHECK(reported_off("queries.playable_bounds"));
     bounds(KILN_ERR_UNAVAILABLE);
     fault_at = 0;
     game_sets(s);
@@ -346,18 +350,19 @@ static void bounds_service() {
     reset();
     constants["queries/bounds.world_min"] = 16;
     start();
-    CHECK(!hook_fn && reported["queries.playable_bounds"] == KILN_CAP_UNAVAILABLE);
+    CHECK(!hook_fn && reported_off("queries.playable_bounds"));
     bounds(KILN_ERR_UNAVAILABLE);
     // kiln.types without the type, or without kiln.types at all
     reset();
     catalog.drop("keen::SceneResetPlayersOutOfBounds");
     start();
-    CHECK(!hook_fn && reported["queries.playable_bounds"] == KILN_CAP_UNAVAILABLE);
+    CHECK(!hook_fn && reported_off("queries.playable_bounds"));
     reset();
     types_present = false;
     start();
-    CHECK(!hook_fn && reported["queries.playable_bounds"] == KILN_CAP_UNAVAILABLE);
-    // the feature, the symbol or a capture missing: off from the start (sigdb reports the feature itself)
+    CHECK(!hook_fn && reported_off("queries.playable_bounds"));
+    // the feature, the symbol or a capture missing: off from the start (sigdb reports a missing feature itself; if
+    // sigdb said the feature is on while a symbol or capture check failed, ground_ready reports it faulted)
     reset(false, true);
     start();
     CHECK(!hook_fn && !reported.count("queries.playable_bounds"));
@@ -365,18 +370,18 @@ static void bounds_service() {
     reset();
     symbols.erase("queries/ResetBoundsSet");
     start();
-    CHECK(!hook_fn);
+    CHECK(!hook_fn && reported_off("queries.playable_bounds"));
     bounds(KILN_ERR_UNAVAILABLE);
     reset();
     constants.erase("queries/bounds.world_max");
     start();
-    CHECK(!hook_fn);
+    CHECK(!hook_fn && reported_off("queries.playable_bounds"));
     bounds(KILN_ERR_UNAVAILABLE);
     // kiln.hooks refuses the hook: off, said
     reset();
     hook_refused = true;
     start();
-    CHECK(reported["queries.playable_bounds"] == KILN_CAP_UNAVAILABLE);
+    CHECK(reported_off("queries.playable_bounds"));
     bounds(KILN_ERR_UNAVAILABLE);
 }
 
@@ -414,6 +419,10 @@ static void shroud_service() {
     r = shroud(KILN_OK);
     CHECK(!r.ok && reason(r.reason) == "WorldNotReady");
     fake_ready = true;
+    null_server_world = true;
+    r = shroud(KILN_OK);
+    CHECK(!r.ok && reason(r.reason) == "WorldNotReady");
+    null_server_world = false;
     singletons.erase("FogQuery");
     r = shroud(KILN_OK);
     CHECK(!r.ok && reason(r.reason) == "NoFog");
@@ -442,7 +451,7 @@ static void shroud_service() {
     // a FogQuery whose mapping is not the world's: the captures do not describe it, off for the process
     singletons["FogVoxelMapping"] = reinterpret_cast<uintptr_t>(fog_world);
     shroud(KILN_ERR_UNAVAILABLE);
-    CHECK(reported["queries.shroud"] == KILN_CAP_UNAVAILABLE && fog_calls == calls);
+    CHECK(reported_off("queries.shroud") && fog_calls == calls);
     singletons["FogVoxelMapping"] = reinterpret_cast<uintptr_t>(fog_mapping);
     shroud(KILN_ERR_UNAVAILABLE);  // latched
     // the game's sampler faults: off for the process
@@ -450,7 +459,7 @@ static void shroud_service() {
     start();
     fog_fault = true;
     shroud(KILN_ERR_UNAVAILABLE);
-    CHECK(reported["queries.shroud"] == KILN_CAP_UNAVAILABLE);
+    CHECK(reported_off("queries.shroud"));
     fog_fault = false;
     shroud(KILN_ERR_UNAVAILABLE);
     // reading the query faults: off too
@@ -458,7 +467,7 @@ static void shroud_service() {
     start();
     fault_at = reinterpret_cast<uintptr_t>(fog_query) + 16;
     shroud(KILN_ERR_UNAVAILABLE);
-    CHECK(reported["queries.shroud"] == KILN_CAP_UNAVAILABLE);
+    CHECK(reported_off("queries.shroud"));
     // off from the start: the feature, a capture, captures that are not 18 weights, no progressLevel in kiln.types
     reset(true, false);
     start();
@@ -468,15 +477,17 @@ static void shroud_service() {
     constants.erase("queries/fog.mapping");
     start();
     shroud(KILN_ERR_UNAVAILABLE);
+    CHECK(reported_off("queries.shroud"));
     reset();
     constants["queries/fog.out_tail"] = 64;
     start();
     shroud(KILN_ERR_UNAVAILABLE);
+    CHECK(reported_off("queries.shroud"));
     reset();
     catalog.drop("keen::ecs::ServerProgressSystem");
     start();
     shroud(KILN_ERR_UNAVAILABLE);
-    CHECK(reported["queries.shroud"] == KILN_CAP_UNAVAILABLE);
+    CHECK(reported_off("queries.shroud"));
     CHECK(fog_calls == 0);
     // the two features stand alone: one off leaves the other on
     reset(false, true);

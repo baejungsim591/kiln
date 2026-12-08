@@ -176,7 +176,10 @@ void ground_resolve() {
 // on_ready: kiln.types is there from now on. The setter's hook (an observer) goes in once the reflection agrees with it.
 void ground_ready() {
     const KilnTypesApi* t = kiln::game_enum::types(g_api);
-    if (!g_bounds_off_why) {
+    if (g_bounds_off_why) {
+        if (g_api->feature && g_api->feature(KQG_STR(kBoundsFeature)))
+            report(kBoundsFeature, KILN_CAP_UNAVAILABLE, KILN_CAP_REASON_FAULTED, g_bounds_off_why);
+    } else {
         const char* why = nullptr;
         if (!reflect_bounds(t, &why)) {
             g_bounds_off_why = why;
@@ -196,7 +199,10 @@ void ground_ready() {
             }
         }
     }
-    if (!g_shroud_off_why) {
+    if (g_shroud_off_why) {
+        if (g_api->feature && g_api->feature(KQG_STR(kShroudFeature)))
+            report(kShroudFeature, KILN_CAP_UNAVAILABLE, KILN_CAP_REASON_FAULTED, g_shroud_off_why);
+    } else {
         uint32_t bytes = 0;
         if (!kiln::game_enum::field(t, kProgress, "progressLevel", &g_progress_at, &bytes) || bytes != sizeof(uint32_t)) {
             g_shroud_off_why = "kiln.types does not describe keen::ecs::ServerProgressSystem.progressLevel as a u32 on this build";
@@ -250,6 +256,7 @@ KilnResult KILN_CALL t_shroud_sample(KilnOwner owner, const KilnQueryShroudReque
     const Clock c = now();
     if (!world_ready(c)) return refuse(out, KQG_STR("WorldNotReady"));
     const uintptr_t world = g_api->server_world();
+    if (!world) return refuse(out, KQG_STR("WorldNotReady"));
     const uintptr_t query = singleton(world, {"FogQuery", "keen::FogQuery"});
     const uintptr_t mapping = singleton(world, {"FogVoxelMapping", "keen::FogVoxelMapping"});
     const uintptr_t progress = singleton(world, {"ServerProgressSystem", "keen::ecs::ServerProgressSystem", "ecs::ServerProgressSystem"});
