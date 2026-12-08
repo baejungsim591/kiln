@@ -1,28 +1,8 @@
-/* This file is EMF's public C API header, copied unchanged (below the line) from EMF (Enshrouded Modding Framework)
- * 0.6.22 (a47284006f0eb22240639f8870bbc5ff5fcb8ef2), sdk/include/emf/emf_api.h, for kiln-emf.dll (native/plugins/emf), which builds an EmfApi v49 table on Kiln's
- * services so unmodified EMF mods load on Kiln. Also in licenses/EMF-LICENSE.txt.
- *
- * MIT License
- *
- * Copyright (c) 2026 EMF contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 EMF contributors (licenses/EMF-LICENSE.txt). EMF's public C API, kept in Kiln since EMF's Lua host
+ * moved here with its history from https://github.com/matenm/emf-enshrouded (kiln#142). The one copy: kiln-emf.dll
+ * (native/plugins/emf) builds its EmfApi v49 table against it, and the Lua host (native/plugins/emf/lua) and EMF's
+ * mods build against it. world_setting_set has no range for mods since Kiln 0.2.0-dev.32 (its comments below).
  * ------------------------------------------------------------------------------------------------------------------ */
 /* EMF (Enshrouded Modding Framework) C API, version 49 (see EMF_API_VERSION).
  *

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Boot the production plugin and the verified upstream DLL under Wine, with a fake core and no game.
-# Build kiln-emf and emf-bundled-lua-test into KILN_OUT first. KILN_EMF_LUA_ARCHIVE may point to the pinned ZIP.
+# Boot the production plugin and the Lua host DLL under Wine, with a fake core and no game.
+# Build kiln-emf and emf-bundled-lua-test into KILN_OUT first. KILN_EMF_LUA_ARCHIVE may point to the pinned ZIP;
+# KILN_EMF_LUA_DIR may point to a built lua.dll + mod.json folder (e.g. $KILN_OUT/cmake/bin/emf-lua).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../../.." && pwd)
 : "${KILN_OUT:?set KILN_OUT to the build directory}"
@@ -9,7 +10,12 @@ bin=$KILN_OUT/cmake/bin
 work=$(mktemp -d "$KILN_OUT/emf-lua-test.XXXXXX")
 trap 'echo "EMF Lua fixture files: $work"' EXIT
 export WINEPREFIX=$work/wine WINEDEBUG=-all
-python3 -I "$repo/tools/package/stage-emf-lua.py" "$work/payload"
+if [[ -n ${KILN_EMF_LUA_DIR:-} ]]; then
+  mkdir -p "$work/payload"
+  cp "$KILN_EMF_LUA_DIR/lua.dll" "$KILN_EMF_LUA_DIR/mod.json" "$work/payload/"
+else
+  python3 -I "$repo/tools/package/stage-emf-lua.py" "$work/payload"
+fi
 
 fixture() { # name mode expected [script API min] [host range] [script side]
   local name=$1 mode=$2 expected=$3 api=${4:-14} range=${5:->=1.25} side=${6:-server}

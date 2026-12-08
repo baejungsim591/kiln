@@ -473,7 +473,9 @@ No #142 path/orders hooks are activated by this compatibility change.
 ## Lua API (`emf.*`, run by EMF's `lua` mod on the C API)
 
 EMF's `lua` mod is an EMF DLL mod built on the public C API only, so every Lua function works on Kiln exactly as far
-as the C function under it does. Lua mods need EMF's `lua` mod in `emf/mods/lua/`. Unmodified Lua 1.19 (EMF 0.6.0,
+as the C function under it does. Its source is in Kiln since kiln#142 (`native/plugins/emf/lua`, with EMF's history;
+[emf-lua.md](emf-lua.md)) and builds `bin/emf-lua/lua.dll`; the package still stages EMF 0.6.23's pinned build of the
+same source, and the rows below are about that build. Lua mods need EMF's `lua` mod in `emf/mods/lua/`. Unmodified Lua 1.19 (EMF 0.6.0,
 EMF's own DLL, dev.20) and Lua 1.33 (EMF 0.6.8, built from EMF's unchanged source for a lab) load on the v40 table and
 run EMF's Lua mods; their actual player-facing features still need the client checklist. Lua 1.39 (EMF 0.6.14) is
 built against the v46 header and needs at least a 1144-byte table; it has not been run on Kiln yet.

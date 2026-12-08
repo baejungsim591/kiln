@@ -7,6 +7,7 @@
 # count. Delete a row when its value moves; a NEW value gets an annotation in the code or a reviewed row, never a silent one.
 # path	kind	literal	count	reason
 managed/Kiln.Game/Generated.cs	*	*	*	kept: typegen output from a pinned reflection dump; Kiln.Game checks each layout against the running game and refuses the types that differ (docs/kiln/typegen.md)
+native/plugins/emf/include/emf/generated/components.hpp	*	*	*	kept: EMF generated component layouts from a pinned reflection dump (EMF 0.6.23, kiln#142); EMF's Lua host checks each component's runtime size via api->get_component/get_template_component and refuses mismatched types
 native/services/ui/menu_footer_logo.h	*	*	*	not a game value: Kiln's own logo, an embedded PNG (generated from branding/logo)
 native/services/ui/window_skin_mark.h	*	*	*	not a game value: Kiln's own window mark, an embedded PNG (generated from branding/logo)
 managed/services/Kiln.Abilities/Abilities.cs	bytes	0x89,0xae,0xc4,0x1f	1	kept: a content GUID: asset identity, looked up per build (absent: the lookup fails) (GenericImpactTemplate GUID (game content id); GV-0002)
@@ -423,6 +424,12 @@ native/plugins/dllmod/src/package.h	bytes	0xec,0x20,0x4c,0x8b	1	pending sigdb pa
 native/plugins/dllmod/src/package.h	bytes	0xec,0x30,0x48,0x8b	1	pending sigdb pattern (move the byte check into the symbol's pattern) (dllmod: game function prologue bytes compared before hooking; write; GV-0105)
 native/plugins/dllmod/src/package.h	bytes	0xf1,0x48,0x8d,0x54	1	pending sigdb pattern (move the byte check into the symbol's pattern) (dllmod: game function prologue bytes compared before hooking; write; GV-0105)
 native/plugins/dllmod/src/session.h	layout	sizeof(ModContext)==24	1	not a game value: Kiln's own C ABI numbers (flags, statuses, sizes of Kiln structs) (dllmod ABI 1 context layout; GV-0106)
+native/plugins/emf/include/emf/emf.hpp	layout	kDaytimeTimeOfDay=0x48	1	kept: EMF C++ SDK helper reading g38_daytime::Daytime through EmfApi::singleton (validates 0 <= ns < 24h and returns nullopt if layout moved; kiln#142)
+native/plugins/emf/lua/src/core/json.cpp	offset	-0xd800	1	not a game value: text encoding arithmetic (UTF-16 surrogate pair decoding)
+native/plugins/emf/lua/src/core/json.cpp	offset	-0xdc00	1	not a game value: text encoding arithmetic (UTF-16 surrogate pair decoding)
+native/plugins/emf/lua/src/lua_host/bindings.cpp	offset	*0xa0	1	kept: EMF Lua host world:account reading BasicPlayerInfos through EmfApi::singleton (guarded copy and checks entity id at +0; returns nil if layout moved; kiln#142)
+native/plugins/emf/lua/src/lua_host/lua_json.cpp	offset	-0xd800	1	not a game value: text encoding arithmetic (UTF-16 surrogate pair decoding)
+native/plugins/emf/lua/src/lua_host/lua_json.cpp	offset	-0xdc00	1	not a game value: text encoding arithmetic (UTF-16 surrogate pair decoding)
 native/plugins/emf/src/api_components.cpp	offset	+16	1	pending kiln.types fields of keen::ecs::InteractionOfferRuntime (InteractionOfferRuntime sequence +8, verb +16; read; GV-0107)
 native/plugins/emf/src/api_components.cpp	offset	+8	1	pending kiln.types fields of keen::ecs::InteractionOfferRuntime (InteractionOfferRuntime sequence +8, verb +16; read; GV-0107)
 native/plugins/emf/src/api_net.cpp	offset	*0xa0	1	pending kiln.types size of the player info struct (player info stride 0xA0; read; GV-0109)
