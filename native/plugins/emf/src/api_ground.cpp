@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // EMF v34 ground_at on Kiln (kiln#142 G1): ground_model.* (EMF's MIT ground search, ported) walked after each server
-// step on kiln.queries' voxel rays and water and kiln.build's grid and loading. kiln-emf reads nothing of the game
-// itself here; what is not read (the shroud, the reset box) and the other differences: ground_model.h.
+// step on kiln.queries' voxel rays and water and kiln.build's grid and loading; since kiln#142 G2 also on kiln.queries'
+// playable_bounds (EMF's reset-box checks, taken once at the request as EMF does) and shroud_sample (EMF's shroud at
+// the landing). kiln-emf reads nothing of the game itself here; the differences from EMF: ground_model.h.
 //
 // ground_at may be called from any thread; it is answered once, after a later server step on the server world's tick
 // thread, under the mod's context (a world callback). No Kiln limit on how many wait (EMF refuses a 65th): the rays share
@@ -11,6 +12,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <string_view>
 #include <vector>
 
 #include "emf_internal.h"
@@ -30,6 +33,22 @@ bool has_ray_by(const KilnQueriesApi* q) {
 }
 bool has_water(const KilnQueriesApi* q) {
     return q->header.size >= offsetof(KilnQueriesApi, water) + sizeof(q->water) && q->water;
+}
+bool has_bounds(const KilnQueriesApi* q) {
+    return q->header.size >= offsetof(KilnQueriesApi, playable_bounds) + sizeof(q->playable_bounds) && q->playable_bounds;
+}
+bool has_shroud(const KilnQueriesApi* q) {
+    return q->header.size >= offsetof(KilnQueriesApi, shroud_sample) + sizeof(q->shroud_sample) && q->shroud_sample;
+}
+
+// The playable area now (kiln.queries playable_bounds, any thread): not known when kiln.queries has no such slot, the
+// feature is off, or the game has not set its box in this process yet (then ground_at skips the box's checks).
+ground::Limits limits_now(const KilnQueriesApi* q) {
+    if (!q || !has_bounds(q)) return {};
+    KilnQueryPlayableBounds b{};
+    b.size = sizeof b;
+    if (q->playable_bounds(&b) != KILN_OK || !b.ok) return {};
+    return ground::limits_from(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
 }
 bool server_snapshot(KilnSessionInfo* s) {
     // ground_at accepts worker-thread calls. KilnApi.world is tick-only; session is the any-thread snapshot.
@@ -131,6 +150,28 @@ ground::Deps deps_for(const KilnQueriesApi* q, const Mod* m) {
         }
         return true;
     };
+    if (has_shroud(q)) {
+        d.shroud = [q, owner](double x, double y, double z) {
+            ground::Shroud s;
+            KilnQueryShroudRequest req{};
+            req.size = sizeof req;
+            req.at = {x, y, z};
+            KilnQueryShroudResult out{};
+            out.size = sizeof out;
+            const KilnResult rc = q->shroud_sample(owner, &req, &out);
+            // the world is mid-step, or not ready, or the mod's frame budget is spent: ask again at the next step
+            const std::string_view why = sv(out.reason);
+            if (rc == KILN_ERR_WRONG_THREAD || (rc == KILN_OK && !out.ok && (why == "WorldNotReady" || why == "FrameBudget"))) {
+                s.state = ground::Shroud::State::Later;
+            } else if (rc == KILN_OK && out.ok) {
+                s.state = out.loaded ? ground::Shroud::State::Read : ground::Shroud::State::Later;  // not loaded yet: later
+                s.progress = out.progress;
+                static_assert(sizeof s.w == sizeof out.weights, "kiln.queries gives the game's 18 weights");
+                std::memcpy(s.w, out.weights, sizeof s.w);
+            }  // else: off on this build, or no fog in this world: the fog stays unknown
+            return s;
+        };
+    }
     return d;
 }
 
@@ -211,7 +252,8 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
         refuse(m, "ground_at", why.c_str(), true);
         return false;
     }
-    if (!queries()) {
+    const KilnQueriesApi* q = queries();
+    if (!q) {
         unsupported(m, "ground_at", "kiln.queries voxel rays are not available");
         return false;
     }
@@ -226,7 +268,13 @@ bool api_ground_at(EmfWorld* w, double x, double z, EmfGroundCallback cb, void* 
         refuse(m, "ground_at", "not the server world (a joined game cannot read the ground: ask on the host or the dedicated server)", true);
         return false;
     }
-    pending.push_back(Request{m, w, s.sessions[KILN_WORLD_SERVER], cb, user, ground::Search(x, z, now_ms())});
+    // EMF takes the world's limits once, at the request: a spot outside the box's sides is refused here
+    const ground::Limits limits = limits_now(q);
+    if (!ground::inside_sides(limits, x, z, &why)) {
+        refuse(m, "ground_at", why.c_str(), true);
+        return false;
+    }
+    pending.push_back(Request{m, w, s.sessions[KILN_WORLD_SERVER], cb, user, ground::Search(x, z, limits, now_ms())});
     return true;
 }
 

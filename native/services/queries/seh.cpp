@@ -76,6 +76,17 @@ bool seh_water_clear(uintptr_t fn, void* resource, const float* box, unsigned lo
     }
 }
 
+bool seh_fog(uintptr_t fn, void* answer, const void* query, const int64_t* position, unsigned long* code) {
+    // void FogSample(void* answer, const FogQuery* query, const i64 position[3]) (EMF's FogSample; kiln#142 G2)
+    using Fn = void (*)(void*, const void*, const int64_t*);
+    __try {
+        reinterpret_cast<Fn>(fn)(answer, query, position);
+        return true;
+    } __except (*code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool seh_path_defaults(uintptr_t fn, void* query) {
     using Fn = void* (*)(void*);
     __try {

@@ -56,6 +56,13 @@ KilnResult KILN_CALL t_water_add(KilnOwner owner, const KilnQueryWaterWriteReque
 KilnResult KILN_CALL t_water_remove(KilnOwner owner, const KilnQueryWaterWriteRequest* request, KilnQueryWaterWriteResult* out);
 KilnResult KILN_CALL t_water_clear_box(KilnOwner owner, const KilnQueryWaterBoxRequest* request, KilnQueryWaterWriteResult* out);
 
+// ground.cpp: the playable area and the shroud (kiln#142 G2)
+void ground_resolve();       // kiln_plugin_main: sigdb
+void ground_ready();         // on_ready: kiln.types and the reset-box setter's hook
+void ground_world_closed();  // any thread: the server world stops
+KilnResult KILN_CALL t_playable_bounds(KilnQueryPlayableBounds* out);
+KilnResult KILN_CALL t_shroud_sample(KilnOwner owner, const KilnQueryShroudRequest* request, KilnQueryShroudResult* out);
+
 KilnResult KILN_CALL t_path_submit_ex(KilnOwner, const KilnQueryPathRequestEx*, KilnQueryPathAdmissionEx*);
 KilnResult KILN_CALL t_path_poll_ex(KilnOwner, KilnQueryPathUpdate*, KilnQueryPathPlan*, KilnQueryPathStep*, uint32_t, uint32_t*);
 

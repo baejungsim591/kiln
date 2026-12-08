@@ -22,7 +22,7 @@
     "native/services/engine/memory_win.cpp:67": "return InterlockedCompareExchange",
     "native/services/engine/resolve.cpp:125-140": "Reason resolve_owners",
     "native/services/engine/resolve.cpp:130-140": "if (!view.image || !add(view.image, layout.write",
-    "native/services/queries/queries.cpp:304": "const KilnResult rc = g_world->find",
+    "native/services/queries/queries.cpp:305": "const KilnResult rc = g_world->find",
     "native/services/world/ai_target_codec.h:1-6": "// SPDX-License-Identifier",
     "native/services/world/ai_target_codec.h:96-125": "inline bool forget_slot",
     "native/services/world/ai_target_layout.h:81-131": {"text": "// The layout of this", "offset": 1},

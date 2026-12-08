@@ -21,6 +21,9 @@ bool seh_water_remove(uintptr_t fn, void* resource, const int64_t* position, uin
                       unsigned long* code);
 // queries/WaterClearBox(resource, const f32 box[8]); box 16-byte aligned
 bool seh_water_clear(uintptr_t fn, void* resource, const float* box, unsigned long* code);
+// queries/FogSample(void* answer, const FogQuery* query, const i64 position[3]) (kiln#142 G2); answer is the caller's
+// scratch (kFogAnswerBytes, 16-byte aligned). False: it faulted.
+bool seh_fog(uintptr_t fn, void* answer, const void* query, const int64_t* position, unsigned long* code);
 }  // namespace kq
 #endif
 

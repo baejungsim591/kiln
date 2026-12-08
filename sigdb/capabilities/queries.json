@@ -45,7 +45,7 @@
         "KilnQueriesApi"
       ],
       "evidence": [
-        "native/services/queries/queries.cpp:436-462",
+        "native/services/queries/queries.cpp:441-467",
         "native/services/queries/path.cpp:135-155"
       ],
       "confidence": "checked",
@@ -208,8 +208,8 @@
       ],
       "evidence": [
         "managed/services/Kiln.Queries/QueriesCapabilities.cs:54",
-        "native/services/queries/queries.cpp:294-318",
-        "native/services/queries/queries.cpp:416-419"
+        "native/services/queries/queries.cpp:295-319",
+        "native/services/queries/queries.cpp:420-423"
       ],
       "confidence": "checked",
       "note": "kiln.world find(CurrentTransform) and position() per entity; read only. kiln.queries also honors a capability hold on this row."
@@ -294,7 +294,7 @@
         "native/services/queries/path.cpp:301-316",
         "native/services/queries/path.cpp:135-188",
         "native/services/queries/path_core.h:29-53",
-        "native/services/queries/seh.cpp:90-112"
+        "native/services/queries/seh.cpp:101-123"
       ],
       "confidence": "checked",
       "note": "At cb12eff7 the result byte is NOT read at a fixed out[0x24]: it comes from the sigdb constant queries/pathresult.result (server 27054986 moved it to +0x22), validated by path_result_layout; what stays compiled in is the record shape (count +8, counter >= 0x20, width 2/4, buffer 0x28) and the audited query layout array, which refuses any other capture. The program runs through kiln.world (singletons ecs::PathGridSystem, ecs::VoxelGrid, ecs::ColliderSystem; other-read CurrentTransform, SpawnTime). No hooks."
@@ -358,7 +358,7 @@
         ],
         "literals": [
           "native/services/queries/ray.h:13 kRayMinLengthBits 0x1e3ce508 (compared with the sigdb constant and the game's bytes)",
-          "native/services/queries/queries.cpp:238 VoxelRay options {realm,0,1,1}",
+          "native/services/queries/queries.cpp:239 VoxelRay options {realm,0,1,1}",
           "native/services/queries/ray.h:65 hit record flags at +0x12/+0x13/+0x14",
           "native/services/queries/ray.h:70 hit material +0x0c, voxel +0x10",
           "native/services/queries/ray.h:14 kHitBytes 32"
@@ -369,7 +369,7 @@
       ],
       "evidence": [
         "native/services/queries/queries.cpp:106-125",
-        "native/services/queries/queries.cpp:238-243",
+        "native/services/queries/queries.cpp:239-244",
         "native/services/queries/ray.h:13-14",
         "native/services/queries/ray.h:64-75",
         "native/services/queries/seh.cpp:24-26"
@@ -510,6 +510,96 @@
       ],
       "confidence": "checked",
       "note": "Kiln's own (Kiln.Queries.WaterWrites, internal, for Kiln.Build's water edits): the game's Add, Remove and ClearBox called on the tick thread only when it is the server update's thread, between updates (the reader's gate). The calls skip the game's protected-area and permission checks; Kiln.Build applies its base and zone rules first. No Kiln cap on a radius, an amount or a box, and no count of calls a step. A fault or an answer Kiln does not know turns the row off for the process; queries.water stays on. The cell size is the float the game's own area test loads (queries/WaterCellSize). Static research only (out/water-research/FINDINGS.md); no write was seen in a lab yet."
+    },
+    "queries.playable_bounds": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "server",
+        "client"
+      ],
+      "producer": "kiln.queries",
+      "class": 2,
+      "inputs": {
+        "capabilities": [
+          "kiln.queries"
+        ],
+        "features": [
+          "world.lifecycle"
+        ],
+        "constants": [
+          "queries/bounds.world_min",
+          "queries/bounds.world_max"
+        ],
+        "layouts": [
+          "keen::SceneResetPlayersOutOfBounds@size",
+          "keen::SceneResetPlayersOutOfBounds.worldMin",
+          "keen::SceneResetPlayersOutOfBounds.worldMax",
+          "keen::SceneResetPlayersOutOfBounds.marginHorizontal",
+          "keen::SceneResetPlayersOutOfBounds.marginVertical",
+          "keen::WorldPosition.x",
+          "keen::WorldPosition.y",
+          "keen::WorldPosition.z"
+        ]
+      },
+      "hooks": [
+        {
+          "symbol": "queries/ResetBoundsSet",
+          "mode": "observe",
+          "at": "native/services/queries/ground.cpp:90-94"
+        }
+      ],
+      "api": [
+        "KilnQueriesApi.playable_bounds"
+      ],
+      "evidence": [
+        "sigdb/symbols/server.d/queries-ground.json:6-11",
+        "native/services/queries/ground.cpp:76-118",
+        "native/services/queries/ground.cpp:224-243",
+        "native/services/queries/ground_core.h:53-87"
+      ],
+      "confidence": "checked",
+      "note": "The setter's hook only copies box 0 from the source after the game's own set, at the fields kiln.types names (keen::SceneResetPlayersOutOfBounds worldMin/worldMax/margins, keen::WorldPosition x/y/z), once they agree with the setter's own reads of the source (the two captures); it changes no argument, result or flow. The answer is that copy, any thread; dropped when the server world stops. A source that faults when read turns the row off for the process. The sites are EMF's (matenm and the EMF contributors, MIT; kiln#142 G2). Static research only (docs/re/map.md section 15); no game run yet."
+    },
+    "queries.shroud": {
+      "kind": "sigdb-feature",
+      "sides": [
+        "server",
+        "client"
+      ],
+      "producer": "kiln.queries",
+      "class": 1,
+      "inputs": {
+        "capabilities": [
+          "kiln.queries"
+        ],
+        "features": [
+          "world.lifecycle"
+        ],
+        "constants": [
+          "queries/fog.world",
+          "queries/fog.mapping",
+          "queries/fog.weights",
+          "queries/fog.out_tail"
+        ],
+        "layouts": [
+          "keen::ecs::ServerProgressSystem.progressLevel"
+        ],
+        "literals": [
+          "native/services/queries/ground.cpp:289 FogSample's not-loaded byte at the answer's +0 (pinned by @queries/FogSample.unloaded: mov byte [rsi], 1)",
+          "native/services/queries/ground.cpp:279 position as i64[3] of 32.32 fixed metres (as the reader's queries/WaterInside; FogSample's pattern reads [r8], [r8+8], [r8+0x10])"
+        ]
+      },
+      "api": [
+        "KilnQueriesApi.shroud_sample"
+      ],
+      "evidence": [
+        "sigdb/symbols/server.d/queries-ground.json:12-31",
+        "native/services/queries/ground.cpp:245-291",
+        "native/services/queries/seh.cpp:79-88",
+        "native/services/queries/ground_core.h:31-37"
+      ],
+      "confidence": "checked",
+      "note": "A read: the game's FogSample on the server world's FogQuery singleton, called on the tick thread between steps (as the voxel ray), after the query's fog world and voxel mapping were checked at the offsets FogSample itself reads; the answer's 18 weights and not-loaded byte as the game wrote them, with the progress level from kiln.types. A fault, or a FogQuery whose mapping is not the world's FogVoxelMapping, turns the row off for the process. The sites are EMF's (matenm and the EMF contributors, MIT; kiln#142 G2). Static research only (docs/re/map.md section 15); no game run yet."
     },
     "queries.door_control": {
       "kind": "service-row",

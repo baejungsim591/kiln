@@ -1090,3 +1090,39 @@ flag 0x8000 is set -> 0x834d0, which uploads a 16-bit table with two Upload call
 Still open: the virtual calls between the engine's frame (0x90e5f0) and 0x865eb0 were not followed, and the users that
 reach `device + 0x7a0` through a pointer (0x10371a0, 0x1037430 and 0x1041820 into 0x1016890; the device vtable slots
 0xfe9440 and 0x1028cb0) were not traced.
+
+## 15. The playable area and the shroud at a point (kiln#142 G2; server 27094742, client 27093864, static only)
+The two reads kiln-emf's `ground_at` was missing ([emf-parity.md](../kiln/emf-parity.md#part-4-stopped-native-prerequisites)),
+qualified in `sigdb/symbols/server.d/queries-ground.json` and answered by kiln.queries' `playable_bounds` and
+`shroud_sample` ([queries.md](../kiln/services/queries.md#the-playable-area-and-the-shroud-kiln142-g2)). The sites are
+EMF's (matenm and the EMF contributors, MIT; EMF 0.6.23 `src/common/signatures.cpp`, `src/core/ground_glue.cpp`).
+
+### The reset-box setter **[dis]**
+`void* ResetBoundsSet(Manager* m, const keen::SceneResetPlayersOutOfBounds* source, ...)` S `0x96d160` / C `0xed47b0`
+(S `0x95b460` / C `0xeb37f0` on EMF's previous build). `lea rbx, [rcx + 0xb0]` is the manager's growable box list
+(data `+0`, count `+8`, capacity `+0x10`, a grow callback `+0x18`); the count is zeroed, then box 0 is built on the
+stack from the source's `worldMin` (`movups xmm1, [rdx + 8]`, `movsd xmm2, [rdx + 0x18]`) and `worldMax`
+(`movups xmm0, [rdx + 0x20]`, `movsd xmm3, [rdx + 0x30]`) and pushed (`call` S `0x964940`). Then, for each of the
+source's `playableAreas` (a self-relative BlobArray at `+0x38`, count `+0x3c`, 0x38-byte `keen::ScenePlayableAreaBox`
+entries), one more 0x38-byte box when the entry's byte `+0x30` has bit 0 set. Both exes' reflection give
+`keen::SceneResetPlayersOutOfBounds` as 64 bytes: `marginHorizontal` +0, `marginVertical` +4, `worldMin` +8,
+`worldMax` +32 (`keen::WorldPosition`: sint64 `x`, `y`, `z` at +0/+8/+16, 32.32 fixed metres), `playableAreas` +56
+(`keen::BlobArray<keen::ScenePlayableAreaBox>`): the setter's reads are that layout (the `keen::ds::` twin is 96 bytes
+with a DsArray and is not what the setter reads). So box 0 is exactly `worldMin`/`worldMax`, with no margin applied in
+the setter. Not read: the further boxes, where the margins are applied, the caller (which world or realm a set
+serves), and when the game calls it relative to Kiln's hooks.
+
+### FogSample **[dis]**
+`void FogSample(Answer* out, const FogQuery* q, const s64 position[3])` S `0xa5a6f0` / C `0x1251130` (EMF's previous
+build: S `0xa484b0` / C `0x1222180`, above). It keeps `q` in r14; it reads the fog world at `[q + 8]` (+0x84) and the
+fog's voxel mapping at `[q + 0x10]` (+0x140 and at every level read). Where the fog is not loaded (+0x110 to +0x12e)
+it zeroes `out + 8` to `out + 0x50`, the dword `out + 4`, and sets the byte `out + 0` to 1: the answer is 0x50 bytes,
+the not-loaded byte, then 18 floats from +8 (EMF's research: `[0]` no fog, `[1]` to `[16]` fog levels 0 to 15, `[17]`
+removed fog). Both exes' code is the same at these offsets. `keen::ecs::ServerProgressSystem.progressLevel` is a u32 at
++20 in both exes' reflection. Not read: what the dword at +4 holds when the fog is loaded, and how the game itself
+classifies a sample (kiln-emf uses EMF's classifier).
+
+### Not proven without a game run
+That the setter runs after kiln.queries' hook goes in on a world load (a world that loaded before it answers NotSet),
+that box 0 is the area the game resets players from, that FogSample may be called on the tick thread between steps
+(EMF calls it on the server world's thread after a step), and the weights against places whose shroud is known.

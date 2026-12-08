@@ -2,11 +2,15 @@
 // EMF v34 ground_at on Kiln (kiln#142 G1): the search without the game (src/ground_model.*: flat ground, a step up,
 // water, nothing found, loading, the step's ray budget, readings that keep moving) and the production adapter
 // (src/api_ground.cpp) on fake kiln.queries and kiln.build tables. No game, no Wine.
+// kiln#142 G2: EMF's reset-box checks (outside the playable area, out of reach under the box's top) and EMF's shroud at
+// the landing (fog_check: the classifier, the worst of the points, the 5 s wait for points still loading), in the model
+// and through kiln.queries' playable_bounds and shroud_sample in the adapter.
 #include "emf_internal.h"
 #include "ground_model.h"
 #include "services/kiln_queries.h"
 #include "../../../services/queries/water_core.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -52,6 +56,9 @@ struct World {
     bool water_ok = true;
     double water_surface = NAN;  // finite: use kiln.queries' real water-level sampler in the adapter test
     double water_at = 0, water_rise = 0;
+    // the shroud (kiln#142 G2): what each point answers; empty: no shroud dep (not readable)
+    std::function<g::Shroud(double, double, double)> shroud;
+    std::vector<std::array<double, 3>> shroud_asked;
 
     bool inside(double y) const {
         for (const auto& [lo, hi] : solid)
@@ -97,9 +104,25 @@ struct World {
             *out = water;
             return water_ok;
         };
+        if (shroud)
+            d.shroud = [this](double x, double y, double z) {
+                shroud_asked.push_back({x, y, z});
+                return shroud(x, y, z);
+            };
         return d;
     }
 };
+
+// A sample of the game's 18 weights: `w0` no fog, `level` (1..16: fog level level-1) with `wl`, removed fog `w17`.
+static g::Shroud sample(float w0, int level, float wl, float w17, uint32_t progress) {
+    g::Shroud s;
+    s.state = g::Shroud::State::Read;
+    s.progress = progress;
+    s.w[0] = w0;
+    if (level > 0) s.w[level] = wl;
+    s.w[17] = w17;
+    return s;
+}
 
 // Steps a search until it answers (at most `steps` steps, 100 ms apart); the answer, and how many steps it took.
 static std::pair<bool, int> run(g::Search& s, World& w, g::Answer* a, int steps = 400) {
@@ -312,6 +335,121 @@ static void test_refused_and_moving() {
     CHECK(done && a.status == EMF_GROUND_FAILED && a.why == "the ground there keeps changing" && steps >= 200 && steps <= 201);
 }
 
+// ---- kiln#142 G2: the reset box and the shroud in the model -------------------------------------------------------------
+
+// EMF read_box's sanity on box 0, and the spot inside its sides.
+static void test_limits() {
+    g::Limits l = g::limits_from(0, 0, 10240, 10240, 960);
+    CHECK(l.known && l.top == 960 && l.has_sides && l.min_x == 0 && l.max_z == 10240);
+    std::string why;
+    CHECK(g::inside_sides(l, 0, 10240, &why) && g::inside_sides(l, 5000, 5000, &why));
+    CHECK(!g::inside_sides(l, 10240.5, 5, &why) && why == "that spot is outside the playable area");
+    l = g::limits_from(0, 0, 50, 10240, 960);  // too narrow: the top only
+    CHECK(l.known && !l.has_sides && g::inside_sides(l, 9000, 9000, nullptr));
+    l = g::limits_from(0, 0, 10240, 10240, 200000);  // a top EMF does not believe: nothing known
+    CHECK(!l.known && g::inside_sides(l, -5, -5, nullptr));
+    l = g::limits_from(NAN, 0, 10240, 10240, 960);
+    CHECK(l.known && !l.has_sides);
+    CHECK(g::inside_sides(g::Limits{}, 1, 1, nullptr));
+}
+
+// EMF fog_check: 0.75 of one kind decides; a level above the progress is deadly; the worst of the points; edges.
+static void test_fog_check() {
+    auto v = g::fog_classify(sample(1, 0, 0, 0, 2));
+    CHECK(v.type == EMF_FOG_NONE && v.deadly == 0);
+    v = g::fog_classify(sample(0, 0, 0, 0.9f, 2));
+    CHECK(v.type == EMF_FOG_TEMPORARY);
+    v = g::fog_classify(sample(0.1f, 2, 0.9f, 0, 2));  // fog level 1 at progress 2: shroud, not deadly
+    CHECK(v.type == EMF_FOG_DANGEROUS && v.deadly == 0);
+    v = g::fog_classify(sample(0.1f, 4, 0.9f, 0, 2));  // fog level 3 at progress 2: deadly
+    CHECK(v.type == EMF_FOG_DEATH && std::fabs(v.deadly - 0.9f) < 1e-6);
+    v = g::fog_classify(sample(0.5f, 4, 0.5f, 0, 2));  // an edge
+    CHECK(v.type == g::kFogMixed && std::fabs(v.deadly - 0.5f) < 1e-6);
+    g::Shroud later;
+    later.state = g::Shroud::State::Later;
+    CHECK(g::fog_classify(later).type == EMF_FOG_UNKNOWN);
+    // the worst; only edges read as clear; deadly weight of 0.25 anywhere is deadly
+    CHECK(g::fog_worst({{EMF_FOG_NONE, 0}, {EMF_FOG_DANGEROUS, 0}, {EMF_FOG_TEMPORARY, 0}}).type == EMF_FOG_DANGEROUS);
+    CHECK(g::fog_worst({{g::kFogMixed, 0.1f}, {g::kFogMixed, 0}}).type == EMF_FOG_NONE);
+    const auto w = g::fog_worst({{EMF_FOG_NONE, 0}, {g::kFogMixed, 0.3f}});
+    CHECK(w.type == EMF_FOG_DEATH && std::fabs(w.deadly - 0.3f) < 1e-6);
+    CHECK(g::fog_worst({}).type == EMF_FOG_UNKNOWN);
+    const auto p = g::fog_points(10, 100, 20);
+    CHECK(p.size() == 6 && p[0] == (std::array<double, 3>{10, 101, 20}) && p[1][1] == 102 && p[2][0] == 13 && p[5][2] == 17);
+}
+
+// The box's top: ground at or over its top less 4 m is out of reach (after 20 s), under it is the ground.
+static void test_box_top() {
+    World w;
+    w.solid = {{-300, 100}};
+    g::Search ok(500, 600, g::limits_from(0, 0, 10240, 10240, 104.5), clock_ms);
+    g::Answer a;
+    CHECK(run(ok, w, &a) == std::make_pair(true, 2) && a.status == EMF_GROUND_OK && a.y == 100);
+    g::Search high(500, 600, g::limits_from(0, 0, 10240, 10240, 104), clock_ms);
+    const auto [done, steps] = run(high, w, &a);
+    CHECK(done && a.status == EMF_GROUND_FAILED && a.why == "the ground there is out of reach" && steps >= 200 && steps <= 201);
+    // not known: no check (EMF refuses ground_at there; Kiln answers without the box)
+    g::Search unknown(500, 600, g::Limits{}, clock_ms);
+    CHECK(run(unknown, w, &a) == std::make_pair(true, 2) && a.status == EMF_GROUND_OK);
+}
+
+// The shroud at the landing: read at its six points in the step the ground agrees; a point still loading is read
+// again each step, at most 5 s; deadly fog decides even unfinished; not readable: unknown at once.
+static void test_shroud() {
+    World w;
+    w.solid = {{-300, 100}};
+    w.shroud = [](double, double, double) { return sample(1, 0, 0, 0, 1); };
+    g::Search clear(500, 600, clock_ms);
+    g::Answer a;
+    CHECK(run(clear, w, &a) == std::make_pair(true, 2) && a.status == EMF_GROUND_OK && a.fog == EMF_FOG_NONE && a.deadly == 0);
+    CHECK(w.shroud_asked.size() == 6 && w.shroud_asked[0] == (std::array<double, 3>{500, 101, 600}));
+    // one point loads a step later: answered then, the others not read again
+    w.shroud_asked.clear();
+    int calls = 0;
+    w.shroud = [&calls](double x, double, double) {
+        ++calls;
+        if (x == 503 && calls < 7) {
+            g::Shroud s;
+            s.state = g::Shroud::State::Later;
+            return s;
+        }
+        return x == 503 ? sample(0.1f, 2, 0.9f, 0, 2) : sample(1, 0, 0, 0, 2);
+    };
+    g::Search late(500, 600, clock_ms);
+    CHECK(run(late, w, &a) == std::make_pair(true, 3) && a.fog == EMF_FOG_DANGEROUS && calls == 7);
+    // a point that never loads: after 5 s the fog is unknown (nothing deadly read); a backward clock step does not wrap
+    w.shroud = [](double x, double, double) {
+        if (x == 497) return g::Shroud{g::Shroud::State::Later, 0, {}};
+        return sample(1, 0, 0, 0, 2);
+    };
+    g::Search back(500, 600, 1000);
+    const g::Deps dback = w.deps();
+    CHECK(!back.step(dback, 1000, &a));
+    CHECK(!back.step(dback, 1100, &a));  // enters fog_phase_ with fog_start_ = 1100
+    CHECK(!back.step(dback, 1050, &a));  // now_ms < fog_start_: must not underflow and expire
+    g::Search never(500, 600, clock_ms);
+    const auto [done, steps] = run(never, w, &a);
+    CHECK(done && a.status == EMF_GROUND_OK && a.fog == EMF_FOG_UNKNOWN && steps >= 2 + 50 && steps <= 2 + 51);
+    // ... unless what was read is deadly: at the 5 s mark the answer is deadly, not unknown
+    w.shroud = [](double x, double, double) {
+        if (x == 497) return g::Shroud{g::Shroud::State::Later, 0, {}};
+        return x == 503 ? sample(0, 5, 1, 0, 1) : sample(1, 0, 0, 0, 1);
+    };
+    g::Search deadly(500, 600, clock_ms);
+    CHECK(run(deadly, w, &a).first && a.fog == EMF_FOG_DEATH && a.deadly == 1);
+    // not readable here: unknown at once, the ground's answer kept
+    w.shroud = [](double, double, double) { return g::Shroud{}; };
+    g::Search off(500, 600, clock_ms);
+    CHECK(run(off, w, &a) == std::make_pair(true, 2) && a.status == EMF_GROUND_OK && a.y == 100 && a.fog == EMF_FOG_UNKNOWN && a.deadly == 0);
+    // on a lake: read at the surface and at the bed (twelve points)
+    w.shroud_asked.clear();
+    w.shroud = [](double, double, double) { return sample(1, 0, 0, 0, 1); };
+    w.water = {true, true, true, 4.5};
+    g::Search lake(500, 600, clock_ms);
+    CHECK(run(lake, w, &a) == std::make_pair(true, 2) && a.water && a.water_y == 105 && a.fog == EMF_FOG_NONE);
+    CHECK(w.shroud_asked.size() == 12 && w.shroud_asked[0][1] == 106 && w.shroud_asked[6][1] == 101);
+}
+
 // ---- the production adapter on fake services ----------------------------------------------------------------------
 static uintptr_t server = 0x1000;
 static thread_local bool tick_thread = true;
@@ -361,6 +499,38 @@ static KilnResult KILN_CALL water(KilnOwner, const KilnQueryWaterRequest* req, K
     out->surface = fw.water.surface;
     out->depth = fw.water.depth;
     return KILN_OK;
+}
+// kiln#142 G2: playable_bounds (box 0 as the game set it) and shroud_sample (the game's sample)
+static KilnQueryPlayableBounds fake_box{};
+static KilnResult bounds_rc = KILN_OK;
+static int box_calls = 0;
+static KilnResult KILN_CALL playable_bounds(KilnQueryPlayableBounds* out) {
+    ++box_calls;
+    CHECK(out->size == sizeof *out);
+    const uint32_t size = out->size;
+    *out = fake_box;
+    out->size = size;
+    return bounds_rc;
+}
+static int shroud_calls = 0;
+static KilnOwner shroud_owner = 0;
+static KilnResult shroud_rc = KILN_OK;
+static std::string shroud_reason;
+static bool shroud_loaded = true;
+static float shroud_w0 = 1;
+static KilnResult KILN_CALL shroud_sample(KilnOwner owner, const KilnQueryShroudRequest* req, KilnQueryShroudResult* out) {
+    CHECK(tick_thread);
+    CHECK(req->size == sizeof *req && out->size == sizeof *out && req->reserved == 0);
+    ++shroud_calls;
+    shroud_owner = owner;
+    out->ok = shroud_reason.empty() && shroud_rc == KILN_OK;
+    out->reason = {shroud_reason.data(), shroud_reason.size()};
+    out->loaded = shroud_loaded;
+    out->progress = 2;
+    for (float& w : out->weights) w = 0;
+    out->weights[0] = shroud_w0;
+    out->weights[5] = 1 - shroud_w0;  // fog level 4: deadly at progress 2
+    return shroud_rc;
 }
 static KilnResult KILN_CALL grid(KilnBuildGrid* out) {
     CHECK(tick_thread);
@@ -603,6 +773,122 @@ static void test_adapter() {
     publish_queries = true;
 }
 
+// kiln#142 G2 through the adapter: playable_bounds at the request, shroud_sample at the landing, an older kiln.queries.
+static void test_adapter_g2() {
+    static KilnApi api{};
+    api.world = &world;
+    api.on_tick_thread = &on_tick;
+    api.service = &service;
+    api.session = &session;
+    g_api = &api;
+    EmfApi t{};
+    fill_v40(&t);
+    fill_ground(&t);
+    fw = World{};
+    fw.solid = {{-300, 100}};
+    queries.playable_bounds = &playable_bounds;
+    queries.shroud_sample = &shroud_sample;
+    fake_box = {};
+    fake_box.size = sizeof fake_box;
+    fake_box.ok = 1;
+    fake_box.min = {0, -64, 0};
+    fake_box.max = {10240, 960, 10240};
+    // inside the box's sides: taken
+    got.clear();
+    CHECK(t.ground_at(W(), 5, 1, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK);
+    // outside them: refused at once, as EMF
+    fake_box.min = {100, -64, 100};
+    const int calls = box_calls;
+    CHECK(!t.ground_at(W(), 50, 5000, &on_ground, &got) && last_why == "that spot is outside the playable area" && box_calls == calls + 1);
+    // a non-server world or a stopping world is refused before reading playable_bounds
+    const int before_wrong_world = box_calls;
+    CHECK(!t.ground_at(reinterpret_cast<EmfWorld*>(0x2000), 50, 5000, &on_ground, &got) &&
+          last_why.find("not the server world") != std::string::npos && box_calls == before_wrong_world);
+    ground_world_stopping();
+    CHECK(!t.ground_at(W(), 50, 5000, &on_ground, &got) && last_why == "the server world is closing" && box_calls == before_wrong_world);
+    ground_world_started();
+    // inside: the ground, then the shroud at its six points through the mod's owner (clear here)
+    got.clear();
+    shroud_calls = 0;
+    CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK && got[0].g.fog == EMF_FOG_NONE && got[0].g.deadly == 0);
+    CHECK(shroud_calls == 6 && shroud_owner == 900);
+    // deadly fog at the landing
+    got.clear();
+    shroud_w0 = 0;
+    CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.fog == EMF_FOG_DEATH && got[0].g.deadly == 1);
+    shroud_w0 = 1;
+    // not loaded yet: asked again each step; it loads: answered
+    got.clear();
+    shroud_loaded = false;
+    CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+    for (int i = 0; i < 5; ++i) ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.empty());
+    shroud_loaded = true;
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.fog == EMF_FOG_NONE);
+    // the mod's frame budget spent: later, not unknown
+    got.clear();
+    shroud_reason = "FrameBudget";
+    CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.empty());
+    shroud_reason.clear();
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.fog == EMF_FOG_NONE);
+    // no fog in this world, or the feature off: unknown at once
+    for (const char* why : {"NoFog", ""}) {
+        got.clear();
+        shroud_reason = why;
+        shroud_rc = *why ? KILN_OK : KILN_ERR_UNAVAILABLE;
+        CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+        ground_after_step(W(), EMF_WORLD_SERVER);
+        ground_after_step(W(), EMF_WORLD_SERVER);
+        CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK && got[0].g.fog == EMF_FOG_UNKNOWN);
+    }
+    shroud_reason.clear();
+    shroud_rc = KILN_OK;
+    // the box over the ground: out of reach after 20 s
+    got.clear();
+    fake_box.min = {0, -64, 0};
+    fake_box.max = {10240, 103, 10240};
+    CHECK(t.ground_at(W(), 4000, 5000, &on_ground, &got));
+    for (int i = 0; i < 250 && got.empty(); ++i) {
+        clock_ms += 100;
+        ground_after_step(W(), EMF_WORLD_SERVER);
+    }
+    CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_FAILED && got[0].why == "the ground there is out of reach");
+    // the box not set yet (or playable_bounds off): neither check, as before G2
+    got.clear();
+    fake_box.ok = 0;
+    CHECK(t.ground_at(W(), 50, 5000, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK);
+    // an older kiln.queries (160 bytes, before G2): neither slot is read
+    got.clear();
+    fake_box.ok = 1;
+    fake_box.max = {10240, 960, 10240};
+    queries.header.size = offsetof(KilnQueriesApi, playable_bounds);
+    box_calls = shroud_calls = 0;
+    CHECK(t.ground_at(W(), 50, 5000, &on_ground, &got));
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    ground_after_step(W(), EMF_WORLD_SERVER);
+    CHECK(got.size() == 1 && got[0].g.status == EMF_GROUND_OK && got[0].g.fog == EMF_FOG_UNKNOWN && box_calls == 0 && shroud_calls == 0);
+    queries.header.size = sizeof queries;
+    queries.playable_bounds = nullptr;
+    queries.shroud_sample = nullptr;
+}
+
 int main() {
     test_spot();
     test_flat();
@@ -612,7 +898,12 @@ int main() {
     test_loading();
     test_budget();
     test_refused_and_moving();
+    test_limits();
+    test_fog_check();
+    test_box_top();
+    test_shroud();
     test_adapter();
+    test_adapter_g2();
     std::printf("ground_test: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

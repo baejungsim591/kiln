@@ -358,6 +358,62 @@ raises it to 0.25 m); the sphere pour (`KILN_QUERY_WATER_F_SPHERE`) added only 2
 unsimulated, so Kiln.Build does not use it. **Not checked:** `NotLoaded` (the dedicated server kept every chunk the lab
 reached active) and how soon players see the change.
 
+## The playable area and the shroud (kiln#142 G2)
+
+Two read-only answers of the native table, made for kiln-emf's `ground_at` (EMF's checks of a map teleport's landing,
+[emf-parity.md](../emf-parity.md)). No managed member yet.
+
+| Member | Answers |
+|---|---|
+| `playable_bounds(&result)` | the scene's reset box as the game last set it (`KilnQueryPlayableBounds`): `min` and `max` in metres (box 0: outside its x/z sides the game sends a player back to their altar; `max.y` is its top), the source's two margins as given (not applied to the box), and how many times the game set it in this process. Any thread: a copy |
+| `shroud_sample(owner, &request, &result)` | the game's own shroud sampler at a point (`KilnQueryShroudResult`): whether the fog there is loaded, the 18 weights the game classifies a place by (`[0]` no fog, `[1]` to `[16]` fog levels 0 to 15, `[17]` removed fog) and the server world's progress level (a fog level above it is deadly). Tick thread, between steps, as the ray |
+
+Kiln gives the game's numbers: it does not decide whether a box is a sane playable area or what a sample's weights mean
+(kiln-emf does, with EMF's rules). `ok = 0` says why nothing is known:
+
+| Reason | Of | Meaning |
+|---|---|---|
+| `NotSet` | `playable_bounds` | the game has not set its reset box since kiln.queries hooked the setter (a world that loaded before kiln.queries started), or the server world that had it stopped |
+| `WorldNotReady` | both | no server world; `shroud_sample` also before the world's first published step |
+| `NoFog` | `shroud_sample` | the server world has no `FogQuery`, `FogVoxelMapping` or `ServerProgressSystem` singleton, or no fog world yet; the game is not asked |
+| `FrameBudget` | `shroud_sample` | the asking mod's strict frame-read budget is spent (one read a call, as `water`); the game is not asked |
+
+A sample with `loaded = 0` is the game's own answer: the fog there has not loaded yet (the weights are 0); ask again in a
+later step. `KILN_ERR_WRONG_THREAD` (reason `InsideProgram` inside a program), `KILN_ERR_INVALID_ARGUMENT` and
+`KILN_ERR_UNAVAILABLE` are as for `water`.
+
+**How.** The sites are EMF's (matenm and the EMF contributors, MIT; EMF 0.6.23 `src/core/ground_glue.cpp`), found
+again for Kiln's sigdb (`sigdb/symbols/server.d/queries-ground.json`).
+
+- `playable_bounds`: kiln.queries hooks the scene's reset-box setter, `queries/ResetBoundsSet(manager, source)`, as an
+  observer (arguments, result and flow are the game's). After the game's own set it copies box 0 from the source,
+  `keen::SceneResetPlayersOutOfBounds`, at the fields kiln.types names on this build (`worldMin`, `worldMax`,
+  `marginHorizontal`, `marginVertical`; `keen::WorldPosition`'s `x`, `y`, `z`), once they agree with where the setter's
+  own code reads its two positions (`queries/bounds.world_min`, `queries/bounds.world_max`). The setter empties the
+  manager's list, adds box 0 from `worldMin`/`worldMax`, then one box for each of the source's marked `playableAreas`:
+  those further boxes, the margins' use and which realm or world the setter served are not read. EMF reads the same
+  box 0 from the manager's list (+0xB0) after the set; Kiln reads it from the reflected source, so no field of the
+  manager is needed. The copy is forgotten when the server world stops.
+- `shroud_sample`: the game's `queries/FogSample(answer, FogQuery*, const i64 position[3])` on the server world's
+  `FogQuery` singleton, called on the tick thread between steps, as the voxel ray. Before it asks, kiln.queries checks
+  the query at the offsets FogSample itself reads (`queries/fog.world`, `queries/fog.mapping`, captured by
+  `@queries/FogSample.query`): a fog world is there, and the mapping is the world's `FogVoxelMapping` singleton. The
+  answer's not-loaded byte (+0) and its 18 weights (`queries/fog.weights` to the qword at `queries/fog.out_tail`) are
+  pinned by `@queries/FogSample.unloaded`, the game's own "not loaded" answer. The progress level is
+  `keen::ecs::ServerProgressSystem.progressLevel` from kiln.types. A fault, or a query whose mapping is not the
+  world's, turns `queries.shroud` off for the process.
+
+**Checked** (static, on the game's 2026-12-02 update: server 27094742, client 27093864): every pattern matches once
+and the captures are as above (`native/services/queries/tests/ground_sigdb_test.py`); breaking any one turns off only
+its own feature; the setter's reads of its source agree with the reflection of both exes (worldMin +8, worldMax +32 of
+the 64-byte `keen::SceneResetPlayersOutOfBounds`); FogSample's not-loaded answer writes 18 weights from +8 (the
+disassembly). The service over fake game leaves: `native/services/queries/tests/ground_test.cpp` (`run.sh`).
+**Not checked:** a game run of either (no lab, no hosted game, no dedicated server): that the setter runs after
+kiln.queries' hook goes in, that box 0 is the area the game resets players from, the sampler called on the tick thread
+between steps, and the weights against a place whose shroud is known; and the older recorded builds (their exes were
+not at hand), on which the features stay off until `ground_sigdb_test.py` has run there and their build records list
+`queries-ground`.
+
 ## Crops
 
 `Crops.Of(entity)` says whether an entity is a **planted** crop's growth stage, the **crop** itself, or neither. A wild
@@ -473,6 +529,8 @@ No surface normal, no cell coordinate, no entity. The position lies a hair befor
 | `queries.crops` | `Crops` and `CropStageEvent`: needs `kiln.world` (with template reads), `world.entities`, `world.find`, and `DynamicUpgrade.entityId`, `spawnedLevel` and `Growth` in `kiln.types`; off on a game joined to a server; not the ray |
 | `queries.water` | the water questions (since 0.2.0-dev.32.14): the game's in-water test and the server's update resolved on this build (a sigdb feature); off for the process if a read faults |
 | `queries.water_write` | the water writes (since 0.2.0-dev.32.17): the game's Add, Remove, ClearBox, area test and the server's update resolved on this build (a sigdb feature); off for the process after a fault or an answer Kiln does not know |
+| `queries.playable_bounds` | `playable_bounds` (kiln#142 G2): the reset-box setter and its captures resolved on this build (a sigdb feature), kiln.types' `keen::SceneResetPlayersOutOfBounds` agreeing with them, and the setter's observer hook in; off for the process if reading a source faults |
+| `queries.shroud` | `shroud_sample` (kiln#142 G2): the game's FogSample and its captures resolved on this build (a sigdb feature) and `keen::ecs::ServerProgressSystem.progressLevel` in kiln.types; off for the process after a fault, or a FogQuery whose mapping is not the world's |
 
 All four rows above are on for servers and worlds you host since 0.2.0-dev.29.
 Guided check `01-queries.voxel-ray-hosted` has not confirmed them in a real game; no preview setting is needed
@@ -496,6 +554,9 @@ inside a program; refusals are `KILN_OK` with `ok = 0` and the reasons above.
 Since 0.2.0-dev.32.17 also `water_add`, `water_remove` (`KilnQueryWaterWriteRequest`) and `water_clear_box`
 (`KilnQueryWaterBoxRequest`), each with a `KilnQueryWaterWriteResult`, appended after `water`: use them only when
 `header.size` covers them (104 bytes) ([Water writes](#water-writes-since-020-dev3217)).
+For kiln#142 G2 also `playable_bounds` (`KilnQueryPlayableBounds`) and `shroud_sample` (`KilnQueryShroudRequest`,
+`KilnQueryShroudResult`), appended after `door_release_owner`: use them only when `header.size` covers them (176 bytes)
+([The playable area and the shroud](#the-playable-area-and-the-shroud-kiln142-g2)).
 
 
 ### Extended native paths (0.2.0-dev.32.23, mod API 0.2.47)

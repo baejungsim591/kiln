@@ -18,9 +18,9 @@
     }
   },
   "declared": {
-    "symbols": 1940,
-    "constants": 2013,
-    "features": 431
+    "symbols": 1944,
+    "constants": 2019,
+    "features": 433
   },
   "features": {
     "abilities.attributes": true,
@@ -261,6 +261,8 @@
     "players.skills": true,
     "players.xp_gained": true,
     "queries.path": true,
+    "queries.playable_bounds": true,
+    "queries.shroud": true,
     "queries.voxel_ray": true,
     "queries.water": true,
     "queries.water_write": true,
@@ -1059,12 +1061,14 @@
     "preview/VulkanCreateTexture": "0x1009a30",
     "queries/CreatePathQuery": "0x9661b0",
     "queries/DestroyPathQuery": "0x966ac0",
+    "queries/FogSample": "0x1251130",
     "queries/GetPathQueryResult": "0x9bdef0",
     "queries/JobRealm": "0x9cbd50",
     "queries/PathQueryBaseDefaults": "0x95fbb0",
     "queries/PathQueryDefaults": "0x989130",
     "queries/QueryNormalizeBlocks": "0x97b83b",
     "queries/RayMinLength": "0x1401a88",
+    "queries/ResetBoundsSet": "0xed47b0",
     "queries/ResetPathQueryResults": "0x966c20",
     "queries/VoxelCellRead": "0x9cb820",
     "queries/VoxelRay": "0xa16740",
@@ -2689,6 +2693,12 @@
     "preview/vk_format.max": "0x92",
     "preview/vulkan.device": "0x800",
     "preview/vulkan.dispatch": "0x7e8",
+    "queries/bounds.world_max": "0x20",
+    "queries/bounds.world_min": "0x8",
+    "queries/fog.mapping": "0x10",
+    "queries/fog.out_tail": "0x48",
+    "queries/fog.weights": "0x8",
+    "queries/fog.world": "0x8",
     "queries/grid.realm_count": "0x1c00",
     "queries/grid.realms": "0x1bf8",
     "queries/job.pathgrid": "0x28",
@@ -7559,6 +7569,29 @@
         "players.progression_events": "static",
         "players.skill_knowledge": "static",
         "players.skills": "static"
+      }
+    },
+    "queries-ground": {
+      "level": "static",
+      "date": "2026-12-08",
+      "evidence": "resolved offline (tools/sigport/build_record.py)",
+      "symbols": {
+        "@queries/FogSample.query": "static",
+        "@queries/FogSample.unloaded": "static",
+        "queries/FogSample": "static",
+        "queries/ResetBoundsSet": "static"
+      },
+      "constants": {
+        "queries/bounds.world_max": "static",
+        "queries/bounds.world_min": "static",
+        "queries/fog.mapping": "static",
+        "queries/fog.out_tail": "static",
+        "queries/fog.weights": "static",
+        "queries/fog.world": "static"
+      },
+      "features": {
+        "queries.playable_bounds": "static",
+        "queries.shroud": "static"
       }
     },
     "queries-water": {

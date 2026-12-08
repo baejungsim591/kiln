@@ -45,7 +45,7 @@ internal static unsafe class QueriesCaps
     private static void Report()
     {
         var here = QueriesNative.T != null && Capabilities.Is(Service);
-        if (!here) ServiceCaps.LowerFeatures(Service, [VoxelRay, Path, Water, WaterWrite]);
+        if (!here) ServiceCaps.LowerFeatures(Service, [VoxelRay, Path, Water, WaterWrite, "queries.playable_bounds", "queries.shroud"]);
         const string missing = "a required query dependency is unavailable";
         // Static's `needs` only explain an off row: whether each need is on is asked here
         ServiceCaps.Static(Ground, here && Capabilities.Is(VoxelRay), CapabilityReason.ServiceMissing, missing, Service, VoxelRay);

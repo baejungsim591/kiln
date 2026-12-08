@@ -340,6 +340,8 @@ bool seh_path_create(uintptr_t, void*, uint32_t*, const void*) { ++game_calls; r
 bool seh_path_result(uintptr_t, void*, void*, uint32_t, bool*) { ++game_calls; return false; }
 bool seh_path_destroy(uintptr_t, void*, uint32_t, uint32_t, bool*) { ++game_calls; return false; }
 bool seh_copy(uintptr_t address, void* out, size_t n) { return fake_read(address, out, n); }
+// the shroud sampler (kiln#142 G2; tests/ground_test.cpp drives it): never reached here, its constants are not given
+bool seh_fog(uintptr_t, void*, const void*, const int64_t*, unsigned long*) { ++game_calls; return false; }
 // the game's in-water test over a flat surface at water_surface metres
 bool seh_water(uintptr_t fn, void* resource, const int64_t* position, uint8_t* inside, unsigned long* code) {
     if (fn == 0x640000) {  // InArea, the same shape as the in-water test
@@ -464,7 +466,8 @@ static void service_start(uint32_t minimum) {
     service_api.log = [](KilnOwner, int32_t, KilnStr) {};
     service_api.feature = [](KilnStr name) {
         const std::string key(name.ptr, name.len);
-        return key != service_feature_off && (key != "queries.path" || path_feature_enabled);
+        return key != service_feature_off && (key != "queries.path" || path_feature_enabled) &&
+               key != "queries.playable_bounds" && key != "queries.shroud";
     };
     service_api.path = [](int32_t, char*, size_t, size_t*) -> KilnResult { return KILN_ERR_UNAVAILABLE; };
     service_api.on_tick_thread = [] { return service_tick; };
@@ -769,13 +772,16 @@ static void test_path_params() {
     r.horizontal_space = 0.75;  // rounded up to whole half metres
     CHECK(path_params(r, &p) && p.fallback && p.hspace == 2);
     CHECK(sizeof(KilnQueryPathRequest) == 80 && sizeof(KilnQueryPathAdmission) == 40 && sizeof(KilnQueryPathUpdate) == 88 && sizeof(KilnQueryPathPoint) == 32 &&
-          sizeof(KilnQueriesApi) == 160);
+          sizeof(KilnQueriesApi) == 176);
     // appended in 0.2.47: extended paths followed by directional doors
     CHECK(kTable.header.size == sizeof(KilnQueriesApi) && kTable.header.version == KILN_QUERIES_VERSION);
     CHECK(kTable.path_submit_ex == &kq::t_path_submit_ex && kTable.path_poll_ex == &kq::t_path_poll_ex);
     CHECK(kTable.door_bind == &kq::t_door_bind && kTable.door_state == &kq::t_door_state &&
           kTable.door_set == &kq::t_door_set && kTable.door_lock == &kq::t_door_lock &&
           kTable.door_release_owner == &kq::t_door_release_owner);
+    // appended for kiln#142 G2: the playable area and the shroud (tests/ground_test.cpp drives them)
+    CHECK(kTable.playable_bounds == &kq::t_playable_bounds && kTable.shroud_sample == &kq::t_shroud_sample);
+    CHECK(offsetof(KilnQueriesApi, playable_bounds) == 160 && offsetof(KilnQueriesApi, shroud_sample) == 168);
     // appended in 0.2.0-dev.32.14: water
     CHECK(offsetof(KilnQueriesApi, water) == 72 && sizeof(KilnQueryWaterRequest) == 40 && sizeof(KilnQueryWaterResult) == 48);
     // appended in 0.2.0-dev.32.17: the water writes

@@ -15,8 +15,13 @@ inline unsigned long GetCurrentThreadId() { return g_stub_thread_id; }
 HEADER
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
     -I"$KILN_OUT/queries-tests/stubs" -I"$here/../../../core/abi" \
-    -I"$here/.." -I"$here/../../../third_party" "$here/queries_test.cpp" "$here/../path.cpp" "$here/../water.cpp" "$here/../doors.cpp" -pthread -o "$KILN_OUT/queries-tests/queries-test"
+    -I"$here/.." -I"$here/../../../third_party" "$here/queries_test.cpp" "$here/../path.cpp" "$here/../water.cpp" "$here/../ground.cpp" "$here/../doors.cpp" -pthread -o "$KILN_OUT/queries-tests/queries-test"
 "$KILN_OUT/queries-tests/queries-test"
+# The playable area and the shroud (kiln#142 G2): production ground.cpp over fake hooks, kiln.types, singletons and FogSample.
+g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
+    -I"$KILN_OUT/queries-tests/stubs" -I"$here/../../../core/abi" \
+    -I"$here/.." -I"$here/../../../third_party" "$here/ground_test.cpp" -pthread -o "$KILN_OUT/queries-tests/ground-test"
+"$KILN_OUT/queries-tests/ground-test"
 # path.cpp's admission (path_submit) against kiln.world's in_program, with the service's globals faked.
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
     -I"$KILN_OUT/queries-tests/stubs" -I"$here/../../../core/abi" \
